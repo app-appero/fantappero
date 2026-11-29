@@ -143,9 +143,51 @@ valido e viene annullato di nuovo, **non** si rimanda (limite accettato), e non 
 - il turno della lega del destinatario che comprende la partita è già omologato (lì vale la
   «correzione» del turno, `risultati.correzione`);
 - il fornitore ha solo ricodificato il gol (minuto o assist corretti: la riga cambia chiave,
-  la vecchia si ritira e ne compare una nuova dello stesso marcatore entro 5 minuti): non è
-  un gol annullato; se è cambiato solo l'assist, parte solo «Assist annullato»;
+  la vecchia si ritira e c'è ancora un gol dello stesso marcatore): non è un gol annullato, e
+  non lo è nemmeno il suo assist. Se è cambiato l'assistente, chi aveva il vecchio **non**
+  riceve «Assist annullato» (scelta del 29/11: l'assist «cambia assistente», non è annullato) e
+  chi ha il nuovo riceve il suo «Assist di…». Il gol sostituto si cerca fra i gol comparsi in
+  questo stesso giro (stesso marcatore, fino a 5 minuti, come prima) e fra quelli già attivi da
+  un giro precedente (il fornitore ha dato per un po' sia la riga vecchia sia quella nuova;
+  qui solo entro 1 minuto, più cauto). **Mai** per un gol che un Var annulla (stesso
+  calciatore, `goal_cancelled_by_var_of_player`): anche se lo stesso giocatore ne segna un
+  altro subito dopo, l'annullamento parte;
 - una risposta vuota del fornitore non ritira nulla (già così), quindi non avvisa.
+
+## «Gol di…» e «Assist di…» una sola volta per gol vero (29/11)
+
+Il fornitore non dà un id dell'evento: la chiave di una riga gol contiene minuto, recupero,
+dettaglio, marcatore e assistente (`event_provider_key`, `sports_data/normalization/keys.py`).
+Se dopo l'avviso il fornitore aggiunge o cambia l'assistente, cambia il recupero o corregge
+il minuto, la chiave cambia e nasce una riga nuova (un nuovo id, quindi un nuovo codice
+`match_event:{evento}:…`): prima partiva un secondo «Gol di…» identico (pilota 28/11:
+Calvert-Lewin, Leeds–Coventry 1–0, alle 16:41 e alle 16:43).
+
+**Regola.** Prima di avvisare, `notify_match_event` salta il destinatario (utente e squadra)
+che ha già ricevuto l'avviso di **un'altra riga** della stessa partita con lo stesso marcatore
+(per «Assist di…»: lo stesso assistente), a non più di `GOAL_RECODE_WINDOW_MINUTES` = **1 minuto**
+(minuto totale = `elapsed` + `extra`), anche se quella riga è già ritirata o ancora attiva. Il
+legame si trasmette fra righe vicine (53', 54', 55' in tre giri = lo stesso gol). Il minuto
+sconosciuto non lega nulla. I codici già salvati in `notifications.dedup_key` continuano a
+valere: chi ha già ricevuto l'originale non riceve niente di nuovo.
+
+**Perché 1 minuto.** È il minimo che copre le ricodifiche reali (assist aggiunto o cambiato:
+stesso minuto; recupero cambiato; minuto corretto di 1) e non può inghiottire una doppietta
+vera: dopo un gol c'è il calcio d'inizio, quindi due gol dello stesso giocatore a 3-5 minuti o
+più restano **due** «Gol di…» (e due «Assist di…»). Con una finestra di 2 minuti si sarebbe
+rischiato di unire due gol veri ravvicinati. Limite: se il fornitore corregge il minuto di 2
+o più, arriva ancora un secondo avviso.
+
+**Per «Gol annullato» / «Assist annullato».** «Aveva ricevuto l'originale» vale anche per le
+righe sorelle: un gol avvisato con la riga A, ricodificato nella riga B (nessun secondo
+avviso) e poi davvero annullato avvisa chi aveva ricevuto il «Gol di…» della riga A. E come per
+«Gol di…», un solo avviso di annullamento per destinatario e gol vero (anche fra righe
+sorelle).
+
+**Assistente nuovo.** Se il gol ricodificato ha un assistente nuovo, chi lo ha in rosa riceve
+«Assist di…» (per lui è un'informazione nuova). Chi aveva il vecchio e aveva già ricevuto
+«Assist di…» non riceve «Assist annullato» per colpa della ricodifica (vedi sopra); il bonus
+vero lo dicono sempre il punteggio e la scheda della partita.
 
 ## Preferenze granulari per evento (TASK5)
 
