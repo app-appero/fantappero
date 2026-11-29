@@ -25,12 +25,13 @@ function ratio(a: number[], b: number[]): number {
 function over(fg: string, alpha: number, page: string): number[] {
   const f = channel(fg);
   const p = channel(page);
-  return f.map((v, i) => Math.round(v * alpha + p[i] * (1 - alpha)));
+  return f.map((v, i) => Math.round(v * alpha + (p[i] ?? 0) * (1 - alpha)));
 }
 function lightColor(modifier: string): string {
   const m = CSS.match(new RegExp(`\\[data-color-scheme="light"\\] \\.fa-mrow__chip${modifier} \\{ color: (#[0-9a-f]{6}); \\}`));
-  if (!m) throw new Error(`regola del tema chiaro mancante per ${modifier || "base"}`);
-  return m[1];
+  const color = m?.[1];
+  if (!color) throw new Error(`regola del tema chiaro mancante per ${modifier || "base"}`);
+  return color;
 }
 
 describe("Pillole della scheda Partita nel tema chiaro (QA 29/11)", () => {
