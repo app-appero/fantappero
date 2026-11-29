@@ -24,6 +24,8 @@ from sports_data.listone.models import RoleAssignment
 logger = get_logger(__name__)
 
 REFRESH_MARKET_VALUES_TASK = "market.refresh_market_values"
+#: Chiave del job nel catalogo del pannello (`system_jobs/catalog.py`).
+MARKET_VALUES_JOB_KEY = "market-values-refresh"
 _LIVE_LEAGUE_STATES = (
     LeagueState.DRAFT,
     LeagueState.CONFIGURING,
@@ -51,7 +53,21 @@ def refresh_market_values_task(
     season_year: int | None = None,
     force: bool = False,
 ) -> dict[str, object]:
+    """Giro del beat (senza argomenti) o lancio a mano dal pannello («Esegui»).
+
+    Come gli altri job del pannello Operatore › Job: rispetta l'interruttore (a job spento il giro
+    si salta e non lascia un esito), segna la partenza in `system_jobs.last_started_at` (il pannello
+    scrive «Mai eseguito» finché non c'è) e a job spento «Esegui» lo lancia una volta sola.
+    Chi chiama il task con una stagione o con `force` (a mano, da riga di comando) lo vuole
+    davvero: quel giro parte comunque e non tocca la partenza del beat.
+    """
     settings = get_api_settings()
+    if season_year is None and not force:
+        from system_jobs.service import allow_periodic
+
+        if not allow_periodic(MARKET_VALUES_JOB_KEY, settings.market_values_refresh_enabled):
+            logger.info("market_values_task_skipped_disabled")
+            return {"status": "skipped", "reason": "job_disabled", "results": []}
     engine = create_engine_from_url(settings.database_url)
     factory = create_session_factory(engine)
     results: list[dict[str, object]] = []
