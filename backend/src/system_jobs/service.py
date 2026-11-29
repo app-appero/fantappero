@@ -134,7 +134,11 @@ def update_job(
 
 
 def beat_schedule_dict(session: Session) -> dict[str, dict[str, object]]:
-    """Schedule Celery: solo i job accesi, con la frequenza salvata."""
+    """Schedule Celery: solo i job accesi, con la frequenza salvata.
+
+    Ogni voce porta anche ``last_started_at`` (``None`` se il job non è mai partito): dopo un
+    riavvio il beat riparte da lì, non dall'avvio (``system_jobs.schedule_sync``).
+    """
     ensure_defaults(session)
     schedule: dict[str, dict[str, object]] = {}
     for row in session.scalars(select(SystemJob)).all():
@@ -145,6 +149,7 @@ def beat_schedule_dict(session: Session) -> dict[str, dict[str, object]]:
             "task": spec.task,
             "schedule": float(row.interval_seconds),
             "options": {"expires": float(row.interval_seconds)},
+            "last_started_at": row.last_started_at,
         }
         if spec.kwargs:
             entry["kwargs"] = dict(spec.kwargs)
