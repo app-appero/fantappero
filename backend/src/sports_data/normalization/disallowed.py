@@ -176,6 +176,34 @@ def goal_disallowed_reason(
     return disallowed_reason_it(best[2].get("detail"))
 
 
+def goal_cancelled_by_var_of_player(
+    raw_events: Sequence[Any],
+    *,
+    player_provider_id: int | None,
+    minute: int | None,
+) -> bool:
+    """C'è un ``Var`` di annullamento di QUESTO calciatore (stesso id) fra il gol e i
+    ``VAR_WINDOW_MINUTES`` minuti dopo: il gol è stato annullato, non ricodificato.
+
+    Serve alla notifica «Gol annullato»: un gol annullato dal Var avvisa anche se lo stesso
+    giocatore ha segnato subito dopo un altro gol (che non è un «sostituto» del primo). Solo
+    per calciatore, mai per squadra (a differenza di ``goal_disallowed_reason``): è un segnale
+    forte e preciso, e in dubbio si lascia la decisione al resto della logica."""
+    if player_provider_id is None or minute is None:
+        return False
+    for row in raw_events:
+        if not isinstance(row, Mapping) or not is_goal_disallowed_var(row):
+            continue
+        var_minute = _minute(row)
+        if (
+            var_minute is not None
+            and minute <= var_minute <= minute + VAR_WINDOW_MINUTES
+            and _nested_id(row, "player") == player_provider_id
+        ):
+            return True
+    return False
+
+
 def without_disallowed_goals(raw_events: Sequence[Any]) -> list[Any]:
     """Gli eventi senza i gol annullati dal VAR (gli eventi ``Var`` restano)."""
     cancelled = disallowed_goal_indexes(raw_events)

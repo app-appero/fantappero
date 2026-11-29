@@ -8,6 +8,7 @@ from sports_data.normalization import ScoringEventKind, normalize_scoring_events
 from sports_data.normalization.disallowed import (
     disallowed_goal_indexes,
     disallowed_reason_it,
+    goal_cancelled_by_var_of_player,
     goal_disallowed_reason,
     without_disallowed_goals,
 )
@@ -181,4 +182,54 @@ def test_goal_disallowed_reason_ignores_malformed_rows():
     assert (
         goal_disallowed_reason(events, player_provider_id=11, club_provider_id=None, minute=15)
         == "fuorigioco"
+    )
+
+
+# -- Il Var di QUESTO calciatore: il gol annullato non è mai «ricodificato» -------------------
+
+
+def test_goal_cancelled_by_var_of_player_needs_the_same_player_within_the_window():
+    events = [_goal(53, 11, VENEZIA), _var(54, 11, VENEZIA)]
+    assert goal_cancelled_by_var_of_player(events, player_provider_id=11, minute=53) is True
+    # Fino a VAR_WINDOW_MINUTES dopo il gol; non prima, non oltre.
+    assert (
+        goal_cancelled_by_var_of_player([_var(58, 11, VENEZIA)], player_provider_id=11, minute=53)
+        is True
+    )
+    assert (
+        goal_cancelled_by_var_of_player([_var(59, 11, VENEZIA)], player_provider_id=11, minute=53)
+        is False
+    )
+    assert (
+        goal_cancelled_by_var_of_player([_var(52, 11, VENEZIA)], player_provider_id=11, minute=53)
+        is False
+    )
+
+
+def test_goal_cancelled_by_var_of_player_ignores_other_players_and_other_vars():
+    # Un altro calciatore (anche della stessa squadra): per questo segnale non basta.
+    assert (
+        goal_cancelled_by_var_of_player([_var(54, 99, VENEZIA)], player_provider_id=11, minute=53)
+        is False
+    )
+    # Solo i Var di annullamento: un «Goal confirmed» o un Var sul rigore non contano.
+    for detail in ("Goal confirmed", "Penalty confirmed", "Card upgrade"):
+        assert (
+            goal_cancelled_by_var_of_player(
+                [_var(54, 11, VENEZIA, detail=detail)], player_provider_id=11, minute=53
+            )
+            is False
+        )
+    # Dati mancanti o rovinati: nessun segnale.
+    assert (
+        goal_cancelled_by_var_of_player([_var(54, 11, VENEZIA)], player_provider_id=None, minute=53)
+        is False
+    )
+    assert (
+        goal_cancelled_by_var_of_player([_var(54, 11, VENEZIA)], player_provider_id=11, minute=None)
+        is False
+    )
+    assert (
+        goal_cancelled_by_var_of_player(["non è una riga", None], player_provider_id=11, minute=53)
+        is False
     )

@@ -7,10 +7,21 @@ dati partita, che è il lavoro vero. Riusa la categoria ``risultati``.
 Se poi un gol o un assist già notificato viene ritirato dalla sincronizzazione (VAR,
 fuorigioco), ``notify_match_event_retracted`` manda «Gol annullato» / «Assist annullato»
 a chi aveva ricevuto l'originale, una volta sola per evento.
+
+Un solo «Gol di…» (e un solo «Assist di…») per destinatario e per gol vero (QA 28/11, pilota):
+il fornitore non ha un id dell'evento, quindi se aggiunge o cambia l'assistente, il tempo di
+recupero o il minuto di un gol già dato, la riga cambia chiave e ne nasce una nuova (un nuovo
+id, quindi un nuovo codice anti-duplicato). Prima di avvisare si salta chi ha già ricevuto
+l'avviso di un'altra riga della stessa partita con lo stesso marcatore (per l'assist: lo stesso
+assistente) a non più di ``GOAL_RECODE_WINDOW_MINUTES`` minuti, anche se quella riga è già
+ritirata. Le stesse righe «sorelle» contano anche per «aveva ricevuto l'originale»: un gol
+ricodificato e poi annullato dal VAR avvisa chi aveva ricevuto il «Gol di…» della riga vecchia.
+Due gol veri dello stesso giocatore, a minuti lontani, restano due avvisi.
 """
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
@@ -26,6 +37,8 @@ from notifications.models import Notification
 from notifications.recipients import user_ids_for_teams
 from notifications.service import NotificationService
 from observability.logging import get_logger
+from sports_data.fixtures.models import MatchEvent
+from sports_data.normalization.keys import same_goal_minute, total_minute
 from sports_data.roster.models import Athlete
 
 logger = get_logger(__name__)
@@ -47,15 +60,16 @@ def _owners(session: Session, athlete_id: UUID) -> dict[UUID, UUID]:
     return dict(user_ids_for_teams(session, team_ids))
 
 
-def _owners_with_original(
-    session: Session, owners: dict[UUID, UUID], original_dedup_prefix: str
+def _owners_with_notification(
+    session: Session, owners: dict[UUID, UUID], dedup_prefixes: Sequence[str]
 ) -> dict[UUID, UUID]:
-    """I proprietari (squadra -> utente) che hanno davvero ricevuto la notifica originale,
-    riconosciuta dal suo codice anti-duplicato ``{prefisso}:{utente}:{squadra}``."""
-    if not owners:
+    """I proprietari (squadra -> utente) che hanno già una notifica con il codice
+    anti-duplicato ``{prefisso}:{utente}:{squadra}`` di uno qualsiasi dei prefissi."""
+    if not owners or not dedup_prefixes:
         return {}
     keys = {
-        f"{original_dedup_prefix}:{user_id}:{team_id}": team_id
+        f"{prefix}:{user_id}:{team_id}": team_id
+        for prefix in dedup_prefixes
         for team_id, user_id in owners.items()
     }
     found = session.scalars(
@@ -65,6 +79,67 @@ def _owners_with_original(
         )
     ).all()
     return {keys[key]: owners[keys[key]] for key in found}
+
+
+def _owners_with_original(
+    session: Session,
+    owners: dict[UUID, UUID],
+    original_dedup_prefix: str,
+    extra_prefixes: Sequence[str] = (),
+) -> dict[UUID, UUID]:
+    """I proprietari (squadra -> utente) che hanno davvero ricevuto la notifica originale,
+    riconosciuta dal suo codice anti-duplicato ``{prefisso}:{utente}:{squadra}``.
+    ``extra_prefixes``: i codici delle righe «sorelle» dello stesso gol ricodificato."""
+    return _owners_with_notification(session, owners, [original_dedup_prefix, *extra_prefixes])
+
+
+def _same_goal_event_ids(
+    session: Session,
+    *,
+    event_id: UUID | None,
+    fixture_id: UUID | None,
+    minute: int | None,
+    scorer_id: UUID | None = None,
+    assistant_id: UUID | None = None,
+) -> list[UUID]:
+    """Le ALTRE righe gol (o rigore segnato) della stessa partita che sono lo stesso gol
+    ricodificato dal fornitore: stesso marcatore (``scorer_id``) o stesso assistente
+    (``assistant_id``), a non più di ``GOAL_RECODE_WINDOW_MINUTES`` minuti totali. Contano
+    le righe attive e quelle già ritirate. Senza minuto, partita o riga non si dice nulla.
+
+    Il legame si trasmette fra righe vicine: un gol corretto di un minuto per volta in tre giri
+    (53', 54', 55') è sempre lo stesso gol, anche se la prima e l'ultima riga distano due minuti
+    (la riga di mezzo, soppressa, non ha un suo avviso a cui appoggiarsi). Due gol veri a
+    minuti lontani non si toccano: il legame non salta una distanza maggiore della finestra."""
+    if event_id is None or fixture_id is None or minute is None:
+        return []
+    if scorer_id is None and assistant_id is None:
+        return []
+    statement = select(MatchEvent.id, MatchEvent.minute_elapsed, MatchEvent.minute_extra).where(
+        MatchEvent.fixture_id == fixture_id,
+        MatchEvent.id != event_id,
+        MatchEvent.scoring_kind.in_(_GOAL_KINDS),
+    )
+    if scorer_id is not None:
+        statement = statement.where(MatchEvent.athlete_id == scorer_id)
+    if assistant_id is not None:
+        statement = statement.where(MatchEvent.related_athlete_id == assistant_id)
+    candidates = [
+        (row_id, row_minute)
+        for row_id, elapsed, extra in session.execute(statement).all()
+        if (row_minute := total_minute(elapsed, extra)) is not None
+    ]
+    linked: dict[UUID, int] = {}
+    minutes = [minute]
+    grew = True
+    while grew:
+        grew = False
+        for row_id, row_minute in candidates:
+            if row_id not in linked and any(same_goal_minute(row_minute, m) for m in minutes):
+                linked[row_id] = row_minute
+                minutes.append(row_minute)
+                grew = True
+    return list(linked)
 
 
 def _round_homologated(session: Session, *, team_id: UUID, fixture_id: UUID | None) -> bool:
@@ -115,6 +190,8 @@ def _notify_owners(
     fixture_id: UUID | None = None,
     deep_link_fallback: str = "/turni",
     original_dedup_prefix: str | None = None,
+    original_extra_prefixes: Sequence[str] = (),
+    skip_dedup_prefixes: Sequence[str] = (),
 ) -> int:
     """Notifica ogni proprietario, con un deep link allo scontro H2H del
     destinatario (EP09-05 / TASK4): per squadre diverse la stessa fixture può
@@ -122,7 +199,9 @@ def _notify_owners(
     link va calcolato per destinatario e non una volta per l'evento.
 
     Con ``original_dedup_prefix`` (la notifica di annullamento) si avvisa solo chi aveva
-    ricevuto l'originale di quell'evento, e non chi ha il turno già omologato."""
+    ricevuto l'originale di quell'evento (o di una riga sorella, ``original_extra_prefixes``),
+    e non chi ha il turno già omologato. Con ``skip_dedup_prefixes`` si salta chi ha già
+    ricevuto l'avviso di una riga sorella (lo stesso gol ricodificato dal fornitore)."""
     athlete = session.get(Athlete, athlete_id)
     if athlete is None:
         return 0
@@ -131,12 +210,17 @@ def _notify_owners(
     sent = 0
     owners = _owners(session, athlete_id)
     if original_dedup_prefix is not None:
-        owners = _owners_with_original(session, owners, original_dedup_prefix)
+        owners = _owners_with_original(
+            session, owners, original_dedup_prefix, original_extra_prefixes
+        )
         owners = {
             team_id: user_id
             for team_id, user_id in owners.items()
             if not _round_homologated(session, team_id=team_id, fixture_id=fixture_id)
         }
+    if skip_dedup_prefixes:
+        already = _owners_with_notification(session, owners, skip_dedup_prefixes)
+        owners = {team_id: user_id for team_id, user_id in owners.items() if team_id not in already}
     for team_id, user_id in owners.items():
         team = session.get(FantasyTeam, team_id)
         team_name = getattr(team, "name", None)
@@ -182,6 +266,16 @@ def notify_match_event(session: Session, *, event: object, fixture_status: str |
     try:
         sent = 0
         if scoring_kind in _GOAL_KINDS:
+            total = total_minute(minute, getattr(event, "minute_extra", None))
+            # Lo stesso gol già avvisato con un'altra riga (ricodificata dal fornitore): chi
+            # ha già ricevuto quell'avviso non ne riceve un secondo.
+            same_goal_ids = _same_goal_event_ids(
+                session,
+                event_id=event_id,
+                fixture_id=fixture_id,
+                minute=total,
+                scorer_id=athlete_id,
+            )
             sent += _notify_owners(
                 session,
                 athlete_id=athlete_id,
@@ -190,9 +284,17 @@ def notify_match_event(session: Session, *, event: object, fixture_status: str |
                 params=base,
                 dedup_prefix=f"match_event:{event_id}",
                 fixture_id=fixture_id,
+                skip_dedup_prefixes=[f"match_event:{other}" for other in same_goal_ids],
             )
             if related_id is not None:
                 scorer = session.get(Athlete, athlete_id)
+                same_assist_ids = _same_goal_event_ids(
+                    session,
+                    event_id=event_id,
+                    fixture_id=fixture_id,
+                    minute=total,
+                    assistant_id=related_id,
+                )
                 sent += _notify_owners(
                     session,
                     athlete_id=related_id,
@@ -201,6 +303,9 @@ def notify_match_event(session: Session, *, event: object, fixture_status: str |
                     params={**base, "scorer": getattr(scorer, "canonical_name", None)},
                     dedup_prefix=f"match_event_assist:{event_id}",
                     fixture_id=fixture_id,
+                    skip_dedup_prefixes=[
+                        f"match_event_assist:{other}" for other in same_assist_ids
+                    ],
                 )
         elif event_type == "card" and ("red" in detail or "second yellow" in detail):
             sent += _notify_owners(
@@ -294,10 +399,18 @@ def notify_match_event_retracted(
     partita era già finita quando il gol è arrivato) o se il suo turno è già omologato.
     ``goal_still_valid`` / ``assist_still_valid``: lo stesso gol (o assist) c'è ancora con una
     chiave nuova del fornitore, cioè è stato solo corretto (minuto, assist), non annullato.
+    La sincronizzazione li passa entrambi veri quando trova il gol sostituto: se nella
+    correzione è cambiato l'assistente, chi aveva il vecchio non riceve «Assist annullato»
+    (scelta semplice e sicura: l'assist «cambia assistente», non è un annullamento), e chi ha il
+    nuovo ha già ricevuto il suo «Assist di…» alla comparsa della riga nuova.
+
+    «Aveva ricevuto l'originale» vale anche per le righe sorelle (lo stesso gol ricodificato,
+    ``GOAL_RECODE_WINDOW_MINUTES``): un gol avvisato con la riga A, ricodificato nella riga B e
+    poi davvero annullato, avvisa chi aveva ricevuto il «Gol di…» della riga A.
 
     Un solo avviso per evento e destinatario (``match_event_retracted:{evento}:{utente}:
-    {squadra}``, e ``…_assist``): se il gol torna valido e viene annullato di nuovo, non si
-    rimanda. Mai bloccante, come ``notify_match_event``.
+    {squadra}``, e ``…_assist``), e uno solo anche fra le righe sorelle: se il gol torna valido
+    e viene annullato di nuovo, non si rimanda. Mai bloccante, come ``notify_match_event``.
     """
     athlete_id = getattr(event, "athlete_id", None)
     event_id = getattr(event, "id", None)
@@ -317,9 +430,19 @@ def notify_match_event_retracted(
         **({"reason": reason} if reason else {}),
     }
 
+    total = total_minute(
+        getattr(event, "minute_elapsed", None), getattr(event, "minute_extra", None)
+    )
     try:
         sent = 0
         if not goal_still_valid:
+            same_goal_ids = _same_goal_event_ids(
+                session,
+                event_id=event_id,
+                fixture_id=fixture_id,
+                minute=total,
+                scorer_id=athlete_id,
+            )
             sent += _notify_owners(
                 session,
                 athlete_id=athlete_id,
@@ -329,9 +452,18 @@ def notify_match_event_retracted(
                 dedup_prefix=f"match_event_retracted:{event_id}",
                 fixture_id=fixture_id,
                 original_dedup_prefix=f"match_event:{event_id}",
+                original_extra_prefixes=[f"match_event:{other}" for other in same_goal_ids],
+                skip_dedup_prefixes=[f"match_event_retracted:{other}" for other in same_goal_ids],
             )
         if related_id is not None and not assist_still_valid:
             scorer = session.get(Athlete, athlete_id)
+            same_assist_ids = _same_goal_event_ids(
+                session,
+                event_id=event_id,
+                fixture_id=fixture_id,
+                minute=total,
+                assistant_id=related_id,
+            )
             sent += _notify_owners(
                 session,
                 athlete_id=related_id,
@@ -341,6 +473,12 @@ def notify_match_event_retracted(
                 dedup_prefix=f"match_event_retracted_assist:{event_id}",
                 fixture_id=fixture_id,
                 original_dedup_prefix=f"match_event_assist:{event_id}",
+                original_extra_prefixes=[
+                    f"match_event_assist:{other}" for other in same_assist_ids
+                ],
+                skip_dedup_prefixes=[
+                    f"match_event_retracted_assist:{other}" for other in same_assist_ids
+                ],
             )
         return sent
     except Exception:
