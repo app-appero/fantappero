@@ -664,6 +664,16 @@ def retract_missing_scoring_events(
             )
 
 
+def _notify_official_lineups(session: Session, fixture: Fixture) -> None:
+    """«Formazioni ufficiali» a chi ha in rosa calciatori della partita (mai bloccante)."""
+    try:
+        from notifications.match_events import notify_official_lineups
+
+        notify_official_lineups(session, fixture=fixture)
+    except Exception:
+        logger.warning("official_lineups_notification_failed", exc_info=True)
+
+
 def upsert_official_lineup(
     session: Session,
     *,
@@ -883,11 +893,16 @@ def sync_fixture_details(
 
     if lineups_envelope is not None:
         _maybe_store_snapshot(session, lineups_envelope, c, store_snapshots=store_snapshots)
+        lineups_created_before = c.lineups_created
         for mapped in map_official_lineups(
             lineups_envelope,
             fixture_provider_id=fixture.provider_id,
         ):
             upsert_official_lineup(session, fixture=fixture, mapped=mapped, counters=c)
+        # «Formazioni ufficiali»: solo alla comparsa di una formazione, non a ogni giro che la
+        # rilegge (e una correzione del fornitore, che non crea righe, non rimanda nulla).
+        if c.lineups_created > lineups_created_before:
+            _notify_official_lineups(session, fixture)
 
     if players_envelope is not None:
         _maybe_store_snapshot(session, players_envelope, c, store_snapshots=store_snapshots)

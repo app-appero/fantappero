@@ -17,10 +17,15 @@ assistente) a non più di ``GOAL_RECODE_WINDOW_MINUTES`` minuti, anche se quella
 ritirata. Le stesse righe «sorelle» contano anche per «aveva ricevuto l'originale»: un gol
 ricodificato e poi annullato dal VAR avvisa chi aveva ricevuto il «Gol di…» della riga vecchia.
 Due gol veri dello stesso giocatore, a minuti lontani, restano due avvisi.
+
+``notify_official_lineups`` manda «Formazioni ufficiali» (29/11): quando escono le formazioni
+ufficiali di una partita, chi ha in rosa calciatori delle due squadre riceve un solo avviso per
+squadra fantasy, con i suoi calciatori divisi in titolari, panchina e non convocati.
 """
 
 from __future__ import annotations
 
+from collections import defaultdict
 from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
@@ -37,9 +42,9 @@ from notifications.models import Notification
 from notifications.recipients import user_ids_for_teams
 from notifications.service import NotificationService
 from observability.logging import get_logger
-from sports_data.fixtures.models import MatchEvent
+from sports_data.fixtures.models import Fixture, MatchEvent, OfficialLineup, OfficialLineupEntry
 from sports_data.normalization.keys import same_goal_minute, total_minute
-from sports_data.roster.models import Athlete
+from sports_data.roster.models import Athlete, SquadMembership
 
 logger = get_logger(__name__)
 
@@ -511,4 +516,130 @@ def notify_availability(session: Session, *, availability: object) -> int:
         )
     except Exception:
         logger.warning("availability_notification_failed", exc_info=True)
+        return 0
+
+
+#: Prefisso del codice anti-duplicato: ``lineups_official:{partita}:{utente}:{squadra}``.
+_LINEUPS_DEDUP_PREFIX = "lineups_official"
+
+
+def _official_lineup_roles(session: Session, fixture: Fixture) -> dict[UUID, str] | None:
+    """``athlete_id -> "starter" | "bench"`` dalle formazioni ufficiali della partita.
+
+    ``None`` se non ci sono ancora le formazioni di tutte e due le squadre (ognuna con almeno un
+    titolare): il «non convocato» ha senso solo quando si conoscono entrambe."""
+    rows = session.execute(
+        select(
+            OfficialLineup.club_id,
+            OfficialLineupEntry.athlete_id,
+            OfficialLineupEntry.is_starter,
+        )
+        .join(OfficialLineupEntry, OfficialLineupEntry.lineup_id == OfficialLineup.id)
+        .where(OfficialLineup.fixture_id == fixture.id)
+    ).all()
+    clubs_with_starters = {club_id for club_id, _, is_starter in rows if is_starter}
+    if not {fixture.home_club_id, fixture.away_club_id} <= clubs_with_starters:
+        return None
+    roles: dict[UUID, str] = {}
+    for _, athlete_id, is_starter in rows:
+        if athlete_id is not None:
+            roles[athlete_id] = "starter" if is_starter else "bench"
+    return roles
+
+
+def _names_with_role(
+    mine: set[UUID], roles: dict[UUID, str], names: dict[UUID, str], role: str | None
+) -> list[str]:
+    """I nomi (in ordine alfabetico) dei calciatori ``mine`` con quel ruolo nella formazione
+    ufficiale; ``None`` = in nessuna formazione (non convocati)."""
+    return sorted(
+        (names[athlete_id] for athlete_id in mine if roles.get(athlete_id) == role),
+        key=str.casefold,
+    )
+
+
+def notify_official_lineups(session: Session, *, fixture: Fixture) -> int:
+    """Chiamata quando la sincronizzazione crea la formazione ufficiale di una squadra della
+    partita (giro «Pre-partita»). Ritorna le notifiche create.
+
+    Parte solo quando ci sono le formazioni di tutte e due le squadre: se ne esce una sola, si
+    aspetta l'altra (la sincronizzazione richiama questa funzione alla comparsa della seconda).
+    Ogni utente e squadra fantasy che ha in rosa almeno un calciatore delle due squadre riceve UNA
+    notifica per partita (``lineups_official:{partita}:{utente}:{squadra}``): se il fornitore
+    corregge una formazione dopo, non si rimanda. Il calciatore è «titolare» o «in panchina» se sta
+    nella formazione ufficiale, «non convocato» se è nella rosa reale di una delle due squadre
+    (appartenenza attiva nella stagione della partita) ma in nessuna formazione.
+
+    Non per partite già finite; non a chi ha già omologato il turno che comprende la partita; solo a
+    chi ha il calciatore in rosa adesso. Mai bloccante, come le altre notifiche di partita."""
+    if fixture.status_short in FINISHED_STATUSES:
+        return 0
+    try:
+        roles = _official_lineup_roles(session, fixture)
+        if roles is None:
+            return 0
+        squad_ids = set(
+            session.scalars(
+                select(SquadMembership.athlete_id).where(
+                    SquadMembership.club_id.in_([fixture.home_club_id, fixture.away_club_id]),
+                    SquadMembership.sport_season_id == fixture.sport_season_id,
+                    SquadMembership.is_active.is_(True),
+                    SquadMembership.ended_at.is_(None),
+                )
+            ).all()
+        )
+        candidates = set(roles) | squad_ids
+        if not candidates:
+            return 0
+        athletes_by_team: dict[UUID, set[UUID]] = defaultdict(set)
+        for team_id, athlete_id in session.execute(
+            select(FantasyRosterSlot.fantasy_team_id, FantasyRosterSlot.athlete_id).where(
+                FantasyRosterSlot.athlete_id.in_(candidates)
+            )
+        ).all():
+            athletes_by_team[team_id].add(athlete_id)
+        owners = user_ids_for_teams(session, athletes_by_team)
+        if not owners:
+            return 0
+        rostered_ids: set[UUID] = set().union(*athletes_by_team.values())
+        names: dict[UUID, str] = {
+            athlete_id: name
+            for athlete_id, name in session.execute(
+                select(Athlete.id, Athlete.canonical_name).where(Athlete.id.in_(rostered_ids))
+            ).all()
+        }
+        fixture_label = f"{fixture.home_club.name}–{fixture.away_club.name}"
+        service = NotificationService(session)
+        sent = 0
+        for team_id, user_id in owners.items():
+            if _round_homologated(session, team_id=team_id, fixture_id=fixture.id):
+                continue
+            mine = athletes_by_team[team_id]
+            team = session.get(FantasyTeam, team_id)
+            team_name = getattr(team, "name", None)
+            league_id = getattr(team, "league_id", None)
+            params: dict[str, object] = {
+                "fixture_label": fixture_label,
+                "starters": _names_with_role(mine, roles, names, "starter"),
+                "bench": _names_with_role(mine, roles, names, "bench"),
+                "absent": _names_with_role(mine, roles, names, None),
+                **({"team_name": team_name} if team_name else {}),
+                **(league_params(session, league_id) if league_id else {}),
+                "deep_link": resolve_matchup_deep_link(
+                    session, team_id=team_id, fixture_id=fixture.id, fallback="/turni"
+                ),
+            }
+            with session.begin_nested():
+                _, created = service.create_notification(
+                    user_id=user_id,
+                    category=NotificationCategory.RISULTATI,
+                    template_key="risultati.formazioni_ufficiali",
+                    template_version=1,
+                    params=params,
+                    dedup_key=f"{_LINEUPS_DEDUP_PREFIX}:{fixture.id}:{user_id}:{team_id}",
+                )
+            sent += 1 if created else 0
+        return sent
+    except Exception:
+        logger.warning("official_lineups_notification_failed", exc_info=True)
         return 0

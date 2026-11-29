@@ -621,3 +621,78 @@ def test_nuova_versione_dell_app_con_il_link_di_download() -> None:
     )
     assert plain.title == "È disponibile la versione 1.4.1 dell'app"
     assert plain.body == "Apri la notifica per scaricare l'aggiornamento."
+
+
+# -- «Formazioni ufficiali» (29/11) ---------------------------------------------------------------
+
+
+def test_formazioni_ufficiali_text_with_the_three_groups() -> None:
+    content = render_notification(
+        "risultati.formazioni_ufficiali",
+        1,
+        {
+            "fixture_label": "Inter–Genoa",
+            "team_name": "Giulia United",
+            "starters": ["L. Esposito", "M. Ricci"],
+            "bench": ["A. Neri"],
+            "absent": ["G. Conti"],
+        },
+    )
+    assert content.title == "Formazioni ufficiali: Inter–Genoa"
+    assert content.body == (
+        "Nel tuo Giulia United: titolari L. Esposito, M. Ricci · panchina A. Neri · "
+        "non convocato G. Conti."
+    )
+    assert content.deep_link == "/turni"
+
+
+def test_formazioni_ufficiali_omits_empty_groups_and_uses_singular_and_plural() -> None:
+    only_bench = render_notification(
+        "risultati.formazioni_ufficiali",
+        1,
+        {"fixture_label": "Inter–Genoa", "team_name": "T", "bench": ["A", "B"]},
+    )
+    assert only_bench.body == "Nel tuo T: panchina A, B."
+    single_starter = render_notification(
+        "risultati.formazioni_ufficiali",
+        1,
+        {"fixture_label": "Inter–Genoa", "team_name": "T", "starters": ["A"], "absent": ["B", "C"]},
+    )
+    assert single_starter.body == "Nel tuo T: titolare A · non convocati B, C."
+    no_names = render_notification("risultati.formazioni_ufficiali", 1, {"team_name": "T"})
+    assert no_names.title == "Formazioni ufficiali"
+    assert no_names.body == "Sono uscite le formazioni ufficiali."
+
+
+def test_formazioni_ufficiali_cuts_each_group_to_five_names() -> None:
+    names = [f"Giocatore {letter}" for letter in "ABCDEFGH"]
+    content = render_notification(
+        "risultati.formazioni_ufficiali",
+        1,
+        {
+            "fixture_label": "Inter–Genoa",
+            "team_name": "T",
+            "starters": names[:6],  # sei nomi: cinque più «e un altro»
+            "bench": names,  # otto nomi: cinque più «e altri 3»
+        },
+    )
+    assert content.body == (
+        "Nel tuo T: titolari Giocatore A, Giocatore B, Giocatore C, Giocatore D, Giocatore E "
+        "e un altro · panchina Giocatore A, Giocatore B, Giocatore C, Giocatore D, Giocatore E "
+        "e altri 3."
+    )
+
+
+def test_formazioni_ufficiali_link_goes_to_the_matchup_of_the_team() -> None:
+    content = render_notification(
+        "risultati.formazioni_ufficiali",
+        1,
+        {
+            "fixture_label": "Inter–Genoa",
+            "starters": ["A"],
+            "deep_link": "/turni/scontro/slot-9",
+            "league_id": "lega-x",
+        },
+    )
+    assert content.body == "Nella tua squadra: titolare A."
+    assert content.deep_link == "/turni/scontro/slot-9?lega=lega-x"

@@ -18,6 +18,7 @@ const EVENT_GLYPH: Record<string, string> = {
   "calciatori.sostituzione": "🔁",
   "calciatori.infortunio": "🩹",
   "calciatori.squalifica": "⛔",
+  "calciatori.formazioni_ufficiali": "📋",
   "sistema.scambi": "⇄",
   "sistema.asta": "🔨",
   "sistema.formazione": "⏰",

@@ -8,6 +8,18 @@ test("eventi dei giocatori", () => {
   assert.equal(notificationKind({ title: "Esce Leao, entra Chiesa", category: "risultati" }).group, "giocatori");
 });
 
+test("«Formazioni ufficiali» e «Infortunio» dalle probabili formazioni stanno con i giocatori", () => {
+  // Titoli di risultati.formazioni_ufficiali e risultati.infortunio v3 (backend/src/notifications/templates.py).
+  assert.deepEqual(
+    notificationKind({ title: "Formazioni ufficiali: Inter–Genoa", category: "risultati" }),
+    { group: "giocatori", glyph: "📋" },
+  );
+  assert.deepEqual(notificationKind({ title: "Infortunio per A. Neri", category: "risultati" }), {
+    group: "giocatori",
+    glyph: "🩹",
+  });
+});
+
 test("scambi, asta e formazione", () => {
   assert.equal(notificationKind({ title: "Giulia United ti propone uno scambio", category: "mercato" }).group, "scambi");
   assert.equal(notificationKind({ title: "Sei stato sorpassato su Y. Diouf", category: "mercato" }).group, "asta");

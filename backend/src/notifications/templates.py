@@ -669,6 +669,40 @@ def _render_risultati_squalifica_v2(params: NotificationParams) -> NotificationC
     )
 
 
+#: Quanti nomi per gruppo nel testo delle formazioni ufficiali, poi «e altri N».
+_LINEUP_NAMES_PER_GROUP = 5
+
+
+def _lineup_group(one: str, many: str, names: object) -> str:
+    """«titolari A, B, C» (al massimo 5 nomi, poi «e altri N»); vuoto se non ci sono nomi."""
+    if not isinstance(names, list) or not names:
+        return ""
+    shown = ", ".join(str(name) for name in names[:_LINEUP_NAMES_PER_GROUP])
+    hidden = len(names) - _LINEUP_NAMES_PER_GROUP
+    if hidden > 0:
+        shown += " e un altro" if hidden == 1 else f" e altri {hidden}"
+    return f"{one if len(names) == 1 else many} {shown}"
+
+
+@register_template("risultati.formazioni_ufficiali", 1)
+def _render_risultati_formazioni_ufficiali(params: NotificationParams) -> NotificationContent:
+    """«Formazioni ufficiali: Inter–Genoa» · «Nel tuo Rossi FC: titolari A, B · panchina C ·
+    non convocato D.» Solo i calciatori del destinatario, i gruppi vuoti non si scrivono."""
+    match = params.get("fixture_label")
+    team = params.get("team_name")
+    groups = _join(
+        _lineup_group("titolare", "titolari", params.get("starters")),
+        _lineup_group("panchina", "panchina", params.get("bench")),
+        _lineup_group("non convocato", "non convocati", params.get("absent")),
+    )
+    lead = f"Nel tuo {team}" if team else "Nella tua squadra"
+    return NotificationContent(
+        title=f"Formazioni ufficiali: {match}" if match else "Formazioni ufficiali",
+        body=f"{lead}: {groups}." if groups else "Sono uscite le formazioni ufficiali.",
+        deep_link=_resolved_deep_link(params, "/turni"),
+    )
+
+
 def _credits(value: object) -> str:
     return f"{value} cr." if value else ""
 

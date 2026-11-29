@@ -89,6 +89,19 @@ SAMPLES: tuple[SampleNotification, ...] = (
         {"player": "Acerbi", "team_name": "La tua squadra"},
     ),
     SampleNotification(
+        "formazioni-ufficiali",
+        NotificationCategory.RISULTATI,
+        "risultati.formazioni_ufficiali",
+        1,
+        {
+            "fixture_label": "Inter–Genoa",
+            "team_name": "La tua squadra",
+            "starters": ["L. Esposito", "M. Ricci"],
+            "bench": ["A. Neri"],
+            "absent": ["G. Conti"],
+        },
+    ),
+    SampleNotification(
         "scambio-proposta",
         NotificationCategory.MERCATO,
         "mercato.scambio",
