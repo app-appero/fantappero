@@ -298,6 +298,27 @@ Entrambi condividono la stessa query dei kickoff reali per atleta
 `FantasyLineupService._athlete_kickoffs` apposta per essere riusabile da un
 job periodico senza un `LeagueAccess` autenticato).
 
+### Chi riposa nel turno non riceve questi avvisi (29/11)
+
+Nelle leghe con un numero dispari di squadre ogni turno una squadra riposa: ha il riposo
+(bye) del calendario H2H nella giornata ospitata dal turno, quindi nessuno scontro da giocare
+e nessuna formazione da preparare. Decisione di Rosario: non riceve **«Turno aperto»**
+(`turni.aperto`, `notifications.league_events.notify_turn_opened`, anche dal giro orario
+`notify_turns_locking_soon`) né **«Scadenza formazione in arrivo»** (`formazione.scadenza_turno`,
+`LineupReminderService`). «Blocco formazione in arrivo» (`formazione.blocco_imminente`) la
+escludeva già dal 21/11: ora le tre notifiche di formazione seguono la stessa regola, tutte con
+`leagues.calendar_round_mapping.resting_membership_ids`.
+
+- L'esclusione è **per lega e per turno**: chi riposa in una lega e gioca in un'altra riceve
+  l'avviso dell'altra; chi riposa solo in un turno successivo riceve l'avviso di questo.
+- Senza calendario H2H, o con un turno che non ospita nessuna giornata, non riposa nessuno:
+  tutti ricevono l'avviso come prima.
+- **Non** cambia per gli avvisi sui risultati: «Turno omologato» e «Correzione del turno»
+  (`risultati.omologazione`, `risultati.correzione`) arrivano a tutta la lega, chi riposa
+  compreso (riguardano la classifica, non una formazione da salvare). Anche gli avvisi dal vivo
+  sui calciatori in rosa (gol, assist, cartellini, infortuni) restano a chi ha il calciatore:
+  se un domani si volesse escludere chi riposa anche lì sarebbe una decisione a parte.
+
 ### Variabili
 
 | Variabile | Dove | Effetto |
