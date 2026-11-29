@@ -8,7 +8,7 @@ from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import Session
 
 import database.models  # noqa: F401 — register ORM mappers
@@ -444,6 +444,11 @@ _NOTIFIED_GOAL_KINDS = frozenset(
 )
 
 
+#: Righe che contano come «un gol» di un calciatore per il ripiego del Var per squadra.
+_GOAL_ROW_KINDS = frozenset({*_NOTIFIED_GOAL_KINDS, ScoringEventKind.OWN_GOAL.value})
+_GOAL_ROW_DETAILS = frozenset({"normal goal", "penalty", "own goal"})
+
+
 @dataclass(frozen=True)
 class FreshGoal:
     """Un gol che il fornitore dà adesso: chi, con quale assist, a che minuto. Serve a
@@ -547,6 +552,29 @@ def _notify_retracted_goal(
         )
     except Exception:
         logger.warning("retracted_goal_notification_failed", exc_info=True)
+
+
+def _goal_scorer_provider_ids(session: Session, fixture_id: UUID) -> frozenset[int]:
+    """Provider id dei calciatori che hanno (avuto) una riga gol in questa partita, attiva o
+    ritirata: righe di punteggio (gol, rigore segnato, autogol) e righe di cronologia «Goal»
+    con un gol vero (non il rigore sbagliato)."""
+    return frozenset(
+        session.scalars(
+            select(MatchEvent.athlete_provider_id)
+            .where(
+                MatchEvent.fixture_id == fixture_id,
+                MatchEvent.athlete_provider_id.is_not(None),
+                or_(
+                    MatchEvent.scoring_kind.in_(_GOAL_ROW_KINDS),
+                    and_(
+                        MatchEvent.event_type == "Goal",
+                        func.lower(MatchEvent.event_detail).in_(_GOAL_ROW_DETAILS),
+                    ),
+                ),
+            )
+            .distinct()
+        ).all()
+    )
 
 
 def _active_scoring_keys(session: Session, fixture_id: UUID) -> set[str]:
@@ -816,6 +844,14 @@ def sync_fixture_details(
     c = result.counters
     events_payload: dict[str, Any] | None = None
     players_payload: dict[str, Any] | None = None
+    # Chi ha (avuto) un gol in questa partita nelle righe già salvate, prima di scrivere altro: il
+    # Var che nomina uno di loro parla del suo gol, anche se non è più negli eventi, e non deve
+    # annullare il gol di un altro calciatore della squadra (Inter–Genoa, 29/11).
+    known_scorer_ids = (
+        _goal_scorer_provider_ids(session, fixture.id)
+        if events_envelope is not None
+        else frozenset()
+    )
 
     if events_envelope is not None:
         _maybe_store_snapshot(session, events_envelope, c, store_snapshots=store_snapshots)
@@ -828,7 +864,9 @@ def sync_fixture_details(
         # attivo in cronologia: non va scritto, e se c'era già si ritira qui sotto.
         timeline_envelope = replace(
             events_envelope,
-            response=without_disallowed_goals(events_envelope.response),
+            response=without_disallowed_goals(
+                events_envelope.response, known_scorer_ids=known_scorer_ids
+            ),
         )
         for mapped in map_match_events(
             timeline_envelope,
@@ -868,6 +906,7 @@ def sync_fixture_details(
             fixture_id=fixture.provider_id,
             events_payload=events_payload,
             players_payload=players_payload,
+            known_scorer_ids=known_scorer_ids,
         )
         scoring_seen: set[str] = set()
         active_before = _active_scoring_keys(session, fixture.id)

@@ -1050,3 +1050,120 @@ def test_var_cancelled_goal_is_announced_even_if_the_same_player_scores_again_ri
     (note,) = _notes(db_session, scorer, GOAL_RETRACTED)
     assert "(fuorigioco)" in note.body
     assert _count(db_session, scorer, GOAL) == 2
+
+
+# -- Il Var che nomina un calciatore il cui gol è già sparito non annulla il gol di un compagno --
+#
+# Inter–Genoa (28/11): Dimarco segna e il gol viene annullato, Thuram fa una doppietta. Se il
+# gol di Dimarco è già sparito dagli eventi e resta solo il Var che nomina Dimarco, il ripiego
+# «stessa squadra» annullava il gol valido di Thuram segnato pochi minuti prima: «Gol annullato»
+# sbagliato e bonus tolto. Ora il ripiego scatta solo se il calciatore nominato non ha nessun gol
+# in quella partita (righe già salvate, attive o ritirate) e c'è un solo gol candidato.
+
+
+def _bonus_goals(db_session: Session) -> dict[int, int]:
+    from fantasy_ratings.mapping import event_bonus_counts
+
+    db_session.expire_all()
+    return dict(event_bonus_counts(db_session.scalars(select(MatchEvent)).all()).goals)
+
+
+@pytest.mark.parametrize(
+    "dimarco_already_retracted", [False, True], ids=["stesso giro", "già ritirato"]
+)
+def test_var_naming_a_player_whose_goal_is_gone_does_not_cancel_the_goal_of_a_team_mate(
+    client: TestClient,
+    db_session: Session,
+    competition_ids: list[str],
+    athletes: dict[int, Athlete],
+    dimarco_already_retracted: bool,
+) -> None:
+    """Thuram (Antonio) segna al 38', il gol di Dimarco (Aguerd, 40') è già sparito dagli eventi
+    e il Var del 41' nomina Dimarco: nessun annullamento per Thuram, né avviso né bonus tolto."""
+    _seed_catalog(db_session)
+    suffix = "retracted" if dimarco_already_retracted else "same"
+    thuram_owner = _owner(
+        client, db_session, competition_ids, f"fb-thuram-{suffix}@example.com", [athletes[ANTONIO]]
+    )
+    dimarco_owner = _owner(
+        client, db_session, competition_ids, f"fb-dimarco-{suffix}@example.com", [athletes[AGUERD]]
+    )
+    assistant = _owner(
+        client,
+        db_session,
+        competition_ids,
+        f"fb-assist-{suffix}@example.com",
+        [athletes[WARD_PROWSE]],
+    )
+
+    _sync(db_session, events=_feed(_antonio(38), _aguerd(40)))
+    assert _count(db_session, thuram_owner, GOAL) == 1
+    assert _count(db_session, dimarco_owner, GOAL) == 1
+    if dimarco_already_retracted:
+        # Il gol di Dimarco sparisce dagli eventi (e il suo avviso di annullamento parte).
+        _sync(db_session, events=_feed(_antonio(38)))
+        assert _count(db_session, dimarco_owner, GOAL_RETRACTED) == 1
+
+    # Resta solo il Var che nomina Dimarco.
+    _sync(db_session, events=_feed(_antonio(38), _var_row(41, AGUERD, "N. Aguerd")))
+    _sync(db_session, events=_feed(_antonio(38), _var_row(41, AGUERD, "N. Aguerd")))
+
+    # Thuram: nessun «Gol annullato», il gol (e l'assist) c'è ancora e il bonus è intatto.
+    assert _notes(db_session, thuram_owner, GOAL_RETRACTED) == []
+    (assist_note,) = _notes(db_session, assistant, ASSIST_RETRACTED)
+    assert "sul gol di Nayef Aguerd" in assist_note.body
+    thuram_rows = db_session.scalars(
+        select(MatchEvent).where(
+            MatchEvent.athlete_provider_id == ANTONIO, MatchEvent.event_type == "Goal"
+        )
+    ).all()
+    assert thuram_rows and all(row.is_active for row in thuram_rows)
+    assert _bonus_goals(db_session).get(ANTONIO) == 1
+    assert AGUERD not in _bonus_goals(db_session)
+    # Dimarco: il suo gol annullato avvisa una volta sola.
+    assert _count(db_session, dimarco_owner, GOAL_RETRACTED) == 1
+
+
+def test_var_naming_a_player_without_goals_and_two_team_goals_cancels_nothing(
+    client: TestClient,
+    db_session: Session,
+    competition_ids: list[str],
+    athletes: dict[int, Athlete],
+) -> None:
+    """Il Var nomina Fornals, che non ha nessun gol, e nella finestra ci sono due gol della
+    squadra: ambiguo, non si indovina. Prima si annullava il più vicino al Var."""
+    _seed_catalog(db_session)
+    both = _owner(
+        client,
+        db_session,
+        competition_ids,
+        "fb-two-both@example.com",
+        [athletes[ANTONIO], athletes[AGUERD]],
+    )
+    feed = _feed(_antonio(38), _aguerd(40), _var_row(41, FORNALS, "P. Fornals"))
+    _sync(db_session, events=_feed(_antonio(38), _aguerd(40)))
+    _sync(db_session, events=feed)
+    _sync(db_session, events=feed)
+
+    assert _retraction_count(db_session, [both]) == 0
+    assert _bonus_goals(db_session) == {ANTONIO: 1, AGUERD: 1}
+
+
+def test_var_naming_a_player_without_goals_with_a_single_team_goal_still_cancels_it(
+    client: TestClient,
+    db_session: Session,
+    competition_ids: list[str],
+    athletes: dict[int, Athlete],
+) -> None:
+    """Il ripiego «stessa squadra» resta per il caso sicuro: il Var nomina un calciatore senza
+    gol (qui Fornals) e nella finestra c'è un solo gol della squadra."""
+    _seed_catalog(db_session)
+    scorer = _owner(
+        client, db_session, competition_ids, "fb-single@example.com", [athletes[ANTONIO]]
+    )
+    _sync(db_session, events=_feed(_antonio(53)))
+    _sync(db_session, events=_feed(_antonio(53), _var_row(54, FORNALS, "P. Fornals")))
+
+    (note,) = _notes(db_session, scorer, GOAL_RETRACTED)
+    assert "Michail Antonio" in note.body
+    assert ANTONIO not in _bonus_goals(db_session)

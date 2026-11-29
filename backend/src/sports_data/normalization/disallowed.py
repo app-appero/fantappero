@@ -13,15 +13,23 @@ così non diventa né riga di cronologia attiva né evento di punteggio (gol,
 assist, rigore segnato, autogol). Se il ``Var`` sparisce, o lo segue un
 ``"Goal confirmed"`` sullo stesso gol, il gol torna.
 
-Abbinamento prudente: stesso calciatore (o, se manca, stessa squadra), il gol
-non dopo il ``Var`` e al massimo ``VAR_WINDOW_MINUTES`` prima. Senza un gol
-abbinabile non si toglie nulla: meglio un bonus in più segnalato dalle
-statistiche che un gol vero cancellato per errore.
+Abbinamento prudente: stesso calciatore, il gol non dopo il ``Var`` e al massimo
+``VAR_WINDOW_MINUTES`` prima. Senza un gol abbinabile non si toglie nulla: meglio un bonus in
+più segnalato dalle statistiche che un gol vero cancellato per errore (e un gol sparito dal
+fornitore senza un ``Var`` abbinabile lo ritira comunque ``retract_missing_scoring_events``).
+
+Il ripiego «stessa squadra» è più stretto ancora (29/11, Inter–Genoa: il ``Var`` nominava
+Dimarco, il cui gol era già sparito dagli eventi, e annullava il gol valido di Thuram segnato
+pochi minuti prima). Scatta solo se (a) il calciatore nominato dal ``Var`` non ha nessun gol in
+quella partita (né negli eventi di adesso né nelle righe già salvate, attive o ritirate:
+``known_scorer_ids``), perché se ce l'ha il ``Var`` parla del suo gol, anche se non c'è più; e
+(b) nella finestra c'è UN SOLO gol della squadra: con due o più candidati non si indovina.
+Un ``Var`` senza calciatore segue solo la regola (b).
 """
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from typing import Any
 
 VAR_WINDOW_MINUTES = 5
@@ -72,13 +80,26 @@ def is_goal_confirmed_var(row: Mapping[str, Any]) -> bool:
     return _text(row.get("type")) == "var" and _text(row.get("detail")).startswith("goal confirmed")
 
 
-def disallowed_goal_indexes(raw_events: Sequence[Any]) -> set[int]:
-    """Posizioni (in ``raw_events``) dei gol annullati da un evento ``Var``."""
+def disallowed_goal_indexes(
+    raw_events: Sequence[Any], *, known_scorer_ids: Collection[int] = ()
+) -> set[int]:
+    """Posizioni (in ``raw_events``) dei gol annullati da un evento ``Var``.
+
+    ``known_scorer_ids``: provider id dei calciatori che hanno (avuto) un gol in questa
+    partita nelle righe già salvate, attive o ritirate (lo dà ``fixtures.sync``). Insieme ai
+    gol degli eventi passati qui serve a non usare il ripiego «stessa squadra» quando il ``Var``
+    nomina un calciatore il cui gol è già sparito dagli eventi.
+    """
     goals: list[tuple[int, int, int | None, int | None]] = []
     vars_: list[tuple[int, int, bool, int | None, int | None]] = []
+    scorers: set[int] = {int(player) for player in known_scorer_ids}
     for index, row in enumerate(raw_events):
         if not isinstance(row, Mapping):
             continue
+        if is_goal_event(row):
+            scorer = _nested_id(row, "player")
+            if scorer is not None:
+                scorers.add(scorer)
         minute = _minute(row)
         if minute is None:
             continue
@@ -107,7 +128,17 @@ def disallowed_goal_indexes(raw_events: Sequence[Any]) -> set[int]:
         by_team = [
             g for g in in_window if var_team is not None and g[3] is not None and g[3] == var_team
         ]
-        matches = by_player or by_team
+        if by_player:
+            matches = by_player
+        elif not cancels:
+            # «Goal confirmed»: rimette un gol già annullato, il ripiego per squadra resta com'era.
+            matches = by_team
+        elif (var_player is None or var_player not in scorers) and len(by_team) == 1:
+            # Annullamento: ripiego per squadra solo se il calciatore nominato non ha un gol suo
+            # (il suo gol sarebbe già sparito) e il candidato è uno solo.
+            matches = by_team
+        else:
+            matches = []
         if not matches:
             continue
         # Il gol più vicino al VAR (l'ultimo prima), a parità il primo in elenco.
@@ -204,9 +235,11 @@ def goal_cancelled_by_var_of_player(
     return False
 
 
-def without_disallowed_goals(raw_events: Sequence[Any]) -> list[Any]:
+def without_disallowed_goals(
+    raw_events: Sequence[Any], *, known_scorer_ids: Collection[int] = ()
+) -> list[Any]:
     """Gli eventi senza i gol annullati dal VAR (gli eventi ``Var`` restano)."""
-    cancelled = disallowed_goal_indexes(raw_events)
+    cancelled = disallowed_goal_indexes(raw_events, known_scorer_ids=known_scorer_ids)
     if not cancelled:
         return list(raw_events)
     return [row for index, row in enumerate(raw_events) if index not in cancelled]
