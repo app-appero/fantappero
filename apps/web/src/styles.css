@@ -4503,6 +4503,12 @@ h2 {
 .fa-mrow__chip--in { background: rgba(52, 211, 153, 0.15); color: #9ff0cb; }
 .fa-mrow__chip--out { background: rgba(239, 68, 68, 0.2); color: #ffc2ca; }
 .fa-mrow__chip--gone { background: rgba(156, 163, 175, 0.2); color: #d1d5db; }
+/* Tema chiaro: i colori chiari sopra sono per il tema scuro; su fondo chiaro le pillole erano quasi
+   illeggibili (QA 29/11, «Infortunio» 1,25:1). Testi scuri, almeno 4,5:1 (6,3 o più). */
+[data-color-scheme="light"] .fa-mrow__chip { color: #1f2937; }
+[data-color-scheme="light"] .fa-mrow__chip--in { color: #065f46; }
+[data-color-scheme="light"] .fa-mrow__chip--out { color: #7f1d1d; }
+[data-color-scheme="light"] .fa-mrow__chip--gone { color: #374151; }
 .fa-mlist .fa-mrow__team { opacity: 0.85; }
 
 /* Turni europei: tab dei campionati scorrevoli in orizzontale */

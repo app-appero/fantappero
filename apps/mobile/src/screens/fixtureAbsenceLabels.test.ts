@@ -30,3 +30,11 @@ describe("Scheda «Partita» nell'app: assenze in italiano (QA 29/11)", () => {
     assert.doesNotMatch(SCREEN, /susp \? "Squalifica" : "Infortunio"/);
   });
 });
+
+describe("Scheda «Partita» nell'app: pillola leggibile nel tema chiaro (QA 29/11)", () => {
+  it("il testo della pillola segue il tema e non è bianco fisso", () => {
+    const chip = SCREEN.match(/chip: \{[^}]*\}/s)?.[0] ?? "";
+    assert.match(chip, /color: colors\.foreground/);
+    assert.doesNotMatch(chip, /color: "#ffffff"/);
+  });
+});
