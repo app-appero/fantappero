@@ -154,6 +154,30 @@ valido e viene annullato di nuovo, **non** si rimanda (limite accettato), e non 
   altro subito dopo, l'annullamento parte;
 - una risposta vuota del fornitore non ritira nulla (già così), quindi non avvisa.
 
+## Quale gol annulla un Var (`normalization/disallowed.py`, 29/11)
+
+Un evento `Var` «Goal Disallowed - …» / «Goal cancelled» toglie un gol dagli eventi prima del
+punteggio e, se il gol era già stato salvato, la sincronizzazione lo ritira e parte «Gol
+annullato». Quale gol toglie, in ordine:
+
+1. **Stesso calciatore.** Un gol del calciatore nominato dal Var, non dopo il Var e al massimo
+   5 minuti prima (`VAR_WINDOW_MINUTES`); fra più gol dello stesso calciatore, il più vicino.
+2. **Ripiego «stessa squadra»** (più stretto dal 29/11). Scatta solo se (a) il calciatore
+   nominato dal Var non ha **nessun** gol in quella partita, né negli eventi di adesso né nelle
+   righe già salvate, attive o ritirate (`known_scorer_ids`, letti da `sync_fixture_details`):
+   se ce l'ha, il Var parla del suo gol, anche se non è più negli eventi; **e** (b) nella
+   finestra c'è **un solo** gol della squadra. Con due o più candidati non si annulla niente
+   (ambiguo). Un Var senza calciatore segue solo la regola (b).
+3. Niente gol abbinabile: non si toglie nulla. Il fornitore di solito toglie comunque il gol
+   dagli eventi, e `retract_missing_scoring_events` lo ritira alla sincronizzazione dopo.
+
+Perché: Inter–Genoa del 28/11. Il Var nominava Dimarco, il cui gol era già sparito dagli eventi,
+e il ripiego «stessa squadra» annullava il gol valido di Thuram segnato 3 minuti prima («Gol
+annullato» sbagliato e bonus tolto). Annullare un gol valido è peggio che annullare un gol da
+annullare un giro dopo. Resta un limite: alla prima lettura di una partita, se il database non
+ha ancora nessuna riga del calciatore nominato e c'è un solo gol della squadra nella finestra,
+quel gol si annulla. «Goal confirmed» rimette un gol come prima (ripiego per squadra incluso).
+
 ## «Gol di…» e «Assist di…» una sola volta per gol vero (29/11)
 
 Il fornitore non dà un id dell'evento: la chiave di una riga gol contiene minuto, recupero,
