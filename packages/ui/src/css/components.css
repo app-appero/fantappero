@@ -502,6 +502,12 @@ button.fa-pitch-player {
   margin: 0;
 }
 
+/* «Nessun voto ancora» sotto il trattino della «Media voto». */
+.fa-athlete-card__fact dd.fa-athlete-card__fact-note {
+  font-size: var(--fa-text-xs);
+  color: var(--fa-color-foreground-muted);
+}
+
 .fa-athlete-card__section {
   margin-top: var(--fa-space-md);
 }

@@ -1,5 +1,5 @@
 import type { AthleteCard } from "@fantappero/contracts";
-import { avatarInitials, formatFantasyPoints, playerAvatarUrl } from "@fantappero/contracts";
+import { athleteAverageView, avatarInitials, formatFantasyPoints, playerAvatarUrl } from "@fantappero/contracts";
 import { Modal, UiStatePanel } from "@fantappero/ui";
 import {
   createContext,
@@ -87,7 +87,7 @@ function initials(name: string): string {
 }
 
 export function AthleteCardView({ card }: { card: AthleteCard }) {
-  const facts: Array<{ label: string; value: string }> = [];
+  const facts: Array<{ label: string; value: string; note?: string | null; title?: string }> = [];
   const birth = formatIsoDate(card.birthDate);
   if (birth) {
     facts.push({ label: "Nascita", value: card.age != null ? `${birth} · ${card.age} anni` : birth });
@@ -125,16 +125,33 @@ export function AthleteCardView({ card }: { card: AthleteCard }) {
       value: card.live.score != null ? `${formatFantasyPoints(card.live.score)}${card.live.isFantasy ? "" : " (voto provider)"}` : "In corso",
     });
   }
+  // «Media voto»: quella di quest'anno; senza voti di quest'anno la media dell'ultima stagione con
+  // voti («Media 25/26»); senza nessun voto «—» con «Nessun voto ancora» (Rosario 29/11, 1.5).
+  const average = athleteAverageView({
+    current: card.seasonStats?.averageRating,
+    seasonAverage: card.seasonAverage,
+    career: card.career,
+  });
+  const averageFact = {
+    label: average.label,
+    value: average.value,
+    note: average.note,
+    title: average.kind === "previous" ? average.hint : undefined,
+  };
   if (card.seasonStats) {
     const st = card.seasonStats;
     facts.push(
       // Medie con due decimali e la virgola, come la carriera e il listone (QA 29/11: 7,88, non 7,9).
-      { label: "Media voto", value: st.averageRating != null ? formatAverageValue(st.averageRating) : "—" },
+      averageFact,
       { label: "Media fantacalcio", value: st.fantasyAverage != null ? formatAverageValue(st.fantasyAverage) : "—" },
       { label: "Partite giocate", value: String(st.matches) },
       { label: "Gol", value: String(st.goals) },
       { label: "Assist", value: String(st.assists) },
     );
+  } else if (average.kind !== "none") {
+    // Nessuna partita della stagione con dati, ma una media c'è (della stagione scorsa, o quella
+    // del listone): la si mostra comunque. Senza nessun voto la griglia resta com'era, senza righe.
+    facts.push(averageFact);
   }
 
   return (
@@ -160,7 +177,8 @@ export function AthleteCardView({ card }: { card: AthleteCard }) {
         {facts.map((fact) => (
           <div key={fact.label} className="fa-athlete-card__fact">
             <dt>{fact.label}</dt>
-            <dd>{fact.value}</dd>
+            <dd title={fact.title}>{fact.value}</dd>
+            {fact.note ? <dd className="fa-athlete-card__fact-note">{fact.note}</dd> : null}
           </div>
         ))}
       </dl>

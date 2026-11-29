@@ -109,3 +109,104 @@ export function compareBySeasonAverageDesc(
 export function sortBySeasonAverageDesc<T extends AthleteMarketFields>(items: readonly T[]): T[] {
   return [...items].sort(compareBySeasonAverageDesc);
 }
+
+/** Frase al posto di un trattino muto quando il calciatore non ha nessun voto. */
+export const NO_VOTES_YET = "Nessun voto ancora";
+
+/**
+ * Cosa mostra la scheda del calciatore alla voce «Media voto» (Rosario 29/11, 1.5).
+ *
+ * - `current`: voti di quest'anno → «Media voto 7,88»;
+ * - `previous`: quest'anno nessun voto, ma l'ultima stagione con voti sì → «Media 25/26 6,12»
+ *   (la stagione è nell'etichetta, come nelle righe del listone);
+ * - `none`: nessun voto mai → «Media voto —» con la frase «Nessun voto ancora».
+ */
+export interface AthleteAverageView {
+  kind: "current" | "previous" | "none";
+  /** «Media voto» oppure «Media 25/26». */
+  label: string;
+  /** Due decimali e virgola («7,88»), oppure «—». */
+  value: string;
+  /** Frase breve sotto il trattino; `null` quando c'è una media. */
+  note: string | null;
+  /** Spiegazione per il tooltip e per lo screen reader. */
+  hint: string;
+}
+
+function isUsableAverage(value: number | null | undefined): value is number {
+  return typeof value === "number" && Number.isFinite(value);
+}
+
+/** Media con la virgola e due decimali: 6.5 → «6,50». */
+function formatAverageText(value: number): string {
+  return value.toFixed(2).replace(".", ",");
+}
+
+/**
+ * Ultima stagione passata con voti dello storico: media pesata sulle partite se la stagione ha
+ * più righe (cambio di squadra). Una riga senza media, o con zero presenze, non conta.
+ */
+function lastPastSeasonAverage(
+  career: readonly AthleteCareerRow[] | null | undefined,
+): { value: number; label: string } | null {
+  const rows = (career ?? []).filter(
+    (row) =>
+      !row.isCurrent && isUsableAverage(row.averageRating) && (row.appearances == null || row.appearances > 0),
+  );
+  if (rows.length === 0) {
+    return null;
+  }
+  const lastYear = Math.max(...rows.map((row) => row.seasonYear));
+  const season = rows.filter((row) => row.seasonYear === lastYear);
+  let weighted = 0;
+  let weights = 0;
+  for (const row of season) {
+    const weight = row.votes ?? row.appearances ?? 0;
+    const used = weight > 0 ? weight : 1;
+    weighted += (row.averageRating as number) * used;
+    weights += used;
+  }
+  const first = season[0] as AthleteCareerRow;
+  return { value: weighted / weights, label: first.seasonLabel || seasonLabel(lastYear) };
+}
+
+/**
+ * Sceglie la media da mostrare nella scheda. `current` è la media dei voti di quest'anno che la
+ * scheda ha già (griglia del campionato o stagione in corso della carriera); gli altri dati sono
+ * quelli della stessa risposta: `seasonAverage` (quella del listone, che per chi non ha voti di
+ * quest'anno è la stagione scorsa) e `career`.
+ */
+export function athleteAverageView(input: {
+  current: number | null | undefined;
+  seasonAverage?: AthleteSeasonAverage | null;
+  career?: readonly AthleteCareerRow[] | null;
+}): AthleteAverageView {
+  const current = isUsableAverage(input.current)
+    ? input.current
+    : input.seasonAverage?.isCurrent && isUsableAverage(input.seasonAverage.value)
+      ? input.seasonAverage.value
+      : null;
+  if (current !== null) {
+    return {
+      kind: "current",
+      label: "Media voto",
+      value: formatAverageText(current),
+      note: null,
+      hint: "Media voto della stagione in corso",
+    };
+  }
+  const previous =
+    input.seasonAverage && !input.seasonAverage.isCurrent && isUsableAverage(input.seasonAverage.value)
+      ? { value: input.seasonAverage.value, label: input.seasonAverage.seasonLabel }
+      : lastPastSeasonAverage(input.career);
+  if (previous) {
+    return {
+      kind: "previous",
+      label: `Media ${previous.label}`,
+      value: formatAverageText(previous.value),
+      note: null,
+      hint: `Media voto della stagione ${previous.label}: quest'anno non ha ancora voti`,
+    };
+  }
+  return { kind: "none", label: "Media voto", value: "—", note: NO_VOTES_YET, hint: NO_VOTES_YET };
+}

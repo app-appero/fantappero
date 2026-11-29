@@ -930,13 +930,16 @@ export {
 export type { ListoneQuotaContext, RoleQuotaMessageOptions, RoleQuotaStat, RoleQuotaTeam, RosterRoleQuota } from "./rosterQuota.js";
 
 export type {
+  AthleteAverageView,
   AthleteCareerRow,
   AthleteCareerSource,
   AthleteMarketFields,
   AthleteSeasonAverage,
 } from "./athleteValue.js";
 export {
+  athleteAverageView,
   compareBySeasonAverageDesc,
+  NO_VOTES_YET,
   seasonLabel,
   sortBySeasonAverageDesc,
 } from "./athleteValue.js";
