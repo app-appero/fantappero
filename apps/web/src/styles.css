@@ -4011,10 +4011,10 @@ h2 {
   min-height: 3.25rem;
 }
 
-/* Classifica su schermi stretti: restano Pos., Squadra, G, Pt */
+/* Classifica su schermi stretti: restano Pos., Squadra, G, V, N, P, Pt (le colonne dei gol e dei
+   Fantapunti portano la classe fa-standings-col--extra; V, N, P sono strette e restano). */
 @media (max-width: 767px) {
-  [data-testid="standings-table"] th:nth-child(n + 5),
-  [data-testid="standings-table"] td:nth-child(n + 5) {
+  [data-testid="standings-table"] .fa-standings-col--extra {
     display: none;
   }
 }
@@ -7820,7 +7820,7 @@ button.fa-starter-row:disabled {
 /* [Home/Turni 1] Classifica su telefono: a 360px le schede del podio e di «Ranking lega»
    uscivano dallo schermo di 16px e tagliavano i punti e «PUNTI» (la colonna si allargava
    fino al nome più lungo). Ora la colonna si stringe allo schermo, il nome va a capo su due
-   righe invece di finire con «…» ed è un'area di tocco da 44px, le quattro etichette (Gare,
+   righe invece di finire con «…» ed è un'area di tocco da 44px, le quattro etichette (V · N · P,
    Gol fatti, Gol subiti, Fantapunti) passano da 9 a 11px in quattro colonne uguali. */
 @media (max-width: 720px) {
   .fa-standings-cards {
@@ -7841,11 +7841,21 @@ button.fa-starter-row:disabled {
     line-height: 1.25;
   }
 
+  /* [Classifica V·N·P 29/11] La prima casella è «V · N · P», con tre numeri: prende la larghezza
+     che le serve (anche «12 · 10 · 12»); le altre tre si dividono il resto in parti uguali. */
   .fa-standings-card__stats {
     display: grid;
+    grid-template-columns: auto repeat(3, minmax(0, 1fr));
     grid-auto-flow: column;
     grid-auto-columns: minmax(0, 1fr);
     gap: 6px;
+  }
+
+  /* Da 380px in su c'è posto per staccare i tre numeri dai «Gol fatti» che li seguono. */
+  @media (min-width: 380px) {
+    .fa-standings-card__stats > .fa-standings-card__record {
+      padding-right: 8px;
+    }
   }
 
   .fa-standings-card__stats dt {

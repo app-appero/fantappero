@@ -1,7 +1,12 @@
 import { lazyStyles } from "../theme/lazyStyles";
 import type { LeagueStanding } from "@fantappero/contracts";
-import { formatFantasyPoints } from "@fantappero/contracts";
-import { theme } from "@fantappero/ui/theme";
+import {
+  STANDING_RECORD_LABEL,
+  formatFantasyPoints,
+  standingRecordA11yLabel,
+  standingRecordCount,
+} from "@fantappero/contracts";
+import { getActiveColorScheme, theme } from "@fantappero/ui/theme";
 import { useNavigation } from "@react-navigation/core";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { useCallback, useMemo, useState } from "react";
@@ -10,6 +15,7 @@ import { fetchLeagueStandings, fetchMyFantasyTeam } from "../api/leagues";
 import { TeamAvatar } from "../components/TeamAvatar";
 import { UiStatePanel } from "../components/UiStatePanel";
 import { useScreenData } from "../hooks/useScreenData";
+import { standingRecordColors } from "../leagues/standingRecordColors";
 import { PageContainer } from "../layout/PageContainer";
 import type { RootStackParamList } from "../navigation/types";
 import { getApiErrorMessage, useAuthSession } from "../session/DemoSessionContext";
@@ -172,6 +178,32 @@ function Stat({ label, value, tone }: { label: string; value: string; tone?: "da
   );
 }
 
+/**
+ * «V · N · P» (29/11): vinte, pareggiate e perse al posto di «Gare» (le gare giocate sono la
+ * somma). I numeri hanno il loro colore ma si leggono anche senza; lo screen reader legge
+ * «7 vinte, 3 pareggiate, 1 persa». Un dato mancante è «—».
+ */
+function RecordStat({ row }: { row: Pick<LeagueStanding, "won" | "drawn" | "lost"> }) {
+  const palette = standingRecordColors(getActiveColorScheme());
+  return (
+    <View
+      style={[styles.stat, styles.statRecord]}
+      accessible
+      accessibilityLabel={standingRecordA11yLabel(row)}
+      testID="standings-record"
+    >
+      <Text style={styles.statLabel} numberOfLines={1}>{STANDING_RECORD_LABEL}</Text>
+      <Text style={styles.statValue} numberOfLines={1}>
+        <Text style={{ color: palette.won }}>{standingRecordCount(row.won)}</Text>
+        <Text style={styles.statSeparator}>{" · "}</Text>
+        <Text style={{ color: palette.drawn }}>{standingRecordCount(row.drawn)}</Text>
+        <Text style={styles.statSeparator}>{" · "}</Text>
+        <Text style={{ color: palette.lost }}>{standingRecordCount(row.lost)}</Text>
+      </Text>
+    </View>
+  );
+}
+
 function standingLabel(row: LeagueStanding): string {
   return row.managerNickname?.trim() || row.managerDisplayName?.trim() || row.teamName;
 }
@@ -262,7 +294,7 @@ function StandingsTableBlock({
               </View>
             </View>
             <View style={styles.statsRow}>
-              <Stat label="Gare" value={String(row.played)} />
+              <RecordStat row={row} />
               <Stat label="Gol fatti" value={String(row.fantasyGoalsFor)} />
               <Stat label="Gol subiti" value={String(row.fantasyGoalsAgainst)} tone="danger" />
               <Stat label="Fantapunti" value={formatFantasyPoints(row.fantasyPointsFor)} />
@@ -388,6 +420,13 @@ const styles = lazyStyles(() => StyleSheet.create({
   stat: {
     flex: 1,
     minWidth: 0,
+  },
+  statRecord: {
+    flex: 1.4,
+  },
+  statSeparator: {
+    color: colors.foregroundMuted,
+    fontWeight: "400",
   },
   statLabel: {
     color: colors.foregroundMuted,

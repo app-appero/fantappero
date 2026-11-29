@@ -476,6 +476,16 @@ export {
 export { countWithNoun, missingCount, missingStartersLabel, pendingInvitesA11yLabel } from "./plural.js";
 
 export {
+  STANDING_RECORD_LABEL,
+  STANDING_RECORD_MISSING,
+  standingRecordA11yLabel,
+  standingRecordCount,
+  standingRecordShort,
+  standingRecordValue,
+} from "./standingRecord.js";
+export type { StandingRecordInput } from "./standingRecord.js";
+
+export {
   H2H_GOALS_LABEL,
   H2H_POINTS_LABEL,
   H2H_VALUE_UNAVAILABLE,

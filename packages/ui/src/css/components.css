@@ -1777,6 +1777,69 @@ select option,
   color: #ff8fa8;
 }
 
+/* Vinte · pareggiate · perse (29/11): verde, grigio chiaro e rosso solo sui numeri, che si
+   leggono anche senza colore. Tema scuro: menta del tema, grigio-azzurro del testo secondario e
+   lo stesso rosa di «Gol subiti» (almeno 5,8:1 anche sulla scheda «tu»). Tema chiaro: verde e
+   rosso più scuri e grigio un po' più scuro (almeno 4,5:1 anche sulla riga «tu» della tabella,
+   dove il grigio del testo secondario si fermava a 4,49:1 e i colori di stato a 3,2-4,4:1). */
+.fa-standings-rec--won {
+  color: var(--fa-success-500);
+}
+
+.fa-standings-rec--drawn {
+  color: var(--fa-color-foreground-muted);
+}
+
+.fa-standings-rec--lost {
+  color: #ff8fa8;
+}
+
+.fa-standings-rec__sep {
+  color: var(--fa-color-foreground-muted);
+  font-size: 0.8em;
+  font-weight: 400;
+}
+
+[data-color-scheme="light"] .fa-standings-rec--won {
+  color: #06664d;
+}
+
+[data-color-scheme="light"] .fa-standings-rec--drawn {
+  color: #44506a;
+}
+
+[data-color-scheme="light"] .fa-standings-rec--lost {
+  color: #a61e1e;
+}
+
+/* Tabella sul computer: tre colonne strette V, N, P dopo «G», numeri al centro. */
+.fa-standings-desk th.fa-standings-rec,
+.fa-standings-desk td.fa-standings-rec {
+  width: 2.5rem;
+  padding-inline: var(--fa-space-xs);
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.fa-standings-desk td.fa-standings-rec {
+  font-weight: 600;
+}
+
+.fa-standings-desk th.fa-standings-rec {
+  font-weight: 700;
+}
+
+/* La casella V · N · P ha tre numeri: più larga delle altre sulle schede (vedi anche la regola
+   per telefono nello stile del sito). */
+.fa-standings-card__stats > .fa-standings-card__record {
+  flex: 1.4;
+}
+
+/* Sei cifre («12 · 10 · 12») non devono togliere spazio a «Fantapunti» a 360px. */
+.fa-standings-card__record dd {
+  font-size: 0.9375rem;
+}
+
 /* Tema chiaro: lo sfondo blu notte e il rosa sono pensati per il tema scuro; con il testo scuro
    del tema chiaro il contrasto crollava (nome 2,7:1, posizione ed etichette circa 1:1). */
 [data-color-scheme="light"] .fa-standings-card {
