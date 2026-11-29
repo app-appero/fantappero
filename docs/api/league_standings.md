@@ -25,11 +25,9 @@ EP07-05) in una **classifica per lega**, sempre ricalcolata dall'origine.
   - punteggio 3 (vittoria) / 1 (pareggio) / 0 (sconfitta), lo standard
     calcistico;
   - criteri di parità (decisione di Rosario del 29/11, al posto di «punti →
-    differenza reti → gol fatti → nome»): punti → differenza reti fantasy → gol
-    fantasy fatti → più vittorie → più pareggi → meno sconfitte → più Fantapunti
-    fatti → nome squadra (spareggio finale stabile e deterministico). Con gli
-    stessi punti e le stesse vittorie i pareggi coincidono, ma contano quando le
-    partite giocate sono diverse (turni di riposo).
+    differenza reti → gol fatti → nome»): punti → più Fantapunti fatti →
+    differenza reti fantasy → gol fantasy fatti → nome squadra (spareggio finale
+    stabile e deterministico).
 
 ## Entità
 
@@ -53,12 +51,11 @@ reali compaiono al primo ricalcolo, che riparte sempre dagli slot di
 calendario. Le righe calcolate prima di EP13-P02, o gli slot storici privi di
 `home_score`/`away_score`, restano coerenti con `0`.
 
-**Dal 29/11 i Fantapunti fatti sono l'ultimo criterio di parità prima del nome**
-(decisione di Rosario, dopo il caso di QA-PREP-PARI in cui due squadre con gli
-stessi punti avevano 88,0 e 87,5 Fantapunti): l'ordinamento è punti →
-differenza reti fantasy → gol fantasy fatti → più vittorie → più pareggi →
-meno sconfitte → più Fantapunti fatti → nome squadra. Le posizioni già salvate
-si riallineano al prossimo ricalcolo della classifica.
+**Dal 29/11 i Fantapunti fatti decidono subito dopo i punti** (decisione di
+Rosario, dopo il caso di QA-PREP-PARI in cui due squadre con gli stessi punti
+avevano 88,0 e 87,5 Fantapunti): l'ordinamento è punti → più Fantapunti fatti →
+differenza reti fantasy → gol fantasy fatti → nome squadra. Le posizioni già
+salvate si riallineano al prossimo ricalcolo della classifica.
 
 Vedi il glossario Punti / Gol fantasy in
 [`league_scoring.md`](./league_scoring.md).

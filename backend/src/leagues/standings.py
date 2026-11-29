@@ -153,22 +153,18 @@ def rank_standings(
 ) -> list[TeamRecord]:
     """Ordina per criteri di parità (decisione di Rosario del 29/11, sopra la decisione Beta).
 
-    Punti desc, differenza reti fantasy desc, gol fantasy fatti desc, più vittorie, più
-    pareggi, meno sconfitte, più Fantapunti fatti, nome squadra asc come spareggio finale
-    stabile e deterministico. Prima del 29/11 dopo i gol fatti veniva subito il nome
-    (FR-CLS-01 §Eccezioni, «decisione Beta»).
+    Punti desc, più Fantapunti fatti, differenza reti fantasy desc, gol fantasy fatti desc,
+    nome squadra asc come spareggio finale stabile e deterministico. Prima del 29/11 i
+    Fantapunti non entravano nell'ordinamento (FR-CLS-01 §Eccezioni, «decisione Beta»).
     """
     names = team_names or {}
 
-    def sort_key(record: TeamRecord) -> tuple[int, int, int, int, int, int, float, str]:
+    def sort_key(record: TeamRecord) -> tuple[int, float, int, int, str]:
         return (
             -record.points,
+            -record.fantasy_points_for,
             -record.goal_difference,
             -record.fantasy_goals_for,
-            -record.won,
-            -record.drawn,
-            record.lost,
-            -record.fantasy_points_for,
             names.get(record.fantasy_team_id, str(record.fantasy_team_id)),
         )
 
