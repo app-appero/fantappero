@@ -41,8 +41,10 @@ vuole dare risalto esplicito (invio manuale).
 | 20 | Notifiche di prova (`/admin/notifications/test-samples`) | `notifications/admin_router.py:276-306` | Passa per lo stesso `create_notification` di #3–18 → segue lo stesso interruttore (DISATTIVATA di default). |
 | 21 | Segnalazioni/abusi, errori critici verso l'operatore | — nessun trigger esistente nel codice (nessun modulo di moderazione/alerting trovato in `backend/src`) | **MANTENERE** in linea di principio (categoria da preservare se/quando introdotta); nulla da disattivare oggi. |
 | 22 | Email operatore dal portale (nuova, Task 6c) | `notifications/operator_email_service.py` | **Nuova funzionalità**, non un trigger automatico: l'operatore sceglie di mandarla. Non passa dall'interruttore di routine (vedi sotto). |
+| 23 | «Formazioni ufficiali» (29/11): all'uscita delle formazioni di una partita, a chi ha calciatori delle due squadre in rosa | `notifications/match_events.py` (`notify_official_lineups`, `risultati.formazioni_ufficiali`) | DISATTIVATA (routine) |
+| 24 | «Infortunio» dalle probabili formazioni (29/11): un calciatore in rosa passa a infortunato in uno snapshot | `notifications/match_events.py` (`notify_predicted_injuries`, `risultati.infortunio` v3) | DISATTIVATA (routine) |
 
-Le voci #3–20 condividono tutte lo stesso punto di diramazione:
+Le voci #3–20 e #23–24 condividono tutte lo stesso punto di diramazione:
 `NotificationService.create_notification()` (`notifications/service.py:143`)
 chiama `_dispatch_email()` → `email_dispatch.dispatch_notification_email()`
 per qualunque categoria (`sistema`, `formazione`, `mercato`, `risultati`),
@@ -61,7 +63,7 @@ Un solo interruttore reversibile, non la cancellazione del codice:
   — `dispatch_notification_email()` esce subito se il flag è spento, prima
   del controllo di quiete e dell'enqueue su Celery. Una riga, stesso schema
   del kill switch del push.
-- **Effetto**: le voci #3–20 dell'audit restano **in-app e push** (se
+- **Effetto**: le voci #3–20 e #23–24 dell'audit restano **in-app e push** (se
   l'utente li ha attivi), ma non generano più email, a prescindere dal
   toggle di profilo `notifications_email` (che resta valutato per primo: se
   l'utente l'ha spento, non si arriva nemmeno al nuovo controllo).
