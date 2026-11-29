@@ -406,7 +406,10 @@ def test_athlete_card_season_average_rating_uses_fantappero_votes(
         return fixture
 
     # Partita 1: voto del fornitore 9,0, nostro 7,0 (fantavoto 9,0).
-    rating(match(1, "9.0"), 1, 7.0, 9.0)
+    first = match(1, "9.0")
+    rating(first, 1, 7.0, 9.0)
+    # Fantavoto di un'altra formula (3,0): non conta (QA 29/11, Mbappé 9,92 contro 10,17).
+    rating(first, 1, 7.0, 3.0, formula="vecchia-formula")
     # Partita 2: fornitore 8,0, nostro 6,0 (fantavoto 7,0). La riga di un'altra formula
     # (10,0) non conta.
     second = match(2, "8.0")
@@ -422,6 +425,9 @@ def test_athlete_card_season_average_rating_uses_fantappero_votes(
     rating(match(4, "9.9", status="2H"), 4, 9.5, None)
     # Partita 5: il fornitore dà 7,0, noi nessun voto: non entra nella media voto.
     match(5, "7.0")
+    # Partita 6: in corso con un fantapunteggio provvisorio basso (2,0): non entra nella
+    # «Media fantacalcio», che conta solo le partite finite come la carriera (QA 29/11).
+    rating(match(6, "7.5", status="1H"), 6, None, 2.0)
     db_session.commit()
 
     card = client.get(

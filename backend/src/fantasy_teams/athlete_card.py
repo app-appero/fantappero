@@ -275,16 +275,22 @@ def _season_stats(
             ),
         )
     ).all():
-        if rating_row.fantasy_score is not None:
+        if rating_row.formula_version != DEFAULT_FORMULA_VERSION:
+            continue
+        # Stessa regola per fantavoto e voto: formula in uso, il valore più alto per partita
+        # (come la carriera, `aggregate_current_season`). Prima il fantavoto era «l'ultima riga
+        # letta» di qualunque formula (QA 29/11: Mbappé 9,92 nella scheda, 10,17 nella carriera).
+        if rating_row.fantasy_score is not None and rating_row.fantasy_score > (
+            fantasy_by_fixture.get(rating_row.fixture_id, float("-inf"))
+        ):
             fantasy_by_fixture[rating_row.fixture_id] = rating_row.fantasy_score
-        if (
-            rating_row.display is not None
-            and rating_row.formula_version == DEFAULT_FORMULA_VERSION
-            and rating_row.display > vote_by_fixture.get(rating_row.fixture_id, float("-inf"))
+        if rating_row.display is not None and rating_row.display > vote_by_fixture.get(
+            rating_row.fixture_id, float("-inf")
         ):
             vote_by_fixture[rating_row.fixture_id] = rating_row.display
     matches = goals = assists = 0
     ratings: list[float] = []
+    fantasy_scores: list[float] = []
     live: AthleteCardLiveResponse | None = None
     for stat, fixture in counted:
         statistics = stat.stats_json if isinstance(stat.stats_json, dict) else {}
@@ -306,7 +312,11 @@ def _season_stats(
         rating = vote_by_fixture.get(fixture.id)
         if rating is not None:
             ratings.append(rating)
-    fantasy_scores = [v for k, v in fantasy_by_fixture.items() if v is not None]
+        # La «Media fantacalcio» conta solo le partite finite con minuti, come «Media voto» e la
+        # carriera: il fantapunteggio provvisorio di una partita in corso resta nel «voto live».
+        fantasy = fantasy_by_fixture.get(fixture.id)
+        if fantasy is not None:
+            fantasy_scores.append(fantasy)
     return (
         AthleteCardSeasonStatsResponse(
             matches=matches,
