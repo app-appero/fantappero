@@ -95,4 +95,17 @@ describe("Una sola riga «Prossimo blocco» nell'app: la fascia sotto l'intestaz
     const bar = source("layout/LockCountdownBar.tsx");
     assert.match(bar, /Mosse \{dock\.used\}\/\{dock\.max\}/);
   });
+
+  it("senza conto alla rovescia la fascia non ripete il testo di stato della schermata (QA 29/11)", () => {
+    const bar = source("layout/LockCountdownBar.tsx");
+    // La regola è quella provata in `pageLockNote.test.ts`: la fascia solo con il conto in corso.
+    assert.match(bar, /import \{ showsLockStrip \} from "\.\.\/matchday\/pageLockNote"/);
+    assert.match(bar, /const running = showsLockStrip\(countdown\)/);
+    // Barra normale: senza conto non c'è, il testo sta nella schermata (come il sito su telefono).
+    assert.match(bar, /if \(!running\) \{\n\s*return null;\n\s*\}\n\n\s*return \(\n\s*<View style=\{styles\.bar\}/);
+    // Barra con le mosse: restano lucchetto e mosse, il testo di stato no.
+    assert.match(bar, /\{running \? \(\n\s*<LockCountdown/);
+    // Un solo punto monta il conto alla rovescia in ognuna delle due barre.
+    assert.equal((bar.match(/<LockCountdown\b/g) ?? []).length, 2);
+  });
 });

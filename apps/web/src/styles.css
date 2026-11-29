@@ -7643,6 +7643,25 @@ button.fa-starter-row:disabled {
     display: flex;
     visibility: hidden;
   }
+
+  /* Senza conto alla rovescia («Turno non ancora aperto», «Turno saltato», «Formazione
+     confermata»…) su telefono il testo di stato sta una volta sola, nella pagina: la fascia lo
+     nasconde (regola sopra) e anche la barra delle mosse della Formazione. La regola generica
+     `.fa-lock-countdown--idle { display: none }` di `packages/ui` nascondeva però anche il testo
+     della pagina, e a 390 px non si vedeva da nessuna parte (QA 29/11): ora è solo qui. */
+  .fa-moves-dock .fa-lock-countdown--idle {
+    display: none;
+  }
+}
+
+/* Dal computer in su (768 px) la fascia dell'intestazione mostra anche il testo di stato senza
+   conto alla rovescia: quello sotto il titolo di Turni e di Formazione (`--page-note`) si
+   nasconde, così il testo c'è una volta sola, come il conto alla rovescia (QA 29/11, prima era
+   doppio a 1280 px). Sta nel DOM: resta per i test e per il telefono, dove la fascia non lo mostra. */
+@media (min-width: 768px) {
+  .fa-lock-countdown--page-note {
+    display: none;
+  }
 }
 
 /* [Comune 4] Titoli delle pagine (ROSA, SCAMBI, TURNI, …) su telefono da 32px (erano

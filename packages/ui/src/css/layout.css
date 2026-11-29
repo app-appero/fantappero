@@ -1697,9 +1697,10 @@ button.fa-app-header__league-action {
     display: none;
   }
 
-  .fa-lock-countdown--idle {
-    display: none;
-  }
+  /* Il testo di stato senza conto alla rovescia («Turno non ancora aperto»…) NON si nasconde qui
+     per tutti: prima la regola colpiva anche il testo della pagina (Turni, Formazione) e a 390 px
+     non si vedeva da nessuna parte (QA 29/11). Su telefono si nasconde solo nella fascia
+     dell'intestazione e nella barra delle mosse: regole in `apps/web/src/styles.css`. */
 
   .fa-page-container__header {
     margin-bottom: var(--fa-space-sm);

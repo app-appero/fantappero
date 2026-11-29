@@ -2201,13 +2201,15 @@ export function FormationPage() {
               {/* «Prossimo blocco»: con il conto alla rovescia in corso c'è una sola riga, la fascia
                   dell'intestazione (AppLayout), e qui non si ripete (Rosario, 28/11). Senza conto
                   («Turno non ancora aperto», «Turno saltato», «Formazione confermata»…) resta il
-                  testo di stato: su telefono la fascia lo nasconde. */}
+                  testo di stato: su telefono la fascia lo nasconde e qui si vede; dal computer in su c'è la fascia e
+                  qui lo stile lo nasconde (`fa-lock-countdown--page-note`), così è una volta sola. */}
               {countdown && countdown.roundId === context.roundId && countdown.state !== "counting_down" ? (
                 <LockCountdown
                   state={countdown.state}
                   nextLockAt={countdown.nextLockAt}
                   roundStatus={countdown.roundStatus}
                   onExpire={refetchCountdown}
+                  className="fa-lock-countdown--page-note"
                   data-testid="formation-lock-countdown"
                 />
               ) : null}
