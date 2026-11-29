@@ -10,6 +10,7 @@ import type {
 import { layoutFromGrid, layoutFromRoles, mapFixtureMatchStatus, pitchRoleCodeFromGrid, realMatchBadgesByAthlete,
   playerAvatarUrl,
   clubCrestUrl,
+  absenceChipLabel,
   absenceLine,
   italianVarEventText,
 } from "@fantappero/contracts";
@@ -257,7 +258,7 @@ function SquadTabs({
                   <span className="fa-mrow__team">{absenceLine(player.kind, player.label)}</span>
                 </span>
                 <span className={`fa-mrow__chip ${susp ? "fa-mrow__chip--out" : "fa-mrow__chip--gone"}`}>
-                  {susp ? "Squalifica" : "Infortunio"}
+                  {absenceChipLabel(player.kind)}
                 </span>
               </li>
             );

@@ -12,6 +12,7 @@ import type {
 import { layoutFromGrid, layoutFromRoles, mapFixtureMatchStatus, pitchRoleCodeFromGrid, realMatchBadgesByAthlete,
   playerAvatarUrl,
   clubCrestUrl,
+  absenceChipLabel,
   absenceLine,
   italianVarEventText,
 } from "@fantappero/contracts";
@@ -240,7 +241,7 @@ function SquadTabs({
                   <Text style={styles.benchStatus}>{absenceLine(player.kind, player.label)}</Text>
                 </View>
                 <Text style={[styles.chip, susp ? styles.chipOut : styles.chipGone]}>
-                  {susp ? "Squalifica" : "Infortunio"}
+                  {absenceChipLabel(player.kind)}
                 </Text>
               </View>
             );

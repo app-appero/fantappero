@@ -236,6 +236,26 @@ describe("FixtureDetailBody (EP13-P04-quater)", () => {
     expect(html).not.toMatch(/Mid December|Early January|Late February|Doubtful|Day to day/);
   });
 
+  it("assenti: «Out for season» in italiano, nazionale e pillola del tipo (QA 29/11)", () => {
+    const html = render(
+      detail({
+        unavailablePlayers: [
+          { athleteId: null, name: "L. Colombo", clubName: "Milan FC", side: "away", kind: "injury", label: "Out for season", blocksSelection: true },
+          { athleteId: null, name: "Pedro Nazionale", clubName: "Milan FC", side: "away", kind: "internationalDuty", label: null, blocksSelection: true },
+          { athleteId: null, name: "Marco Malato", clubName: "Milan FC", side: "away", kind: "illness", label: "Out until mid December", blocksSelection: true },
+          { athleteId: null, name: "Luca Nuovo", clubName: "Milan FC", side: "away", kind: null, label: null, blocksSelection: true },
+        ],
+      }),
+    );
+    expect(html).toContain("Infortunio · Fuori per tutta la stagione");
+    expect(html).toContain("Impegno con la nazionale");
+    expect(html).toContain("Malattia · Fuori fino a metà dicembre");
+    expect(html).not.toMatch(/Out for season|Out until/);
+    // La pillola dice il tipo vero, non «Infortunio» per forza.
+    const chips = [...html.matchAll(/class="fa-mrow__chip fa-mrow__chip--(?:gone|out)">([^<]*)</g)].map((m) => m[1]);
+    expect(chips).toEqual(["Infortunio", "Nazionale", "Malattia", "Indisponibile"]);
+  });
+
   it("non trasforma un punteggio assente in zero", () => {
     const html = render(detail({ homeGoals: null, awayGoals: null, statusShort: "NS" }));
     expect(html).toContain("— – —");

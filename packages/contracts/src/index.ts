@@ -1048,5 +1048,11 @@ export {
   underQuotaLabel,
 } from "./tradeReplacement.js";
 
-export { absenceKindLabel, absenceLine, doubtNoteText, italianAbsenceText } from "./providerAbsence.js";
+export {
+  absenceChipLabel,
+  absenceKindLabel,
+  absenceLine,
+  doubtNoteText,
+  italianAbsenceText,
+} from "./providerAbsence.js";
 export { italianVarEventText } from "./providerEventText.js";
