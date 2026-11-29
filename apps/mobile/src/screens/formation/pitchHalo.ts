@@ -72,6 +72,30 @@ export const HALO_COLOR: Record<PitchHalo, string> = {
 /** Fondo del nome sotto il pallino «in dubbio»: il bianco sopra arriva a 5,2:1 (come il sito). */
 export const DOUBT_LABEL_BG = "#c2410c";
 
+/**
+ * Fondo del nome sotto il pallino, per stato: stessi colori del sito (`layout.css` e `tokens.css`
+ * in `packages/ui`). QA 29/11: il nome sul suo fondo deve fare almeno 4,5:1 (WCAG AA). Prima il
+ * bianco su #0b8a6b (titolare probabile) arrivava a 4,32:1 e il bianco su #ca8a04 (possibile
+ * panchina) a 2,94:1: il verde è un po' più scuro, l'ambra resta e il testo diventa scuro (sotto).
+ * Gli aloni (`HALO_COLOR`) non cambiano.
+ */
+export const LABEL_BG: Record<HaloTone, string> = {
+  starter: "#0a7f62",
+  bench: "#ca8a04",
+  expelled: "#dc2626",
+  unavailable: "#6b7280",
+  doubt: DOUBT_LABEL_BG,
+};
+
+/** Colore del testo del nome, per stato (sito: `--fa-halo-bench-text`); bianco, tranne sull'ambra. */
+export const LABEL_TEXT: Record<HaloTone, string> = {
+  starter: "#ffffff",
+  bench: "#1a1100",
+  expelled: "#ffffff",
+  unavailable: "#ffffff",
+  doubt: "#ffffff",
+};
+
 /** Voci della legenda, nell'ordine del sito. */
 export const PITCH_HALO_LEGEND: readonly { halo: PitchHalo; label: string }[] = [
   { halo: "starter", label: "Titolare probabile" },

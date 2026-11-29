@@ -238,3 +238,108 @@ describe("campo della Formazione: alone «In dubbio» (1.5)", () => {
   });
 });
 
+/**
+ * QA 29/11: il nome di un giocatore in campo, scritto sul suo fondo colorato, deve fare almeno
+ * 4,5:1 (WCAG AA) nel tema scuro e nel chiaro, per ogni stato. Prima: «Possibile panchina» (bianco
+ * su #ca8a04) 2,94:1 e «Titolare probabile» (bianco su #0b8a6b) 4,32:1.
+ */
+describe("campo della Formazione: contrasto del nome di ogni stato (QA 29/11)", () => {
+  const layout = readCss("layout.css").replace(/\/\*[\s\S]*?\*\//g, "");
+
+  type NameRule = { background: string; color: string };
+
+  /** Fondo e colore del nome di uno stato, come scritti in layout.css. */
+  function nameRule(state: string | null): NameRule {
+    const selector =
+      state === null
+        ? "(?:^|\\n)\\.fa-pitch-player__name"
+        : `\\.fa-pitch-player--${state} \\.fa-pitch-player__name`;
+    const body = new RegExp(`${selector}\\s*\\{([^}]*)\\}`).exec(layout)?.[1] ?? "";
+    expect(body, `regola del nome (${state ?? "base"})`).not.toBe("");
+    const property = (name: string): string =>
+      new RegExp(`(?:^|;|\\s)${name}:\\s*([^;]+);`).exec(body)?.[1]?.trim() ?? "";
+    return { background: property("background"), color: property("color") };
+  }
+
+  /** Colori pieni di un valore CSS (esadecimale, `var(--token, #ripiego)` o gradiente). */
+  function solidColors(value: string, resolve: (value: string) => string): string[] {
+    // `#fff` come `#ffffff`.
+    const full = (hex: string): string =>
+      hex.length === 4 ? `#${[1, 2, 3].map((i) => hex.charAt(i).repeat(2)).join("")}` : hex;
+    const variable = /^var\((--fa-[\w-]+)(?:,\s*(#[0-9a-fA-F]{3,6}))?\)$/.exec(value);
+    if (variable) {
+      const resolved = resolve(`var(${variable[1]})`);
+      return [full(/^#[0-9a-fA-F]{6}$/.test(resolved) ? resolved : (variable[2] ?? ""))];
+    }
+    return [...value.matchAll(/#(?:[0-9a-fA-F]{6}|[0-9a-fA-F]{3})\b/g)].map((match) => full(match[0]));
+  }
+
+  /** `rgba(r, g, b, a)` steso sopra un colore pieno (il fondo del nome sul prato). */
+  function over(rgba: string, base: string): string {
+    const [r, g, b, a] = (/rgba\(([^)]*)\)/.exec(rgba)?.[1] ?? "").split(",").map((part) => Number(part.trim()));
+    const mixed = [r, g, b].map((channel, index) => {
+      const under = Number.parseInt(base.slice(1 + index * 2, 3 + index * 2), 16);
+      return Math.round((channel ?? 0) * (a ?? 1) + under * (1 - (a ?? 1)));
+    });
+    return `#${mixed.map((channel) => channel.toString(16).padStart(2, "0")).join("")}`;
+  }
+
+  /** Gli stati con un fondo proprio, più il nome di base (nessuna informazione). */
+  const STATES = ["probable", "bench", "expelled", "unavailable", "doubt", "sv"] as const;
+
+  for (const scheme of ["dark", "light"] as const) {
+    describe(`tema ${scheme === "dark" ? "scuro" : "chiaro"}`, () => {
+      const resolve = tokenResolver(scheme);
+
+      it.each(STATES)("%s: il testo del nome si legge sul suo fondo (almeno 4,5:1)", (state) => {
+        const { background, color } = nameRule(state);
+        const texts = solidColors(color, resolve);
+        const grounds = solidColors(background, resolve);
+        expect(texts.length, `colore del testo (${state})`).toBeGreaterThan(0);
+        expect(grounds.length, `fondo (${state})`).toBeGreaterThan(0);
+        for (const text of texts) {
+          for (const ground of grounds) {
+            expect(contrastRatio(text, ground), `${state}: ${text} su ${ground}`).toBeGreaterThanOrEqual(4.5);
+          }
+        }
+      });
+
+      it("nome senza informazione (fondo scuro semitrasparente sul prato, chiaro e scuro)", () => {
+        const { background, color } = nameRule(null);
+        for (const field of ["--fa-color-field", "--fa-color-field-alt"]) {
+          const ground = over(background, resolve(`var(${field})`));
+          const text = solidColors(color, resolve)[0] ?? "";
+          expect(contrastRatio(text, ground), `${text} su ${ground} (${field})`).toBeGreaterThanOrEqual(4.5);
+        }
+      });
+    });
+  }
+
+  it("i fondi dei quattro stati restano distinti e gli aloni non cambiano: stessi significati, stessa legenda", () => {
+    const resolve = tokenResolver("dark");
+    const grounds = (["probable", "bench", "expelled", "unavailable", "doubt"] as const).map(
+      (state) => solidColors(nameRule(state).background, resolve)[0],
+    );
+    expect(new Set(grounds).size).toBe(grounds.length);
+    // Il verde resta verde (titolare) e l'ambra resta ambra (panchina): cambia il contrasto, non il significato.
+    const [green, amber] = grounds.map((hex) => {
+      const value = Number.parseInt((hex ?? "#000000").slice(1), 16);
+      return { r: (value >> 16) & 255, g: (value >> 8) & 255, b: value & 255 };
+    });
+    expect(green && green.g > green.r && green.g > green.b).toBe(true);
+    expect(amber && amber.r > amber.g && amber.g > amber.b).toBe(true);
+    // Aloni e pallini della legenda: colori di prima.
+    expect(layout).toMatch(/\.fa-formation-legend__dot--starter\s*\{\s*background:\s*#22c55e;/);
+    expect(layout).toMatch(/\.fa-formation-legend__dot--bench\s*\{\s*background:\s*#facc15;/);
+    expect(layout).toMatch(/\.fa-pitch-player--bench \.fa-pitch-player__card\s*\{\s*border-color:\s*#facc15;/);
+  });
+
+  it("i colori nuovi dei nomi sono gli stessi nei due temi", () => {
+    for (const token of ["--fa-halo-starter-strong", "--fa-halo-bench-text"]) {
+      const dark = tokenResolver("dark")(`var(${token})`);
+      expect(dark).toMatch(/^#[0-9a-f]{6}$/);
+      expect(tokenResolver("light")(`var(${token})`)).toBe(dark);
+    }
+  });
+});
+

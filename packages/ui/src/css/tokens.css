@@ -157,6 +157,14 @@
      e il nome bianco su --fa-halo-doubt-strong almeno 4,5:1. */
   --fa-halo-doubt: #ea580c;
   --fa-halo-doubt-strong: #c2410c;
+
+  /* Nomi dei giocatori in campo (QA 29/11): il testo del nome sul suo fondo colorato deve fare
+     almeno 4,5:1 (WCAG AA) nei due temi. «Titolare probabile»: il bianco su #0b8a6b arrivava a
+     4,32:1, il fondo è un verde un po' più scuro. «Possibile panchina»: il bianco su #ca8a04
+     arrivava a 2,94:1, il fondo resta ambra ma il testo è scuro. I colori degli aloni non cambiano.
+     Fissi, uguali nei due temi (contrasto in tokens.test.ts). */
+  --fa-halo-starter-strong: #0a7f62;
+  --fa-halo-bench-text: #1a1100;
 }
 
 :root {

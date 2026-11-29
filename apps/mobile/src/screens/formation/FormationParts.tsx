@@ -9,8 +9,9 @@ import { AppTextInput as TextInput } from "../../components/AppTextInput";
 import { lazyStyles } from "../../theme/lazyStyles";
 import { AvatarImage } from "../../components/AvatarImage";
 import {
-  DOUBT_LABEL_BG,
   HALO_COLOR,
+  LABEL_BG,
+  LABEL_TEXT,
   PITCH_HALO_LEGEND,
   haloToneOf,
   type PitchHalo,
@@ -72,13 +73,9 @@ export const TONE_COLOR: Record<ProbableTone, string> = {
   doubt: HALO_COLOR.doubt,
 };
 
-export const TONE_LABEL_BG: Record<ProbableTone, string> = {
-  starter: "#0b8a6b",
-  bench: "#ca8a04",
-  expelled: "#dc2626",
-  unavailable: "#6b7280",
-  doubt: DOUBT_LABEL_BG,
-};
+/** Fondo e testo del nome sotto il pallino: da `pitchHalo.ts`, dove il contrasto è provato (QA 29/11). */
+export const TONE_LABEL_BG: Record<ProbableTone, string> = LABEL_BG;
+export const TONE_LABEL_TEXT: Record<ProbableTone, string> = LABEL_TEXT;
 
 function hexToRgb(hex: string): string {
   const n = parseInt(hex.slice(1), 16);
@@ -249,7 +246,10 @@ export function FormationPitch({
               empty && selected ? styles.labelSelected : null,
             ]}
           >
-            <Text style={styles.labelText} numberOfLines={1}>
+            <Text
+              style={[styles.labelText, slot.probableState ? { color: TONE_LABEL_TEXT[slot.probableState] } : null]}
+              numberOfLines={1}
+            >
               {empty ? ROLE_SHORT[slot.role] : surname(slot.name)}
             </Text>
           </View>
@@ -600,7 +600,7 @@ const styles = lazyStyles(() =>
     },
     scorePillFinal: { backgroundColor: "#ffffff", borderColor: "#ffffff" },
     probableLabel: {
-      backgroundColor: "#0b8a6b",
+      backgroundColor: LABEL_BG.starter,
     },
     plus: { color: "#ffffff", fontSize: 26, fontWeight: "300", marginTop: -2 },
     initial: { color: "#0A0F22", fontSize: 19, fontFamily: DISPLAY_FONT },

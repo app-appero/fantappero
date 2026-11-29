@@ -1234,7 +1234,7 @@ button.fa-app-header__league-action {
 }
 
 .fa-pitch-player--probable .fa-pitch-player__name {
-  background: var(--fa-success-600);
+  background: var(--fa-halo-starter-strong, #0a7f62);
   color: #fff;
 }
 
@@ -1294,7 +1294,7 @@ button.fa-app-header__league-action {
 
 .fa-pitch-player--bench .fa-pitch-player__name {
   background: #ca8a04;
-  color: #fff;
+  color: var(--fa-halo-bench-text, #1a1100);
 }
 
 .fa-pitch-player--expelled .fa-pitch-player__card {
