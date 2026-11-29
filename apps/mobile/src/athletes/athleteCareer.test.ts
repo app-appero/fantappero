@@ -7,6 +7,7 @@ import {
   careerStatLabels,
   currentSeasonSummary,
   isGoalkeeperRole,
+  seasonStatsFacts,
   sortCareerRows,
 } from "./athleteCareer.ts";
 
@@ -174,5 +175,24 @@ describe("carriera della scheda calciatore", () => {
   it("senza stagione in corso nessuna casella", () => {
     assert.equal(currentSeasonSummary([row({})], { goalkeeper: false }), null);
     assert.equal(currentSeasonSummary(undefined, { goalkeeper: false }), null);
+  });
+});
+
+describe("griglia delle statistiche del campionato (QA 29/11)", () => {
+  it("«Media voto» e «Media fantacalcio» hanno due decimali e la virgola: 7,88 e non 7,9", () => {
+    const facts = seasonStatsFacts({ matches: 8, goals: 3, assists: 2, averageRating: 7.88, fantasyAverage: 8.1 });
+    assert.deepEqual(facts, [
+      { label: "Media voto", value: "7,88" },
+      { label: "Media fantacalcio", value: "8,10" },
+      { label: "Partite giocate", value: "8" },
+      { label: "Gol", value: "3" },
+      { label: "Assist", value: "2" },
+    ]);
+  });
+
+  it("senza dati le medie restano «—»", () => {
+    const facts = seasonStatsFacts({ matches: 0, goals: 0, assists: 0, averageRating: null, fantasyAverage: null });
+    assert.equal(facts[0]?.value, "—");
+    assert.equal(facts[1]?.value, "—");
   });
 });

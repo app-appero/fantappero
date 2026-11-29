@@ -81,6 +81,34 @@ describe("AthleteCardView", () => {
     expect(html).toContain("Gol");
     expect(html).toContain("Assist");
   });
+
+  // Corsa QA del 29/11: la scheda mostrava 7,9 mentre il dato è 7,88 (una sola cifra decimale).
+  it("«Media voto» e «Media fantacalcio» hanno due decimali e la virgola: 7,88 e non 7,9", () => {
+    const html = renderToStaticMarkup(
+      createElement(AthleteCardView, {
+        card: {
+          ...CARD,
+          seasonStats: { matches: 8, goals: 3, assists: 2, averageRating: 7.88, fantasyAverage: 8.1 },
+        },
+      }),
+    );
+    expect(html).toContain("<dt>Media voto</dt><dd>7,88</dd>");
+    expect(html).toContain("<dt>Media fantacalcio</dt><dd>8,10</dd>");
+    expect(html).not.toContain("<dd>7,9</dd>");
+  });
+
+  it("senza dati le medie restano «—»", () => {
+    const html = renderToStaticMarkup(
+      createElement(AthleteCardView, {
+        card: {
+          ...CARD,
+          seasonStats: { matches: 0, goals: 0, assists: 0, averageRating: null, fantasyAverage: null },
+        },
+      }),
+    );
+    expect(html).toContain("<dt>Media voto</dt><dd>—</dd>");
+    expect(html).toContain("<dt>Media fantacalcio</dt><dd>—</dd>");
+  });
 });
 
 describe("AthleteName", () => {

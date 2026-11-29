@@ -26,7 +26,7 @@ import {
 import { fetchAthleteCard } from "../api/leagues";
 import { UiStatePanel } from "../components/UiStatePanel";
 import { AthleteMarketTags } from "../market/AthleteMarketTags";
-import { careerRowModels, currentSeasonSummary, isGoalkeeperRole } from "./athleteCareer";
+import { careerRowModels, currentSeasonSummary, isGoalkeeperRole, seasonStatsFacts } from "./athleteCareer";
 import { getApiErrorMessage, useAuthSession } from "../session/DemoSessionContext";
 import { lazyStyles } from "../theme/lazyStyles";
 import { AvatarImage } from "../components/AvatarImage";
@@ -165,14 +165,7 @@ function AthleteCardView({ card }: { card: AthleteCard }) {
   const careerRows = careerRowModels(card.career, { goalkeeper });
   const currentSeason = currentSeasonSummary(card.career, { goalkeeper });
   if (card.seasonStats && !currentSeason) {
-    const st = card.seasonStats;
-    facts.push(
-      { label: "Media voto", value: st.averageRating != null ? formatFantasyPoints(st.averageRating) : "—" },
-      { label: "Media fantacalcio", value: st.fantasyAverage != null ? formatFantasyPoints(st.fantasyAverage) : "—" },
-      { label: "Partite giocate", value: String(st.matches) },
-      { label: "Gol", value: String(st.goals) },
-      { label: "Assist", value: String(st.assists) },
-    );
+    facts.push(...seasonStatsFacts(card.seasonStats));
   }
 
   return (

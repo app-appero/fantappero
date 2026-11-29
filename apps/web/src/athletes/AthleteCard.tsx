@@ -15,6 +15,7 @@ import { getApiErrorMessage } from "../api/client";
 import { useAuth } from "../auth/AuthContext";
 import { loadStoredSession } from "../auth/sessionStorage";
 import { MarketValueBadge } from "../market/AthleteValueTags";
+import { formatAverageValue } from "../market/athleteValue";
 import { AthleteCareer } from "./AthleteCareer";
 
 const ROLE_LABEL: Record<string, string> = {
@@ -127,8 +128,9 @@ export function AthleteCardView({ card }: { card: AthleteCard }) {
   if (card.seasonStats) {
     const st = card.seasonStats;
     facts.push(
-      { label: "Media voto", value: st.averageRating != null ? formatFantasyPoints(st.averageRating) : "—" },
-      { label: "Media fantacalcio", value: st.fantasyAverage != null ? formatFantasyPoints(st.fantasyAverage) : "—" },
+      // Medie con due decimali e la virgola, come la carriera e il listone (QA 29/11: 7,88, non 7,9).
+      { label: "Media voto", value: st.averageRating != null ? formatAverageValue(st.averageRating) : "—" },
+      { label: "Media fantacalcio", value: st.fantasyAverage != null ? formatAverageValue(st.fantasyAverage) : "—" },
       { label: "Partite giocate", value: String(st.matches) },
       { label: "Gol", value: String(st.goals) },
       { label: "Assist", value: String(st.assists) },

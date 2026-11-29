@@ -8,7 +8,7 @@
  * Solo logica pura e import di tipo: gira nei test `node:test` senza il bundle di
  * `@fantappero/contracts`.
  */
-import type { AthleteCareerRow } from "@fantappero/contracts";
+import type { AthleteCardSeasonStats, AthleteCareerRow } from "@fantappero/contracts";
 
 export const MISSING_STAT = "—";
 
@@ -26,8 +26,26 @@ function formatCount(value: number | null | undefined): string {
   return typeof value === "number" && Number.isFinite(value) ? String(value) : MISSING_STAT;
 }
 
-function formatAverage(value: number | null | undefined): string {
+/** Media con due decimali e la virgola («7,88»), «—» se manca: uguale al sito. */
+export function formatAverage(value: number | null | undefined): string {
   return typeof value === "number" && Number.isFinite(value) ? value.toFixed(2).replace(".", ",") : MISSING_STAT;
+}
+
+export type SeasonFact = { label: string; value: string };
+
+/**
+ * Griglia delle statistiche del campionato (backend senza carriera, o carriera senza la stagione
+ * in corso): le due medie hanno due decimali e la virgola come nelle caselle e nella carriera
+ * (QA 29/11: «Media voto» mostrava 7,9 mentre il dato è 7,88), senza dato «—».
+ */
+export function seasonStatsFacts(stats: AthleteCardSeasonStats): SeasonFact[] {
+  return [
+    { label: "Media voto", value: formatAverage(stats.averageRating) },
+    { label: "Media fantacalcio", value: formatAverage(stats.fantasyAverage) },
+    { label: "Partite giocate", value: String(stats.matches) },
+    { label: "Gol", value: String(stats.goals) },
+    { label: "Assist", value: String(stats.assists) },
+  ];
 }
 
 export type CareerStat = {
