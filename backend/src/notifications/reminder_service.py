@@ -25,6 +25,7 @@ from fantasy_lineups.rules import DEFAULT_LINEUP_LOCK_MARGIN_MINUTES, STARTER_CO
 from fantasy_lineups.validators import MAX_LINEUP_LOCK_MARGIN_MINUTES
 from fantasy_teams.models import FantasyTeam
 from fantasy_turns.models import FantasyRound
+from leagues.calendar_round_mapping import resting_membership_ids
 from leagues.models.league_membership import LeagueMembership
 from leagues.models.league_rules import LeagueRules
 from notifications.league_context import league_params
@@ -89,7 +90,12 @@ class LineupReminderService:
         sent = 0
         for round_, lock_at in rounds:
             teams = self._session.execute(
-                select(FantasyTeam.id, LeagueMembership.user_id, UserProfile.timezone)
+                select(
+                    FantasyTeam.id,
+                    LeagueMembership.user_id,
+                    UserProfile.timezone,
+                    FantasyTeam.membership_id,
+                )
                 .join(LeagueMembership, FantasyTeam.membership_id == LeagueMembership.id)
                 .outerjoin(UserProfile, UserProfile.user_id == LeagueMembership.user_id)
                 .where(FantasyTeam.league_id == round_.league_id)
@@ -97,7 +103,7 @@ class LineupReminderService:
             if not teams:
                 continue
 
-            team_ids = [team_id for team_id, _, _ in teams]
+            team_ids = [row[0] for row in teams]
             # Una formazione a cui manca un titolare (chi è uscito dalla rosa viene tolto e il
             # suo posto resta vuoto, fantasy_lineups.departures) non è schierata: va ricordata
             # come una formazione mancante. Una formazione senza nessun giocatore conta come
@@ -123,11 +129,19 @@ class LineupReminderService:
                 if player_count == 0 or starter_count >= STARTER_COUNT
             }
 
-            pending = [row for row in teams if row[0] not in submitted_team_ids]
+            # Chi riposa nel turno non ha uno scontro da giocare né una formazione da salvare:
+            # niente avviso (decisione di Rosario del 29/11, come per «Blocco formazione in
+            # arrivo»). L'esclusione è per lega e per turno.
+            resting = resting_membership_ids(
+                self._session, league_id=round_.league_id, fantasy_round=round_
+            )
+            pending = [
+                row for row in teams if row[0] not in submitted_team_ids and row[3] not in resting
+            ]
             if pending:
                 rounds_with_pending += 1
 
-            for team_id, user_id, tz_name in pending:
+            for team_id, user_id, tz_name, _membership_id in pending:
                 _, created = self._notifications.create_notification(
                     user_id=user_id,
                     category=NotificationCategory.FORMAZIONE,
