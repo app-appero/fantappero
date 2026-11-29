@@ -21,6 +21,10 @@ Due gol veri dello stesso giocatore, a minuti lontani, restano due avvisi.
 ``notify_official_lineups`` manda «Formazioni ufficiali» (29/11): quando escono le formazioni
 ufficiali di una partita, chi ha in rosa calciatori delle due squadre riceve un solo avviso per
 squadra fantasy, con i suoi calciatori divisi in titolari, panchina e non convocati.
+
+``notify_predicted_injuries`` manda «Infortunio» anche in settimana (29/11): quando uno snapshot
+delle probabili formazioni (giro orario FotMob / Soccer-Oracle) dice che un calciatore in rosa è
+infortunato e prima non lo era, senza chiamate nuove al fornitore.
 """
 
 from __future__ import annotations
@@ -30,7 +34,7 @@ from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import Session
 
 from database.enums import FantasyRoundHomologationStatus, NotificationCategory
@@ -42,8 +46,13 @@ from notifications.models import Notification
 from notifications.recipients import user_ids_for_teams
 from notifications.service import NotificationService
 from observability.logging import get_logger
+from sports_data.availability.models import PlayerAvailability
+from sports_data.catalog.models import Club
 from sports_data.fixtures.models import Fixture, MatchEvent, OfficialLineup, OfficialLineupEntry
 from sports_data.normalization.keys import same_goal_minute, total_minute
+from sports_data.predicted.models import PredictedLineupPlayer, PredictedLineupSnapshot
+from sports_data.predicted.read import absence_category
+from sports_data.predicted.validate import USABLE_RELIABILITY
 from sports_data.roster.models import Athlete, SquadMembership
 
 logger = get_logger(__name__)
@@ -494,7 +503,9 @@ def notify_match_event_retracted(
 def notify_availability(session: Session, *, availability: object) -> int:
     """Chiamata alla creazione di una ``PlayerAvailability`` (infortunio/squalifica)."""
     athlete_id = getattr(availability, "athlete_id", None)
-    category = getattr(getattr(availability, "category", None), "value", None)
+    # La riga vera tiene la categoria come testo («injury»), le prove come enum: vale per entrambi.
+    raw_category = getattr(availability, "category", None)
+    category = getattr(raw_category, "value", raw_category)
     if athlete_id is None or category not in {"injury", "suspension"}:
         return 0
     template_key = "risultati.infortunio" if category == "injury" else "risultati.squalifica"
@@ -642,4 +653,143 @@ def notify_official_lineups(session: Session, *, fixture: Fixture) -> int:
         return sent
     except Exception:
         logger.warning("official_lineups_notification_failed", exc_info=True)
+        return 0
+
+
+#: Una partita non ancora iniziata del club entro questo tempo rende utile l'avviso di infortunio.
+PREDICTED_INJURY_HORIZON = timedelta(days=10)
+#: Partite «da giocare»: si esclude chi è già iniziata, finita o rinviata senza data.
+_NOT_STARTED_STATUSES = ("NS", "TBD")
+
+
+def _is_confirmed_injury(player: PredictedLineupPlayer) -> bool:
+    """Infortunio confermato: lo stato dice «infortunio» e tiene fuori il calciatore dalla partita.
+
+    È la stessa condizione per cui l'app lo blocca in formazione (``blocks_selection``): un «dubbio»
+    (``Doubtful``, ``Day to day``…) o un rientro previsto prima del calcio d'inizio non lo sono."""
+    return bool(
+        player.is_unavailable
+        and player.blocks_selection
+        and absence_category(player.unavailability_type, player.unavailability_label) == "injured"
+    )
+
+
+def _previous_state(
+    session: Session, *, athlete_id: UUID, snapshot: PredictedLineupSnapshot
+) -> PredictedLineupPlayer | None:
+    """L'ultima volta che il calciatore compare in uno snapshot usabile PRIMA di questo (di
+    qualsiasi partita): titolare, panchina o assente. ``None`` se non compariva mai."""
+    return session.scalars(
+        select(PredictedLineupPlayer)
+        .join(
+            PredictedLineupSnapshot,
+            PredictedLineupSnapshot.id == PredictedLineupPlayer.snapshot_id,
+        )
+        .where(
+            PredictedLineupPlayer.athlete_id == athlete_id,
+            PredictedLineupSnapshot.id != snapshot.id,
+            PredictedLineupSnapshot.fetched_at < snapshot.fetched_at,
+            PredictedLineupSnapshot.reliability.in_(USABLE_RELIABILITY),
+        )
+        .order_by(PredictedLineupSnapshot.fetched_at.desc())
+        .limit(1)
+    ).first()
+
+
+def _next_fixture_of_club(session: Session, *, club_id: UUID, moment: datetime) -> Fixture | None:
+    """La prossima partita non ancora iniziata del club, entro ``PREDICTED_INJURY_HORIZON``."""
+    return session.scalars(
+        select(Fixture)
+        .where(
+            or_(Fixture.home_club_id == club_id, Fixture.away_club_id == club_id),
+            Fixture.status_short.in_(_NOT_STARTED_STATUSES),
+            Fixture.kickoff_at.is_not(None),
+            Fixture.kickoff_at > moment,
+            Fixture.kickoff_at <= moment + PREDICTED_INJURY_HORIZON,
+        )
+        .order_by(Fixture.kickoff_at.asc())
+        .limit(1)
+    ).first()
+
+
+def notify_predicted_injuries(
+    session: Session, *, snapshot: PredictedLineupSnapshot, now: datetime | None = None
+) -> int:
+    """Chiamata dopo ogni snapshot delle probabili formazioni salvato. Ritorna le notifiche create.
+
+    Manda «Infortunio» ai proprietari di un calciatore che nello snapshot risulta infortunato
+    (confermato, non «dubbio») e che nell'ultimo snapshot precedente in cui compariva non lo era
+    (titolare, panchina, altra assenza, dubbio): è un passaggio visto, non uno stato. Un calciatore
+    visto per la prima volta già infortunato non avvisa (non si sa se è appena successo). Finché
+    resta infortunato negli snapshot dopo, niente di nuovo; se torna disponibile in uno snapshot e
+    poi si fa male ancora, nuovo avviso. Codice anti-duplicato
+    ``predicted_injury:{atleta}:{data}:{utente}:{squadra}`` (data del giorno dell'avviso).
+
+    Solo con snapshot usabili (validati o parziali, come le indicazioni in formazione), solo per
+    calciatori in rosa adesso e solo se il club ha una partita non ancora iniziata nei prossimi
+    ``PREDICTED_INJURY_HORIZON``. Non avvisa chi ha già ricevuto «Infortunio» da
+    ``notify_availability`` per lo stesso calciatore e la stessa partita. Mai bloccante."""
+    if snapshot.reliability not in USABLE_RELIABILITY:
+        return 0
+    moment = now or snapshot.fetched_at
+    try:
+        # Le sessioni non fanno autoflush: lo snapshot e i suoi calciatori, appena aggiunti, devono
+        # essere nel DB prima delle letture qui sotto.
+        session.flush()
+        sent = 0
+        done: set[UUID] = set()
+        injured = session.scalars(
+            select(PredictedLineupPlayer).where(
+                PredictedLineupPlayer.snapshot_id == snapshot.id,
+                PredictedLineupPlayer.is_unavailable.is_(True),
+                PredictedLineupPlayer.blocks_selection.is_(True),
+                PredictedLineupPlayer.athlete_id.is_not(None),
+            )
+        ).all()
+        for player in injured:
+            athlete_id = player.athlete_id
+            if athlete_id is None or athlete_id in done or not _is_confirmed_injury(player):
+                continue
+            done.add(athlete_id)
+            if not _owners(session, athlete_id):
+                continue
+            previous = _previous_state(session, athlete_id=athlete_id, snapshot=snapshot)
+            if previous is None or _is_confirmed_injury(previous) or player.club_id is None:
+                continue
+            fixture = _next_fixture_of_club(session, club_id=player.club_id, moment=moment)
+            if fixture is None:
+                continue
+            # «Infortunio» già mandato da ``notify_availability`` per questo calciatore e questa
+            # giornata (o senza partita nota, di recente): non si manda il doppione.
+            already_told = session.scalars(
+                select(PlayerAvailability.id).where(
+                    PlayerAvailability.athlete_id == athlete_id,
+                    PlayerAvailability.category == "injury",
+                    or_(
+                        PlayerAvailability.fixture_id == fixture.id,
+                        and_(
+                            PlayerAvailability.fixture_id.is_(None),
+                            PlayerAvailability.synced_at >= moment - PREDICTED_INJURY_HORIZON,
+                        ),
+                    ),
+                )
+            ).all()
+            club = session.get(Club, player.club_id)
+            sent += _notify_owners(
+                session,
+                athlete_id=athlete_id,
+                template_key="risultati.infortunio",
+                template_version=3,
+                params={
+                    **({"club_name": club.name} if club is not None else {}),
+                    "absence_label": player.unavailability_label,
+                },
+                dedup_prefix=f"predicted_injury:{athlete_id}:{moment.date().isoformat()}",
+                fixture_id=fixture.id,
+                deep_link_fallback="/formazione",
+                skip_dedup_prefixes=[f"availability:{row}" for row in already_told],
+            )
+        return sent
+    except Exception:
+        logger.warning("predicted_injury_notification_failed", exc_info=True)
         return 0

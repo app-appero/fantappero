@@ -89,6 +89,18 @@ SAMPLES: tuple[SampleNotification, ...] = (
         {"player": "Acerbi", "team_name": "La tua squadra"},
     ),
     SampleNotification(
+        "infortunio-settimana",
+        NotificationCategory.RISULTATI,
+        "risultati.infortunio",
+        3,
+        {
+            "player": "A. Neri",
+            "club_name": "Inter",
+            "team_name": "La tua squadra",
+            "absence_label": "Mid December 2026",
+        },
+    ),
+    SampleNotification(
         "formazioni-ufficiali",
         NotificationCategory.RISULTATI,
         "risultati.formazioni_ufficiali",

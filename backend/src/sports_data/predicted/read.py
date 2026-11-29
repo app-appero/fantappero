@@ -109,7 +109,7 @@ def is_doubtful_absence(kind: str | None, label: str | None, *, blocked: bool) -
     blob = " ".join(re.sub(r"[-_/]+", " ", f"{kind or ''} {label or ''}".lower()).split())
     if not blob:
         return False
-    if _absence_category(kind, label) == "suspended":
+    if absence_category(kind, label) == "suspended":
         return False
     padded = f" {blob} "
     return any(f" {marker} " in padded for marker in DOUBTFUL_MARKERS)
@@ -445,7 +445,7 @@ def _hint_for(player: PredictedLineupPlayer) -> AthleteProbable | None:
             hint="unavailable",
             note=label,
             blocked=player.blocks_selection,
-            absence=_absence_category(player.unavailability_type, label),
+            absence=absence_category(player.unavailability_type, label),
             doubtful=is_doubtful_absence(
                 player.unavailability_type,
                 player.unavailability_label,
@@ -465,7 +465,7 @@ def _hint_rank(hint: str) -> int:
     return 1
 
 
-def _absence_category(
+def absence_category(
     kind: str | None, label: str | None
 ) -> Literal["suspended", "injured", "other"]:
     normalized = (kind or "").strip().lower()

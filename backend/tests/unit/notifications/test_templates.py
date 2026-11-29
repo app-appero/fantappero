@@ -696,3 +696,64 @@ def test_formazioni_ufficiali_link_goes_to_the_matchup_of_the_team() -> None:
     )
     assert content.body == "Nella tua squadra: titolare A."
     assert content.deep_link == "/turni/scontro/slot-9?lega=lega-x"
+
+
+# -- «Infortunio» dalle probabili formazioni, anche in settimana (29/11) --------------------------
+
+
+def test_infortunio_v3_says_who_where_and_when_back() -> None:
+    content = render_notification(
+        "risultati.infortunio",
+        3,
+        {
+            "player": "A. Neri",
+            "club_name": "Inter",
+            "team_name": "Giulia United",
+            "absence_label": "Mid December 2026",
+        },
+    )
+    assert content.title == "Infortunio per A. Neri"
+    assert content.body == (
+        "A. Neri (Inter) è infortunato. Ritorno previsto: metà dicembre 2026. "
+        "Controlla la formazione del tuo Giulia United."
+    )
+    assert content.deep_link == "/formazione"
+
+
+def test_infortunio_v3_without_return_text_or_names_is_shorter() -> None:
+    content = render_notification("risultati.infortunio", 3, {"player": "A. Neri"})
+    assert content.body == "A. Neri è infortunato. Controlla la formazione."
+    # Una parola di stato non dice quando torna: niente «Ritorno previsto: Fuori».
+    for label in ("Out", "Injured", "Unknown", None):
+        status = render_notification(
+            "risultati.infortunio", 3, {"player": "A. Neri", "absence_label": label}
+        )
+        assert "Ritorno previsto" not in status.body, label
+
+
+def test_infortunio_v3_return_text_reads_as_a_sentence() -> None:
+    long_term = render_notification(
+        "risultati.infortunio", 3, {"player": "A. Neri", "absence_label": "Out for season"}
+    )
+    assert "Ritorno previsto: fuori per tutta la stagione." in long_term.body
+    dated = render_notification(
+        "risultati.infortunio", 3, {"player": "A. Neri", "absence_label": "2026-12-12"}
+    )
+    assert "Ritorno previsto: 12/12/2026." in dated.body
+
+
+def test_infortunio_v3_link_goes_to_the_matchup_and_keeps_the_league() -> None:
+    content = render_notification(
+        "risultati.infortunio",
+        3,
+        {"player": "A. Neri", "deep_link": "/turni/scontro/slot-3", "league_id": "lega-x"},
+    )
+    assert content.deep_link == "/turni/scontro/slot-3?lega=lega-x"
+
+
+def test_infortunio_v2_text_is_unchanged_for_the_provider_availability() -> None:
+    content = render_notification(
+        "risultati.infortunio", 2, {"player": "Lookman", "team_name": "T"}
+    )
+    assert content.title == "Infortunio per Lookman"
+    assert content.body == "controlla la formazione · nel tuo T"

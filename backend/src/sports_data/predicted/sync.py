@@ -442,10 +442,25 @@ def _store_snapshot(
         club_id=fixture.away_club_id,
         kickoff_at=fixture.kickoff_at,
     )
+    _notify_new_injuries(session, snapshot, now)
     summary.snapshots_saved += 1
     summary.warnings += len(warnings)
     if reliability_code == RELIABILITY_REJECTED:
         summary.rejected += 1
+
+
+def _notify_new_injuries(
+    session: Session, snapshot: PredictedLineupSnapshot, now: datetime
+) -> None:
+    """«Infortunio» a chi ha in rosa un calciatore che nello snapshot risulta infortunato e prima
+    non lo era (29/11). Solo dati già scaricati: nessuna chiamata nuova al fornitore. Mai
+    bloccante: un errore qui non fa fallire il salvataggio delle formazioni."""
+    try:
+        from notifications.match_events import notify_predicted_injuries
+
+        notify_predicted_injuries(session, snapshot=snapshot, now=now)
+    except Exception:
+        logger.warning("predicted_injury_notification_failed", exc_info=True)
 
 
 def _align(
@@ -784,6 +799,7 @@ def _store_oracle_snapshot(
         oracle=oracle,
         lookup_budget=lookup_budget,
     )
+    _notify_new_injuries(session, snapshot, now)
     summary.snapshots_saved += 1
     summary.warnings += len(warnings)
     if reliability_code == RELIABILITY_REJECTED:

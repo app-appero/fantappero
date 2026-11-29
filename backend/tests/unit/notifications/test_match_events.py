@@ -184,6 +184,17 @@ def test_availability_injury_and_suspension() -> None:
         assert _FakeService.calls[0]["template_key"] == key
 
 
+def test_availability_with_the_category_stored_as_text_still_notifies() -> None:
+    """La riga vera di ``PlayerAvailability`` tiene la categoria come testo, non come enum."""
+    for value, key in (("injury", "risultati.infortunio"), ("suspension", "risultati.squalifica")):
+        _FakeService.calls = []
+        row = SimpleNamespace(id=uuid4(), athlete_id=uuid4(), category=value)
+        assert match_events.notify_availability(_session(), availability=row) == 1
+        assert _FakeService.calls[0]["template_key"] == key
+    other = SimpleNamespace(id=uuid4(), athlete_id=uuid4(), category="illness")
+    assert match_events.notify_availability(_session(), availability=other) == 0
+
+
 def test_availability_other_category_ignored() -> None:
     row = SimpleNamespace(id=uuid4(), athlete_id=uuid4(), category=SimpleNamespace(value="other"))
     assert match_events.notify_availability(_session(), availability=row) == 0
