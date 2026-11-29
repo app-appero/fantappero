@@ -8,6 +8,7 @@ import { useNavigate } from "../router/simpleRouter";
 import { IconBell } from "../navigation/NavIcons";
 import {
   notificationLeagueToActivate,
+  notificationPathForSession,
   resolveNotificationDestination,
   resolveNotificationExternalLink,
 } from "./notificationDestination";
@@ -110,8 +111,19 @@ export function NotificationCenter() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
-  function openNotification(item: NotificationItem) {
+  // Pagina della notifica per questo utente: se la sua lega non c'è più (eliminata o lasciata) la
+  // Home, non la stessa pagina nella lega attiva (Rosario 29/11). Non nella modalità demo né
+  // mentre le leghe si stanno ancora caricando; fuori da AuthProvider si naviga e basta.
+  function destinationFor(item: NotificationItem): string | null {
     const destination = resolveNotificationDestination(item);
+    if (!destination || !auth || auth.isDemoMode || auth.loading) {
+      return destination;
+    }
+    return notificationPathForSession(destination, { leagues: auth.leagues });
+  }
+
+  function openNotification(item: NotificationItem) {
+    const destination = destinationFor(item);
     if (!item.read) {
       void markRead(item.id);
     }
@@ -205,7 +217,7 @@ export function NotificationCenter() {
           ) : (
             <ul className="fa-notification-center__list">
               {items.map((item) => {
-                const destination = resolveNotificationDestination(item);
+                const destination = destinationFor(item);
                 const external = resolveNotificationExternalLink(item);
                 const className = `fa-notification-center__item${item.read ? "" : " fa-notification-center__item--unread"}`;
                 const content = (

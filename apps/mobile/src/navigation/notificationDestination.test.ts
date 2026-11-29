@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { impersonationTab, planNotificationOpen, resolveNotificationRoute } from "./notificationDestination.ts";
+import {
+  impersonationTab,
+  notificationPathForSession,
+  planNotificationOpen,
+  resolveNotificationRoute,
+} from "./notificationDestination.ts";
 
 test("le notifiche di scambio aprono Scambi", () => {
   assert.deepEqual(resolveNotificationRoute({ title: "Nuova proposta di scambio", deepLink: "/mercato" }), { kind: "tab", screen: "Market" });
@@ -235,15 +240,77 @@ test("notifica della lega già attiva: nessun cambio di lega", () => {
   });
 });
 
-test("lega di cui non si fa più parte: si apre come prima, nella lega attiva", () => {
-  assert.deepEqual(planNotificationOpen({ title: "x", deepLink: "/classifica?lega=league-lasciata" }, IN_A_AND_B), {
+// Decisione di Rosario del 29/11. Dal 21 al 29/11 questa notifica si apriva «come prima, nella lega
+// attiva»; l'amministrazione di una lega eliminata finiva su «Permessi insufficienti».
+test("lega di cui non si fa più parte (eliminata o lasciata): si apre la Home, la lega attiva non cambia", () => {
+  const home = { route: { kind: "stack", name: "LeagueHome" }, switchToLeagueId: null };
+  for (const [title, deepLink] of [
+    ["Turno omologato", "/classifica?lega=league-lasciata"],
+    ["Blocco formazione in arrivo", "/formazione?lega=league-eliminata"],
+    ["Scambio con Squadra X approvato", "/mercato?scambio=p-1&lega=league-eliminata"],
+    ["Sei stato sorpassato", "/asta-live?lega=league-eliminata"],
+    ["Gol di Lautaro", "/turni/scontro/slot-1?lega=league-eliminata"],
+    ["La lega è al completo: puoi aprire il mercato", "/lega/amministrazione?lega=league-eliminata"],
+    ["Scegli il sostituto", "/rosa?sostituto=1&lega=league-eliminata"],
+    ["Nuova proposta di scambio", "/mercato?lega=league-eliminata"],
+  ] as const) {
+    assert.deepEqual(planNotificationOpen({ title, deepLink }, IN_A_AND_B), home, deepLink);
+  }
+  // Nessuna lega nell'elenco dell'utente: la Home anche con la lega «attiva» sconosciuta.
+  assert.deepEqual(
+    planNotificationOpen({ title: "x", deepLink: "/classifica?lega=league-a" }, { activeLeagueId: null, leagues: [] }),
+    home,
+  );
+});
+
+test("lega presente: le destinazioni di prima (scambi, formazione, turni, amministrazione)", () => {
+  assert.deepEqual(planNotificationOpen({ title: "x", deepLink: "/classifica?lega=league-b" }, IN_A_AND_B), {
     route: { kind: "tab", screen: "Standings" },
     switchToLeagueId: null,
   });
-  // Nessuna lega caricata (es. elenco non disponibile): nessun cambio, nessun errore.
+  assert.deepEqual(planNotificationOpen({ title: "x", deepLink: "/mercato?scambio=p-1&lega=league-a" }, IN_A_AND_B), {
+    route: { kind: "tab", screen: "Market", params: { scambio: "p-1" } },
+    switchToLeagueId: "league-a",
+  });
+  assert.deepEqual(planNotificationOpen({ title: "x", deepLink: "/turni/scontro/slot-1?lega=league-a" }, IN_A_AND_B), {
+    route: { kind: "matchup", slotId: "slot-1" },
+    switchToLeagueId: "league-a",
+  });
+  assert.deepEqual(planNotificationOpen({ title: "x", deepLink: "/lega/amministrazione?lega=league-a" }, IN_A_AND_B), {
+    route: { kind: "stack", name: "LeagueAdmin", params: { leagueId: "league-a" } },
+    switchToLeagueId: "league-a",
+  });
+});
+
+test("notificationPathForSession: la Home solo se la lega del link non è tra quelle dell'utente", () => {
+  assert.equal(notificationPathForSession("/formazione?lega=league-a", IN_A_AND_B), "/formazione?lega=league-a");
+  assert.equal(notificationPathForSession("/formazione?lega=league-eliminata", IN_A_AND_B), "/");
+  assert.equal(notificationPathForSession("/formazione?lega=league-a", { leagues: [] }), "/");
+  // Senza lega, senza deep link, o con un link che non è un indirizzo interno: nessun cambio.
+  assert.equal(notificationPathForSession("/inviti", IN_A_AND_B), "/inviti");
+  assert.equal(notificationPathForSession("/", IN_A_AND_B), "/");
+  assert.equal(notificationPathForSession(null, IN_A_AND_B), null);
+  assert.equal(notificationPathForSession(undefined, IN_A_AND_B), undefined);
+  assert.equal(
+    notificationPathForSession("https://example.com/?lega=league-eliminata", IN_A_AND_B),
+    "https://example.com/?lega=league-eliminata",
+  );
+  assert.equal(notificationPathForSession("/classifica?lega=", IN_A_AND_B), "/classifica?lega=");
+});
+
+test("senza meta o con un link esterno, la lega persa non cambia nulla", () => {
+  // Percorso sconosciuto: nessuna meta, come prima (non la Home).
+  assert.equal(
+    planNotificationOpen({ title: "x", deepLink: "/pagina-sconosciuta?lega=league-eliminata" }, IN_A_AND_B),
+    null,
+  );
+  // La notifica «È disponibile la versione» apre il download, che non ha lega.
   assert.deepEqual(
-    planNotificationOpen({ title: "x", deepLink: "/classifica?lega=league-a" }, { activeLeagueId: null, leagues: [] }),
-    { route: { kind: "tab", screen: "Standings" }, switchToLeagueId: null },
+    planNotificationOpen(
+      { title: "È disponibile la versione 1.4 dell'app", deepLink: "https://drive.google.com/x?lega=league-eliminata" },
+      IN_A_AND_B,
+    )?.route,
+    { kind: "external", url: "https://drive.google.com/x?lega=league-eliminata" },
   );
 });
 

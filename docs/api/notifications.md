@@ -426,6 +426,40 @@ I deep link interni sono mappati alle route mobili equivalenti
 (`/inviti` → `ReceivedInvites`); un deep link senza mappatura segna la notifica
 come letta senza navigare, invece di fallire.
 
+### Lega della notifica: cosa apre il tocco (sito e app)
+
+Ogni notifica di una lega porta `?lega=<id>` nel deep link (`_league_link` in
+`notifications/templates.py`); lo stesso deep link arriva nei dati della push
+(`data.deepLink`). Il tocco su una notifica (campanella del sito, elenco
+notifiche dell'app, push) funziona così, uguale su sito e app:
+
+| La lega del link | Cosa succede |
+| --- | --- |
+| È una lega dell'utente, diversa da quella attiva | Si rende attiva quella lega (21/11), poi si apre la pagina del link: scambi, formazione, turni, scontro, amministrazione, asta, svincolati, classifica, fantallenatori, Rosa con la scelta del sostituto |
+| È già la lega attiva | Si apre la pagina del link |
+| **Non è tra le leghe dell'utente** (eliminata, oppure lasciata o tolta) | **Si apre la Home. La lega attiva non cambia** (decisione di Rosario del 29/11) |
+| Il link non ha `?lega=` (inviti, operatori, segnalazioni, «Lega eliminata» con link `/`) | Si apre la pagina del link, come prima |
+| Il link non ha una pagina conosciuta | Come prima: la notifica si segna letta e non si apre nulla |
+
+Perché: dal 21/11 al 29/11 una lega persa lasciava la pagina del link aperta
+nella lega attiva, ma le pagine riservate (per esempio «Amministrazione lega»,
+dal «La lega è al completo») mostravano «Permessi insufficienti» perché nella
+lega attiva l'utente non è amministratore. Il test del 21/11 che fissava quel
+comportamento (`NotificationLeagueSwitch.test.tsx` e `notificationDestination.test.ts`)
+ora chiede la Home.
+
+Dove: sito, `notificationPathForSession` in
+`apps/web/src/notifications/notificationDestination.ts` (usata da
+`NotificationCenter`, sia per il collegamento sia per il clic; non nella
+modalità demo e non mentre l'accesso si sta ancora caricando); app,
+`notificationPathForSession` e `planNotificationOpen` in
+`apps/mobile/src/navigation/notificationDestination.ts` (usate da
+`NotificationsScreen` e da `usePushNotifications`, anche con l'app riaperta da
+ferma). I link `fantappero://` e `https://…fantappero.it` dell'app
+(`apps/mobile/src/navigation/deepLinks.ts`) non c'entrano: aprono solo accesso,
+conferma email, nuova password e invito con token, mai una notifica di lega. Il
+server non cambia.
+
 ## Verifica
 
 ```bash

@@ -154,15 +154,40 @@ export type NotificationOpenPlan = {
   switchToLeagueId: string | null;
 };
 
+/** La Home della lega («/» del deep link): dove porta una notifica di una lega che non c'è più. */
+const HOME_PATH = "/";
+const HOME_ROUTE: NotificationRoute = { kind: "stack", name: "LeagueHome" };
+
+/**
+ * Deep link da aprire per questo utente (Rosario 29/11): se la lega del link (`?lega=<id>`) non
+ * è tra le leghe dell'utente, perché è stata eliminata o l'ha lasciata, la Home («/»); altrimenti
+ * il link com'è. Un link senza lega, o che non è un indirizzo interno, non si tocca. Stessa
+ * regola del sito (`notificationPathForSession` in `apps/web`).
+ */
+export function notificationPathForSession(
+  deepLink: string | null | undefined,
+  session: { leagues: readonly Pick<LeagueSummary, "id">[] },
+): string | null | undefined {
+  const link = (deepLink ?? "").trim();
+  const isInternalLink = link.startsWith("/") && !link.startsWith("//") && !link.includes("://");
+  const leagueId = isInternalLink ? extractQueryParam(link, "lega") : null;
+  if (!leagueId || session.leagues.some((league) => league.id === leagueId)) {
+    return deepLink;
+  }
+  return HOME_PATH;
+}
+
 /**
  * Tocco su una notifica (elenco in app o push): chi è in più leghe deve finire nella lega
  * dell'evento, non in quella attiva (Rosario 21/11). Le schede lavorano sulla lega attiva,
  * quindi prima si rende attiva la lega della notifica, come fa il web con `?lega=`.
  *
  * La lega è il parametro `lega` del deep link: il backend lo aggiunge a ogni notifica di lega,
- * e lo stesso deep link arriva nei dati della push (`data.deepLink`). Senza lega, con la lega
- * già attiva o con una lega di cui l'utente non fa più parte (lasciata, eliminata) non cambia
- * nulla: la notifica si apre nella lega attiva, come prima. `null` = nessuna meta.
+ * e lo stesso deep link arriva nei dati della push (`data.deepLink`). Senza lega o con la lega
+ * già attiva non cambia nulla. Con una lega di cui l'utente non fa più parte (lasciata,
+ * eliminata) si apre la Home e la lega attiva resta com'è (Rosario 29/11; dal 21 al 29/11 si
+ * apriva la stessa schermata nella lega attiva, e l'amministrazione di una lega eliminata finiva
+ * su «Permessi insufficienti»). `null` = nessuna meta.
  */
 export function planNotificationOpen(
   item: Pick<NotificationItem, "deepLink" | "title">,
@@ -173,6 +198,10 @@ export function planNotificationOpen(
     return null;
   }
   const link = (item.deepLink ?? "").trim();
+  // Lega che non c'è più: la Home, qualunque sia la schermata del link (e il titolo).
+  if (notificationPathForSession(link, session) !== link) {
+    return { route: HOME_ROUTE, switchToLeagueId: null };
+  }
   const isInternalLink = link.startsWith("/") && !link.startsWith("//") && !link.includes("://");
   const leagueId = isInternalLink ? extractQueryParam(link, "lega") : null;
   const switchToLeagueId =
