@@ -98,6 +98,9 @@ export type { KpiCardProps, KpiTrend } from "./components/domain/KpiCard.js";
 export { PlayerCard, PlayerRow } from "./components/domain/PlayerCard.js";
 export type { PlayerCardProps, PlayerRowProps } from "./components/domain/PlayerCard.js";
 
+export { MovesBadge } from "./components/domain/MovesBadge.js";
+export type { MovesBadgeProps } from "./components/domain/MovesBadge.js";
+
 export { MatchCard } from "./components/domain/MatchCard.js";
 export type { MatchCardProps, MatchStatus } from "./components/domain/MatchCard.js";
 
