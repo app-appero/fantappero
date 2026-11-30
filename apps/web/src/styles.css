@@ -6763,6 +6763,8 @@ button.fa-starter-row:disabled {
 .fa-versus__head-name .fa-moves-badge {
   align-self: flex-start;
   margin-top: 4px;
+}
+
 .fa-admin-testmode__actions {
   display: flex;
   flex-wrap: wrap;
