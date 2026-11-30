@@ -422,6 +422,11 @@ class H2HCalendarMatchupResponse(ApiModel):
     away_avatar_url: str | None = Field(default=None, alias="awayAvatarUrl")
     live: bool = False
     result: H2HMatchupScoreResponse | None = None
+    # Mosse tattiche usate da ciascun allenatore. None finché il turno non è
+    # iniziato (prima non esistono) o per un riposo: la UI allora non mostra il badge.
+    home_moves_used: int | None = Field(default=None, alias="homeMovesUsed")
+    away_moves_used: int | None = Field(default=None, alias="awayMovesUsed")
+    max_moves: int | None = Field(default=None, alias="maxMoves")
 
 
 class H2HCalendarRoundResponse(ApiModel):
@@ -508,6 +513,8 @@ class H2HSideLineupResponse(ApiModel):
     fantasy_goals: int | None = Field(default=None, alias="fantasyGoals")
     starters: list[H2HPlayerScoreResponse]
     bench: list[H2HPlayerScoreResponse]
+    moves_used: int | None = Field(default=None, alias="movesUsed")
+    max_moves: int | None = Field(default=None, alias="maxMoves")
 
 
 class H2HMatchupDetailResponse(ApiModel):

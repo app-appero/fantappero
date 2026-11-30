@@ -11,7 +11,7 @@ from collections import defaultdict
 from datetime import UTC, datetime
 from uuid import UUID
 
-from sqlalchemy import or_, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, selectinload
 
 from auth.exceptions import ValidationAuthError
@@ -21,7 +21,8 @@ from database.enums import (
     LeagueCalendarStatus,
     LineupSlotKind,
 )
-from fantasy_lineups.models import EffectiveLineup, LineupPlayer, LineupSubmission
+from fantasy_lineups.models import EffectiveLineup, LineupPlayer, LineupSubmission, TacticalMove
+from fantasy_lineups.rules import MAX_TACTICAL_MOVES
 from fantasy_ratings.round_scores import RoundAthleteScore, compute_round_athlete_scores
 from fantasy_teams.models import FantasyRosterSlot, FantasyTeam
 from fantasy_turns.models import FantasyRound, FantasyRoundFixture
@@ -116,6 +117,7 @@ def get_h2h_calendar(
             homologation = fantasy_round.homologation_status.value
             live_team_ids = _live_team_ids_for_round(session, fantasy_round)
 
+        moves_by_team = _moves_by_team(session, fantasy_round)
         matchups: list[H2HCalendarMatchupResponse] = []
         for slot in sorted(rounds_map[round_number], key=lambda row: row.slot_index):
             home = slot.home_membership
@@ -131,6 +133,7 @@ def get_h2h_calendar(
                 or (away_team is not None and away_team.id in live_team_ids)
             )
             any_live = any_live or matchup_live
+            show_moves = moves_by_team is not None and not slot.is_bye
             matchups.append(
                 H2HCalendarMatchupResponse(
                     slotId=str(slot.id),
@@ -154,6 +157,17 @@ def get_h2h_calendar(
                     awayAvatarUrl=None if away is None else away.user.avatar_url,
                     live=matchup_live,
                     result=_score_payload(slot),
+                    homeMovesUsed=(
+                        moves_by_team.get(home_team.id, 0)
+                        if show_moves and home_team is not None
+                        else None
+                    ),
+                    awayMovesUsed=(
+                        moves_by_team.get(away_team.id, 0)
+                        if show_moves and away_team is not None
+                        else None
+                    ),
+                    maxMoves=MAX_TACTICAL_MOVES if show_moves else None,
                 )
             )
         rounds.append(
@@ -286,6 +300,23 @@ def get_h2h_matchup_detail(
             substitutions_applied=substitutions_applied,
         )
 
+    moves_by_team = _moves_by_team(session, fantasy_round)
+    if moves_by_team is not None and not slot.is_bye:
+        if home_team is not None:
+            home_side = home_side.model_copy(
+                update={
+                    "moves_used": moves_by_team.get(home_team.id, 0),
+                    "max_moves": MAX_TACTICAL_MOVES,
+                }
+            )
+        if away_side is not None and away_team is not None:
+            away_side = away_side.model_copy(
+                update={
+                    "moves_used": moves_by_team.get(away_team.id, 0),
+                    "max_moves": MAX_TACTICAL_MOVES,
+                }
+            )
+
     return H2HMatchupDetailResponse(
         slotId=str(slot.id),
         leagueId=str(league_id),
@@ -351,6 +382,23 @@ def _score_payload(slot: LeagueCalendarSlot) -> H2HMatchupScoreResponse | None:
         resultFinal=slot.result_final,
         computedAt=slot.result_computed_at,
     )
+
+
+def _moves_by_team(session: Session, fantasy_round: FantasyRound | None) -> dict[UUID, int] | None:
+    """Mosse tattiche usate per squadra nel turno; None se il turno non è ancora iniziato.
+
+    Le mosse esistono solo dopo il primo blocco: prima sarebbero sempre 0 e non dicono nulla,
+    quindi il badge compare solo a turno iniziato (e mai per un turno saltato).
+    """
+    if fantasy_round is None or _effective_turn_status(fantasy_round) not in {"open", "locked"}:
+        return None
+    rows = session.execute(
+        select(LineupSubmission.fantasy_team_id, func.count(TacticalMove.id))
+        .join(TacticalMove, TacticalMove.submission_id == LineupSubmission.id, isouter=True)
+        .where(LineupSubmission.round_id == fantasy_round.id)
+        .group_by(LineupSubmission.fantasy_team_id)
+    ).all()
+    return {team_id: int(count) for team_id, count in rows}
 
 
 def _effective_turn_status(fantasy_round: FantasyRound) -> str:
