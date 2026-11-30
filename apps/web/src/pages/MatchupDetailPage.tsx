@@ -10,6 +10,7 @@ import {
   fantasyBadgesFromBonusMalus,
   substitutionBadges,
   playerVoteState,
+  showsProbableHalo,
   cleanDisplayName,
   formatFantasyGoals,
   formatFantasyPoints,
@@ -137,7 +138,8 @@ function toFantasyPitchPlayers(players: readonly H2HPlayerScore[], now: number):
     scoreLabel: playerScoreLabel(player) ?? kickoffCountdown(player, now),
     photoUrl: playerAvatarUrl(player.athleteId, player.realTeamName),
     ...(() => {
-      const tone = probableToneOf(player);
+      // L'alone delle formazioni probabili serve prima della partita: con voto, voto LIVE o S.V. non c'è più.
+      const tone = showsProbableHalo(player) ? probableToneOf(player) : null;
       return {
         probableStarter: tone === "starter",
         probableState:

@@ -11,6 +11,7 @@ import {
   formatFantasyGoals,
   formatFantasyPoints,
   playerVoteState,
+  showsProbableHalo,
   h2hResultAriaLabel,
 } from "./h2hScore.ts";
 import type { H2HMatchupScore } from "./leagues.ts";
@@ -169,6 +170,24 @@ describe("playerVoteState", () => {
     assert.deepEqual(playerVoteState({ fantasyScore: null, fixtureStatusLabel: "LIVE" }), { kind: "provisional", label: "6 LIVE", live: true });
     assert.deepEqual(playerVoteState({ fantasyScore: null, fixtureStatusLabel: "Terminata" }), { kind: "sv", label: "S.V.", live: false });
     assert.deepEqual(playerVoteState({ fantasyScore: null, fixtureStatusLabel: "Da giocare" }), { kind: "pending", label: null, live: false });
+  });
+});
+
+describe("showsProbableHalo: l'alone delle formazioni probabili solo prima del voto (Rosario, 30/11)", () => {
+  it("niente alone con il voto finale, il voto LIVE, il 6 provvisorio o S.V.", () => {
+    assert.equal(showsProbableHalo({ fantasyScore: 7, fixtureStatusLabel: "Terminata" }), false);
+    assert.equal(showsProbableHalo({ fantasyScore: 9.5, scoreFinal: true }), false);
+    assert.equal(showsProbableHalo({ fantasyScore: 0, fixtureStatusLabel: "Terminata" }), false);
+    assert.equal(showsProbableHalo({ fantasyScore: 6.5, fixtureStatusLabel: "LIVE" }), false);
+    assert.equal(showsProbableHalo({ fantasyScore: null, fixtureStatusLabel: "LIVE" }), false);
+    assert.equal(showsProbableHalo({ fantasyScore: null, fixtureStatusLabel: "Terminata" }), false);
+    assert.equal(showsProbableHalo({ fantasyScore: null, scoreFinal: true }), false);
+  });
+
+  it("alone come prima per chi non è ancora sceso in campo (conto alla rovescia o niente)", () => {
+    assert.equal(showsProbableHalo({ fantasyScore: null, fixtureStatusLabel: "Da giocare" }), true);
+    assert.equal(showsProbableHalo({ fantasyScore: null, fixtureStatusLabel: null }), true);
+    assert.equal(showsProbableHalo({}), true);
   });
 });
 

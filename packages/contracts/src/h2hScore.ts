@@ -148,6 +148,20 @@ export function playerVoteState(player: {
   return { kind: "pending", label: null, live: false };
 }
 
+/**
+ * L'alone delle formazioni probabili (verde titolare, giallo panchina, arancione in dubbio, ecc.)
+ * serve PRIMA della partita. Appena il giocatore ha un voto (finale o LIVE), un voto provvisorio
+ * o S.V., non ha più senso e confonde: resta solo per chi non ha ancora né voto né S.V., cioè per
+ * chi mostra il conto alla rovescia o niente (Rosario, 30/11). Stessa regola su sito e app.
+ */
+export function showsProbableHalo(player: {
+  fantasyScore?: number | null;
+  fixtureStatusLabel?: string | null;
+  scoreFinal?: boolean;
+}): boolean {
+  return playerVoteState(player).kind === "pending";
+}
+
 export type H2HResultStatus = "pending" | "provisional" | "final";
 
 export interface H2HResultDisplay {

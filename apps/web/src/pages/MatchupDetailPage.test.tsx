@@ -51,6 +51,59 @@ function side(overrides: Partial<H2HSideLineup> = {}): H2HSideLineup {
   };
 }
 
+describe("Scontro: l'alone delle formazioni probabili solo prima del voto (Rosario, 30/11)", () => {
+  // Tutti hanno il suggerimento «titolare probabile» del server: conta solo se hanno già un voto.
+  const prob = { probableHint: "starter" as const };
+  const pending = { fantasyScore: null, fixtureStatusLabel: "Da giocare", scoreFinal: false };
+  const starters = [
+    player({ athleteId: "voted", name: "Con Voto", role: "P", fantasyScore: 7, ...prob }),
+    player({ athleteId: "live", name: "Voto Live", role: "D", fantasyScore: 6.5, fixtureStatusLabel: "LIVE", scoreFinal: false, ...prob }),
+    player({ athleteId: "prov", name: "Provvisorio", role: "D", fantasyScore: null, fixtureStatusLabel: "LIVE", scoreFinal: false, ...prob }),
+    player({ athleteId: "sv", name: "Senza Voto", role: "C", fantasyScore: null, ...prob }),
+    player({ athleteId: "wait", name: "In Attesa", role: "C", ...pending, ...prob }),
+    player({ athleteId: "bench", name: "Panchina Prob", role: "A", ...pending, probableHint: "bench" }),
+    player({ athleteId: "nodata", name: "Senza Dati", role: "A", ...pending }),
+  ];
+  const pitchClass = (html: string, athleteId: string) =>
+    html.match(new RegExp(`class="([^"]*)"[^>]*data-testid="pitch-player-${athleteId}"`))?.[1] ?? "";
+
+  it("sul campo: nessun alone per chi ha voto finale, voto live, 6 provvisorio o S.V.", () => {
+    const html = renderToStaticMarkup(
+      createElement(SideBlock, { side: side({ module: "2-2-2", starters, bench: [] }), title: "home" }),
+    );
+    for (const id of ["voted", "live", "prov", "sv"]) {
+      expect(pitchClass(html, id), id).toContain("fa-pitch-player ");
+      expect(pitchClass(html, id), id).not.toMatch(/fa-pitch-player--(probable|bench|expelled|unavailable|doubt)/);
+    }
+    // Il resto dei segni del voto non cambia.
+    expect(pitchClass(html, "voted")).toContain("fa-pitch-player--final");
+    expect(pitchClass(html, "live")).toContain("fa-pitch-player--live");
+    expect(pitchClass(html, "sv")).toContain("fa-pitch-player--sv");
+  });
+
+  it("sul campo: chi non è ancora sceso in campo ha l'alone di prima, chi non ha dati nessuno", () => {
+    const html = renderToStaticMarkup(
+      createElement(SideBlock, { side: side({ module: "2-2-2", starters, bench: [] }), title: "home" }),
+    );
+    expect(pitchClass(html, "wait")).toContain("fa-pitch-player--probable");
+    expect(pitchClass(html, "bench")).toContain("fa-pitch-player--bench");
+    expect(pitchClass(html, "nodata")).not.toMatch(/fa-pitch-player--(probable|bench|expelled|unavailable|doubt)/);
+  });
+
+  it("nelle liste la regola era già questa: l'alone resta solo per chi non ha il voto", () => {
+    const html = renderToStaticMarkup(
+      createElement(RosterVersus, { home: side({ starters, bench: [] }), away: side({ starters: [], bench: [] }) }),
+    );
+    const rowClass = (id: string) =>
+      html.match(new RegExp(`class="([^"]*)"[^>]*data-testid="matchup-versus-player-${id}"`))?.[1] ?? "";
+    for (const id of ["voted", "live", "prov", "sv", "nodata"]) {
+      expect(rowClass(id), id).not.toContain("fa-mrow--tone-");
+    }
+    expect(rowClass("wait")).toContain("fa-mrow--tone-starter");
+    expect(rowClass("bench")).toContain("fa-mrow--tone-bench");
+  });
+});
+
 describe("Scontro: sostituzioni automatiche a turno concluso (QA 24-25/11)", () => {
   it("sotto il campo mostra chi è entrato e per chi, col suo voto", () => {
     const html = renderToStaticMarkup(createElement(SideBlock, { side: side(), title: "home" }));

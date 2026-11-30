@@ -496,6 +496,7 @@ export {
   formatFantasyGoals,
   formatFantasyPoints,
   playerVoteState,
+  showsProbableHalo,
   cleanDisplayName,
   PROVISIONAL_LIVE_SCORE,
   h2hResultAriaLabel,
