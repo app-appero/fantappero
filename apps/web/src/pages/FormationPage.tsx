@@ -102,6 +102,7 @@ import {
 } from "../market/TradeShortfallNotice";
 import { useLocation } from "../router/simpleRouter";
 import { parseWireframeStateFromSearch } from "../wireframes/useWireframeState";
+import { MOVES_DOCK_GAP, movesDockTop, stickyChromeBottom } from "./movesDockOffset";
 
 const ROLE_LABEL: Record<LineupRole, string> = {
   P: "Portiere",
@@ -884,21 +885,35 @@ export function FormationPage() {
     if (!target || typeof IntersectionObserver === "undefined") {
       return;
     }
-    const headerBottom = () => document.querySelector("header")?.getBoundingClientRect().bottom ?? 64;
+    // Si parte dal fondo di tutta la fascia fissa (intestazione + striscia del blocco su telefono), non
+    // dal solo <header>: la striscia nascosta tiene il suo spazio e l'intestazione copriva la barra (QA 30/11).
     const observer = new IntersectionObserver(
       ([entry]) => {
-        const top = headerBottom();
-        setDockTop(Math.round(top) + 8);
-        setMovesDocked(entry !== undefined && !entry.isIntersecting && entry.boundingClientRect.bottom < top + 8);
+        const top = stickyChromeBottom();
+        setDockTop(movesDockTop());
+        setMovesDocked(
+          entry !== undefined && !entry.isIntersecting && entry.boundingClientRect.bottom < top + MOVES_DOCK_GAP,
+        );
       },
-      { rootMargin: `-${Math.round(headerBottom())}px 0px 0px 0px`, threshold: [0, 1] },
+      { rootMargin: `-${Math.round(stickyChromeBottom())}px 0px 0px 0px`, threshold: [0, 1] },
     );
     observer.observe(target);
     return () => observer.disconnect();
   }, [context?.roundId]);
   useEffect(() => {
     document.body.classList.toggle("fa-moves-docked", movesDocked);
-    return () => document.body.classList.remove("fa-moves-docked");
+    if (!movesDocked) {
+      return () => document.body.classList.remove("fa-moves-docked");
+    }
+    // Con la classe applicata la fascia può cambiare altezza: si misura di nuovo, e anche quando lo
+    // schermo cambia misura (telefono girato di lato).
+    const syncTop = () => setDockTop(movesDockTop());
+    syncTop();
+    window.addEventListener("resize", syncTop);
+    return () => {
+      window.removeEventListener("resize", syncTop);
+      document.body.classList.remove("fa-moves-docked");
+    };
   }, [movesDocked]);
   const tacticalSaveBlocked =
     blockingLineupSaveIssue({

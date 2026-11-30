@@ -7645,7 +7645,10 @@ button.fa-starter-row:disabled {
     display: none;
   }
 
-  .fa-moves-docked .fa-app-chrome > .fa-lock-countdown-bar {
+  /* Il posto della striscia resta solo se c'è il conto alla rovescia. Senza conto la striscia non c'era
+     nemmeno prima dell'aggancio (regola sopra): rimetterla qui (a parità di peso questa regola vinceva)
+     aggiungeva una fascia vuota di ~30 px e faceva scattare la pagina (QA 30/11). */
+  .fa-moves-docked .fa-app-chrome > .fa-lock-countdown-bar:not(:has(> .fa-lock-countdown--idle)) {
     display: flex;
     visibility: hidden;
   }

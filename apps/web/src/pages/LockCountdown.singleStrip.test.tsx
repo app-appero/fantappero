@@ -352,7 +352,7 @@ describe("Una sola riga «Prossimo blocco»: la fascia dell'intestazione (28/11,
     const hide = stylesCss.replace(/\/\*[\s\S]*?\*\//g, "");
     expect(hide).toMatch(/\.fa-moves-docked \.fa-lock-countdown-bar\s*\{\s*display:\s*none;/);
     expect(hide).toMatch(
-      /\.fa-moves-docked \.fa-app-chrome > \.fa-lock-countdown-bar\s*\{[^}]*visibility:\s*hidden;/,
+      /\.fa-moves-docked \.fa-app-chrome > \.fa-lock-countdown-bar:not\(:has\(> \.fa-lock-countdown--idle\)\)\s*\{[^}]*visibility:\s*hidden;/,
     );
   });
 });
@@ -448,4 +448,132 @@ describe("Testo di stato senza conto alla rovescia: una volta sola a 390 e a 128
       }
     },
   );
+});
+
+// QA 30/11 (regressione già su pilota dal 28/11): a 390 px la barra delle mosse della Formazione
+// («Prossimo blocco» e «Mosse 0/3») era coperta dall'intestazione, se ne vedevano ~10 px. La pagina
+// metteva la barra a «fondo del solo <header> + 8 px», ma la fascia fissa (`.fa-app-chrome`) su
+// telefono comprende anche la striscia del blocco sotto le icone (nascosta, ma con il suo spazio).
+// Qui si monta la pagina vera, con la barra agganciata e le misure di Chromium a 390 px
+// (intestazione 51, fascia 85): la barra deve partire sotto la fascia intera.
+describe("Formazione, barra delle mosse agganciata: parte sotto tutta la fascia fissa (QA 30/11)", () => {
+  let container: HTMLDivElement;
+  let root: Root;
+
+  class DockingObserver {
+    constructor(private readonly callback: IntersectionObserverCallback) {}
+    observe(target: Element) {
+      this.callback(
+        [
+          {
+            isIntersecting: false,
+            target,
+            boundingClientRect: { bottom: -40 } as DOMRectReadOnly,
+          } as IntersectionObserverEntry,
+        ],
+        this as unknown as IntersectionObserver,
+      );
+    }
+    disconnect() {}
+    unobserve() {}
+    takeRecords() {
+      return [];
+    }
+  }
+
+  function boundingRect(bottom: number): DOMRect {
+    return { top: 0, left: 0, right: 390, width: 390, height: bottom, x: 0, y: 0, bottom, toJSON: () => ({}) };
+  }
+
+  beforeEach(() => {
+    clearStoredSession();
+    saveStoredSession({ accessToken: "access-token", refreshToken: "refresh-token", user: USER });
+    fetchMeMock.mockReset().mockResolvedValue(USER);
+    fetchMyLeaguesMock.mockReset().mockResolvedValue([LEAGUE]);
+    fetchLineupLockCountdownMock.mockReset().mockResolvedValue(countdownFor(ROUND_ID));
+    fetchFantasyTurnsMock.mockReset().mockResolvedValue([SUMMARY]);
+    fetchFantasyTurnMock.mockReset().mockResolvedValue(DETAIL);
+    fetchMyLineupMock.mockReset().mockResolvedValue(lineupContext());
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    root = createRoot(container);
+    vi.stubGlobal("IntersectionObserver", DockingObserver);
+  });
+
+  afterEach(() => {
+    act(() => root.unmount());
+    container.remove();
+    clearStoredSession();
+    document.body.classList.remove("fa-moves-docked");
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  async function mountFormation() {
+    await act(async () => {
+      root.render(
+        createElement(MemoryRouter, {
+          initialEntries: ["/formazione"],
+          children: createElement(ToastProvider, {
+            children: createElement(AuthProvider, { children: createElement(AppRoutes) }),
+          }),
+        }),
+      );
+    });
+    await flushAsync();
+  }
+
+  it("a 390 px: la barra parte 8 px sotto il fondo della fascia (85), non del solo header (51)", async () => {
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+      if (this.classList.contains("fa-app-chrome")) return boundingRect(85);
+      if (this.tagName === "HEADER" && this.classList.contains("fa-app-header")) return boundingRect(51);
+      return boundingRect(0);
+    });
+
+    await mountFormation();
+
+    const dock = container.querySelector<HTMLElement>('[data-testid="formation-moves-dock"]');
+    expect(dock).not.toBeNull();
+    expect(dock?.textContent).toMatch(/Prossimo blocco\d{2}:\d{2}:\d{2}/);
+    expect(dock?.textContent).toMatch(/Mosse 0\/3/);
+    // Prima: «59px» (51 + 8), cioè 26 px dentro la fascia.
+    expect(dock?.style.top).toBe("93px");
+  });
+
+  it("a 1280 px (fascia = header): la barra resta dove stava, 8 px sotto l'intestazione", async () => {
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+      if (this.classList.contains("fa-app-chrome") || this.classList.contains("fa-app-header")) return boundingRect(61);
+      return boundingRect(0);
+    });
+
+    await mountFormation();
+
+    expect(container.querySelector<HTMLElement>('[data-testid="formation-moves-dock"]')?.style.top).toBe("69px");
+  });
+
+  it("senza conto alla rovescia (testo di stato) la barra delle mosse parte comunque sotto la fascia", async () => {
+    fetchLineupLockCountdownMock.mockResolvedValue(idleCountdownFor(ROUND_ID, "turn_not_open", "scheduled"));
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+      if (this.classList.contains("fa-app-chrome")) return boundingRect(85);
+      if (this.tagName === "HEADER" && this.classList.contains("fa-app-header")) return boundingRect(51);
+      return boundingRect(0);
+    });
+
+    await mountFormation();
+
+    const dock = container.querySelector<HTMLElement>('[data-testid="formation-moves-dock"]');
+    expect(dock?.textContent).toMatch(/Mosse 0\/3/);
+    expect(dock?.style.top).toBe("93px");
+  });
+
+  it("stili: su telefono la fascia del blocco nascosta tiene il suo posto solo se c'è il conto, non senza", () => {
+    // Senza conto la fascia è `display: none` anche prima dell'aggancio: se la regola della barra agganciata
+    // la rimettesse (display: flex) la fascia tornerebbe vuota, alta ~30 px, la pagina scatterebbe in giù e
+    // la barra finirebbe di nuovo coperta. Il selettore deve escludere la fascia senza conto.
+    const web = withoutComments(stylesCss);
+    expect(web).toMatch(
+      /\.fa-moves-docked \.fa-app-chrome > \.fa-lock-countdown-bar:not\(:has\(> \.fa-lock-countdown--idle\)\)\s*\{[^}]*display:\s*flex;[^}]*visibility:\s*hidden;/,
+    );
+    expect(web).not.toMatch(/\.fa-moves-docked \.fa-app-chrome > \.fa-lock-countdown-bar\s*\{/);
+  });
 });
