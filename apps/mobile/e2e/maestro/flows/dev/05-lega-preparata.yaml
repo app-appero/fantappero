@@ -43,6 +43,12 @@ appId: com.fantappero.mobile
 # Asta e Scambi (10.2)
 - tapOn: { id: "app-menu-button" }
 - tapOn: { id: "app-drawer-item-market-hub" }
+# 30/11: riaprendo Mercato la Rosa resta scorsa in basso e le schede in alto sono fuori schermo.
+- scrollUntilVisible:
+    element:
+      id: "market-hub-tabs-Auction"
+    direction: UP
+    timeout: 15000
 - tapOn: { id: "market-hub-tabs-Auction" }
 - extendedWaitUntil: { visible: { id: "screen-auction" }, timeout: 15000 }
 - takeScreenshot: dev-05-asta
