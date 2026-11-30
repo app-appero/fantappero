@@ -1,5 +1,5 @@
 import type { LeagueStanding } from "@fantappero/contracts";
-import { avatarInitials, countWithNoun, formatFantasyPoints } from "@fantappero/contracts";
+import { avatarInitials, formatFantasyPoints, standingRecordShort } from "@fantappero/contracts";
 import {
   Breadcrumb,
   Button,
@@ -90,6 +90,9 @@ function toTableRows(
       managerNickname: row.managerNickname ?? null,
       managerAvatarUrl: resolveAvatarUrl(row.managerAvatarUrl ?? null),
       played: row.played,
+      won: row.won,
+      drawn: row.drawn,
+      lost: row.lost,
       points: row.points,
       goalsFor: row.fantasyGoalsFor,
       goalsAgainst: row.fantasyGoalsAgainst,
@@ -125,7 +128,7 @@ function StandingsPodium({ rows }: { rows: StandingsRow[] }) {
             ) : null}
           </span>
           <span className="fa-podium__meta">
-            {countWithNoun(row.played, "gara", "gare")} · GF:GS {row.goalsFor}:{row.goalsAgainst}
+            {standingRecordShort(row)} · GF:GS {row.goalsFor}:{row.goalsAgainst}
           </span>
           <strong className="fa-podium__points">
             {row.points}
@@ -153,6 +156,9 @@ function StandingsTableBlock({
         positionLabel="Pos."
         teamLabel="Allenatore"
         playedLabel="G"
+        wonLabel="V"
+        drawnLabel="N"
+        lostLabel="P"
         pointsLabel="Pt"
         goalsLabel="Gol fatti"
         goalsAgainstLabel="Gol subiti"

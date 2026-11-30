@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from uuid import UUID
 
-from sqlalchemy import or_, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
 from auth.exceptions import ValidationAuthError
@@ -262,29 +262,38 @@ def _season_stats(
     # Fantavoto e voto di FantApperò per partita, dalla stessa lettura. «Media voto» è la media
     # dei NOSTRI voti (`display`, formula in uso), non di quelli del fornitore: come il listone e
     # la riga della stagione in corso della carriera (3.15, QA del 28/11). Un solo voto per
-    # partita: il più alto fra lega e globale, come nello storico.
+    # partita: il più alto fra TUTTE le righe (lega, altre leghe, globale), come fanno la carriera
+    # (`aggregate_current_season`) e il listone: così la scheda, il listone e la carriera dicono
+    # lo stesso numero (QA del 30/11: Mbappé «Media voto» 8,5 nella scheda e 7,88 nel listone).
+    # Il voto LIVE (partita in corso) resta quello della lega della scheda o globale.
     fantasy_by_fixture: dict[UUID, float] = {}
     vote_by_fixture: dict[UUID, float] = {}
+    live_fantasy_by_fixture: dict[UUID, float] = {}
     for rating_row in session.scalars(
         select(PlayerMatchRating).where(
             PlayerMatchRating.athlete_id == athlete_id,
             PlayerMatchRating.fixture_id.in_(fixture_ids),
-            or_(
-                PlayerMatchRating.league_id == league_id,
-                PlayerMatchRating.league_id.is_(None),
-            ),
         )
     ).all():
+        if rating_row.formula_version != DEFAULT_FORMULA_VERSION:
+            continue
         if rating_row.fantasy_score is not None:
-            fantasy_by_fixture[rating_row.fixture_id] = rating_row.fantasy_score
-        if (
-            rating_row.display is not None
-            and rating_row.formula_version == DEFAULT_FORMULA_VERSION
-            and rating_row.display > vote_by_fixture.get(rating_row.fixture_id, float("-inf"))
+            if rating_row.fantasy_score > fantasy_by_fixture.get(
+                rating_row.fixture_id, float("-inf")
+            ):
+                fantasy_by_fixture[rating_row.fixture_id] = rating_row.fantasy_score
+            if rating_row.league_id in (league_id, None) and (
+                rating_row.fantasy_score
+                > live_fantasy_by_fixture.get(rating_row.fixture_id, float("-inf"))
+            ):
+                live_fantasy_by_fixture[rating_row.fixture_id] = rating_row.fantasy_score
+        if rating_row.display is not None and rating_row.display > vote_by_fixture.get(
+            rating_row.fixture_id, float("-inf")
         ):
             vote_by_fixture[rating_row.fixture_id] = rating_row.display
     matches = goals = assists = 0
     ratings: list[float] = []
+    fantasy_scores: list[float] = []
     live: AthleteCardLiveResponse | None = None
     for stat, fixture in counted:
         statistics = stat.stats_json if isinstance(stat.stats_json, dict) else {}
@@ -292,7 +301,7 @@ def _season_stats(
         status = (fixture.status_short or "").upper()
         if status in LIVE_FIXTURE_STATUSES:
             if live is None and (stat.minutes or 0) > 0:
-                fantasy = fantasy_by_fixture.get(fixture.id)
+                fantasy = live_fantasy_by_fixture.get(fixture.id)
                 live = AthleteCardLiveResponse(
                     score=fantasy if fantasy is not None else _rating(stat.provider_rating),
                     isFantasy=fantasy is not None,
@@ -306,7 +315,11 @@ def _season_stats(
         rating = vote_by_fixture.get(fixture.id)
         if rating is not None:
             ratings.append(rating)
-    fantasy_scores = [v for k, v in fantasy_by_fixture.items() if v is not None]
+        # La «Media fantacalcio» conta solo le partite finite con minuti, come «Media voto» e la
+        # carriera: il fantapunteggio provvisorio di una partita in corso resta nel «voto live».
+        fantasy = fantasy_by_fixture.get(fixture.id)
+        if fantasy is not None:
+            fantasy_scores.append(fantasy)
     return (
         AthleteCardSeasonStatsResponse(
             matches=matches,

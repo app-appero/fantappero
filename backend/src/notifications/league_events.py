@@ -185,6 +185,19 @@ def _close_pending_named_invites(
         skip_user_ids.add(recipient_id)
 
 
+def _resting_membership_ids(session: Session, *, league_id: UUID, round_id: UUID) -> set[UUID]:
+    """Partecipanti che riposano nel turno (riposo del calendario H2H). Senza turno trovato,
+    senza calendario o con un turno che non ospita nessuna giornata non riposa nessuno."""
+    # Import qui: il modulo dei turni importa già questo.
+    from fantasy_turns.models import FantasyRound
+    from leagues.calendar_round_mapping import resting_membership_ids
+
+    fantasy_round = session.get(FantasyRound, round_id)
+    if fantasy_round is None:
+        return set()
+    return resting_membership_ids(session, league_id=league_id, fantasy_round=fantasy_round)
+
+
 def notify_turn_opened(
     session: Session,
     *,
@@ -198,6 +211,11 @@ def notify_turn_opened(
 
     Chiamata all'apertura e dal batch orario (``notify_turns_locking_soon``): il dedup
     garantisce un solo avviso per turno e partecipante.
+
+    Non lo riceve chi riposa nel turno (decisione di Rosario del 29/11, come per «Blocco
+    formazione in arrivo»): nelle leghe con un numero dispari di squadre, ogni turno una squadra
+    non ha uno scontro da giocare e non c'è una formazione da preparare. L'esclusione è per
+    lega e per turno: chi riposa in una lega e gioca in un'altra riceve l'avviso nell'altra.
     """
     moment = now or datetime.now(UTC)
     margin = session.scalar(
@@ -210,7 +228,15 @@ def notify_turn_opened(
     if league is None:
         return
     service = NotificationService(session)
-    for user_id in _member_user_ids(session, league_id):
+    resting = _resting_membership_ids(session, league_id=league_id, round_id=round_id)
+    members = session.execute(
+        select(LeagueMembership.id, LeagueMembership.user_id).where(
+            LeagueMembership.league_id == league_id
+        )
+    ).all()
+    for membership_id, user_id in members:
+        if membership_id in resting:
+            continue
         service.create_notification(
             user_id=user_id,
             category=NotificationCategory.FORMAZIONE,

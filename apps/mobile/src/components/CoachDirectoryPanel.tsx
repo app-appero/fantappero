@@ -243,9 +243,12 @@ export function CoachDirectoryPanel({
       if (error instanceof ApiError && inviteErrorRefreshesRow(error)) {
         // Riga vecchia (es. «Invito già inviato»): si ricarica dal server, così non offre
         // più «Invita». Anche gli inviti in attesa accanto al conto e il banner del mercato
-        // sono vecchi: si rileggono (QA notturna 23→24/11).
+        // sono vecchi: si rileggono (QA notturna 23→24/11). Lo sono anche gli iscritti
+        // («Iscritti: 2 / Previsti: 4», «Serve ancora…»): il fantallenatore può essere entrato
+        // nel frattempo, e l'avviso del mercato diceva già 3/4 (QA 30/11).
         await load({ silent: true });
         onInvitesChanged?.();
+        onMembershipChanged?.();
       }
       setInviteError(getApiErrorMessage(error, "Impossibile inviare l'invito."));
     } finally {
@@ -290,9 +293,11 @@ export function CoachDirectoryPanel({
       const apiError = error instanceof ApiError ? error : null;
       if (revokeErrorRefreshesRow(apiError)) {
         // Il fantallenatore ha già risposto (o l'invito è scaduto): riallinea la riga e il
-        // conto degli inviti in attesa (QA notturna 23→24/11).
+        // conto degli inviti in attesa (QA notturna 23→24/11). Se ha accettato è entrato in
+        // lega: si rileggono anche gli iscritti (QA 30/11).
         await load({ silent: true });
         onInvitesChanged?.();
+        onMembershipChanged?.();
       }
       setRevokeError(
         revokeInviteErrorMessage(apiError) ??

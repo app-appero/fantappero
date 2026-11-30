@@ -114,6 +114,67 @@ docker compose --env-file infra/local/.env.example exec worker \
   celery -A app.worker.celery_app call sports_data.poll_live_window
 ```
 
+## Lancio a mano dal pannello operatore (1.5)
+
+Operatore › **Job**: «Esegui» su ogni job e «Esegui tutti» (solo i job accesi); Operatore › **Turni**: «Esegui tutti». Tutti chiedono «Sei sicuro?» e avvisano quando un giro usa la quota del fornitore sportivo (campo `uses_provider_quota` del catalogo `system_jobs/catalog.py`).
+
+- **Job** (`POST /admin/job/{chiave}/esegui`, `POST /admin/job/esegui-tutti`, solo `global:operate`): mandano al worker lo stesso task del beat con i `kwargs` di catalogo; frequenze e orari non cambiano. Un job spento si lancia lo stesso, una volta sola e con un avviso (`allow_periodic` lo lascia passare perché il lancio è segnato come manuale, senza toccare `last_started_at`). Ogni lancio scrive una riga di audit di piattaforma (`league_audit_events`, `league_id` nullo, azione `system_job_run_manual`: chi, quando, quale job).
+- **Doppio lancio:** il job si prenota su Redis (`fantappero:system_jobs:running:<chiave>`, `SET NX` con scadenza 30 minuti, `system_jobs/running.py`); il worker segna e toglie lo stesso segno a ogni giro, anche del beat, e lo toglie dopo aver scritto l'esito in `system_job_runs`. Un job già in esecuzione risponde 409 (`system_job_already_running`), in «Esegui tutti» è «già in esecuzione, non rilanciato». Senza Redis il lancio a mano è rifiutato (503). `GET /admin/job` dice `running` e `lastRun`.
+- **Turni** (`POST /admin/turni/esegui-tutti`, avanzamento con `GET …/{id}`): un task Celery (`admin.run_turni_batch`) lancia in sequenza Importa calendario stagione, Genera calendario, Sincronizza turni, Aggiorna probabili e Genera formazioni IA (le stesse logiche dei pulsanti «Azioni massive»); un errore non ferma le altre. Restano fuori «Calcola giornata corrente» e «Recupera risultati» (omologano i turni), «Ricalcola storico» (riapre turni omologati e avvisa gli utenti) e le azioni per singola lega. Un solo blocco alla volta (`fantappero:admin:turni_batch:lock`, 409 `turni_batch_already_running`); un'operazione si salta se il job automatico che fa la stessa cosa sta girando.
+- Un job che richiedesse argomenti non sarebbe lanciabile a mano: `tests/unit/system_jobs/test_manual_run_catalog.py` controlla che ogni task del catalogo parta con i soli `kwargs` di catalogo.
+
+## Dopo una pubblicazione: il beat riparte dall'ultima partenza (29/11)
+
+Il beat si riavvia a ogni pubblicazione e non ricorda quando ha mandato ogni job. Prima, una voce
+del beat appena creata valeva «ultimo invio = adesso» e aspettava un intervallo intero: con
+pubblicazioni più frequenti dell'intervallo, un job da 24 o 72 ore non diventava mai in scadenza
+(QA 28→29/11: su dev il catalogo campionati era fermo dal 26/11 e «Calendario partite» non era mai
+partito).
+
+Ora, al primo allineamento dopo l'avvio, ogni voce riparte da `system_jobs.last_started_at`: la
+partenza che il worker scrive in `allow_periodic` quando un giro comincia davvero
+(`system_jobs/schedule_sync.py`, `system_jobs/scheduler.py`). Lo stesso valore è il «Prossimo giro» del
+pannello Job (ultima partenza + frequenza), che ora è vero anche dopo un riavvio.
+
+| Caso | Cosa fa il beat |
+| --- | --- |
+| Ultima partenza salvata, passato meno di un intervallo | aspetta il tempo che manca (es. partito 3 ore fa, job da 24 ore: parte tra 21 ore) |
+| Ultima partenza salvata, passato più di un intervallo | parte al primo giro utile |
+| Mai partito (`last_started_at` vuoto) | parte al primo giro utile (prima aspettava un intervallo intero dall'avvio, e a ogni riavvio da capo) |
+| Partenza nel futuro (orologi sfasati) | conta come «adesso»: aspetta un intervallo intero |
+| Job spento dal pannello | non è nel beat, nemmeno quello dell'ambiente; la sua ultima partenza resta com'è |
+| Job riacceso dal pannello | riparte dalla sua ultima partenza: se è passato più di un intervallo parte subito |
+| Rilettura del database (ogni 15 secondi) | non tocca l'ultimo invio di un job già nel beat: il worker segna la partenza solo quando comincia il giro, e rimandarlo a ogni rilettura sarebbe peggio |
+| Database spento all'avvio del beat | il primo allineamento riuscito dopo (entro 15 secondi dal ritorno del database) riprende le partenze |
+| «Esegui» a mano | non sposta l'ultima partenza (vale come prima) |
+
+**Job lunghi in ritardo, scaglionati.** Se dopo una pubblicazione più job con frequenza di almeno
+6 ore sono in ritardo, il più in ritardo parte subito e gli altri a seguire, uno ogni 2 minuti
+(`STAGGER_SECONDS`, `LONG_INTERVAL_SECONDS` in `schedule_sync.py`): le richieste al fornitore non
+partono tutte nello stesso istante. Il numero totale di richieste non cambia (sono quelle che il
+job avrebbe fatto comunque al suo giro); i giri frequenti (risultati live, promemoria, avvisi)
+non aspettano mai. Si applica solo all'avvio del beat, non quando l'operatore accende un job.
+
+| Job (chiave) | Frequenza di partenza | Richieste al fornitore per giro |
+| --- | --- | --- |
+| Calendario stagione (`fantasy-turns-refresh-full-calendar`) | 6 ore (da 1 ora a 7 giorni) | per ogni lega attiva: 1 per competizione più fino a 25 partite concluse senza formazione (3 richieste l'una): al massimo circa 80 per lega |
+| Catalogo campionati (`sports-data-sync-catalog`) | 24 ore (da 1 ora a 7 giorni) | circa 6 (campionati correnti e squadre dei 5 campionati) |
+| Calendario partite (`sports-data-sync-fixtures`) | 72 ore (da 1 ora a 7 giorni) | circa 5 (una per campionato, senza dettagli) |
+
+Gli altri job partono con una frequenza sotto le 6 ore (da 1 minuto a 1 ora). Dal pannello si può
+portare a 24 ore Correzioni tardive, Turni in arrivo, Formazioni IA, i due promemoria, la scadenza
+degli scambi e Medie e Valore di mercato, e a 7 giorni Formazioni probabili: con una frequenza da
+6 ore in su valgono le stesse regole (ripartenza dall'ultima partenza e scaglionamento).
+
+Nel log del beat, `system_job_schedule_resumed job_key=… due_in_seconds=…` dice quali job ha
+trovato in ritardo e tra quanti secondi partono. Limite noto: se il beat manda un giro e riparte prima
+che il worker lo abbia cominciato (coda piena o worker fermo), il giro può essere mandato due volte;
+ogni messaggio scade comunque dopo un intervallo (`expires`).
+
+Test: `tests/unit/system_jobs/test_beat_resume.py` (beat vero di Celery con orologio e database
+finti: riavvii ogni 3 ore per 10 giorni, ritardo, mai partito, scaglionamento, database spento
+all'avvio) e `tests/integration/system_jobs/test_beat_resume_db.py` (stesso beat sulla tabella vera).
+
 ## Verifica
 
 ```bash

@@ -50,6 +50,10 @@ EVENT_DEFINITIONS: tuple[NotificationEventDefinition, ...] = (
     ),
     NotificationEventDefinition("calciatori.infortunio", EVENT_CATEGORY_CALCIATORI, "Infortunio"),
     NotificationEventDefinition("calciatori.squalifica", EVENT_CATEGORY_CALCIATORI, "Squalifica"),
+    # Release 1.5 (Rosario 29/11): le formazioni ufficiali delle partite con calciatori in rosa.
+    NotificationEventDefinition(
+        "calciatori.formazioni_ufficiali", EVENT_CATEGORY_CALCIATORI, "Formazioni ufficiali"
+    ),
     NotificationEventDefinition("sistema.scambi", EVENT_CATEGORY_SISTEMA, "Scambi"),
     NotificationEventDefinition("sistema.asta", EVENT_CATEGORY_SISTEMA, "Asta"),
     NotificationEventDefinition("sistema.formazione", EVENT_CATEGORY_SISTEMA, "Formazione"),
@@ -87,6 +91,7 @@ EVENT_KEY_BY_TEMPLATE_KEY: dict[str, str] = {
     "risultati.sostituzione": "calciatori.sostituzione",
     "risultati.infortunio": "calciatori.infortunio",
     "risultati.squalifica": "calciatori.squalifica",
+    "risultati.formazioni_ufficiali": "calciatori.formazioni_ufficiali",
     "mercato.scambio": "sistema.scambi",
     "mercato.sostituto_scambio": "sistema.scambi",
     "mercato.esito_busta": "sistema.asta",

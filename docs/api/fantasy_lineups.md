@@ -149,7 +149,7 @@ ruolo da garantire.
 | `build_lineup_plan` (IA e "formazione migliore", `ai_selection.active_bench_order`) | Panchina attiva e tribuna a blocchi P→D→C→A come sopra; dentro ogni ruolo, punteggio decrescente (`_sort_key`, penalizza a zero infortunati/senza fixture). |
 | `compute_best_lineup_respecting_locks` | La panchina già confermata non si riordina (lock safety); solo i **nuovi arrivi** si inseriscono negli slot attivi ancora scoperti, scelti per ruolo tra chi manca (stessa funzione `active_bench_order`, con quota/slot residui). |
 | `copy_previous_lineup` | Riordino automatico (`reorder_bench_for_active_roles`, stabile, nessun punteggio: sposta solo l'ordine di chi è già in panchina, a blocchi P→D→C→A) quando non c'è un bloccato di mezzo. Con un bloccato il riordino è disattivato (rischierebbe di scavalcarlo, `evaluate_bench_order_lock` ha priorità) e la violazione resta segnalata come issue `bench_roles_invalid`. |
-| `fallback_service` (formazione non salvata entro il turno) | Eredita il comportamento di `copy_previous_lineup`/draft usati internamente — nessuna logica propria aggiuntiva. |
+| `fallback_service` (formazione non salvata entro il turno) | Eredita il comportamento di `copy_previous_lineup`/draft usati internamente. Unica logica propria: un titolare squalificato lo sostituisce la panchina (`replace_suspended_starters`, 30/11, vedi «Titolari squalificati nelle formazioni del sistema»); a quote per ruolo invariate perché lo squalificato prende il posto in panchina di chi entra. |
 | `leagues.h2h_matchday_service` (dettaglio scontro H2H, `H2HSideLineupResponse.bench`) | Legge l'ordine già salvato (`sort_order`): sempre conforme, perché garantito a monte dal salvataggio. Nessuna logica di riordino qui. |
 | Import/seed (`devtools.seed_performance_scenario`) | La panchina inviata al vero endpoint di salvataggio è ricomposta a blocchi P→D→C→A prima dell'invio — altrimenti l'endpoint reale (più stretto del bypass UI usato da EP12-01) la rifiuterebbe. |
 
@@ -471,6 +471,55 @@ Bianchi.», «… è entrato dalla tribuna al posto di …: in panchina non c'er
 far entrare.», «… il posto di N. Zortea (non più in rosa) è rimasto vuoto: in rosa non c'è
 nessun altro difensore da schierare.». Per chi è citato lì l'avviso «scegli chi mettere al suo
 posto» non compare più.
+
+**Titolari squalificati nelle formazioni del sistema** (decisione di Rosario del 30/11, dalla
+segnalazione della corsa QA: nella copia automatica del turno 12 di qa-02, `previous_round`,
+restava titolare un giocatore squalificato, alone rosso e S.V.). Quando il sistema schiera da
+solo una formazione, ogni titolare squalificato per le partite del turno lascia il posto al primo
+della panchina dello stesso ruolo, nell'ordine di panchina (panchina attiva e poi tribuna), che
+non sia a sua volta squalificato, né indisponibile (infortunio confermato, nessuna partita o
+partita rinviata, «non convocato», esubero di ruolo, senza ruolo). Lo squalificato prende il
+posto in panchina di chi entra: non esce dalla formazione e la quota per ruolo dei primi 10
+non cambia; modulo e numero di titolari per ruolo restano gli stessi.
+
+- **Chi è «squalificato»**: la stessa definizione dell'alone rosso di sito e app
+  (`availability.suspended_ids`): assenza `suspended` (squalificato o espulso) che blocca la
+  scelta (`selectionBlocked`, `probableAbsence = "suspended"` nel contesto). Non lo sono gli
+  infortunati, gli assenti per altri motivi, gli «in dubbio» (`probableDoubt`, alone arancione)
+  e una squalifica che finisce prima del calcio d'inizio (non blocca la scelta). Un «in dubbio»
+  non è indisponibile: può entrare dalla panchina e, se è titolare, resta dov'è. Gli
+  indisponibili che non possono entrare sono quelli di «Applica formazione migliore»
+  (`availability.best_lineup_availability`).
+- **Quando**: alla creazione della formazione automatica (`fallback_service`: bozza valida o
+  copia dell'ultimo turno, al primo blocco e a fine turno anche quando la regola di inizio turno
+  non vale più perché il turno è già calcolato) e nella regola di inizio turno, per le formazioni
+  che ha schierato il sistema (`autoResolutionSource` `draft` o `previous_round`) e che nessuno
+  ha salvato dopo (`revision` 1): se una squalifica arriva dopo la creazione, il giro del job la
+  sistema fino al primo calcolo. **Le formazioni salvate dal fantallenatore non si toccano**,
+  neanche quelle automatiche che lui ha poi salvato (la `revision` sale); le formazioni già
+  create non vengono riparate, la regola vale dalle nuove copie automatiche.
+- **Chi esce dalla rosa** resta il caso di sopra (posto vuoto coperto dalla panchina): un titolare
+  uscito e squalificato insieme non è «sostituito come squalificato».
+- **Nessun sostituto** dello stesso ruolo: lo squalificato resta titolare (non si peggiora) e
+  compare un avviso una sola volta.
+- **Idempotente**: dopo la sostituzione nessun titolare è squalificato, quindi rieseguire la
+  regola (job ogni minuto, GET, calcolo) non cambia la formazione né scrive altri avvisi.
+- **Traccia**: lo stesso evento di audit `fantasy_lineup_saved` con
+  `source = "turn_start_autofill"` della regola di inizio turno, con `suspended` (per ogni
+  sostituzione: `athleteId`/`athleteName` dello squalificato, `role`, `starterSortOrder`,
+  `substituteId`/`substituteName`, `benchSortOrder` del posto preso in panchina) e
+  `suspendedNoSubstitute` (squalificati rimasti titolari per mancanza di un sostituto); il log
+  `fantasy_lineup_suspended_replaced`. Nessuna mossa tattica, `revision` e `submittedAt`
+  invariati.
+- **Avviso** (nessun cambio a sito e app: stesso riquadro e stesso codice
+  `lineup_athlete_left_roster` degli avvisi di inizio turno), finché il fantallenatore non salva
+  di nuovo: «All'inizio del turno 12 B. Verdi è entrato al posto di A. Rossi (squalificato), che
+  va in panchina.» oppure «All'inizio del turno 12 A. Rossi è squalificato e resta titolare: in
+  panchina non c'è nessun portiere che possa prendere il suo posto.»
+
+Non è coperto: gli infortunati (anche confermati) restano titolari come prima nella formazione
+automatica (decisione limitata agli squalificati); un titolare senza voto per altri motivi lo
+sostituisce, come sempre, il cambio automatico al calcolo.
 
 La **copia** prende l'ultima formazione confermata di un turno precedente della
 stessa squadra, la rivalida e la scrive in **bozza**. Non conferma e non consuma

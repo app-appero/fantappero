@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
+  type AthleteCareerRow,
   type AthleteMarketFields,
+  athleteAverageView,
   compareBySeasonAverageDesc,
   seasonLabel,
   sortBySeasonAverageDesc,
@@ -108,5 +110,116 @@ describe("Ordina per media", () => {
       ["b", "a", "c"],
     );
     assert.equal(compareBySeasonAverageDesc(row("x", null), row("y", undefined)), 0);
+  });
+});
+
+describe("athleteAverageView: «Media voto» della scheda (Rosario 29/11, 1.5)", () => {
+  const careerRow = (overrides: Partial<AthleteCareerRow>): AthleteCareerRow => ({
+    seasonYear: 2025,
+    seasonLabel: "25/26",
+    isCurrent: false,
+    source: "provider",
+    clubId: null,
+    clubName: "Lazio",
+    competitionId: null,
+    competitionName: "Serie A",
+    appearances: 30,
+    minutes: 2500,
+    averageRating: 6.7,
+    votes: null,
+    fantasyAverage: null,
+    goals: 1,
+    assists: 1,
+    goalsConceded: null,
+    saves: null,
+    penaltiesSaved: null,
+    yellowCards: 0,
+    redCards: 0,
+    cleanSheets: null,
+    ...overrides,
+  });
+
+  it("con i voti di quest'anno: «Media voto» con due decimali e la virgola", () => {
+    assert.deepEqual(athleteAverageView({ current: 7.88 }), {
+      kind: "current",
+      label: "Media voto",
+      value: "7,88",
+      note: null,
+      hint: "Media voto della stagione in corso",
+    });
+    assert.equal(athleteAverageView({ current: 8 }).value, "8,00");
+  });
+
+  it("senza voti di quest'anno ma con la media della stagione scorsa: «Media 25/26»", () => {
+    const view = athleteAverageView({
+      current: null,
+      seasonAverage: { value: 6.12, seasonYear: 2025, seasonLabel: "25/26", isCurrent: false },
+    });
+    assert.equal(view.kind, "previous");
+    assert.equal(view.label, "Media 25/26");
+    assert.equal(view.value, "6,12");
+    assert.equal(view.note, null);
+    assert.equal(view.hint, "Media voto della stagione 25/26: quest'anno non ha ancora voti");
+  });
+
+  it("senza voti nella lega ma con la media di quest'anno del listone: resta «Media voto»", () => {
+    const view = athleteAverageView({
+      current: null,
+      seasonAverage: { value: 6.45, seasonYear: 2026, seasonLabel: "26/27", isCurrent: true },
+    });
+    assert.equal(view.kind, "current");
+    assert.equal(view.label, "Media voto");
+    assert.equal(view.value, "6,45");
+  });
+
+  it("senza media nel listone, l'ultima stagione della carriera con voti", () => {
+    const view = athleteAverageView({
+      current: null,
+      seasonAverage: null,
+      career: [
+        careerRow({ seasonYear: 2026, seasonLabel: "26/27", isCurrent: true, averageRating: null, appearances: 0 }),
+        careerRow({ seasonYear: 2025, seasonLabel: "25/26", averageRating: null, appearances: 0 }),
+        careerRow({ seasonYear: 2024, seasonLabel: "24/25", averageRating: 6.9 }),
+      ],
+    });
+    assert.equal(view.kind, "previous");
+    assert.equal(view.label, "Media 24/25");
+    assert.equal(view.value, "6,90");
+  });
+
+  it("la riga della stagione in corso della carriera non conta come «stagione precedente»", () => {
+    const view = athleteAverageView({
+      current: null,
+      career: [careerRow({ seasonYear: 2026, seasonLabel: "26/27", isCurrent: true, averageRating: 7.1 })],
+    });
+    assert.equal(view.kind, "none");
+  });
+
+  it("più righe della stessa stagione (cambio squadra): media pesata sulle partite", () => {
+    const view = athleteAverageView({
+      current: null,
+      career: [
+        careerRow({ clubName: "Lazio", appearances: 10, averageRating: 6 }),
+        careerRow({ clubName: "Roma", appearances: 30, averageRating: 7 }),
+      ],
+    });
+    assert.equal(view.label, "Media 25/26");
+    assert.equal(view.value, "6,75");
+  });
+
+  it("nessun voto: «—» con «Nessun voto ancora»", () => {
+    for (const input of [
+      { current: null },
+      { current: undefined, seasonAverage: null, career: [] },
+      { current: Number.NaN, career: [careerRow({ averageRating: null })] },
+    ]) {
+      assert.deepEqual(athleteAverageView(input), {
+        kind: "none",
+        label: "Media voto",
+        value: "—",
+        note: "Nessun voto ancora",
+        hint: "Nessun voto ancora",
+      });
+    }
   });
 });

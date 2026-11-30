@@ -7,12 +7,13 @@ gira anche dal job del calcolo. Nessun cambio di comportamento rispetto all'orig
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from uuid import UUID
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from fantasy_lineups.kickoffs import KickoffRef
+from fantasy_lineups.kickoffs import KickoffRef, athlete_kickoffs
 from fantasy_turns.models import FantasyRoundFixture
 from fantasy_turns.rules import INACTIVE_FIXTURE_STATUSES
 from observability.logging import get_logger
@@ -20,7 +21,16 @@ from sports_data.predicted.read import AthleteProbable, hints_for_fixtures
 
 logger = get_logger(__name__)
 
-__all__ = ["no_vote_reasons", "probable_hints", "shown_unavailable_ids"]
+__all__ = [
+    "SuspensionAvailability",
+    "best_lineup_availability",
+    "no_vote_reasons",
+    "probable_hints",
+    "shown_doubtful_ids",
+    "shown_unavailable_ids",
+    "suspended_ids",
+    "suspension_availability",
+]
 
 
 def probable_hints(
@@ -96,3 +106,94 @@ def shown_unavailable_ids(
         if (hint := probable.get(athlete_id)) is not None and hint.hint == "unavailable"
     )
     return unavailable
+
+
+def shown_doubtful_ids(
+    athlete_ids: list[UUID],
+    kickoffs: dict[UUID, KickoffRef],
+    probable: dict[UUID, AthleteProbable],
+) -> set[UUID]:
+    """Chi la formazione mostra «in dubbio» (alone arancione, 1.5) ai client nuovi.
+
+    Stessa regola di ``probableDoubt`` nel contesto della formazione: l'assenza della
+    formazione probabile è «in dubbio» e nient'altro gli toglie il voto (``no_vote_reasons``).
+    Per l'app 1.4 resta tra gli indisponibili di ``shown_unavailable_ids`` (grigio).
+    """
+    no_vote = no_vote_reasons(athlete_ids, kickoffs, probable)
+    return {
+        athlete_id
+        for athlete_id in athlete_ids
+        if athlete_id not in no_vote
+        and (hint := probable.get(athlete_id)) is not None
+        and hint.hint == "unavailable"
+        and hint.doubtful
+    }
+
+
+def best_lineup_availability(
+    athlete_ids: list[UUID],
+    kickoffs: dict[UUID, KickoffRef],
+    probable: dict[UUID, AthleteProbable],
+) -> tuple[set[UUID], set[UUID]]:
+    """Per «Applica formazione migliore»: (indisponibili da escludere, «in dubbio»).
+
+    Gli «in dubbio» non sono più esclusi come gli altri grigi: la formula li usa solo come
+    ultima risorsa (Rosario, 28/11). Gli assenti certi restano esclusi come prima.
+    """
+    doubtful = shown_doubtful_ids(athlete_ids, kickoffs, probable)
+    unavailable = shown_unavailable_ids(athlete_ids, kickoffs, probable) - doubtful
+    return unavailable, doubtful
+
+
+def suspended_ids(
+    athlete_ids: list[UUID],
+    kickoffs: dict[UUID, KickoffRef],
+    probable: dict[UUID, AthleteProbable],
+) -> set[UUID]:
+    """Chi la formazione mostra «squalificato» (alone rosso) e non può essere scelto.
+
+    Stessa regola del contesto della formazione: l'assenza è ``suspended`` (squalificato o
+    espulso, ``absence_category``) e blocca la selezione (``blocked``, quindi è anche tra chi
+    di sicuro non prende il voto, ``no_vote_reasons``). Una squalifica che finisce prima del
+    calcio d'inizio non blocca la scelta e qui non conta; gli infortunati, gli assenti per altri
+    motivi e gli «in dubbio» nemmeno.
+    """
+    return {
+        athlete_id
+        for athlete_id in no_vote_reasons(athlete_ids, kickoffs, probable)
+        if (hint := probable.get(athlete_id)) is not None
+        and hint.blocked
+        and hint.absence == "suspended"
+    }
+
+
+@dataclass(frozen=True)
+class SuspensionAvailability:
+    """Per sostituire i titolari squalificati di una formazione automatica."""
+
+    #: Chi è squalificato nel turno (``suspended_ids``).
+    suspended: frozenset[UUID] = frozenset()
+    #: Chi non può prendere il posto di uno squalificato: gli indisponibili di «Formazione
+    #: migliore» (``best_lineup_availability``), cioè senza gli «in dubbio».
+    unavailable: frozenset[UUID] = frozenset()
+
+
+def suspension_availability(
+    session: Session,
+    *,
+    round_id: UUID,
+    season_year: int,
+    athlete_ids: list[UUID],
+) -> SuspensionAvailability:
+    """Squalificati e indisponibili tra i calciatori dati, con i dati del turno."""
+    if not athlete_ids:
+        return SuspensionAvailability()
+    kickoffs = athlete_kickoffs(
+        session, round_id=round_id, season_year=season_year, athlete_ids=athlete_ids
+    )
+    probable = probable_hints(session, round_id, athlete_ids)
+    unavailable, _doubtful = best_lineup_availability(athlete_ids, kickoffs, probable)
+    return SuspensionAvailability(
+        suspended=frozenset(suspended_ids(athlete_ids, kickoffs, probable)),
+        unavailable=frozenset(unavailable),
+    )

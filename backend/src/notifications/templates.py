@@ -15,6 +15,8 @@ from dataclasses import dataclass, replace
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
+from notifications.absence_text import italian_absence_text
+
 NotificationParams = dict[str, object]
 
 _MONTHS_IT = ("gen", "feb", "mar", "apr", "mag", "giu", "lug", "ago", "set", "ott", "nov", "dic")
@@ -666,6 +668,89 @@ def _render_risultati_infortunio_v2(params: NotificationParams) -> NotificationC
 def _render_risultati_squalifica_v2(params: NotificationParams) -> NotificationContent:
     return _live_content_v2(
         f"{_player(params)} squalificato", " · non schierarlo", params, deep_link="/formazione"
+    )
+
+
+#: Stati che non dicono quando torna: dopo la traduzione non si scrive «Ritorno previsto: Fuori».
+_NO_RETURN_INFO = frozenset(
+    {
+        "dubbio",
+        "fuori",
+        "assente",
+        "infortunato",
+        "indisponibile",
+        "squalificato",
+        "espulso",
+        "malattia",
+        "motivi personali",
+        "rientro non noto",
+    }
+)
+
+
+def _return_sentence(params: NotificationParams) -> str:
+    """«Ritorno previsto: metà dicembre 2026.» dal testo del fornitore (``absence_label``),
+    tradotto come sul sito e nell'app. Vuoto se il fornitore non dice nulla sul rientro."""
+    text = italian_absence_text(
+        params["absence_label"] if isinstance(params.get("absence_label"), str) else None
+    )
+    if text is None or text.lower() in _NO_RETURN_INFO:
+        return ""
+    if text[:1].isupper() and text[1:2].islower():
+        text = text[0].lower() + text[1:]
+    return f"Ritorno previsto: {text}."
+
+
+@register_template("risultati.infortunio", 3)
+def _render_risultati_infortunio_v3(params: NotificationParams) -> NotificationContent:
+    """Infortunio di un calciatore in rosa saputo dalle probabili formazioni, anche in
+    settimana (29/11): «A. Neri (Inter) è infortunato. Ritorno previsto: metà dicembre 2026.
+    Controlla la formazione del tuo Rossi FC.» La v2 (disponibilità del fornitore) resta com'era."""
+    club = params.get("club_name")
+    team = params.get("team_name")
+    sentences = [
+        f"{_player(params)}{f' ({club})' if club else ''} è infortunato.",
+        _return_sentence(params),
+        f"Controlla la formazione del tuo {team}." if team else "Controlla la formazione.",
+    ]
+    return NotificationContent(
+        title=f"Infortunio per {_player(params)}",
+        body=" ".join(sentence for sentence in sentences if sentence),
+        deep_link=_resolved_deep_link(params, "/formazione"),
+    )
+
+
+#: Quanti nomi per gruppo nel testo delle formazioni ufficiali, poi «e altri N».
+_LINEUP_NAMES_PER_GROUP = 5
+
+
+def _lineup_group(one: str, many: str, names: object) -> str:
+    """«titolari A, B, C» (al massimo 5 nomi, poi «e altri N»); vuoto se non ci sono nomi."""
+    if not isinstance(names, list) or not names:
+        return ""
+    shown = ", ".join(str(name) for name in names[:_LINEUP_NAMES_PER_GROUP])
+    hidden = len(names) - _LINEUP_NAMES_PER_GROUP
+    if hidden > 0:
+        shown += " e un altro" if hidden == 1 else f" e altri {hidden}"
+    return f"{one if len(names) == 1 else many} {shown}"
+
+
+@register_template("risultati.formazioni_ufficiali", 1)
+def _render_risultati_formazioni_ufficiali(params: NotificationParams) -> NotificationContent:
+    """«Formazioni ufficiali: Inter–Genoa» · «Nel tuo Rossi FC: titolari A, B · panchina C ·
+    non convocato D.» Solo i calciatori del destinatario, i gruppi vuoti non si scrivono."""
+    match = params.get("fixture_label")
+    team = params.get("team_name")
+    groups = _join(
+        _lineup_group("titolare", "titolari", params.get("starters")),
+        _lineup_group("panchina", "panchina", params.get("bench")),
+        _lineup_group("non convocato", "non convocati", params.get("absent")),
+    )
+    lead = f"Nel tuo {team}" if team else "Nella tua squadra"
+    return NotificationContent(
+        title=f"Formazioni ufficiali: {match}" if match else "Formazioni ufficiali",
+        body=f"{lead}: {groups}." if groups else "Sono uscite le formazioni ufficiali.",
+        deep_link=_resolved_deep_link(params, "/turni"),
     )
 
 

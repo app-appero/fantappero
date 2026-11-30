@@ -1,5 +1,5 @@
 import { AvatarWithFallback, Badge, Button, Input, Modal, Select, UiStatePanel } from "@fantappero/ui";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { CoachPlacement, FantasyCoachProfile } from "@fantappero/contracts";
 import { avatarInitials, formatFantasyPoints } from "@fantappero/contracts";
 import {
@@ -433,10 +433,15 @@ export function ManagerDirectory({
     return () => window.clearTimeout(timer);
   }, [query]);
 
-  const load = useCallback(async () => {
-    setSuccess(null);
-    setInviteError(null);
-    setRevokeError(null);
+  // `keepMessages`: il ricaricamento fatto ripartire dalla pagina (`reloadToken`, dopo un ingresso in
+  // lega) non deve cancellare il messaggio appena mostrato («… è entrato automaticamente», «Il
+  // fantallenatore è già nella lega»).
+  const load = useCallback(async ({ keepMessages = false }: { keepMessages?: boolean } = {}) => {
+    if (!keepMessages) {
+      setSuccess(null);
+      setInviteError(null);
+      setRevokeError(null);
+    }
     if (isDemoMode) {
       setLoading(demoState === "loading");
       setCapacityReached(demoState === "capacity");
@@ -507,9 +512,12 @@ export function ManagerDirectory({
     }
   }, [availableFilter, debouncedQuery, demoState, isDemoMode, leagueId, page, reloadToken, userType]);
 
+  const reloadTokenRef = useRef(reloadToken);
   useEffect(() => {
-    void load();
-  }, [load]);
+    const reloadedByPage = reloadTokenRef.current !== reloadToken;
+    reloadTokenRef.current = reloadToken;
+    void load({ keepMessages: reloadedByPage });
+  }, [load, reloadToken]);
 
   function profileHref(manager: FantasyCoachDirectoryItem): string {
     const params = new URLSearchParams(search);
@@ -598,9 +606,12 @@ export function ManagerDirectory({
         // La riga era vecchia (es. invito già inviato da un'altra scheda o da un altro
         // admin): si ricarica dal server, così non offre più «Invita». `load` azzera i
         // messaggi, quindi l'errore si mostra dopo. Anche gli inviti in attesa accanto al
-        // conto e il banner del mercato sono vecchi: si rileggono (QA notturna 23→24/11).
+        // conto e il banner del mercato sono vecchi: si rileggono (QA notturna 23→24/11). Lo sono
+        // anche gli iscritti («Iscritti: 2 / Previsti: 4», «Serve ancora…»): il fantallenatore può
+        // essere entrato nel frattempo, e l'avviso del mercato diceva già 3/4 (QA 30/11).
         await load();
         onInvitesChanged?.();
+        onMembershipChanged?.();
       }
       setInviteError(inviteErrorMessage(error));
     } finally {
@@ -659,9 +670,11 @@ export function ManagerDirectory({
         (error.code === "named_invite_not_pending" || error.code === "named_invite_not_found")
       ) {
         // Il fantallenatore ha già risposto (o l'invito è scaduto): riallinea la riga e il
-        // conto degli inviti in attesa (QA notturna 23→24/11).
+        // conto degli inviti in attesa (QA notturna 23→24/11). Se ha accettato è entrato in lega:
+        // si rileggono anche gli iscritti (QA 30/11).
         await load();
         onInvitesChanged?.();
+        onMembershipChanged?.();
       }
       setRevokeError(revokeErrorMessage(error));
     } finally {

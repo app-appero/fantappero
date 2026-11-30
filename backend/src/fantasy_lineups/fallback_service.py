@@ -3,7 +3,10 @@
 Priorità, per ogni squadra della lega priva di una `LineupSubmission` per il
 turno che si sta chiudendo: (b) bozza salvata, rivalidata contro la rosa
 attuale; (c) l'ultima formazione valida schierata in un turno precedente,
-rivalidata; (d) nessuna delle due — formazione vuota, 0 punti fantasy.
+rivalidata; (d) nessuna delle due — formazione vuota, 0 punti fantasy. In (b) e (c) ogni titolare
+squalificato per le partite del turno viene sostituito dal primo della panchina dello stesso ruolo
+che può giocare (decisione di Rosario del 30/11, ``rules.replace_suspended_starters``), con
+audit e avviso (``turn_start.record_suspended_swaps``).
 
 Va chiamato da `round_calculation_service.calculate_league_round` **solo**
 quando il turno è concluso (`evaluate_round_readiness(...).all_fixtures_finished`),
@@ -31,16 +34,20 @@ from database.enums import (
     LineupAutoResolutionSource,
     LineupSlotKind,
 )
+from fantasy_lineups.availability import suspension_availability
 from fantasy_lineups.models import LineupDraft, LineupPlayer, LineupSubmission
 from fantasy_lineups.rules import (
     CopyLineupResult,
     LineupPlayerRef,
+    SuspendedSwapLineup,
     copy_previous_lineup,
     drop_role_quota_excess_from_tribuna,
     evaluate_lineup,
     fill_lineup_holes_at_turn_start,
     parse_module,
+    replace_suspended_starters,
 )
+from fantasy_lineups.turn_start import record_suspended_swaps
 from fantasy_teams.composition_service import resolve_effective_athlete_roles
 from fantasy_teams.models import FantasyRosterSlot, FantasyTeam
 from fantasy_turns.models import FantasyRound
@@ -195,6 +202,25 @@ def ensure_lineup_submissions_for_round(
             resolved_as_zero += 1
         else:
             module, starter_ids, bench_ids, source = resolution
+            # Un titolare squalificato lo sostituisce la panchina (Rosario, 30/11): la formazione
+            # nasce già così, anche a fine turno, quando la regola di inizio turno non vale più.
+            swap = _replace_suspended_starters(
+                session,
+                league=league,
+                fantasy_round=fantasy_round,
+                starter_ids=starter_ids,
+                bench_ids=bench_ids,
+                roles_by_id=roles_by_id,
+                excess_ids=excess_ids,
+                unresolved_ids=unresolved_ids,
+            )
+            if swap is not None and swap.changed:
+                by_position = dict(swap.starters)
+                starter_ids = [
+                    str(by_position[index].athlete_id) if index in by_position else ""
+                    for index in range(len(starter_ids))
+                ]
+                bench_ids = [str(ref.athlete_id) for ref in swap.bench]
             _create_submission(
                 session,
                 league_id=league_id,
@@ -208,6 +234,17 @@ def ensure_lineup_submissions_for_round(
                 now=now,
                 source=source,
             )
+            if swap is not None:
+                record_suspended_swaps(
+                    session,
+                    league_id=league_id,
+                    fantasy_round=fantasy_round,
+                    team_id=team.id,
+                    module=module.value,
+                    revision=1,
+                    swap=swap,
+                    submitted_at=now,
+                )
             if source == LineupAutoResolutionSource.DRAFT:
                 resolved_from_draft += 1
             else:
@@ -310,6 +347,52 @@ def _resolve_team_lineup(
             return module, starter_ids, bench_ids, LineupAutoResolutionSource.PREVIOUS_ROUND
 
     return None
+
+
+def _replace_suspended_starters(
+    session: Session,
+    *,
+    league: League,
+    fantasy_round: FantasyRound,
+    starter_ids: list[str],
+    bench_ids: list[str],
+    roles_by_id: dict[str, FantasyRole | None],
+    excess_ids: set[str],
+    unresolved_ids: set[str],
+) -> SuspendedSwapLineup | None:
+    """I titolari squalificati della formazione che sta per essere creata, sostituiti (30/11).
+
+    Stessa regola e stessa definizione di «squalificato» dell'alone rosso di sito e app
+    (``availability.suspended_ids``); chi può entrare è chi la «Formazione migliore» non
+    esclude (``availability.best_lineup_availability``), senza chi è in esubero di ruolo o senza
+    ruolo. ``None`` se nessun titolare è squalificato.
+    """
+    present = [
+        (index, LineupPlayerRef(athlete_id=UUID(item), role=roles_by_id.get(item)))
+        for index, item in enumerate(starter_ids)
+        if item not in {None, ""}
+    ]
+    if not present:
+        return None
+    availability = suspension_availability(
+        session,
+        round_id=fantasy_round.id,
+        season_year=league.season_year,
+        athlete_ids=[UUID(item) for item in (*starter_ids, *bench_ids) if item],
+    )
+    if not availability.suspended:
+        return None
+    return replace_suspended_starters(
+        starters=present,
+        bench=[
+            LineupPlayerRef(athlete_id=UUID(item), role=roles_by_id.get(item)) for item in bench_ids
+        ],
+        suspended_ids=availability.suspended,
+        unavailable_ids={
+            *availability.unavailable,
+            *(UUID(item) for item in excess_ids | unresolved_ids),
+        },
+    )
 
 
 def _fillable_at_turn_start(

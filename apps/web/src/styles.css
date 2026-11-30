@@ -1991,6 +1991,13 @@ a.fa-member-list__identity:focus-visible {
   box-shadow: 0 0 0 2px #ef4444, 0 0 14px rgba(239, 68, 68, 0.6);
 }
 
+/* «In dubbio» (1.5): arancione, selezionabile (token --fa-halo-doubt in @fantappero/ui). */
+.fa-bench-order__row--doubt {
+  border-radius: 12px;
+  background: rgba(234, 88, 12, 0.14);
+  box-shadow: 0 0 0 2px var(--fa-halo-doubt, #ea580c), 0 0 14px rgba(234, 88, 12, 0.6);
+}
+
 .fa-bench-order__row--unavailable {
   border-radius: 12px;
   background: rgba(156, 163, 175, 0.14);
@@ -4004,10 +4011,10 @@ h2 {
   min-height: 3.25rem;
 }
 
-/* Classifica su schermi stretti: restano Pos., Squadra, G, Pt */
+/* Classifica su schermi stretti: restano Pos., Squadra, G, V, N, P, Pt (le colonne dei gol e dei
+   Fantapunti portano la classe fa-standings-col--extra; V, N, P sono strette e restano). */
 @media (max-width: 767px) {
-  [data-testid="standings-table"] th:nth-child(n + 5),
-  [data-testid="standings-table"] td:nth-child(n + 5) {
+  [data-testid="standings-table"] .fa-standings-col--extra {
     display: none;
   }
 }
@@ -4409,6 +4416,11 @@ h2 {
   background: rgba(239, 68, 68, 0.14);
   box-shadow: 0 0 0 2px #f87171, 0 0 14px rgba(239, 68, 68, 0.6);
 }
+.fa-mrow--tone-doubt {
+  border-color: var(--fa-halo-doubt, #ea580c);
+  background: rgba(234, 88, 12, 0.14);
+  box-shadow: 0 0 0 2px var(--fa-halo-doubt, #ea580c), 0 0 14px rgba(234, 88, 12, 0.6);
+}
 .fa-mrow--tone-unavailable {
   border-color: #9ca3af;
   background: rgba(156, 163, 175, 0.14);
@@ -4491,6 +4503,12 @@ h2 {
 .fa-mrow__chip--in { background: rgba(52, 211, 153, 0.15); color: #9ff0cb; }
 .fa-mrow__chip--out { background: rgba(239, 68, 68, 0.2); color: #ffc2ca; }
 .fa-mrow__chip--gone { background: rgba(156, 163, 175, 0.2); color: #d1d5db; }
+/* Tema chiaro: i colori chiari sopra sono per il tema scuro; su fondo chiaro le pillole erano quasi
+   illeggibili (QA 29/11, «Infortunio» 1,25:1). Testi scuri, almeno 4,5:1 (6,3 o più). */
+[data-color-scheme="light"] .fa-mrow__chip { color: #1f2937; }
+[data-color-scheme="light"] .fa-mrow__chip--in { color: #065f46; }
+[data-color-scheme="light"] .fa-mrow__chip--out { color: #7f1d1d; }
+[data-color-scheme="light"] .fa-mrow__chip--gone { color: #374151; }
 .fa-mlist .fa-mrow__team { opacity: 0.85; }
 
 /* Turni europei: tab dei campionati scorrevoli in orizzontale */
@@ -5929,6 +5947,12 @@ h2 {
   box-shadow: 0 0 12px rgba(239, 68, 68, 0.45);
 }
 
+.fa-starter-row--doubt {
+  border-color: var(--fa-halo-doubt, #ea580c);
+  background: rgba(234, 88, 12, 0.12);
+  box-shadow: 0 0 12px rgba(234, 88, 12, 0.45);
+}
+
 .fa-starter-row--unavailable {
   opacity: 0.8;
 }
@@ -6038,6 +6062,7 @@ button.fa-starter-row:disabled {
 .fa-starter-slot__option.fa-starter-row--starter { border-color: #4ade80; background: rgba(34, 197, 94, 0.12); box-shadow: 0 0 12px rgba(34, 197, 94, 0.45); }
 .fa-starter-slot__option.fa-starter-row--bench { border-color: #facc15; background: rgba(250, 204, 21, 0.12); box-shadow: 0 0 12px rgba(250, 204, 21, 0.45); }
 .fa-starter-slot__option.fa-starter-row--expelled { border-color: #f87171; background: rgba(239, 68, 68, 0.12); box-shadow: 0 0 12px rgba(239, 68, 68, 0.45); }
+.fa-starter-slot__option.fa-starter-row--doubt { border-color: var(--fa-halo-doubt, #ea580c); background: rgba(234, 88, 12, 0.12); box-shadow: 0 0 12px rgba(234, 88, 12, 0.45); }
 .fa-starter-slot__option.fa-starter-row--locked { opacity: 0.55; }
 .fa-starter-slot__option[aria-selected="true"] { outline: 2px solid var(--fa-color-accent, #9db8ff); }
 
@@ -6399,7 +6424,7 @@ button.fa-starter-row:disabled {
 }
 
 .fa-bench-order__row--overflow
-  .fa-starter-row:not(.fa-starter-row--starter, .fa-starter-row--bench, .fa-starter-row--expelled) {
+  .fa-starter-row:not(.fa-starter-row--starter, .fa-starter-row--bench, .fa-starter-row--expelled, .fa-starter-row--doubt) {
   border-color: var(--fa-color-border-strong);
 }
 
@@ -7620,9 +7645,31 @@ button.fa-starter-row:disabled {
     display: none;
   }
 
-  .fa-moves-docked .fa-app-chrome > .fa-lock-countdown-bar {
+  /* Il posto della striscia resta solo se c'è il conto alla rovescia. Senza conto la striscia non c'era
+     nemmeno prima dell'aggancio (regola sopra): rimetterla qui (a parità di peso questa regola vinceva)
+     aggiungeva una fascia vuota di ~30 px e faceva scattare la pagina (QA 30/11). */
+  .fa-moves-docked .fa-app-chrome > .fa-lock-countdown-bar:not(:has(> .fa-lock-countdown--idle)) {
     display: flex;
     visibility: hidden;
+  }
+
+  /* Senza conto alla rovescia («Turno non ancora aperto», «Turno saltato», «Formazione
+     confermata»…) su telefono il testo di stato sta una volta sola, nella pagina: la fascia lo
+     nasconde (regola sopra) e anche la barra delle mosse della Formazione. La regola generica
+     `.fa-lock-countdown--idle { display: none }` di `packages/ui` nascondeva però anche il testo
+     della pagina, e a 390 px non si vedeva da nessuna parte (QA 29/11): ora è solo qui. */
+  .fa-moves-dock .fa-lock-countdown--idle {
+    display: none;
+  }
+}
+
+/* Dal computer in su (768 px) la fascia dell'intestazione mostra anche il testo di stato senza
+   conto alla rovescia: quello sotto il titolo di Turni e di Formazione (`--page-note`) si
+   nasconde, così il testo c'è una volta sola, come il conto alla rovescia (QA 29/11, prima era
+   doppio a 1280 px). Sta nel DOM: resta per i test e per il telefono, dove la fascia non lo mostra. */
+@media (min-width: 768px) {
+  .fa-lock-countdown--page-note {
+    display: none;
   }
 }
 
@@ -7782,7 +7829,7 @@ button.fa-starter-row:disabled {
 /* [Home/Turni 1] Classifica su telefono: a 360px le schede del podio e di «Ranking lega»
    uscivano dallo schermo di 16px e tagliavano i punti e «PUNTI» (la colonna si allargava
    fino al nome più lungo). Ora la colonna si stringe allo schermo, il nome va a capo su due
-   righe invece di finire con «…» ed è un'area di tocco da 44px, le quattro etichette (Gare,
+   righe invece di finire con «…» ed è un'area di tocco da 44px, le quattro etichette (V · N · P,
    Gol fatti, Gol subiti, Fantapunti) passano da 9 a 11px in quattro colonne uguali. */
 @media (max-width: 720px) {
   .fa-standings-cards {
@@ -7803,11 +7850,21 @@ button.fa-starter-row:disabled {
     line-height: 1.25;
   }
 
+  /* [Classifica V·N·P 29/11] La prima casella è «V · N · P», con tre numeri: prende la larghezza
+     che le serve (anche «12 · 10 · 12»); le altre tre si dividono il resto in parti uguali. */
   .fa-standings-card__stats {
     display: grid;
+    grid-template-columns: auto repeat(3, minmax(0, 1fr));
     grid-auto-flow: column;
     grid-auto-columns: minmax(0, 1fr);
     gap: 6px;
+  }
+
+  /* Da 380px in su c'è posto per staccare i tre numeri dai «Gol fatti» che li seguono. */
+  @media (min-width: 380px) {
+    .fa-standings-card__stats > .fa-standings-card__record {
+      padding-right: 8px;
+    }
   }
 
   .fa-standings-card__stats dt {
@@ -11174,4 +11231,121 @@ body:has(.fa-listone-refresh-bar) .fa-page-container {
   padding-top: var(--fa-space-xs);
   border-top: 1px solid var(--fa-color-border);
   font-weight: 700;
+}
+
+/* ── «Esegui» e «Esegui tutti» (pannello operatore, 1.5) ───────────────── */
+
+.fa-run-confirm__text {
+  margin: 0;
+  white-space: pre-line;
+  line-height: 1.5;
+}
+
+.fa-run-result {
+  display: grid;
+  gap: var(--fa-space-sm);
+  padding: var(--fa-space-md) var(--fa-space-lg);
+  border-radius: var(--fa-radius-xl);
+  background: var(--fa-color-background-elevated);
+  border: 1px solid var(--fa-color-border);
+  border-left-width: 4px;
+}
+
+.fa-run-result--success {
+  border-left-color: var(--fa-color-success);
+}
+
+.fa-run-result--warning {
+  border-left-color: var(--fa-color-warning);
+}
+
+.fa-run-result--error {
+  border-left-color: var(--fa-color-danger);
+}
+
+.fa-run-result__title {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.fa-run-result__summary {
+  margin: 0;
+  font-weight: 600;
+}
+
+.fa-run-result__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--fa-space-xs);
+}
+
+.fa-run-result__line {
+  display: grid;
+  gap: 0.1rem;
+  padding: var(--fa-space-xs) var(--fa-space-sm);
+  border-radius: var(--fa-radius-lg);
+  background: color-mix(in srgb, var(--fa-color-foreground) 5%, transparent);
+  border-left: 3px solid var(--fa-color-border);
+  overflow-wrap: anywhere;
+}
+
+.fa-run-result__line--success {
+  border-left-color: var(--fa-color-success);
+}
+
+.fa-run-result__line--warning {
+  border-left-color: var(--fa-color-warning);
+}
+
+.fa-run-result__line--error {
+  border-left-color: var(--fa-color-danger);
+}
+
+.fa-run-result__line span {
+  color: var(--fa-color-foreground-muted);
+  font-size: 0.9rem;
+}
+
+.fa-jobs__toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--fa-space-sm) var(--fa-space-md);
+}
+
+.fa-jobs__toolbar-hint {
+  color: var(--fa-color-foreground-muted);
+  font-size: 0.9rem;
+}
+
+.fa-job__run {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--fa-space-sm) var(--fa-space-md);
+}
+
+.fa-job__run-status {
+  margin: 0;
+  color: var(--fa-color-foreground-muted);
+  font-size: 0.85rem;
+  overflow-wrap: anywhere;
+}
+
+.fa-job__run-status--running {
+  color: var(--fa-color-accent);
+  font-weight: 600;
+}
+
+.fa-job__run-status--failed {
+  color: var(--fa-color-danger);
+}
+
+@media (max-width: 640px) {
+  .fa-job__run .fa-btn,
+  .fa-jobs__toolbar .fa-btn {
+    width: 100%;
+  }
 }

@@ -5,7 +5,7 @@ import {
   lockCountdownIdleLabel,
   type LineupLockCountdownState,
 } from "../../../../packages/contracts/src/fantasyLineups.ts";
-import { showsPageLockNote } from "./pageLockNote.ts";
+import { showsLockStrip, showsPageLockNote } from "./pageLockNote.ts";
 
 // 28/11, decisione di Rosario: con il conto alla rovescia in corso la riga «Prossimo blocco»
 // è una sola (la fascia sotto l'intestazione) e Formazione e Turni non la ripetono; senza
@@ -51,5 +51,40 @@ describe("Formazione e Turni, app: il testo di stato del blocco (28/11)", () => 
     // «Nessun turno attivo» non ha un turno: nessuna schermata di turno lo mostrava.
     assert.equal(showsPageLockNote(countdown("no_active_turn", null), "turn-12"), false);
     assert.equal(showsPageLockNote(null, "turn-12"), false);
+  });
+});
+
+// QA 29/11: senza conto alla rovescia il testo di stato («Turno non ancora aperto») era due volte,
+// nella fascia sotto l'intestazione e nella schermata. Ora la fascia (e la barra delle mosse) si
+// vede solo con il conto in corso, come il sito su telefono, e il testo sta solo nella schermata.
+describe("La fascia e il testo della schermata non si ripetono (QA 29/11)", () => {
+  const STATES: LineupLockCountdownState[] = [
+    "counting_down",
+    "turn_not_open",
+    "no_pending_lock",
+    "no_roster",
+    "no_active_turn",
+  ];
+
+  it("la fascia con il testo si vede solo con il conto alla rovescia in corso", () => {
+    assert.equal(showsLockStrip(countdown("counting_down")), true);
+    for (const state of STATES.filter((value) => value !== "counting_down")) {
+      assert.equal(showsLockStrip(countdown(state)), false, state);
+    }
+    assert.equal(showsLockStrip(null), false);
+  });
+
+  it("per il turno del conto, in ogni stato il testo è in un posto solo: la fascia o la schermata", () => {
+    for (const state of STATES) {
+      // «Nessun turno attivo» non ha un turno: nessuna schermata di turno lo mostra.
+      const current = countdown(state, state === "no_active_turn" ? null : "turn-12");
+      const inStrip = showsLockStrip(current);
+      const inPage = showsPageLockNote(current, "turn-12");
+      if (state === "no_active_turn") {
+        assert.equal(inPage, false);
+        continue;
+      }
+      assert.equal(inStrip !== inPage, true, `${state}: fascia ${inStrip}, schermata ${inPage}`);
+    }
   });
 });

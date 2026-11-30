@@ -621,3 +621,139 @@ def test_nuova_versione_dell_app_con_il_link_di_download() -> None:
     )
     assert plain.title == "È disponibile la versione 1.4.1 dell'app"
     assert plain.body == "Apri la notifica per scaricare l'aggiornamento."
+
+
+# -- «Formazioni ufficiali» (29/11) ---------------------------------------------------------------
+
+
+def test_formazioni_ufficiali_text_with_the_three_groups() -> None:
+    content = render_notification(
+        "risultati.formazioni_ufficiali",
+        1,
+        {
+            "fixture_label": "Inter–Genoa",
+            "team_name": "Giulia United",
+            "starters": ["L. Esposito", "M. Ricci"],
+            "bench": ["A. Neri"],
+            "absent": ["G. Conti"],
+        },
+    )
+    assert content.title == "Formazioni ufficiali: Inter–Genoa"
+    assert content.body == (
+        "Nel tuo Giulia United: titolari L. Esposito, M. Ricci · panchina A. Neri · "
+        "non convocato G. Conti."
+    )
+    assert content.deep_link == "/turni"
+
+
+def test_formazioni_ufficiali_omits_empty_groups_and_uses_singular_and_plural() -> None:
+    only_bench = render_notification(
+        "risultati.formazioni_ufficiali",
+        1,
+        {"fixture_label": "Inter–Genoa", "team_name": "T", "bench": ["A", "B"]},
+    )
+    assert only_bench.body == "Nel tuo T: panchina A, B."
+    single_starter = render_notification(
+        "risultati.formazioni_ufficiali",
+        1,
+        {"fixture_label": "Inter–Genoa", "team_name": "T", "starters": ["A"], "absent": ["B", "C"]},
+    )
+    assert single_starter.body == "Nel tuo T: titolare A · non convocati B, C."
+    no_names = render_notification("risultati.formazioni_ufficiali", 1, {"team_name": "T"})
+    assert no_names.title == "Formazioni ufficiali"
+    assert no_names.body == "Sono uscite le formazioni ufficiali."
+
+
+def test_formazioni_ufficiali_cuts_each_group_to_five_names() -> None:
+    names = [f"Giocatore {letter}" for letter in "ABCDEFGH"]
+    content = render_notification(
+        "risultati.formazioni_ufficiali",
+        1,
+        {
+            "fixture_label": "Inter–Genoa",
+            "team_name": "T",
+            "starters": names[:6],  # sei nomi: cinque più «e un altro»
+            "bench": names,  # otto nomi: cinque più «e altri 3»
+        },
+    )
+    assert content.body == (
+        "Nel tuo T: titolari Giocatore A, Giocatore B, Giocatore C, Giocatore D, Giocatore E "
+        "e un altro · panchina Giocatore A, Giocatore B, Giocatore C, Giocatore D, Giocatore E "
+        "e altri 3."
+    )
+
+
+def test_formazioni_ufficiali_link_goes_to_the_matchup_of_the_team() -> None:
+    content = render_notification(
+        "risultati.formazioni_ufficiali",
+        1,
+        {
+            "fixture_label": "Inter–Genoa",
+            "starters": ["A"],
+            "deep_link": "/turni/scontro/slot-9",
+            "league_id": "lega-x",
+        },
+    )
+    assert content.body == "Nella tua squadra: titolare A."
+    assert content.deep_link == "/turni/scontro/slot-9?lega=lega-x"
+
+
+# -- «Infortunio» dalle probabili formazioni, anche in settimana (29/11) --------------------------
+
+
+def test_infortunio_v3_says_who_where_and_when_back() -> None:
+    content = render_notification(
+        "risultati.infortunio",
+        3,
+        {
+            "player": "A. Neri",
+            "club_name": "Inter",
+            "team_name": "Giulia United",
+            "absence_label": "Mid December 2026",
+        },
+    )
+    assert content.title == "Infortunio per A. Neri"
+    assert content.body == (
+        "A. Neri (Inter) è infortunato. Ritorno previsto: metà dicembre 2026. "
+        "Controlla la formazione del tuo Giulia United."
+    )
+    assert content.deep_link == "/formazione"
+
+
+def test_infortunio_v3_without_return_text_or_names_is_shorter() -> None:
+    content = render_notification("risultati.infortunio", 3, {"player": "A. Neri"})
+    assert content.body == "A. Neri è infortunato. Controlla la formazione."
+    # Una parola di stato non dice quando torna: niente «Ritorno previsto: Fuori».
+    for label in ("Out", "Injured", "Unknown", None):
+        status = render_notification(
+            "risultati.infortunio", 3, {"player": "A. Neri", "absence_label": label}
+        )
+        assert "Ritorno previsto" not in status.body, label
+
+
+def test_infortunio_v3_return_text_reads_as_a_sentence() -> None:
+    long_term = render_notification(
+        "risultati.infortunio", 3, {"player": "A. Neri", "absence_label": "Out for season"}
+    )
+    assert "Ritorno previsto: fuori per tutta la stagione." in long_term.body
+    dated = render_notification(
+        "risultati.infortunio", 3, {"player": "A. Neri", "absence_label": "2026-12-12"}
+    )
+    assert "Ritorno previsto: 12/12/2026." in dated.body
+
+
+def test_infortunio_v3_link_goes_to_the_matchup_and_keeps_the_league() -> None:
+    content = render_notification(
+        "risultati.infortunio",
+        3,
+        {"player": "A. Neri", "deep_link": "/turni/scontro/slot-3", "league_id": "lega-x"},
+    )
+    assert content.deep_link == "/turni/scontro/slot-3?lega=lega-x"
+
+
+def test_infortunio_v2_text_is_unchanged_for_the_provider_availability() -> None:
+    content = render_notification(
+        "risultati.infortunio", 2, {"player": "Lookman", "team_name": "T"}
+    )
+    assert content.title == "Infortunio per Lookman"
+    assert content.body == "controlla la formazione · nel tuo T"

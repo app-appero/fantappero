@@ -8,7 +8,7 @@
  * Solo logica pura e import di tipo: gira nei test `node:test` senza il bundle di
  * `@fantappero/contracts`.
  */
-import type { AthleteCareerRow } from "@fantappero/contracts";
+import type { AthleteAverageView, AthleteCardSeasonStats, AthleteCareerRow } from "@fantappero/contracts";
 
 export const MISSING_STAT = "—";
 
@@ -26,8 +26,42 @@ function formatCount(value: number | null | undefined): string {
   return typeof value === "number" && Number.isFinite(value) ? String(value) : MISSING_STAT;
 }
 
-function formatAverage(value: number | null | undefined): string {
+/** Media con due decimali e la virgola («7,88»), «—» se manca: uguale al sito. */
+export function formatAverage(value: number | null | undefined): string {
   return typeof value === "number" && Number.isFinite(value) ? value.toFixed(2).replace(".", ",") : MISSING_STAT;
+}
+
+/**
+ * «Media voto» scelta da `athleteAverageView` dei contratti (Rosario 29/11, 1.5): quella di
+ * quest'anno, oppure «Media 25/26» dell'ultima stagione con voti, oppure «—» con «Nessun voto
+ * ancora». Solo i campi che servono alla scheda.
+ */
+export type AverageFact = Pick<AthleteAverageView, "kind" | "label" | "value" | "note" | "hint">;
+
+export type SeasonFact = { label: string; value: string; note?: string | null };
+
+/**
+ * Griglia delle statistiche del campionato (backend senza carriera, o carriera senza la stagione
+ * in corso): le due medie hanno due decimali e la virgola come nelle caselle e nella carriera
+ * (QA 29/11: «Media voto» mostrava 7,9 mentre il dato è 7,88), senza dato «—». La prima voce è
+ * `average` (vedi `AverageFact`). Senza statistiche del campionato ma con una media (della
+ * stagione scorsa) resta solo quella; senza nessun voto la griglia non ha righe.
+ */
+export function seasonStatsFacts(
+  stats: AthleteCardSeasonStats | null | undefined,
+  average: AverageFact,
+): SeasonFact[] {
+  const averageFact: SeasonFact = { label: average.label, value: average.value, note: average.note };
+  if (!stats) {
+    return average.kind === "none" ? [] : [averageFact];
+  }
+  return [
+    averageFact,
+    { label: "Media fantacalcio", value: formatAverage(stats.fantasyAverage) },
+    { label: "Partite giocate", value: String(stats.matches) },
+    { label: "Gol", value: String(stats.goals) },
+    { label: "Assist", value: String(stats.assists) },
+  ];
 }
 
 export type CareerStat = {
@@ -37,6 +71,8 @@ export type CareerStat = {
   /** Etichetta corta nella riga della carriera: «pres.». */
   short: string;
   value: string;
+  /** Frase breve sotto il valore («Nessun voto ancora»), solo nella casella della media. */
+  note?: string | null;
 };
 
 type StatSpec = {
@@ -164,13 +200,25 @@ export type CurrentSeasonSummary = {
   tiles: CareerStat[];
 };
 
+/** Media voto della stagione in corso dalla carriera (pesata se ha cambiato squadra); `null` se manca. */
+export function currentSeasonAverage(rows: readonly AthleteCareerRow[] | null | undefined): number | null {
+  return weightedAverage(
+    (rows ?? []).filter((row) => row.isCurrent),
+    (row) => row.averageRating,
+  );
+}
+
 /**
  * Caselle della stagione in corso in cima alla scheda (canvas), dalle righe `isCurrent` della
  * carriera (sommate se ha cambiato squadra); `null` se la carriera non ha la stagione in corso.
+ *
+ * La casella della media usa `options.average` se c'è (vedi `AverageFact`): «Media voto 7,88»,
+ * «Media 25/26 6,12» per chi quest'anno non ha voti, «Media voto —» con «Nessun voto ancora»
+ * per chi non ne ha mai avuti. Senza, resta la media della stagione in corso o «—» (come prima).
  */
 export function currentSeasonSummary(
   rows: readonly AthleteCareerRow[] | null | undefined,
-  options: { goalkeeper: boolean },
+  options: { goalkeeper: boolean; average?: AverageFact },
 ): CurrentSeasonSummary | null {
   const current = (rows ?? []).filter((row) => row.isCurrent);
   const first = current[0];
@@ -179,7 +227,15 @@ export function currentSeasonSummary(
   }
   const tile = (key: string, label: string, value: string): CareerStat => ({ key, label, short: label, value });
   const appearances = tile("appearances", "Presenze", formatCount(sumOf(current, (row) => row.appearances)));
-  const average = tile("averageRating", "Media voto", formatAverage(weightedAverage(current, (row) => row.averageRating)));
+  const average: CareerStat = options.average
+    ? {
+        key: "averageRating",
+        label: options.average.label,
+        short: options.average.label,
+        value: options.average.value,
+        note: options.average.note,
+      }
+    : tile("averageRating", "Media voto", formatAverage(weightedAverage(current, (row) => row.averageRating)));
   const fantasy = tile("fantasyAverage", "Fantamedia", formatAverage(weightedAverage(current, (row) => row.fantasyAverage)));
   const tiles = options.goalkeeper
     ? [

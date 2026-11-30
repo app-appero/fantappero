@@ -27,6 +27,12 @@ appId: com.fantappero.mobile
 - tapOn: { id: "market-hub-tabs-Roster" }
 - extendedWaitUntil: { visible: { id: "roster-success" }, timeout: 20000 }
 - takeScreenshot: dev-05-rosa
+# 29/11: il riquadro «Ruoli sotto quota» spinge i riquadri del valore sotto lo schermo: si scorre.
+- scrollUntilVisible:
+    element:
+      id: "roster-value-tiles"
+    direction: DOWN
+    timeout: 15000
 - assertVisible: { id: "roster-value-tiles" }
 # Formazione (10.2)
 - tapOn: { id: "app-menu-button" }

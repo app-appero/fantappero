@@ -126,7 +126,7 @@ Scelta di efficienza (~2.500 calciatori): una sola query legge una riga per calc
 
 Il ricalcolo gira:
 
-- con il job periodico **«Medie e Valore di mercato»** (pannello operatore → Job; default ogni ora, `MARKET_VALUES_REFRESH_ENABLED`, `MARKET_VALUES_REFRESH_INTERVAL_SECONDS`): se voti, statistiche, storico, tipi di competizione (§ 1.1), listone e versione della formula non sono cambiati dall'ultima volta non fa nulla, quindi dopo ogni giornata il Valore segue i voti nuovi;
+- con il job periodico **«Medie e Valore di mercato»** (pannello operatore → Job; default ogni ora, `MARKET_VALUES_REFRESH_ENABLED`, `MARKET_VALUES_REFRESH_INTERVAL_SECONDS`): se voti, statistiche, storico, tipi di competizione (§ 1.1), listone e versione della formula non sono cambiati dall'ultima volta non fa nulla, quindi dopo ogni giornata il Valore segue i voti nuovi. Dal 29/11 il giro rispetta l'interruttore del pannello (a job spento si salta e non lascia un esito), segna «Ultima partenza» e «Prossimo giro» come gli altri job (prima il pannello scriveva «Mai eseguito», perché `market/valuation_tasks.py` non chiamava `allow_periodic`) e «Esegui» / «Esegui tutti» lo lanciano e ne registrano il giro; chi chiama il task a mano con una stagione o con `force` lo fa partire comunque;
 - alla fine dell'import dello storico;
 - a richiesta: `POST /admin/listone/valori/ricalcola` con `{"seasonYear": 2026}` (solo operatore; `"force": false` per saltare se nulla è cambiato).
 

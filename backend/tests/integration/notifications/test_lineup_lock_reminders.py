@@ -540,3 +540,54 @@ def test_lock_reminder_skips_a_team_without_players_in_the_locking_match(
     db_session.commit()
 
     assert _lock_notification(db_session, user_id) is None
+
+
+def test_lock_reminder_reaches_the_other_league_of_a_user_resting_in_one(
+    client: TestClient, db_session: Session, competition_ids: list[str]
+) -> None:
+    """Rosario, 29/11: l'esclusione di chi riposa è per lega e per turno. Lo stesso utente
+    riposa nel turno di una lega (niente avviso) e gioca nel turno di un'altra (avviso)."""
+    email = "lock-reminder-two-leagues@example.com"
+    user_id, resting_league_id, resting_round, kickoff = _seed_team_with_late_players(
+        client,
+        db_session,
+        competition_ids,
+        email=email,
+        league_name="Lega Blocco Dove Riposo",
+        id_offset=9_900_000,
+        late_count=2,
+    )
+    login = client.post("/auth/login", json={"email": email, "password": "Password123!"})
+    token = login.json()["accessToken"]
+    playing_league_id = _create_league(client, token, competition_ids, "Lega Blocco Dove Gioco")
+    _, early_club_id, late_club_id = _create_round_with_two_fixtures(
+        db_session,
+        playing_league_id,
+        id_offset=9_910_000,
+        competition_ids=competition_ids,
+        late_kickoff=kickoff,
+    )
+    athletes = _seed_roster(
+        db_session,
+        id_offset=9_910_100,
+        early_club_id=early_club_id,
+        late_club_id=late_club_id,
+        late_count=2,
+    )
+    _assign_roster(db_session, playing_league_id, athletes)
+    _add_calendar_with_bye(db_session, resting_league_id, bye_round_number=resting_round.number)
+
+    LineupLockReminderService(db_session).send_due_reminders(
+        now=datetime.now(UTC), window_minutes=180
+    )
+    db_session.commit()
+
+    notes = db_session.scalars(
+        select(Notification).where(
+            Notification.user_id == user_id,
+            Notification.template_key == "formazione.blocco_imminente",
+        )
+    ).all()
+    assert len(notes) == 1
+    assert notes[0].deep_link is not None and playing_league_id in notes[0].deep_link
+    assert resting_league_id not in notes[0].deep_link

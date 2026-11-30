@@ -68,6 +68,12 @@ const TRADE_A = notification("trade-a", "Squadra X ti propone uno scambio", "/me
 const LOCK_A = notification("lock-a", "Blocco formazione in arrivo", "/formazione?lega=lega-a");
 const ROUND_C = notification("round-c", "Turno omologato", "/classifica?lega=lega-c");
 const OLD_LEAGUE = notification("gone", "Turno omologato", "/classifica?lega=lega-lasciata");
+// Notifica vecchia di una lega eliminata: l'amministrazione finiva su «Permessi insufficienti».
+const DELETED_ADMIN = notification(
+  "gone-admin",
+  "La lega è al completo: puoi aprire il mercato",
+  "/lega/amministrazione?lega=lega-eliminata",
+);
 
 let auth: AuthContextValue | null = null;
 
@@ -134,7 +140,7 @@ describe("Clic su una notifica di un'altra lega (Rosario 21/11)", () => {
     fetchMyLeaguesMock
       .mockReset()
       .mockImplementation(async () => [LEAGUE_A, LEAGUE_B, LEAGUE_C].map((league) => ({ ...league })));
-    const items = [TRADE_A, LOCK_A, ROUND_C, OLD_LEAGUE];
+    const items = [TRADE_A, LOCK_A, ROUND_C, OLD_LEAGUE, DELETED_ADMIN];
     fetchNotificationsMock.mockReset().mockImplementation(async (): Promise<NotificationList> => ({
       items,
       page: 1,
@@ -220,14 +226,41 @@ describe("Clic su una notifica di un'altra lega (Rosario 21/11)", () => {
     expect(auth?.activeLeagueId).toBe(LEAGUE_A.id);
   });
 
-  it("la notifica di una lega di cui non si fa più parte apre la pagina nella lega attiva", async () => {
+  // Decisione di Rosario del 29/11: prima (21/11) si apriva la stessa pagina nella lega attiva e
+  // l'amministrazione di una lega eliminata finiva su «Permessi insufficienti».
+  it("la notifica di una lega di cui non si fa più parte apre la Home, nella lega attiva", async () => {
     await renderApp();
 
     await clickNotification(OLD_LEAGUE);
 
-    expect(window.location.pathname).toBe("/classifica");
+    expect(window.location.pathname).toBe("/");
+    expect(window.location.search).toBe("");
     expect(auth?.activeLeagueId).toBe(LEAGUE_B.id);
     expect(loadStoredActiveLeagueId()).toBe(LEAGUE_B.id);
+  });
+
+  it("la notifica di amministrazione di una lega eliminata apre la Home, non «Permessi insufficienti»", async () => {
+    await renderApp();
+
+    await clickNotification(DELETED_ADMIN);
+
+    expect(window.location.pathname).toBe("/");
+    expect(window.location.search).toBe("");
+    expect(auth?.activeLeagueId).toBe(LEAGUE_B.id);
+  });
+
+  it("il collegamento della notifica di una lega eliminata punta alla Home (anche con Ctrl+clic)", async () => {
+    await renderApp();
+    const bell = container.querySelector('[data-testid="notification-bell"]') as HTMLElement;
+    await act(async () => {
+      bell.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    await settle();
+    const gone = document.querySelector('[data-testid="notification-item-gone-admin"]') as HTMLAnchorElement;
+    expect(gone.getAttribute("href")).toBe("/");
+    // Una notifica di una lega dell'utente mantiene il suo collegamento di prima.
+    const trade = document.querySelector('[data-testid="notification-item-trade-a"]') as HTMLAnchorElement;
+    expect(trade.getAttribute("href")).toBe("/mercato?scambio=p-1&lega=lega-a");
   });
 
   it("su una pagina senza permessi nella lega della notifica il ripiego resta (nessuna «Selezione lega» infinita)", async () => {

@@ -11,6 +11,9 @@ import pytest
 
 from notifications import match_events
 
+# La funzione vera, prima che la sostituisca la prova automatica qui sotto.
+_real_same_goal_event_ids = match_events._same_goal_event_ids
+
 
 class _FakeService:
     calls: list[dict[str, object]] = []
@@ -29,6 +32,9 @@ def _patch(monkeypatch: pytest.MonkeyPatch) -> list[object]:
     owner = uuid4()
     monkeypatch.setattr(match_events, "NotificationService", _FakeService)
     monkeypatch.setattr(match_events, "user_ids_for_teams", lambda s, ids: {uuid4(): owner})
+    # Col session finto non si cercano le righe sorelle dello stesso gol (le prove vere, con il
+    # database, sono in integration/notifications/test_match_event_retraction.py).
+    monkeypatch.setattr(match_events, "_same_goal_event_ids", lambda session, **kwargs: [])
     return [owner]
 
 
@@ -178,6 +184,17 @@ def test_availability_injury_and_suspension() -> None:
         assert _FakeService.calls[0]["template_key"] == key
 
 
+def test_availability_with_the_category_stored_as_text_still_notifies() -> None:
+    """La riga vera di ``PlayerAvailability`` tiene la categoria come testo, non come enum."""
+    for value, key in (("injury", "risultati.infortunio"), ("suspension", "risultati.squalifica")):
+        _FakeService.calls = []
+        row = SimpleNamespace(id=uuid4(), athlete_id=uuid4(), category=value)
+        assert match_events.notify_availability(_session(), availability=row) == 1
+        assert _FakeService.calls[0]["template_key"] == key
+    other = SimpleNamespace(id=uuid4(), athlete_id=uuid4(), category="illness")
+    assert match_events.notify_availability(_session(), availability=other) == 0
+
+
 def test_availability_other_category_ignored() -> None:
     row = SimpleNamespace(id=uuid4(), athlete_id=uuid4(), category=SimpleNamespace(value="other"))
     assert match_events.notify_availability(_session(), availability=row) == 0
@@ -226,7 +243,7 @@ def original_filters(monkeypatch: pytest.MonkeyPatch) -> list[str]:
     tutti i proprietari. Ritorna i prefissi dei codici delle notifiche originali cercate."""
     prefixes: list[str] = []
 
-    def fake_originals(session: object, owners: dict, prefix: str) -> dict:
+    def fake_originals(session: object, owners: dict, prefix: str, extra_prefixes=()) -> dict:
         prefixes.append(prefix)
         return owners
 
@@ -388,7 +405,7 @@ def test_retraction_without_original_notification_sends_nothing(
 ) -> None:
     """Nessuno aveva ricevuto «Gol di…» (partita già finita all'arrivo del gol, interruttore
     spento, giocatore preso dopo): nessun avviso di annullamento."""
-    monkeypatch.setattr(match_events, "_owners_with_original", lambda session, owners, prefix: {})
+    monkeypatch.setattr(match_events, "_owners_with_original", lambda session, owners, *args: {})
     monkeypatch.setattr(match_events, "_round_homologated", lambda session, **kwargs: False)
     event = _retracted_goal(related_athlete_id=uuid4())
     assert (
@@ -437,3 +454,190 @@ def test_availability_resolves_deep_link_with_formation_fallback(
     )
     assert match_events.notify_availability(_session(), availability=row) == 1
     assert seen_fallbacks == ["/formazione"]
+
+
+# -- Un solo «Gol di…» / «Assist di…» per gol vero (29/11, pilota) -----------------------------
+
+
+class _Rows:
+    def __init__(self, rows: list[tuple[object, int | None, int | None]]) -> None:
+        self._rows = rows
+
+    def all(self) -> list[tuple[object, int | None, int | None]]:
+        return self._rows
+
+
+def _session_with_goal_rows(rows: list[tuple[object, int | None, int | None]]) -> MagicMock:
+    session = MagicMock()
+    session.execute.return_value = _Rows(rows)
+    return session
+
+
+def test_same_goal_ids_are_the_other_rows_within_one_minute() -> None:
+    near, same, far = uuid4(), uuid4(), uuid4()
+    session = _session_with_goal_rows([(near, 54, None), (same, 53, None), (far, 58, None)])
+    ids = _real_same_goal_event_ids(
+        session, event_id=uuid4(), fixture_id=uuid4(), minute=53, scorer_id=uuid4()
+    )
+    assert sorted(ids) == sorted([near, same])
+
+
+def test_same_goal_ids_chain_through_the_middle_row() -> None:
+    """53' → 54' → 55' in tre giri: prima e ultima distano 2 minuti, ma la riga di mezzo le lega.
+    Una riga a 3 minuti dall'ultima non si lega (due gol veri restano due)."""
+    first, middle, far = uuid4(), uuid4(), uuid4()
+    session = _session_with_goal_rows([(first, 53, None), (middle, 54, None), (far, 59, None)])
+    ids = _real_same_goal_event_ids(
+        session, event_id=uuid4(), fixture_id=uuid4(), minute=55, scorer_id=uuid4()
+    )
+    assert sorted(ids) == sorted([first, middle])
+
+
+def test_same_goal_ids_count_the_extra_time_and_ignore_unknown_minutes() -> None:
+    recoded, unknown = uuid4(), uuid4()
+    session = _session_with_goal_rows([(recoded, 90, 3), (unknown, None, None)])
+    ids = _real_same_goal_event_ids(
+        session, event_id=uuid4(), fixture_id=uuid4(), minute=92, assistant_id=uuid4()
+    )
+    assert ids == [recoded]
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {"event_id": None, "fixture_id": uuid4(), "minute": 53},
+        {"event_id": uuid4(), "fixture_id": None, "minute": 53},
+        {"event_id": uuid4(), "fixture_id": uuid4(), "minute": None},
+        {"event_id": uuid4(), "fixture_id": uuid4(), "minute": 53, "scorer_id": None},
+    ],
+)
+def test_same_goal_ids_say_nothing_without_event_fixture_minute_or_who(
+    kwargs: dict[str, object],
+) -> None:
+    session = _session_with_goal_rows([(uuid4(), 53, None)])
+    if "scorer_id" not in kwargs:
+        kwargs = {**kwargs, "scorer_id": uuid4()}
+    assert _real_same_goal_event_ids(session, **kwargs) == []
+
+
+def _goal_event(**overrides: object) -> SimpleNamespace:
+    return _event(scoring_kind="goal", fixture_id=uuid4(), minute_extra=2, **overrides)
+
+
+def test_goal_is_not_sent_again_to_who_got_the_same_goal_from_another_row(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    sibling = uuid4()
+    asked: list[list[str]] = []
+    monkeypatch.setattr(match_events, "_same_goal_event_ids", lambda session, **kwargs: [sibling])
+
+    def everyone_already_got_it(session: object, owners: dict, prefixes: list[str]) -> dict:
+        asked.append(list(prefixes))
+        return owners
+
+    monkeypatch.setattr(match_events, "_owners_with_notification", everyone_already_got_it)
+    event = _goal_event()
+    assert match_events.notify_match_event(_session(), event=event, fixture_status="2H") == 0
+    assert _FakeService.calls == []
+    assert asked == [[f"match_event:{sibling}"]]
+
+
+def test_goal_is_sent_to_who_did_not_get_the_same_goal_from_another_row(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(match_events, "_same_goal_event_ids", lambda session, **kwargs: [uuid4()])
+    monkeypatch.setattr(match_events, "_owners_with_notification", lambda s, owners, prefixes: {})
+    event = _goal_event()
+    assert match_events.notify_match_event(_session(), event=event, fixture_status="2H") == 1
+    assert _FakeService.calls[0]["template_key"] == "risultati.gol"
+
+
+def test_goal_and_assist_look_for_the_same_scorer_and_the_same_assistant(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    sibling = uuid4()
+    lookups: list[dict[str, object]] = []
+    asked: list[list[str]] = []
+
+    def same_goal_ids(session: object, **kwargs: object) -> list[object]:
+        lookups.append(kwargs)
+        return [sibling]
+
+    def nobody_got_it(session: object, owners: dict, prefixes: list[str]) -> dict:
+        asked.append(list(prefixes))
+        return {}
+
+    monkeypatch.setattr(match_events, "_same_goal_event_ids", same_goal_ids)
+    monkeypatch.setattr(match_events, "_owners_with_notification", nobody_got_it)
+    assistant = uuid4()
+    event = _goal_event(related_athlete_id=assistant)
+    assert match_events.notify_match_event(_session(), event=event, fixture_status="2H") == 2
+
+    scorer_lookup, assistant_lookup = lookups
+    assert scorer_lookup["scorer_id"] == event.athlete_id
+    assert "assistant_id" not in scorer_lookup
+    assert assistant_lookup["assistant_id"] == assistant
+    assert "scorer_id" not in assistant_lookup
+    # Il minuto è quello totale (63' non c'entra: 63 + recupero 2), cercato su questa partita.
+    assert scorer_lookup["minute"] == assistant_lookup["minute"] == 65
+    assert scorer_lookup["fixture_id"] == event.fixture_id
+    assert asked == [[f"match_event:{sibling}"], [f"match_event_assist:{sibling}"]]
+
+
+def test_goal_dedup_does_not_touch_cards_and_substitutions(monkeypatch: pytest.MonkeyPatch) -> None:
+    def must_not_be_called(session: object, **kwargs: object) -> list[object]:
+        raise AssertionError("righe gol sorelle cercate per un'ammonizione")
+
+    monkeypatch.setattr(match_events, "_same_goal_event_ids", must_not_be_called)
+    yellow = _event(event_type="Card", event_detail="Yellow Card")
+    assert match_events.notify_match_event(_session(), event=yellow, fixture_status="1H") == 1
+
+
+def test_retraction_counts_the_sister_rows_as_the_original(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Gol avvisato con la riga A, ricodificato nella riga B e poi annullato: «aveva ricevuto
+    l'originale» vale anche per la riga A, e l'avviso di annullamento è uno solo per il gol."""
+    sibling = uuid4()
+    monkeypatch.setattr(match_events, "_same_goal_event_ids", lambda session, **kwargs: [sibling])
+    monkeypatch.setattr(match_events, "_round_homologated", lambda session, **kwargs: False)
+    originals: list[tuple[str, list[str]]] = []
+    skipped: list[list[str]] = []
+
+    def fake_originals(session: object, owners: dict, prefix: str, extra_prefixes=()) -> dict:
+        originals.append((prefix, list(extra_prefixes)))
+        return owners
+
+    def nobody_already(session: object, owners: dict, prefixes: list[str]) -> dict:
+        skipped.append(list(prefixes))
+        return {}
+
+    monkeypatch.setattr(match_events, "_owners_with_original", fake_originals)
+    monkeypatch.setattr(match_events, "_owners_with_notification", nobody_already)
+    event = _retracted_goal(related_athlete_id=uuid4(), minute_extra=None)
+    assert (
+        match_events.notify_match_event_retracted(_session(), event=event, fixture=_fixture()) == 2
+    )
+    assert originals == [
+        (f"match_event:{event.id}", [f"match_event:{sibling}"]),
+        (f"match_event_assist:{event.id}", [f"match_event_assist:{sibling}"]),
+    ]
+    assert skipped == [
+        [f"match_event_retracted:{sibling}"],
+        [f"match_event_retracted_assist:{sibling}"],
+    ]
+
+
+def test_retraction_is_not_sent_again_for_a_goal_already_announced_as_cancelled(
+    monkeypatch: pytest.MonkeyPatch, original_filters: list[str]
+) -> None:
+    sibling = uuid4()
+    monkeypatch.setattr(match_events, "_same_goal_event_ids", lambda session, **kwargs: [sibling])
+    monkeypatch.setattr(
+        match_events, "_owners_with_notification", lambda session, owners, prefixes: owners
+    )
+    event = _retracted_goal()
+    assert (
+        match_events.notify_match_event_retracted(_session(), event=event, fixture=_fixture()) == 0
+    )
+    assert _FakeService.calls == []

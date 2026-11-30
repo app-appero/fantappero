@@ -224,11 +224,36 @@ export type { CoachDirectoryFilters, CoachTypeFilter } from "./coachDirectoryFil
 
 export {
   JOBS_INTRO,
+  formatJobIntervalBound,
   formatTimeUntil,
+  jobIntervalUnitLabel,
   jobsSummaryTiles,
   nextJobToRun,
+  splitJobInterval,
 } from "./jobsSummary.js";
-export type { JobsSummaryTile } from "./jobsSummary.js";
+export type { JobIntervalUnit, JobsSummaryTile } from "./jobsSummary.js";
+export {
+  JOBS_POLL_MS,
+  PROVIDER_QUOTA_NOTE,
+  RUN_ALL_LABEL,
+  RUN_JOB_LABEL,
+  TURNI_BATCH_OPERATIONS,
+  TURNI_BATCH_POLL_MS,
+  isTurniBatchFinished,
+  jobLastRunLabel,
+  jobRunConfirmation,
+  jobRunOutcome,
+  jobsRunAllConfirmation,
+  jobsRunAllSummary,
+  jobsRunAllTone,
+  runnableJobs,
+  turniBatchConfirmation,
+  turniBatchOperationOutcome,
+  turniBatchOperationStatusLabel,
+  turniBatchSummary,
+  turniBatchTone,
+} from "./operatorRuns.js";
+export type { RunOutcomeLine, RunTone, TurniBatchOperationInfo } from "./operatorRuns.js";
 
 export {
   DEFAULT_RESTORE_BEFORE,
@@ -452,6 +477,16 @@ export {
 } from "./fantasyLineups.js";
 
 export { countWithNoun, missingCount, missingStartersLabel, pendingInvitesA11yLabel } from "./plural.js";
+
+export {
+  STANDING_RECORD_LABEL,
+  STANDING_RECORD_MISSING,
+  standingRecordA11yLabel,
+  standingRecordCount,
+  standingRecordShort,
+  standingRecordValue,
+} from "./standingRecord.js";
+export type { StandingRecordInput } from "./standingRecord.js";
 
 export {
   H2H_GOALS_LABEL,
@@ -679,7 +714,13 @@ export type {
   AdminSeasonImportResult,
   AdminTurniSyncResult,
   SystemJob,
+  SystemJobLastRun,
+  SystemJobRunAllResult,
+  SystemJobRunResult,
   SystemJobUpdate,
+  TurniBatch,
+  TurniBatchOperation,
+  TurniBatchOperationStatus,
   AdminBlockedAccount,
   AdminBlocklist,
   AdminDeleteUserResult,
@@ -852,8 +893,15 @@ export {
 } from "./faq.js";
 export type { FaqGroup, FaqHelpId, FaqItem } from "./faq.js";
 
-export { NO_INFO_LABEL, PITCH_HALO_LEGEND, pitchHaloOf, probableToneOf } from "./probableTone.js";
-export type { PitchHalo, ProbableTone } from "./probableTone.js";
+export {
+  DOUBT_LABEL,
+  NO_INFO_LABEL,
+  PITCH_HALO_LEGEND,
+  isProbableDoubt,
+  pitchHaloOf,
+  probableToneOf,
+} from "./probableTone.js";
+export type { PitchHalo, ProbableRow, ProbableTone } from "./probableTone.js";
 
 export {
   KNOWN_CLUB_KEYS,
@@ -895,13 +943,16 @@ export {
 export type { ListoneQuotaContext, RoleQuotaMessageOptions, RoleQuotaStat, RoleQuotaTeam, RosterRoleQuota } from "./rosterQuota.js";
 
 export type {
+  AthleteAverageView,
   AthleteCareerRow,
   AthleteCareerSource,
   AthleteMarketFields,
   AthleteSeasonAverage,
 } from "./athleteValue.js";
 export {
+  athleteAverageView,
   compareBySeasonAverageDesc,
+  NO_VOTES_YET,
   seasonLabel,
   sortBySeasonAverageDesc,
 } from "./athleteValue.js";
@@ -1010,5 +1061,11 @@ export {
   underQuotaLabel,
 } from "./tradeReplacement.js";
 
-export { absenceKindLabel, absenceLine, italianAbsenceText } from "./providerAbsence.js";
+export {
+  absenceChipLabel,
+  absenceKindLabel,
+  absenceLine,
+  doubtNoteText,
+  italianAbsenceText,
+} from "./providerAbsence.js";
 export { italianVarEventText } from "./providerEventText.js";

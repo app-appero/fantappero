@@ -1,4 +1,9 @@
-import { avatarInitial } from "@fantappero/contracts";
+import {
+  STANDING_RECORD_LABEL,
+  avatarInitial,
+  standingRecordA11yLabel,
+  standingRecordCount,
+} from "@fantappero/contracts";
 import { Badge } from "../Badge.js";
 import { AvatarWithFallback } from "./AvatarWithFallback.js";
 import {
@@ -15,6 +20,10 @@ export type StandingsRow = {
   position: number;
   teamName: string;
   played: number;
+  /** Vinte, pareggiate e perse (il server le manda sempre; se mancano si vede «—»). */
+  won?: number | null;
+  drawn?: number | null;
+  lost?: number | null;
   points: number;
   goalsFor: number;
   goalsAgainst: number;
@@ -36,6 +45,13 @@ export type StandingsTableProps = {
   positionLabel: string;
   teamLabel: string;
   playedLabel: string;
+  /**
+   * Se presenti tutte e tre (di solito «V», «N», «P»), la tabella ha tre colonne strette dopo le
+   * gare giocate. Le intestazioni si leggono per esteso: «Vinte», «Pareggiate», «Perse».
+   */
+  wonLabel?: string;
+  drawnLabel?: string;
+  lostLabel?: string;
   pointsLabel: string;
   goalsLabel: string;
   /** Se presente, gol fatti e gol subiti sono due colonne separate (`goalsLabel` = gol fatti). */
@@ -62,6 +78,9 @@ export function StandingsTable({
   positionLabel,
   teamLabel,
   playedLabel,
+  wonLabel,
+  drawnLabel,
+  lostLabel,
   pointsLabel,
   goalsLabel,
   goalsAgainstLabel,
@@ -71,6 +90,7 @@ export function StandingsTable({
   onManagerClick,
 }: StandingsTableProps) {
   const split = Boolean(goalsAgainstLabel);
+  const showRecord = Boolean(wonLabel && drawnLabel && lostLabel);
   return (
     <>
     <StandingsCards
@@ -86,11 +106,24 @@ export function StandingsTable({
           <TableHeaderCell>{positionLabel}</TableHeaderCell>
           <TableHeaderCell>{teamLabel}</TableHeaderCell>
           <TableHeaderCell>{playedLabel}</TableHeaderCell>
+          {showRecord ? (
+            <>
+              <TableHeaderCell className="fa-standings-rec" aria-label="Vinte" title="Vinte">
+                {wonLabel}
+              </TableHeaderCell>
+              <TableHeaderCell className="fa-standings-rec" aria-label="Pareggiate" title="Pareggiate">
+                {drawnLabel}
+              </TableHeaderCell>
+              <TableHeaderCell className="fa-standings-rec" aria-label="Perse" title="Perse">
+                {lostLabel}
+              </TableHeaderCell>
+            </>
+          ) : null}
           <TableHeaderCell>{pointsLabel}</TableHeaderCell>
-          <TableHeaderCell>{goalsLabel}</TableHeaderCell>
-          {split ? <TableHeaderCell>{goalsAgainstLabel}</TableHeaderCell> : null}
+          <TableHeaderCell className="fa-standings-col--extra">{goalsLabel}</TableHeaderCell>
+          {split ? <TableHeaderCell className="fa-standings-col--extra">{goalsAgainstLabel}</TableHeaderCell> : null}
           {fantasyPointsLabel ? (
-            <TableHeaderCell>{fantasyPointsLabel}</TableHeaderCell>
+            <TableHeaderCell className="fa-standings-col--extra">{fantasyPointsLabel}</TableHeaderCell>
           ) : null}
         </TableRow>
       </TableHead>
@@ -137,19 +170,26 @@ export function StandingsTable({
               ) : null}
             </TableCell>
             <TableCell>{row.played}</TableCell>
+            {showRecord ? (
+              <>
+                <TableCell className="fa-standings-rec fa-standings-rec--won">{standingRecordCount(row.won)}</TableCell>
+                <TableCell className="fa-standings-rec fa-standings-rec--drawn">{standingRecordCount(row.drawn)}</TableCell>
+                <TableCell className="fa-standings-rec fa-standings-rec--lost">{standingRecordCount(row.lost)}</TableCell>
+              </>
+            ) : null}
             <TableCell>{row.points}</TableCell>
             {split ? (
               <>
-                <TableCell>{row.goalsFor}</TableCell>
-                <TableCell>{row.goalsAgainst}</TableCell>
+                <TableCell className="fa-standings-col--extra">{row.goalsFor}</TableCell>
+                <TableCell className="fa-standings-col--extra">{row.goalsAgainst}</TableCell>
               </>
             ) : (
-              <TableCell>
+              <TableCell className="fa-standings-col--extra">
                 {row.goalsFor}:{row.goalsAgainst}
               </TableCell>
             )}
             {fantasyPointsLabel ? (
-              <TableCell>
+              <TableCell className="fa-standings-col--extra">
                 {split
                   ? (row.fantasyPointsFor ?? "—")
                   : `${row.fantasyPointsFor ?? "—"}:${row.fantasyPointsAgainst ?? "—"}`}
@@ -216,7 +256,18 @@ function StandingsCards({
               </span>
             </div>
             <dl className="fa-standings-card__stats">
-              <div><dt>Gare</dt><dd>{row.played}</dd></div>
+              <div className="fa-standings-card__record">
+                <dt>{STANDING_RECORD_LABEL}</dt>
+                <dd>
+                  <span role="img" aria-label={standingRecordA11yLabel(row)} data-testid="standings-card-record">
+                    <span className="fa-standings-rec fa-standings-rec--won">{standingRecordCount(row.won)}</span>
+                    <span className="fa-standings-rec__sep"> · </span>
+                    <span className="fa-standings-rec fa-standings-rec--drawn">{standingRecordCount(row.drawn)}</span>
+                    <span className="fa-standings-rec__sep"> · </span>
+                    <span className="fa-standings-rec fa-standings-rec--lost">{standingRecordCount(row.lost)}</span>
+                  </span>
+                </dd>
+              </div>
               <div><dt>{labels.goalsAgainst ? "Gol fatti" : labels.goalsFor}</dt><dd>{labels.goalsAgainst ? row.goalsFor : `${row.goalsFor}:${row.goalsAgainst}`}</dd></div>
               {labels.goalsAgainst ? (
                 <div className="fa-standings-card__stat--danger"><dt>Gol subiti</dt><dd>{row.goalsAgainst}</dd></div>

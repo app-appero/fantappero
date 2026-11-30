@@ -12,6 +12,7 @@ import type {
 import { layoutFromGrid, layoutFromRoles, mapFixtureMatchStatus, pitchRoleCodeFromGrid, realMatchBadgesByAthlete,
   playerAvatarUrl,
   clubCrestUrl,
+  absenceChipLabel,
   absenceLine,
   italianVarEventText,
 } from "@fantappero/contracts";
@@ -240,7 +241,7 @@ function SquadTabs({
                   <Text style={styles.benchStatus}>{absenceLine(player.kind, player.label)}</Text>
                 </View>
                 <Text style={[styles.chip, susp ? styles.chipOut : styles.chipGone]}>
-                  {susp ? "Squalifica" : "Infortunio"}
+                  {absenceChipLabel(player.kind)}
                 </Text>
               </View>
             );
@@ -753,7 +754,9 @@ const styles = lazyStyles(() => StyleSheet.create({
   squadBody: { flex: 1, minWidth: 0 },
   squadName: { color: colors.foreground, fontWeight: "700", fontSize: typography.fontSize.md },
   chip: {
-    color: "#ffffff",
+    // Colore del tema, non bianco fisso: nel tema chiaro «Infortunio» era bianco su grigio chiaro
+    // (1,25:1, QA 29/11).
+    color: colors.foreground,
     fontSize: 12,
     fontWeight: "700",
     paddingHorizontal: 8,

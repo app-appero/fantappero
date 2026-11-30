@@ -124,3 +124,51 @@ describe("directory: riga vecchia, si rilegge anche il conto degli inviti (QA no
     );
   });
 });
+
+describe("directory: riga vecchia, si rileggono anche gli iscritti (QA 30/11)", () => {
+  // Il sito, dopo un'azione su una riga, riletteva inviti e banner del mercato ma non gli iscritti:
+  // «Iscritti: 2 / Previsti: 4» e «Serve ancora…» restavano vecchi mentre l'avviso diceva 3/4. Quando la
+  // riga è vecchia il fantallenatore può essere entrato nel frattempo: serve anche `onMembershipChanged`.
+  const source = readFileSync(new URL("../components/CoachDirectoryPanel.tsx", import.meta.url), "utf8");
+  const screen = readFileSync(new URL("../screens/LeagueAdminScreen.tsx", import.meta.url), "utf8");
+
+  /** Corpo del ramo `if` che parte da `header`, fino alla graffa che lo chiude. */
+  function branch(header: string): string {
+    const start = source.indexOf(header);
+    assert.ok(start >= 0, `manca ${header}`);
+    const end = source.indexOf("\n      }", start);
+    assert.ok(end > start, `ramo non chiuso: ${header}`);
+    return source.slice(start, end);
+  }
+
+  it("invito su una riga vecchia («già nella lega», «già invitato»…): inviti e banner, poi gli iscritti", () => {
+    assert.match(
+      branch("if (error instanceof ApiError && inviteErrorRefreshesRow(error)) {"),
+      /await load\(\{ silent: true \}\);\s*onInvitesChanged\?\.\(\);\s*onMembershipChanged\?\.\(\);/,
+    );
+  });
+
+  it("revoca di un invito a cui il fantallenatore ha già risposto: inviti e banner, poi gli iscritti", () => {
+    assert.match(
+      branch("if (revokeErrorRefreshesRow(apiError)) {"),
+      /await load\(\{ silent: true \}\);\s*onInvitesChanged\?\.\(\);\s*onMembershipChanged\?\.\(\);/,
+    );
+  });
+
+  it("l'invito accettato subito rilegge gli iscritti, quello solo inviato e la revoca riuscita solo gli inviti", () => {
+    assert.match(
+      source,
+      /if \(created\.autoAccepted\) \{\s*onMembershipChanged\?\.\(\);\s*\} else \{\s*onInvitesChanged\?\.\(\);\s*\}/,
+    );
+    const from = source.indexOf("await revokeNamedLeagueInvite(");
+    const revoked = source.slice(from, source.indexOf("} catch (error) {", from));
+    assert.match(revoked, /onInvitesChanged\?\.\(\);/);
+    assert.doesNotMatch(revoked, /onMembershipChanged/);
+  });
+
+  it("la schermata di amministrazione, a «iscritti cambiati», ricarica gli iscritti (e con loro il banner)", () => {
+    const usage = screen.slice(screen.indexOf("<CoachDirectoryPanel"));
+    assert.match(usage, /onMembershipChanged=\{\(\) => void loadAll\(\{ silent: true \}\)\}/);
+    assert.match(screen, /useMarketGate\(\{ reloadToken: members\.length \+ invitesReload \+ rulesReload \}\)/);
+  });
+});

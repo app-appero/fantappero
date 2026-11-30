@@ -2,11 +2,14 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { AthleteCareerRow } from "@fantappero/contracts";
 import {
+  type AverageFact,
   careerRowModels,
   careerSeasonTitle,
   careerStatLabels,
+  currentSeasonAverage,
   currentSeasonSummary,
   isGoalkeeperRole,
+  seasonStatsFacts,
   sortCareerRows,
 } from "./athleteCareer.ts";
 
@@ -174,5 +177,104 @@ describe("carriera della scheda calciatore", () => {
   it("senza stagione in corso nessuna casella", () => {
     assert.equal(currentSeasonSummary([row({})], { goalkeeper: false }), null);
     assert.equal(currentSeasonSummary(undefined, { goalkeeper: false }), null);
+  });
+});
+
+// Le tre forme che `athleteAverageView` dei contratti (testata lì) può dare.
+const AVERAGE_CURRENT: AverageFact = {
+  kind: "current",
+  label: "Media voto",
+  value: "7,88",
+  note: null,
+  hint: "Media voto della stagione in corso",
+};
+const AVERAGE_PREVIOUS: AverageFact = {
+  kind: "previous",
+  label: "Media 25/26",
+  value: "6,12",
+  note: null,
+  hint: "Media voto della stagione 25/26: quest'anno non ha ancora voti",
+};
+const AVERAGE_NONE: AverageFact = {
+  kind: "none",
+  label: "Media voto",
+  value: "—",
+  note: "Nessun voto ancora",
+  hint: "Nessun voto ancora",
+};
+
+describe("griglia delle statistiche del campionato (QA 29/11)", () => {
+  it("«Media voto» e «Media fantacalcio» hanno due decimali e la virgola: 7,88 e non 7,9", () => {
+    const facts = seasonStatsFacts(
+      { matches: 8, goals: 3, assists: 2, averageRating: 7.88, fantasyAverage: 8.1 },
+      AVERAGE_CURRENT,
+    );
+    assert.deepEqual(facts, [
+      { label: "Media voto", value: "7,88", note: null },
+      { label: "Media fantacalcio", value: "8,10" },
+      { label: "Partite giocate", value: "8" },
+      { label: "Gol", value: "3" },
+      { label: "Assist", value: "2" },
+    ]);
+  });
+
+  it("senza dati la «Media fantacalcio» resta «—»", () => {
+    const facts = seasonStatsFacts(
+      { matches: 0, goals: 0, assists: 0, averageRating: null, fantasyAverage: null },
+      AVERAGE_NONE,
+    );
+    assert.equal(facts[1]?.value, "—");
+  });
+});
+
+describe("«Media voto» senza voti di quest'anno (Rosario 29/11, 1.5)", () => {
+  const noVotes = { matches: 1, goals: 0, assists: 0, averageRating: null, fantasyAverage: null };
+
+  it("griglia: «Media 25/26» con la media della stagione scorsa", () => {
+    const [first] = seasonStatsFacts(noVotes, AVERAGE_PREVIOUS);
+    assert.deepEqual(first, { label: "Media 25/26", value: "6,12", note: null });
+  });
+
+  it("griglia: nessun voto mai, «—» con «Nessun voto ancora»", () => {
+    const [first] = seasonStatsFacts(noVotes, AVERAGE_NONE);
+    assert.deepEqual(first, { label: "Media voto", value: "—", note: "Nessun voto ancora" });
+  });
+
+  it("senza statistiche del campionato: resta la sola media della scorsa; senza voti nessuna riga", () => {
+    assert.deepEqual(seasonStatsFacts(null, AVERAGE_PREVIOUS), [{ label: "Media 25/26", value: "6,12", note: null }]);
+    assert.deepEqual(seasonStatsFacts(undefined, AVERAGE_NONE), []);
+  });
+
+  it("casella della stagione in corso: «Media 25/26» o «Nessun voto ancora» al posto del trattino", () => {
+    const rows = [row({ seasonYear: 2026, isCurrent: true, appearances: 0, averageRating: null, goals: 0, assists: 0 })];
+    const previous = currentSeasonSummary(rows, { goalkeeper: false, average: AVERAGE_PREVIOUS });
+    const tile = previous?.tiles.find((item) => item.key === "averageRating");
+    assert.equal(tile?.label, "Media 25/26");
+    assert.equal(tile?.value, "6,12");
+    assert.equal(tile?.note ?? null, null);
+    const none = currentSeasonSummary(rows, { goalkeeper: false, average: AVERAGE_NONE });
+    const noneTile = none?.tiles.find((item) => item.key === "averageRating");
+    assert.equal(noneTile?.label, "Media voto");
+    assert.equal(noneTile?.value, "—");
+    assert.equal(noneTile?.note, "Nessun voto ancora");
+    // Le altre caselle non cambiano.
+    assert.deepEqual(
+      none?.tiles.map((item) => item.label),
+      ["Presenze", "Gol", "Assist", "Media voto", "Fantamedia", "Espulsioni"],
+    );
+  });
+
+  it("casella con i voti di quest'anno: «Media voto 7,88»", () => {
+    const rows = [row({ seasonYear: 2026, isCurrent: true, averageRating: 7.88 })];
+    const summary = currentSeasonSummary(rows, { goalkeeper: false, average: AVERAGE_CURRENT });
+    const tile = summary?.tiles.find((item) => item.key === "averageRating");
+    assert.deepEqual([tile?.label, tile?.value], ["Media voto", "7,88"]);
+  });
+
+  it("currentSeasonAverage: media della stagione in corso della carriera, pesata; null se manca", () => {
+    assert.equal(currentSeasonAverage(undefined), null);
+    assert.equal(currentSeasonAverage([row({ isCurrent: false, averageRating: 6.7 })]), null);
+    assert.equal(currentSeasonAverage([row({ seasonYear: 2026, isCurrent: true, averageRating: 7.88 })]), 7.88);
+    assert.equal(currentSeasonAverage([row({ seasonYear: 2026, isCurrent: true, averageRating: null })]), null);
   });
 });

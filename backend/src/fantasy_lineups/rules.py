@@ -971,6 +971,126 @@ def turn_start_role_label(role: FantasyRole | None) -> str:
     return _BENCH_ROLE_LABELS[role][0]
 
 
+@dataclass(frozen=True)
+class SuspendedStarterSwap:
+    """Un titolare squalificato e, se c'è, chi è entrato al suo posto (vedi sotto)."""
+
+    #: ``sort_order`` del posto tra i titolari.
+    starter_position: int
+    #: Il ruolo dello squalificato (e quindi del posto).
+    role: FantasyRole | None
+    #: Lo squalificato, che lascia il posto da titolare.
+    suspended_athlete_id: object
+    #: Chi è entrato titolare; ``None`` se in panchina nessuno dello stesso ruolo è schierabile.
+    substitute_athlete_id: object | None = None
+    #: Il posto in panchina (0-based) che ha preso lo squalificato: quello di chi è entrato.
+    bench_position: int | None = None
+
+
+@dataclass(frozen=True)
+class SuspendedSwapLineup:
+    """Formazione dopo la sostituzione degli squalificati (``replace_suspended_starters``)."""
+
+    #: Titolari come ``(sort_order, calciatore)``: gli altri tengono il loro posto.
+    starters: tuple[tuple[int, LineupPlayerRef], ...]
+    #: Panchina completa (panchina attiva e tribuna): lo squalificato nel posto del sostituto.
+    bench: tuple[LineupPlayerRef, ...]
+    #: Un elemento per ogni titolare squalificato, in ordine di posto.
+    swaps: tuple[SuspendedStarterSwap, ...]
+
+    @property
+    def replaced(self) -> tuple[SuspendedStarterSwap, ...]:
+        return tuple(item for item in self.swaps if item.substitute_athlete_id is not None)
+
+    @property
+    def without_substitute(self) -> tuple[SuspendedStarterSwap, ...]:
+        return tuple(item for item in self.swaps if item.substitute_athlete_id is None)
+
+    @property
+    def changed(self) -> bool:
+        return bool(self.replaced)
+
+
+def replace_suspended_starters(
+    *,
+    starters: Sequence[tuple[int, LineupPlayerRef]],
+    bench: Sequence[LineupPlayerRef],
+    suspended_ids: Iterable[object],
+    unavailable_ids: Iterable[object] = (),
+) -> SuspendedSwapLineup:
+    """Sostituisce i titolari squalificati con la panchina (Rosario, 30/11).
+
+    Vale solo quando è il sistema a schierare (formazione automatica al posto di quella
+    mancante, regola di inizio turno): per ogni titolare in ``suspended_ids``, in ordine di
+    posto, entra il primo della panchina (nell'ordine della formazione, panchina attiva e poi
+    tribuna) con il SUO ruolo che non sia a sua volta squalificato, né in ``unavailable_ids``
+    (infortunio confermato, nessun voto possibile nel turno, esubero di ruolo, senza ruolo). Gli
+    «in dubbio» non sono indisponibili: chi chiama non li mette in ``unavailable_ids`` (come
+    ``best_lineup_availability``), quindi possono entrare e non vengono sostituiti.
+
+    Lo squalificato prende il posto in panchina di chi è entrato: non esce dalla formazione, e
+    nello stesso posto la quota per ruolo della panchina attiva non cambia. Modulo e numero di
+    titolari per ruolo restano gli stessi. Senza nessun sostituto dello stesso ruolo lo
+    squalificato resta titolare (non si peggiora: la formazione non cambia) e compare in
+    ``without_substitute``. Funzione pura e idempotente: dopo il cambio nessun titolare è
+    squalificato e rieseguirla non cambia niente.
+    """
+    suspended = {item for item in suspended_ids if item not in {None, ""}}
+    ordered = sorted(
+        ((position, ref) for position, ref in starters if ref.athlete_id not in {None, ""}),
+        key=lambda item: item[0],
+    )
+    final_starters: dict[int, LineupPlayerRef] = dict(ordered)
+    final_bench = list(bench)
+    # Un sostituto non può essere squalificato né indisponibile; chi è già in campo non è in
+    # panchina, quindi lo stesso calciatore non entra due volte.
+    barred = suspended | {item for item in unavailable_ids if item not in {None, ""}}
+    swaps: list[SuspendedStarterSwap] = []
+    for position, ref in ordered:
+        if ref.athlete_id not in suspended:
+            continue
+        index = (
+            next(
+                (
+                    i
+                    for i, candidate in enumerate(final_bench)
+                    if candidate.athlete_id not in {None, ""}
+                    and candidate.athlete_id not in barred
+                    and candidate.role == ref.role
+                ),
+                None,
+            )
+            if ref.role is not None
+            else None
+        )
+        if index is None:
+            swaps.append(
+                SuspendedStarterSwap(
+                    starter_position=position,
+                    role=ref.role,
+                    suspended_athlete_id=ref.athlete_id,
+                )
+            )
+            continue
+        substitute = final_bench[index]
+        final_starters[position] = substitute
+        final_bench[index] = ref
+        swaps.append(
+            SuspendedStarterSwap(
+                starter_position=position,
+                role=ref.role,
+                suspended_athlete_id=ref.athlete_id,
+                substitute_athlete_id=substitute.athlete_id,
+                bench_position=index,
+            )
+        )
+    return SuspendedSwapLineup(
+        starters=tuple(sorted(final_starters.items(), key=lambda item: item[0])),
+        bench=tuple(final_bench),
+        swaps=tuple(swaps),
+    )
+
+
 def evaluate_lineup(
     *,
     module: str,

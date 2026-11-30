@@ -156,6 +156,7 @@ def test_preferences_default_includes_granular_events_all_enabled(client: TestCl
         "calciatori.sostituzione",
         "calciatori.infortunio",
         "calciatori.squalifica",
+        "calciatori.formazioni_ufficiali",
         "sistema.scambi",
         "sistema.asta",
         "sistema.formazione",
@@ -168,6 +169,9 @@ def test_preferences_default_includes_granular_events_all_enabled(client: TestCl
 
     assert events_by_key["calciatori.gol"]["category"] == "calciatori"
     assert events_by_key["sistema.asta"]["category"] == "sistema"
+    # Release 1.5: l'elenco degli interruttori arriva dal server, sito e app lo mostrano da soli.
+    assert events_by_key["calciatori.formazioni_ufficiali"]["label"] == "Formazioni ufficiali"
+    assert events_by_key["calciatori.formazioni_ufficiali"]["category"] == "calciatori"
 
 
 def test_put_preferences_granular_event_updates_single_channel(client: TestClient) -> None:

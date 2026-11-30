@@ -1,5 +1,5 @@
 import type { AthleteCard } from "@fantappero/contracts";
-import { avatarInitials, formatFantasyPoints,
+import { athleteAverageView, avatarInitials, formatFantasyPoints,
   playerAvatarUrl,
 } from "@fantappero/contracts";
 import { theme } from "@fantappero/ui/theme";
@@ -26,7 +26,13 @@ import {
 import { fetchAthleteCard } from "../api/leagues";
 import { UiStatePanel } from "../components/UiStatePanel";
 import { AthleteMarketTags } from "../market/AthleteMarketTags";
-import { careerRowModels, currentSeasonSummary, isGoalkeeperRole } from "./athleteCareer";
+import {
+  careerRowModels,
+  currentSeasonAverage,
+  currentSeasonSummary,
+  isGoalkeeperRole,
+  seasonStatsFacts,
+} from "./athleteCareer";
 import { getApiErrorMessage, useAuthSession } from "../session/DemoSessionContext";
 import { lazyStyles } from "../theme/lazyStyles";
 import { AvatarImage } from "../components/AvatarImage";
@@ -121,7 +127,7 @@ function initials(name: string): string {
 }
 
 function AthleteCardView({ card }: { card: AthleteCard }) {
-  const facts: Array<{ label: string; value: string }> = [];
+  const facts: Array<{ label: string; value: string; note?: string | null }> = [];
   const birth = formatIsoDate(card.birthDate);
   if (birth) {
     facts.push({ label: "Nascita", value: card.age != null ? `${birth} · ${card.age} anni` : birth });
@@ -163,16 +169,17 @@ function AthleteCardView({ card }: { card: AthleteCard }) {
   // delle statistiche del campionato; senza (backend più vecchio) resta tutto come prima.
   const goalkeeper = isGoalkeeperRole(card.effectiveRole ?? card.role);
   const careerRows = careerRowModels(card.career, { goalkeeper });
-  const currentSeason = currentSeasonSummary(card.career, { goalkeeper });
-  if (card.seasonStats && !currentSeason) {
-    const st = card.seasonStats;
-    facts.push(
-      { label: "Media voto", value: st.averageRating != null ? formatFantasyPoints(st.averageRating) : "—" },
-      { label: "Media fantacalcio", value: st.fantasyAverage != null ? formatFantasyPoints(st.fantasyAverage) : "—" },
-      { label: "Partite giocate", value: String(st.matches) },
-      { label: "Gol", value: String(st.goals) },
-      { label: "Assist", value: String(st.assists) },
-    );
+  // «Media voto»: quella di quest'anno; senza voti di quest'anno la media dell'ultima stagione con
+  // voti («Media 25/26»); senza nessun voto «—» con «Nessun voto ancora» (Rosario 29/11, 1.5).
+  // Stessa scelta del sito, per la griglia e per la casella della stagione in corso.
+  const average = athleteAverageView({
+    current: currentSeasonAverage(card.career) ?? card.seasonStats?.averageRating,
+    seasonAverage: card.seasonAverage,
+    career: card.career,
+  });
+  const currentSeason = currentSeasonSummary(card.career, { goalkeeper, average });
+  if (!currentSeason) {
+    facts.push(...seasonStatsFacts(card.seasonStats, average));
   }
 
   return (
@@ -201,6 +208,7 @@ function AthleteCardView({ card }: { card: AthleteCard }) {
           <View key={fact.label} style={styles.fact}>
             <Text style={styles.factLabel}>{fact.label}</Text>
             <Text style={styles.factValue}>{fact.value}</Text>
+            {fact.note ? <Text style={styles.factNote}>{fact.note}</Text> : null}
           </View>
         ))}
       </View>
@@ -213,12 +221,17 @@ function AthleteCardView({ card }: { card: AthleteCard }) {
                 key={tile.key}
                 style={styles.tile}
                 accessible
-                accessibilityLabel={`${tile.label}: ${tile.value}`}
+                accessibilityLabel={`${tile.label}: ${tile.value}${tile.note ? `, ${tile.note}` : ""}`}
               >
                 <Text style={styles.tileValue}>{tile.value}</Text>
                 <Text style={styles.tileLabel} numberOfLines={2}>
                   {tile.label}
                 </Text>
+                {tile.note ? (
+                  <Text style={styles.tileNote} numberOfLines={2}>
+                    {tile.note}
+                  </Text>
+                ) : null}
               </View>
             ))}
           </View>
@@ -456,6 +469,10 @@ const styles = lazyStyles(() =>
       color: colors.foreground,
       fontSize: typography.fontSize.sm,
     },
+    factNote: {
+      color: colors.foregroundMuted,
+      fontSize: typography.fontSize.xs,
+    },
     sectionTitle: {
       color: colors.foreground,
       fontWeight: "700",
@@ -495,6 +512,11 @@ const styles = lazyStyles(() =>
     tileLabel: {
       color: colors.foregroundMuted,
       fontSize: 11,
+      textAlign: "center",
+    },
+    tileNote: {
+      color: colors.foregroundMuted,
+      fontSize: 10,
       textAlign: "center",
     },
     season: {

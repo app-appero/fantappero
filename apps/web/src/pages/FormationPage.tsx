@@ -93,7 +93,7 @@ import {
 import { getApiErrorMessage, useAuth } from "../auth/AuthContext";
 import { loadStoredSession } from "../auth/sessionStorage";
 import { FaqHelpButton } from "../components/FaqHelpButton";
-import { italianAbsenceText } from "@fantappero/contracts";
+import { doubtNoteText, isProbableDoubt, italianAbsenceText } from "@fantappero/contracts";
 import { useLockCountdown } from "../matchday/useLockCountdown";
 import { useTradeReplacement } from "../market/TradeReplacementContext";
 import {
@@ -102,6 +102,7 @@ import {
 } from "../market/TradeShortfallNotice";
 import { useLocation } from "../router/simpleRouter";
 import { parseWireframeStateFromSearch } from "../wireframes/useWireframeState";
+import { MOVES_DOCK_GAP, movesDockTop, stickyChromeBottom } from "./movesDockOffset";
 
 const ROLE_LABEL: Record<LineupRole, string> = {
   P: "Portiere",
@@ -307,6 +308,9 @@ function probableMark(roster: LineupRosterPlayer[], athleteId: string): string {
   if (!player) {
     return "";
   }
+  if (isProbableDoubt(player)) {
+    return " · in dubbio";
+  }
   if (player.selectionBlocked || player.probableHint === "unavailable") {
     return " · indisponibile";
   }
@@ -319,12 +323,16 @@ function probableMark(roster: LineupRosterPlayer[], athleteId: string): string {
   return "";
 }
 
-type ProbableState = "starter" | "bench" | "expelled" | "unavailable" | null;
+type ProbableState = "starter" | "bench" | "expelled" | "unavailable" | "doubt" | null;
 
 function probableState(roster: LineupRosterPlayer[], athleteId: string): ProbableState {
   const player = roster.find((row) => row.athleteId === athleteId);
   if (!player) {
     return null;
+  }
+  // «In dubbio» (1.5): arancione e selezionabile, prima del grigio che vede l'app 1.4.
+  if (isProbableDoubt(player)) {
+    return "doubt";
   }
   if (player.probableHint === "unavailable" || player.selectionBlocked) {
     return player.probableAbsence === "suspended" ? "expelled" : "unavailable";
@@ -583,7 +591,9 @@ function BenchOrderRow({
         "fa-bench-order__row",
         canEnter ? "" : "fa-bench-order__row--overflow",
         probable ? "fa-bench-order__row--probable" : "",
-        state === "bench" || state === "expelled" || state === "unavailable" ? `fa-bench-order__row--${state}` : "",
+        state === "bench" || state === "expelled" || state === "unavailable" || state === "doubt"
+          ? `fa-bench-order__row--${state}`
+          : "",
       ]
         .filter(Boolean)
         .join(" ")}
@@ -875,21 +885,35 @@ export function FormationPage() {
     if (!target || typeof IntersectionObserver === "undefined") {
       return;
     }
-    const headerBottom = () => document.querySelector("header")?.getBoundingClientRect().bottom ?? 64;
+    // Si parte dal fondo di tutta la fascia fissa (intestazione + striscia del blocco su telefono), non
+    // dal solo <header>: la striscia nascosta tiene il suo spazio e l'intestazione copriva la barra (QA 30/11).
     const observer = new IntersectionObserver(
       ([entry]) => {
-        const top = headerBottom();
-        setDockTop(Math.round(top) + 8);
-        setMovesDocked(entry !== undefined && !entry.isIntersecting && entry.boundingClientRect.bottom < top + 8);
+        const top = stickyChromeBottom();
+        setDockTop(movesDockTop());
+        setMovesDocked(
+          entry !== undefined && !entry.isIntersecting && entry.boundingClientRect.bottom < top + MOVES_DOCK_GAP,
+        );
       },
-      { rootMargin: `-${Math.round(headerBottom())}px 0px 0px 0px`, threshold: [0, 1] },
+      { rootMargin: `-${Math.round(stickyChromeBottom())}px 0px 0px 0px`, threshold: [0, 1] },
     );
     observer.observe(target);
     return () => observer.disconnect();
   }, [context?.roundId]);
   useEffect(() => {
     document.body.classList.toggle("fa-moves-docked", movesDocked);
-    return () => document.body.classList.remove("fa-moves-docked");
+    if (!movesDocked) {
+      return () => document.body.classList.remove("fa-moves-docked");
+    }
+    // Con la classe applicata la fascia può cambiare altezza: si misura di nuovo, e anche quando lo
+    // schermo cambia misura (telefono girato di lato).
+    const syncTop = () => setDockTop(movesDockTop());
+    syncTop();
+    window.addEventListener("resize", syncTop);
+    return () => {
+      window.removeEventListener("resize", syncTop);
+      document.body.classList.remove("fa-moves-docked");
+    };
   }, [movesDocked]);
   const tacticalSaveBlocked =
     blockingLineupSaveIssue({
@@ -2014,7 +2038,11 @@ export function FormationPage() {
             : null,
           row.probableHint === "starter" ? "titolare probabile" : null,
           row.probableHint === "bench" ? "panchina probabile" : null,
-          row.probableHint === "unavailable" ? italianAbsenceText(row.probableNote) ?? "indisponibile" : null,
+          isProbableDoubt(row)
+            ? doubtNoteText(row.probableNote)
+            : row.probableHint === "unavailable"
+              ? italianAbsenceText(row.probableNote) ?? "indisponibile"
+              : null,
         ].filter(Boolean);
         return {
           value: row.athleteId,
@@ -2188,13 +2216,15 @@ export function FormationPage() {
               {/* «Prossimo blocco»: con il conto alla rovescia in corso c'è una sola riga, la fascia
                   dell'intestazione (AppLayout), e qui non si ripete (Rosario, 28/11). Senza conto
                   («Turno non ancora aperto», «Turno saltato», «Formazione confermata»…) resta il
-                  testo di stato: su telefono la fascia lo nasconde. */}
+                  testo di stato: su telefono la fascia lo nasconde e qui si vede; dal computer in su c'è la fascia e
+                  qui lo stile lo nasconde (`fa-lock-countdown--page-note`), così è una volta sola. */}
               {countdown && countdown.roundId === context.roundId && countdown.state !== "counting_down" ? (
                 <LockCountdown
                   state={countdown.state}
                   nextLockAt={countdown.nextLockAt}
                   roundStatus={countdown.roundStatus}
                   onExpire={refetchCountdown}
+                  className="fa-lock-countdown--page-note"
                   data-testid="formation-lock-countdown"
                 />
               ) : null}

@@ -108,14 +108,39 @@ const PHRASES: Record<string, string> = {
   "next game": "prossima partita",
   "end of season": "fine stagione",
   "end of the season": "fine stagione",
+  // «Out for season» (QA 29/11, L. Colombo): il fornitore dà il rientro come frase di stato.
+  "out for season": "Fuori per tutta la stagione",
+  "out for the season": "Fuori per tutta la stagione",
+  "out for entire season": "Fuori per tutta la stagione",
+  "out for the entire season": "Fuori per tutta la stagione",
+  "out for whole season": "Fuori per tutta la stagione",
+  "out for the whole season": "Fuori per tutta la stagione",
+  "out for the year": "Fuori per tutta la stagione",
+  "out for the campaign": "Fuori per tutta la stagione",
+  "season ending": "Fuori per tutta la stagione",
+  "season ending injury": "Fuori per tutta la stagione",
+  "out for rest of season": "Fuori fino a fine stagione",
+  "out for the rest of season": "Fuori fino a fine stagione",
+  "out for the rest of the season": "Fuori fino a fine stagione",
+  "out for remainder of season": "Fuori fino a fine stagione",
+  "out for the remainder of the season": "Fuori fino a fine stagione",
+  "out for rest of the season": "Fuori fino a fine stagione",
+  "out until further notice": "Fuori fino a nuovo avviso",
+  "out indefinitely": "Fuori a tempo indeterminato",
+  indefinitely: "a tempo indeterminato",
+  "until further notice": "fino a nuovo avviso",
   "next season": "prossima stagione",
   "after the international break": "dopo la sosta",
   "after international break": "dopo la sosta",
 };
 
+/** «internationalDuty» → «international Duty» (il fornitore scrive i tipi in camelCase). */
+function splitCamelCase(text: string): string {
+  return text.replace(/([a-z0-9])([A-Z])/g, "$1 $2");
+}
+
 function normalize(text: string): string {
-  return text
-    .trim()
+  return splitCamelCase(text.trim())
     .toLowerCase()
     .replace(/[_-]+/g, " ")
     .replace(/\s+/g, " ")
@@ -205,6 +230,41 @@ function translateDuration(text: string): string | null {
   return `${match[1] ? "circa " : ""}${amount} ${plural ? unit[1] : unit[0]}`;
 }
 
+/** «fino a», «fino al», «fino alla», «fino ad»: la preposizione giusta davanti al resto. */
+function untilPhrase(rest: string): string {
+  if (/^\d/.test(rest)) {
+    return `fino al ${rest}`;
+  }
+  if (/^prossim[ao]\b/i.test(rest)) {
+    return `fino alla ${rest}`;
+  }
+  if (/^a/i.test(rest)) {
+    return `fino ad ${rest}`;
+  }
+  return `fino a ${rest}`;
+}
+
+/**
+ * «Out until mid December» → «Fuori fino a metà dicembre»; «Out for 3 weeks» → «Fuori per 3
+ * settimane». Solo se la parte dopo «until» o «for» si riconosce: altrimenti `null` e il testo
+ * resta quello del fornitore.
+ */
+function translateOutPhrase(raw: string): string | null {
+  const match = /^out\s+(until|till|for)\s+(.+)$/i.exec(raw.trim());
+  if (!match) {
+    return null;
+  }
+  const word = (match[1] ?? "").toLowerCase();
+  const rest = match[2] ?? "";
+  if (word === "for") {
+    const text = normalize(rest);
+    const amount = translateDuration(text) ?? PHRASES[text] ?? null;
+    return amount === null || /^fuori\b/i.test(amount) ? null : `Fuori per ${amount}`;
+  }
+  const until = translateWhole(rest.replace(/^the\s+/i, ""));
+  return until === null ? null : `Fuori ${untilPhrase(until)}`;
+}
+
 function translateWhole(raw: string): string | null {
   const date = translateDate(raw);
   if (date !== null) {
@@ -215,7 +275,7 @@ function translateWhole(raw: string): string | null {
   if (phrase !== undefined) {
     return phrase;
   }
-  return translatePeriod(text) ?? translateDuration(text);
+  return translatePeriod(text) ?? translateDuration(text) ?? translateOutPhrase(raw);
 }
 
 /**
@@ -254,23 +314,58 @@ const KIND_LABEL: Record<string, string> = {
   suspension: "Squalifica",
   suspended: "Squalifica",
   red: "Espulsione",
-  red_card: "Espulsione",
-  redcard: "Espulsione",
   "red card": "Espulsione",
+  redcard: "Espulsione",
+  "sent off": "Espulsione",
   doubtful: "Dubbio",
   questionable: "Dubbio",
   uncertain: "Dubbio",
   out: "Fuori",
   "missing fixture": "Assente",
+  absent: "Assente",
   illness: "Malattia",
+  ill: "Malattia",
+  sick: "Malattia",
   "personal reasons": "Motivi personali",
+  personal: "Motivi personali",
   "international duty": "Impegno con la nazionale",
+  international: "Impegno con la nazionale",
+  "national duty": "Impegno con la nazionale",
+  "national team": "Impegno con la nazionale",
+  rest: "Riposo",
+  rested: "Riposo",
 };
 
-/** Tipo di assenza: «Infortunio», «Squalifica», «Espulsione»… Senza tipo noto: «Indisponibile». */
+/** Il tipo del fornitore per il confronto: «internationalDuty» e «red_card» come parole separate. */
+function normalizeKind(kind: string | null | undefined): string {
+  return splitCamelCase((kind ?? "").trim())
+    .toLowerCase()
+    .replace(/[_-]+/g, " ")
+    .replace(/\s+/g, " ");
+}
+
+/**
+ * Tipo di assenza: «Infortunio», «Squalifica», «Espulsione», «Impegno con la nazionale»…
+ * Senza tipo noto: «Indisponibile». Il tipo può arrivare anche in camelCase («internationalDuty»).
+ */
 export function absenceKindLabel(kind: string | null | undefined): string {
-  const normalized = (kind ?? "").trim().toLowerCase();
-  return KIND_LABEL[normalized] ?? KIND_LABEL[normalized.replace(/[_-]+/g, " ")] ?? "Indisponibile";
+  return KIND_LABEL[normalizeKind(kind)] ?? "Indisponibile";
+}
+
+/**
+ * Etichetta corta (a pillola) del tipo di assenza, per la scheda «Partita»: stessi nomi di
+ * `absenceKindLabel`, ma «Squalifica» anche per l'espulsione (com'era) e «Nazionale» al posto di
+ * «Impegno con la nazionale». Tipo non noto: «Indisponibile», non più «Infortunio» per forza.
+ */
+export function absenceChipLabel(kind: string | null | undefined): string {
+  const label = absenceKindLabel(kind);
+  if (label === "Espulsione") {
+    return "Squalifica";
+  }
+  if (label === "Impegno con la nazionale") {
+    return "Nazionale";
+  }
+  return label;
 }
 
 /**
@@ -288,4 +383,16 @@ export function absenceLine(
     return kindLabel;
   }
   return `${kindLabel} · ${text}`;
+}
+
+/**
+ * Nota di un «in dubbio» nella lista «Cambia» e nelle note: sempre «Dubbio», più lo stato o il
+ * rientro del fornitore tradotti quando dicono qualcosa in più («Dubbio · giorno per giorno»).
+ */
+export function doubtNoteText(note: string | null | undefined): string {
+  const text = italianAbsenceText(note);
+  if (text === null || text.toLowerCase() === "dubbio") {
+    return "Dubbio";
+  }
+  return `Dubbio · ${text.charAt(0).toLowerCase()}${text.slice(1)}`;
 }

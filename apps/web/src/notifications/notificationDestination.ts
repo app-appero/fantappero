@@ -59,6 +59,41 @@ export function resolveNotificationDestination(
   return DESTINATION_BY_TITLE[item.title] ?? null;
 }
 
+/** `?lega=` di un indirizzo interno, `null` se non c'è (o l'indirizzo non è interno). */
+function leagueIdOfDestination(destination: string): string | null {
+  if (!isInternalPath(destination)) {
+    return null;
+  }
+  const queryIndex = destination.indexOf("?");
+  if (queryIndex === -1) {
+    return null;
+  }
+  const query = destination.slice(queryIndex + 1).split("#")[0] ?? "";
+  return new URLSearchParams(query).get("lega") || null;
+}
+
+/** La Home: dove porta il clic su una notifica di una lega che non c'è più. */
+export const NOTIFICATION_HOME_PATH = "/";
+
+/**
+ * Indirizzo da aprire per questo utente (Rosario 29/11). Una notifica di lega porta `?lega=<id>`:
+ * se quella lega non è tra le leghe dell'utente (eliminata, o lasciata) la pagina non avrebbe
+ * senso nella lega attiva (l'«Amministrazione lega» finiva su «Permessi insufficienti»), quindi
+ * si apre la Home. Con la lega presente, o senza `?lega=` (inviti, operatori, «Lega eliminata»
+ * che ha già il link `/`), l'indirizzo resta quello di prima. Dal 21 al 29/11 si apriva la stessa
+ * pagina nella lega attiva.
+ */
+export function notificationPathForSession(
+  destination: string,
+  session: { leagues: readonly Pick<LeagueSummary, "id">[] },
+): string {
+  const leagueId = leagueIdOfDestination(destination);
+  if (!leagueId || session.leagues.some((league) => league.id === leagueId)) {
+    return destination;
+  }
+  return NOTIFICATION_HOME_PATH;
+}
+
 /**
  * Lega da rendere attiva al click su una notifica: il `?lega=` della destinazione, se è un'altra
  * lega e l'utente ne fa parte; altrimenti `null` (si resta nella lega attiva, come prima).
@@ -71,15 +106,7 @@ export function notificationLeagueToActivate(
   destination: string,
   session: { activeLeagueId: string | null; leagues: readonly Pick<LeagueSummary, "id">[] },
 ): string | null {
-  if (!isInternalPath(destination)) {
-    return null;
-  }
-  const queryIndex = destination.indexOf("?");
-  if (queryIndex === -1) {
-    return null;
-  }
-  const query = destination.slice(queryIndex + 1).split("#")[0] ?? "";
-  const leagueId = new URLSearchParams(query).get("lega");
+  const leagueId = leagueIdOfDestination(destination);
   if (!leagueId || leagueId === session.activeLeagueId) {
     return null;
   }

@@ -18,7 +18,7 @@ import re
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import pytest
 from fastapi.testclient import TestClient
@@ -54,8 +54,11 @@ FIXTURE_ID = 1035055
 ANTONIO = 18819  # gol al 53', assist di Ward-Prowse
 WARD_PROWSE = 2938  # assist al 7' (gol di Aguerd) e al 53' (gol di Antonio)
 FORNALS = 1697
+AGUERD = 21694  # nelle prove sul modello di Inter–Genoa: il «Dimarco» del gol annullato
 GOAL_INDEX = 8  # Antonio 53'
 
+GOAL = "risultati.gol"
+ASSIST = "risultati.assist"
 GOAL_RETRACTED = "risultati.gol_annullato"
 ASSIST_RETRACTED = "risultati.assist_annullato"
 
@@ -187,6 +190,7 @@ def athletes(db_session: Session) -> dict[int, Athlete]:
         ANTONIO: Athlete(provider_id=ANTONIO, canonical_name="Michail Antonio"),
         WARD_PROWSE: Athlete(provider_id=WARD_PROWSE, canonical_name="James Ward-Prowse"),
         FORNALS: Athlete(provider_id=FORNALS, canonical_name="Pablo Fornals"),
+        AGUERD: Athlete(provider_id=AGUERD, canonical_name="Nayef Aguerd"),
     }
     db_session.add_all(rows.values())
     db_session.commit()
@@ -608,6 +612,9 @@ def test_goal_only_recoded_by_the_provider_is_not_announced_as_cancelled(
         "ret-recode@example.com",
         [athletes[ANTONIO], athletes[WARD_PROWSE]],
     )
+    new_assistant = _owner(
+        client, db_session, competition_ids, "ret-recode-new@example.com", [athletes[FORNALS]]
+    )
     _sync(db_session, events=_events())
 
     # Minuto 53 -> 54: stesso gol e stesso assist.
@@ -615,11 +622,548 @@ def test_goal_only_recoded_by_the_provider_is_not_announced_as_cancelled(
     assert _notes(db_session, owner, GOAL_RETRACTED) == []
     assert _notes(db_session, owner, ASSIST_RETRACTED) == []
 
-    # Assist cambiato da Ward-Prowse a Fornals: il gol resta, l'assist di Ward-Prowse no.
+    # Assist cambiato da Ward-Prowse a Fornals: il gol resta. Chi ha il vecchio assistente non
+    # riceve «Assist annullato» per colpa della ricodifica (l'assist «cambia assistente»); chi
+    # ha il nuovo riceve il suo «Assist di…», che per lui è un'informazione nuova.
     _sync(
         db_session,
         events=_events(goal_minute=54, goal_assist={"id": FORNALS, "name": "Pablo Fornals"}),
     )
     assert _notes(db_session, owner, GOAL_RETRACTED) == []
-    (assist_note,) = _notes(db_session, owner, ASSIST_RETRACTED)
-    assert assist_note.body.startswith("L'assist di James Ward-Prowse")
+    assert _notes(db_session, owner, ASSIST_RETRACTED) == []
+    (new_assist,) = _notes(db_session, new_assistant, "risultati.assist")
+    assert "assist per il gol di Michail Antonio" in new_assist.body
+    # E «Gol di Antonio» è arrivato una volta sola nei tre giri.
+    assert len(_notes(db_session, owner, "risultati.gol")) == 1
+
+
+# -- «Gol di…» e «Assist di…» una volta sola per gol vero (29/11, pilota) ---------------------
+#
+# Il fornitore non ha un id dell'evento: se aggiunge l'assistente, cambia il tempo di recupero
+# o corregge il minuto di un gol già dato, la riga cambia chiave e ne nasce una nuova. Prima
+# partiva un secondo «Gol di…» (Calvert-Lewin, Leeds–Coventry: 16:41 e 16:43, stesso testo).
+# Qui gli eventi sono scritti a mano (solo gol e Var, tutti della squadra 48), sulla stessa
+# partita 1035055.
+
+
+def _goal_row(
+    minute: int,
+    player: int,
+    name: str,
+    *,
+    assist: int | None = None,
+    assist_name: str | None = None,
+    extra: int | None = None,
+    detail: str = "Normal Goal",
+) -> dict:
+    return {
+        "assist": {"id": assist, "name": assist_name},
+        "comments": None,
+        "detail": detail,
+        "player": {"id": player, "name": name},
+        "team": {"id": 48, "name": "West Ham"},
+        "time": {"elapsed": minute, "extra": extra},
+        "type": "Goal",
+    }
+
+
+def _antonio(minute: int, *, assist: bool = True, extra: int | None = None) -> dict:
+    return _goal_row(
+        minute,
+        ANTONIO,
+        "M. Antonio",
+        assist=WARD_PROWSE if assist else None,
+        assist_name="J. Ward-Prowse" if assist else None,
+        extra=extra,
+    )
+
+
+def _aguerd(minute: int) -> dict:
+    return _goal_row(minute, AGUERD, "N. Aguerd", assist=WARD_PROWSE, assist_name="J. Ward-Prowse")
+
+
+def _var_row(
+    minute: int, player: int, name: str, detail: str = "Goal Disallowed - offside"
+) -> dict:
+    return {
+        "assist": {"id": None, "name": None},
+        "comments": None,
+        "detail": detail,
+        "player": {"id": player, "name": name},
+        "team": {"id": 48, "name": "West Ham"},
+        "time": {"elapsed": minute, "extra": None},
+        "type": "Var",
+    }
+
+
+def _feed(*rows: dict) -> dict:
+    """Gli eventi del fornitore: solo le righe date, in ordine di minuto."""
+    events = copy.deepcopy(_load("fixtures_events.json"))
+    events["response"] = sorted(rows, key=lambda row: row["time"]["elapsed"])
+    return events
+
+
+def _count(db_session: Session, owner: _Owner, template_key: str) -> int:
+    return len(_notes(db_session, owner, template_key))
+
+
+def test_goal_is_announced_once_when_the_assist_is_added_in_the_second_round(
+    client: TestClient,
+    db_session: Session,
+    competition_ids: list[str],
+    athletes: dict[int, Athlete],
+) -> None:
+    """Primo giro: gol senza assist. Secondo giro: lo stesso gol con l'assist (riga nuova)."""
+    _seed_catalog(db_session)
+    antonio, ward = athletes[ANTONIO], athletes[WARD_PROWSE]
+    scorer = _owner(client, db_session, competition_ids, "once-scorer@example.com", [antonio])
+    assistant = _owner(client, db_session, competition_ids, "once-assist@example.com", [ward])
+    both = _owner(client, db_session, competition_ids, "once-both@example.com", [antonio, ward])
+
+    _sync(db_session, events=_feed(_antonio(53, assist=False)))
+    assert (_count(db_session, scorer, GOAL), _count(db_session, both, GOAL)) == (1, 1)
+    assert _count(db_session, both, ASSIST) == 0
+
+    _sync(db_session, events=_feed(_antonio(53)))
+    _sync(db_session, events=_feed(_antonio(53)))  # e un giro ripetuto non cambia nulla
+
+    # Un solo «Gol di…» a chi ha il marcatore; l'assist è un'informazione nuova per chi ha
+    # l'assistente, e arriva una volta sola.
+    assert _count(db_session, scorer, GOAL) == 1
+    assert _count(db_session, both, GOAL) == 1
+    assert _count(db_session, both, ASSIST) == 1
+    assert _count(db_session, assistant, ASSIST) == 1
+    assert _count(db_session, assistant, GOAL) == 0
+    assert _retraction_count(db_session, [scorer, assistant, both]) == 0
+
+
+@pytest.mark.parametrize(
+    ("first", "second"),
+    [
+        pytest.param(
+            _goal_row(90, ANTONIO, "M. Antonio", assist=WARD_PROWSE, extra=2),
+            _goal_row(90, ANTONIO, "M. Antonio", assist=WARD_PROWSE, extra=3),
+            id="recupero 90+2 poi 90+3",
+        ),
+        pytest.param(
+            _goal_row(90, ANTONIO, "M. Antonio", assist=WARD_PROWSE, extra=2),
+            _goal_row(92, ANTONIO, "M. Antonio", assist=WARD_PROWSE),
+            id="90+2 poi 92 senza recupero",
+        ),
+        pytest.param(
+            _goal_row(53, ANTONIO, "M. Antonio", assist=WARD_PROWSE),
+            _goal_row(54, ANTONIO, "M. Antonio", assist=WARD_PROWSE),
+            id="minuto corretto di 1",
+        ),
+        pytest.param(
+            _goal_row(54, ANTONIO, "M. Antonio", assist=WARD_PROWSE),
+            _goal_row(53, ANTONIO, "M. Antonio", assist=WARD_PROWSE),
+            id="minuto corretto di 1 in meno",
+        ),
+        pytest.param(
+            _goal_row(53, ANTONIO, "M. Antonio", assist=WARD_PROWSE),
+            _goal_row(53, ANTONIO, "M. Antonio", assist=FORNALS),
+            id="assistente cambiato",
+        ),
+        pytest.param(
+            _goal_row(90, ANTONIO, "M. Antonio", extra=5, detail="Penalty"),
+            _goal_row(90, ANTONIO, "M. Antonio", extra=6, detail="Penalty"),
+            id="rigore con recupero cambiato",
+        ),
+    ],
+)
+def test_goal_recoded_by_the_provider_is_announced_once(
+    client: TestClient,
+    db_session: Session,
+    competition_ids: list[str],
+    athletes: dict[int, Athlete],
+    first: dict,
+    second: dict,
+) -> None:
+    _seed_catalog(db_session)
+    scorer = _owner(
+        client,
+        db_session,
+        competition_ids,
+        f"recoded-scorer-{uuid4().hex[:8]}@example.com",
+        [athletes[ANTONIO]],
+    )
+    assistant = _owner(
+        client,
+        db_session,
+        competition_ids,
+        f"recoded-assist-{uuid4().hex[:8]}@example.com",
+        [athletes[WARD_PROWSE]],
+    )
+
+    _sync(db_session, events=_feed(first))
+    first_assists = _count(db_session, assistant, ASSIST)
+    _sync(db_session, events=_feed(second))
+
+    assert _count(db_session, scorer, GOAL) == 1
+    # Chi ha Ward-Prowse non riceve un secondo «Assist di…» (e, se l'assistente cambia, nessun
+    # «Assist annullato»: il nuovo assistente qui non è in rosa a nessuno).
+    assert _count(db_session, assistant, ASSIST) == first_assists
+    assert _retraction_count(db_session, [scorer, assistant]) == 0
+
+
+def test_goal_corrected_a_minute_at_a_time_over_three_rounds_is_announced_once(
+    client: TestClient,
+    db_session: Session,
+    competition_ids: list[str],
+    athletes: dict[int, Athlete],
+) -> None:
+    """53' senza assist, 54' con assist, 55': la prima e l'ultima riga distano due minuti, ma
+    la riga di mezzo (soppressa, senza avviso suo) le lega: sempre lo stesso gol."""
+    _seed_catalog(db_session)
+    scorer = _owner(
+        client, db_session, competition_ids, "three-scorer@example.com", [athletes[ANTONIO]]
+    )
+    assistant = _owner(
+        client, db_session, competition_ids, "three-assist@example.com", [athletes[WARD_PROWSE]]
+    )
+
+    _sync(db_session, events=_feed(_antonio(53, assist=False)))
+    _sync(db_session, events=_feed(_antonio(54)))
+    _sync(db_session, events=_feed(_antonio(55)))
+
+    assert _count(db_session, scorer, GOAL) == 1
+    assert _count(db_session, assistant, ASSIST) == 1
+    assert _retraction_count(db_session, [scorer, assistant]) == 0
+    rows = db_session.scalars(
+        select(MatchEvent).where(MatchEvent.scoring_kind == "goal", MatchEvent.is_active.is_(True))
+    ).all()
+    assert [row.minute_elapsed for row in rows] == [55]
+
+
+@pytest.mark.parametrize("gap", [2, 3, 5, 8, 20])
+def test_two_real_goals_of_the_same_player_are_two_notices(
+    client: TestClient,
+    db_session: Session,
+    competition_ids: list[str],
+    athletes: dict[int, Athlete],
+    gap: int,
+) -> None:
+    """Una doppietta vera (anche a 2, 3 o 5 minuti) dà due «Gol di…» e due «Assist di…»."""
+    _seed_catalog(db_session)
+    scorer = _owner(
+        client, db_session, competition_ids, f"double-{gap}@example.com", [athletes[ANTONIO]]
+    )
+    assistant = _owner(
+        client, db_session, competition_ids, f"double-a-{gap}@example.com", [athletes[WARD_PROWSE]]
+    )
+
+    _sync(db_session, events=_feed(_antonio(30)))
+    _sync(db_session, events=_feed(_antonio(30), _antonio(30 + gap)))
+    _sync(db_session, events=_feed(_antonio(30), _antonio(30 + gap)))
+
+    assert _count(db_session, scorer, GOAL) == 2
+    assert _count(db_session, assistant, ASSIST) == 2
+    assert _retraction_count(db_session, [scorer, assistant]) == 0
+
+
+def test_inter_genoa_model_double_scorer_and_a_goal_cancelled_by_the_var(
+    client: TestClient,
+    db_session: Session,
+    competition_ids: list[str],
+    athletes: dict[int, Athlete],
+) -> None:
+    """Sul modello di Inter–Genoa (28/11): «Thuram» (Antonio) segna due volte, «Dimarco»
+    (Aguerd) segna e il gol viene annullato dal VAR. Chi aveva «Gol di Dimarco» riceve UN
+    «Gol annullato» per Dimarco e nessuno per Thuram, anche se il gol di Thuram viene
+    ricodificato (assist aggiunto) nello stesso giro in cui arriva il VAR."""
+    _seed_catalog(db_session)
+    antonio, aguerd = athletes[ANTONIO], athletes[AGUERD]
+    both = _owner(client, db_session, competition_ids, "inter-both@example.com", [antonio, aguerd])
+    thuram_only = _owner(client, db_session, competition_ids, "inter-thuram@example.com", [antonio])
+    dimarco_only = _owner(
+        client, db_session, competition_ids, "inter-dimarco@example.com", [aguerd]
+    )
+    assistant = _owner(
+        client, db_session, competition_ids, "inter-assist@example.com", [athletes[WARD_PROWSE]]
+    )
+    everyone = [both, thuram_only, dimarco_only, assistant]
+
+    # Primo giro: due gol di Thuram (senza assist) e il gol di Dimarco (con assist), al 40'.
+    first_round = _feed(_antonio(20, assist=False), _antonio(38, assist=False), _aguerd(40))
+    _sync(db_session, events=first_round)
+    assert _count(db_session, both, GOAL) == 3
+    assert _count(db_session, thuram_only, GOAL) == 2
+    assert _count(db_session, dimarco_only, GOAL) == 1
+    assert _count(db_session, assistant, ASSIST) == 1
+    assert _retraction_count(db_session, everyone) == 0
+
+    # Secondo giro: il VAR annulla il gol di Dimarco e il fornitore aggiunge l'assist al
+    # secondo gol di Thuram (riga nuova, e i due gol sono nella finestra del VAR).
+    second_round = _feed(
+        _antonio(20, assist=False),
+        _antonio(38),
+        _aguerd(40),
+        _var_row(41, AGUERD, "N. Aguerd"),
+    )
+    _sync(db_session, events=second_round)
+    _sync(db_session, events=second_round)  # e un giro ripetuto non rimanda nulla
+
+    # «Gol annullato» solo per Dimarco, una volta, a chi aveva il suo «Gol di…».
+    for owner in (both, dimarco_only):
+        (note,) = _notes(db_session, owner, GOAL_RETRACTED)
+        assert "Nayef Aguerd" in note.body
+    assert _notes(db_session, thuram_only, GOAL_RETRACTED) == []
+    # Il suo assist (Ward-Prowse) è annullato; l'assist nuovo sul gol di Thuram no, e gli arriva.
+    (assist_note,) = _notes(db_session, assistant, ASSIST_RETRACTED)
+    assert "sul gol di Nayef Aguerd" in assist_note.body
+    assert _count(db_session, assistant, ASSIST) == 2
+    # Nessun terzo «Gol di Thuram» per la ricodifica.
+    assert _count(db_session, both, GOAL) == 3
+    assert _count(db_session, thuram_only, GOAL) == 2
+    thuram_rows = db_session.scalars(
+        select(MatchEvent).where(
+            MatchEvent.scoring_kind == "goal",
+            MatchEvent.athlete_provider_id == ANTONIO,
+            MatchEvent.is_active.is_(True),
+        )
+    ).all()
+    assert sorted(row.minute_elapsed for row in thuram_rows) == [20, 38]
+
+
+@pytest.mark.parametrize("how", ["var", "gone"])
+def test_goal_recoded_and_then_really_cancelled_is_announced_to_who_got_the_original(
+    client: TestClient,
+    db_session: Session,
+    competition_ids: list[str],
+    athletes: dict[int, Athlete],
+    how: str,
+) -> None:
+    """«Gol di…» arriva con la riga A, il fornitore la ricodifica (riga B, nessun secondo
+    avviso) e poi il gol viene davvero annullato: «Gol annullato» a chi aveva ricevuto
+    l'originale (la riga A), e a chi non l'aveva mai ricevuto niente."""
+    _seed_catalog(db_session)
+    scorer = _owner(
+        client, db_session, competition_ids, f"real-{how}@example.com", [athletes[ANTONIO]]
+    )
+    assistant = _owner(
+        client, db_session, competition_ids, f"real-a-{how}@example.com", [athletes[WARD_PROWSE]]
+    )
+    latecomer = _owner(client, db_session, competition_ids, f"real-l-{how}@example.com", [])
+
+    _sync(db_session, events=_feed(_antonio(53, assist=False)))
+    _sync(db_session, events=_feed(_antonio(53)))
+    assert _count(db_session, scorer, GOAL) == 1
+    # Prende Antonio solo dopo la ricodifica: nessun «Gol di…» per lui, quindi nessun annullamento.
+    _give(db_session, latecomer, [athletes[ANTONIO]])
+    assert _retraction_count(db_session, [scorer, assistant, latecomer]) == 0
+
+    if how == "var":
+        cancelled = _feed(_antonio(53), _var_row(54, ANTONIO, "M. Antonio"))
+    else:
+        # Il gol sparisce senza Var (resta solo il gol dell'altra squadra, perché una risposta
+        # vuota non ritira nulla).
+        chelsea = _goal_row(28, 138935, "C. Chukwuemeka")
+        chelsea["team"] = {"id": 49, "name": "Chelsea"}
+        cancelled = _feed(chelsea)
+    _sync(db_session, events=cancelled)
+
+    (goal_note,) = _notes(db_session, scorer, GOAL_RETRACTED)
+    assert "Michail Antonio" in goal_note.body
+    (assist_note,) = _notes(db_session, assistant, ASSIST_RETRACTED)
+    assert "James Ward-Prowse" in assist_note.body
+    assert _notes(db_session, latecomer, GOAL_RETRACTED) == []
+    # Una sincronizzazione ripetuta non manda altro.
+    _sync(db_session, events=cancelled)
+    assert _retraction_count(db_session, [scorer, assistant, latecomer]) == 2
+
+
+def test_goal_given_twice_by_the_provider_for_a_round_is_not_announced_as_cancelled(
+    client: TestClient,
+    db_session: Session,
+    competition_ids: list[str],
+    athletes: dict[int, Athlete],
+) -> None:
+    """Il fornitore per un giro dà sia la riga vecchia (senza assist) sia quella ricodificata
+    (con assist), e solo al giro dopo toglie la vecchia: il gol nuovo non è «nuovo» in
+    quell'ultimo giro, ma il gol c'è ancora e non è annullato."""
+    _seed_catalog(db_session)
+    scorer = _owner(
+        client, db_session, competition_ids, "twice-scorer@example.com", [athletes[ANTONIO]]
+    )
+    assistant = _owner(
+        client, db_session, competition_ids, "twice-assist@example.com", [athletes[WARD_PROWSE]]
+    )
+
+    old = _antonio(53, assist=False)
+    new = _antonio(53)
+    _sync(db_session, events=_feed(old))
+    _sync(db_session, events=_feed(old, new))
+    assert _count(db_session, scorer, GOAL) == 1
+    _sync(db_session, events=_feed(new))
+
+    assert _retraction_count(db_session, [scorer, assistant]) == 0
+    assert _count(db_session, scorer, GOAL) == 1
+    assert _count(db_session, assistant, ASSIST) == 1
+
+
+@pytest.mark.parametrize("gap", [3, 6])
+def test_first_goal_of_a_real_double_that_disappears_is_still_announced_as_cancelled(
+    client: TestClient,
+    db_session: Session,
+    competition_ids: list[str],
+    athletes: dict[int, Athlete],
+    gap: int,
+) -> None:
+    """Cautela: un secondo gol vero dello stesso giocatore, già attivo da prima, non basta a
+    far passare per «ricodificato» il primo che sparisce dal fornitore."""
+    _seed_catalog(db_session)
+    scorer = _owner(
+        client, db_session, competition_ids, f"keep-{gap}@example.com", [athletes[ANTONIO]]
+    )
+
+    first, second = _antonio(53), _antonio(53 + gap)
+    _sync(db_session, events=_feed(first))
+    _sync(db_session, events=_feed(first, second))
+    assert _count(db_session, scorer, GOAL) == 2
+    _sync(db_session, events=_feed(second))
+
+    (note,) = _notes(db_session, scorer, GOAL_RETRACTED)
+    assert "Michail Antonio" in note.body
+
+
+def test_var_cancelled_goal_is_announced_even_if_the_same_player_scores_again_right_after(
+    client: TestClient,
+    db_session: Session,
+    competition_ids: list[str],
+    athletes: dict[int, Athlete],
+) -> None:
+    """Il Var annulla il gol del 53' e lo stesso giocatore ne segna un altro al 56', nello
+    stesso giro: il secondo non è il «sostituto» del primo. «Gol annullato» per il primo e
+    «Gol di…» per il secondo."""
+    _seed_catalog(db_session)
+    scorer = _owner(
+        client, db_session, competition_ids, "var-again@example.com", [athletes[ANTONIO]]
+    )
+    _sync(db_session, events=_feed(_antonio(53)))
+
+    _sync(
+        db_session,
+        events=_feed(_antonio(53), _var_row(54, ANTONIO, "M. Antonio"), _antonio(56)),
+    )
+
+    (note,) = _notes(db_session, scorer, GOAL_RETRACTED)
+    assert "(fuorigioco)" in note.body
+    assert _count(db_session, scorer, GOAL) == 2
+
+
+# -- Il Var che nomina un calciatore il cui gol è già sparito non annulla il gol di un compagno --
+#
+# Inter–Genoa (28/11): Dimarco segna e il gol viene annullato, Thuram fa una doppietta. Se il
+# gol di Dimarco è già sparito dagli eventi e resta solo il Var che nomina Dimarco, il ripiego
+# «stessa squadra» annullava il gol valido di Thuram segnato pochi minuti prima: «Gol annullato»
+# sbagliato e bonus tolto. Ora il ripiego scatta solo se il calciatore nominato non ha nessun gol
+# in quella partita (righe già salvate, attive o ritirate) e c'è un solo gol candidato.
+
+
+def _bonus_goals(db_session: Session) -> dict[int, int]:
+    from fantasy_ratings.mapping import event_bonus_counts
+
+    db_session.expire_all()
+    return dict(event_bonus_counts(db_session.scalars(select(MatchEvent)).all()).goals)
+
+
+@pytest.mark.parametrize(
+    "dimarco_already_retracted", [False, True], ids=["stesso giro", "già ritirato"]
+)
+def test_var_naming_a_player_whose_goal_is_gone_does_not_cancel_the_goal_of_a_team_mate(
+    client: TestClient,
+    db_session: Session,
+    competition_ids: list[str],
+    athletes: dict[int, Athlete],
+    dimarco_already_retracted: bool,
+) -> None:
+    """Thuram (Antonio) segna al 38', il gol di Dimarco (Aguerd, 40') è già sparito dagli eventi
+    e il Var del 41' nomina Dimarco: nessun annullamento per Thuram, né avviso né bonus tolto."""
+    _seed_catalog(db_session)
+    suffix = "retracted" if dimarco_already_retracted else "same"
+    thuram_owner = _owner(
+        client, db_session, competition_ids, f"fb-thuram-{suffix}@example.com", [athletes[ANTONIO]]
+    )
+    dimarco_owner = _owner(
+        client, db_session, competition_ids, f"fb-dimarco-{suffix}@example.com", [athletes[AGUERD]]
+    )
+    assistant = _owner(
+        client,
+        db_session,
+        competition_ids,
+        f"fb-assist-{suffix}@example.com",
+        [athletes[WARD_PROWSE]],
+    )
+
+    _sync(db_session, events=_feed(_antonio(38), _aguerd(40)))
+    assert _count(db_session, thuram_owner, GOAL) == 1
+    assert _count(db_session, dimarco_owner, GOAL) == 1
+    if dimarco_already_retracted:
+        # Il gol di Dimarco sparisce dagli eventi (e il suo avviso di annullamento parte).
+        _sync(db_session, events=_feed(_antonio(38)))
+        assert _count(db_session, dimarco_owner, GOAL_RETRACTED) == 1
+
+    # Resta solo il Var che nomina Dimarco.
+    _sync(db_session, events=_feed(_antonio(38), _var_row(41, AGUERD, "N. Aguerd")))
+    _sync(db_session, events=_feed(_antonio(38), _var_row(41, AGUERD, "N. Aguerd")))
+
+    # Thuram: nessun «Gol annullato», il gol (e l'assist) c'è ancora e il bonus è intatto.
+    assert _notes(db_session, thuram_owner, GOAL_RETRACTED) == []
+    (assist_note,) = _notes(db_session, assistant, ASSIST_RETRACTED)
+    assert "sul gol di Nayef Aguerd" in assist_note.body
+    thuram_rows = db_session.scalars(
+        select(MatchEvent).where(
+            MatchEvent.athlete_provider_id == ANTONIO, MatchEvent.event_type == "Goal"
+        )
+    ).all()
+    assert thuram_rows and all(row.is_active for row in thuram_rows)
+    assert _bonus_goals(db_session).get(ANTONIO) == 1
+    assert AGUERD not in _bonus_goals(db_session)
+    # Dimarco: il suo gol annullato avvisa una volta sola.
+    assert _count(db_session, dimarco_owner, GOAL_RETRACTED) == 1
+
+
+def test_var_naming_a_player_without_goals_and_two_team_goals_cancels_nothing(
+    client: TestClient,
+    db_session: Session,
+    competition_ids: list[str],
+    athletes: dict[int, Athlete],
+) -> None:
+    """Il Var nomina Fornals, che non ha nessun gol, e nella finestra ci sono due gol della
+    squadra: ambiguo, non si indovina. Prima si annullava il più vicino al Var."""
+    _seed_catalog(db_session)
+    both = _owner(
+        client,
+        db_session,
+        competition_ids,
+        "fb-two-both@example.com",
+        [athletes[ANTONIO], athletes[AGUERD]],
+    )
+    feed = _feed(_antonio(38), _aguerd(40), _var_row(41, FORNALS, "P. Fornals"))
+    _sync(db_session, events=_feed(_antonio(38), _aguerd(40)))
+    _sync(db_session, events=feed)
+    _sync(db_session, events=feed)
+
+    assert _retraction_count(db_session, [both]) == 0
+    assert _bonus_goals(db_session) == {ANTONIO: 1, AGUERD: 1}
+
+
+def test_var_naming_a_player_without_goals_with_a_single_team_goal_still_cancels_it(
+    client: TestClient,
+    db_session: Session,
+    competition_ids: list[str],
+    athletes: dict[int, Athlete],
+) -> None:
+    """Il ripiego «stessa squadra» resta per il caso sicuro: il Var nomina un calciatore senza
+    gol (qui Fornals) e nella finestra c'è un solo gol della squadra."""
+    _seed_catalog(db_session)
+    scorer = _owner(
+        client, db_session, competition_ids, "fb-single@example.com", [athletes[ANTONIO]]
+    )
+    _sync(db_session, events=_feed(_antonio(53)))
+    _sync(db_session, events=_feed(_antonio(53), _var_row(54, FORNALS, "P. Fornals")))
+
+    (note,) = _notes(db_session, scorer, GOAL_RETRACTED)
+    assert "Michail Antonio" in note.body
+    assert ANTONIO not in _bonus_goals(db_session)

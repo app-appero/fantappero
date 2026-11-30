@@ -1234,7 +1234,7 @@ button.fa-app-header__league-action {
 }
 
 .fa-pitch-player--probable .fa-pitch-player__name {
-  background: var(--fa-success-600);
+  background: var(--fa-halo-starter-strong, #0a7f62);
   color: #fff;
 }
 
@@ -1294,7 +1294,7 @@ button.fa-app-header__league-action {
 
 .fa-pitch-player--bench .fa-pitch-player__name {
   background: #ca8a04;
-  color: #fff;
+  color: var(--fa-halo-bench-text, #1a1100);
 }
 
 .fa-pitch-player--expelled .fa-pitch-player__card {
@@ -1306,6 +1306,19 @@ button.fa-app-header__league-action {
 
 .fa-pitch-player--expelled .fa-pitch-player__name {
   background: #dc2626;
+  color: #fff;
+}
+
+/* «In dubbio» (1.5): arancione, selezionabile. Token in tokens.css (contrasto in tokens.test.ts). */
+.fa-pitch-player--doubt .fa-pitch-player__card {
+  border-color: var(--fa-halo-doubt, #ea580c);
+  box-shadow:
+    0 0 0 3px rgba(234, 88, 12, 0.8),
+    0 0 18px 5px rgba(234, 88, 12, 0.85);
+}
+
+.fa-pitch-player--doubt .fa-pitch-player__name {
+  background: var(--fa-halo-doubt-strong, #c2410c);
   color: #fff;
 }
 
@@ -1347,6 +1360,7 @@ button.fa-app-header__league-action {
 .fa-formation-legend__dot--bench { background: #facc15; box-shadow: 0 0 8px #facc15; }
 .fa-formation-legend__dot--expelled { background: #ef4444; box-shadow: 0 0 8px #ef4444; }
 .fa-formation-legend__dot--unavailable { background: #9ca3af; }
+.fa-formation-legend__dot--doubt { background: var(--fa-halo-doubt, #ea580c); box-shadow: 0 0 8px var(--fa-halo-doubt, #ea580c); }
 .fa-formation-legend__dot--none { background: #e2e8f0; box-shadow: 0 0 0 2px rgba(100, 116, 139, 0.55), 0 0 6px rgba(226, 232, 240, 0.8); }
 
 .fa-pitch-player__lockdot {
@@ -1683,9 +1697,10 @@ button.fa-app-header__league-action {
     display: none;
   }
 
-  .fa-lock-countdown--idle {
-    display: none;
-  }
+  /* Il testo di stato senza conto alla rovescia («Turno non ancora aperto»…) NON si nasconde qui
+     per tutti: prima la regola colpiva anche il testo della pagina (Turni, Formazione) e a 390 px
+     non si vedeva da nessuna parte (QA 29/11). Su telefono si nasconde solo nella fascia
+     dell'intestazione e nella barra delle mosse: regole in `apps/web/src/styles.css`. */
 
   .fa-page-container__header {
     margin-bottom: var(--fa-space-sm);

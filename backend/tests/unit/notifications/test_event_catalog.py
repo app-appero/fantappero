@@ -20,6 +20,7 @@ _EXPECTED_CALCIATORI_EVENTS = {
     "calciatori.sostituzione",
     "calciatori.infortunio",
     "calciatori.squalifica",
+    "calciatori.formazioni_ufficiali",
 }
 
 _EXPECTED_SISTEMA_EVENTS = {
@@ -70,8 +71,20 @@ def test_event_key_for_template_known_and_unknown() -> None:
     # «Gol annullato» / «Assist annullato» usano gli interruttori di «Gol» e «Assist».
     assert event_key_for_template("risultati.gol_annullato") == "calciatori.gol"
     assert event_key_for_template("risultati.assist_annullato") == "calciatori.assist"
+    # «Formazioni ufficiali» (29/11): un interruttore suo, acceso di default come gli altri.
+    assert event_key_for_template("risultati.formazioni_ufficiali") == (
+        "calciatori.formazioni_ufficiali"
+    )
     assert event_key_for_template("mercato.esito_busta") == "sistema.asta"
     assert event_key_for_template("mercato.asta_live_iniziata") == "sistema.asta"
     # Non ancora granularizzato (inviti lega): resta governato dalla categoria.
     assert event_key_for_template("sistema.invito_lega") is None
     assert event_key_for_template("sconosciuto") is None
+
+
+def test_formazioni_ufficiali_event_has_its_label_in_the_calciatori_group() -> None:
+    definition = next(
+        d for d in EVENT_DEFINITIONS if d.event_key == "calciatori.formazioni_ufficiali"
+    )
+    assert definition.label == "Formazioni ufficiali"
+    assert definition.category == EVENT_CATEGORY_CALCIATORI

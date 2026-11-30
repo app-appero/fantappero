@@ -10,6 +10,44 @@ import type { SystemJob } from "./admin.js";
 export const JOBS_INTRO =
   "Questi giri non aspettano un pulsante. Puoi spegnerli o cambiare ogni quanto partono: il beat legge la modifica da solo, senza un nuovo deploy. La prossima partenza è calcolata dall’ultima esecuzione più la frequenza.";
 
+/** Unità con cui si scrive ogni quanto parte un job (modulo «Ogni [n] [unità]»). */
+export type JobIntervalUnit = "minutes" | "hours" | "days";
+
+const JOB_INTERVAL_UNIT_SECONDS: Record<JobIntervalUnit, number> = {
+  minutes: 60,
+  hours: 3600,
+  days: 86400,
+};
+
+const JOB_INTERVAL_UNIT_WORDS: Record<JobIntervalUnit, { one: string; many: string }> = {
+  minutes: { one: "minuto", many: "minuti" },
+  hours: { one: "ora", many: "ore" },
+  days: { one: "giorno", many: "giorni" },
+};
+
+/** La frequenza nell'unità più grande che la contiene in modo esatto (minuti, ore o giorni). */
+export function splitJobInterval(seconds: number): { amount: number; unit: JobIntervalUnit } {
+  if (seconds % JOB_INTERVAL_UNIT_SECONDS.days === 0 && seconds >= JOB_INTERVAL_UNIT_SECONDS.days) {
+    return { amount: seconds / JOB_INTERVAL_UNIT_SECONDS.days, unit: "days" };
+  }
+  if (seconds % JOB_INTERVAL_UNIT_SECONDS.hours === 0 && seconds >= JOB_INTERVAL_UNIT_SECONDS.hours) {
+    return { amount: seconds / JOB_INTERVAL_UNIT_SECONDS.hours, unit: "hours" };
+  }
+  return { amount: Math.max(1, Math.round(seconds / JOB_INTERVAL_UNIT_SECONDS.minutes)), unit: "minutes" };
+}
+
+/** Il nome dell'unità accordato al numero: «ora» con 1, «ore» negli altri casi (QA 30/11: niente «1 ore»). */
+export function jobIntervalUnitLabel(unit: JobIntervalUnit, amount: number): string {
+  const words = JOB_INTERVAL_UNIT_WORDS[unit];
+  return amount === 1 ? words.one : words.many;
+}
+
+/** «1 ora», «90 minuti», «7 giorni»: la frequenza minima o massima ammessa per un job. */
+export function formatJobIntervalBound(seconds: number): string {
+  const { amount, unit } = splitJobInterval(seconds);
+  return `${amount} ${jobIntervalUnitLabel(unit, amount)}`;
+}
+
 /** Quanto manca a una data: «ora», «12 min», «3 h», «2 g»; «—» senza data. */
 export function formatTimeUntil(value: string | null, now: number = Date.now()): string {
   if (!value) {
