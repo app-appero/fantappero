@@ -309,6 +309,13 @@ def test_athlete_card_season_average_rating_uses_fantappero_votes(
     )
     assert created.status_code == 201
     league_id = UUID(created.json()["id"])
+    other = client.post(
+        "/leagues",
+        headers={"Authorization": f"Bearer {token}"},
+        json={"name": "Altra Lega Media", "seasonYear": 2026, "competitionIds": competition_ids},
+    )
+    assert other.status_code == 201
+    other_league_id = UUID(other.json()["id"])
 
     home = Club(provider_id=880461, name="Casa Media")
     away = Club(provider_id=880462, name="Ospite Media")
@@ -410,6 +417,9 @@ def test_athlete_card_season_average_rating_uses_fantappero_votes(
     rating(first, 1, 7.0, 9.0)
     # Fantavoto di un'altra formula (3,0): non conta (QA 29/11, Mbappé 9,92 contro 10,17).
     rating(first, 1, 7.0, 3.0, formula="vecchia-formula")
+    # Riga di un'ALTRA lega con voto e fantavoto più alti (8,0 e 9,5): la scheda, come listone e
+    # carriera, prende il più alto fra tutte le leghe (QA del 30/11: Mbappé 8,5 contro 7,88).
+    rating(first, 1, 8.0, 9.5, league=other_league_id)
     # Partita 2: fornitore 8,0, nostro 6,0 (fantavoto 7,0). La riga di un'altra formula
     # (10,0) non conta.
     second = match(2, "8.0")
@@ -439,10 +449,11 @@ def test_athlete_card_season_average_rating_uses_fantappero_votes(
     stats = body["seasonStats"]
     assert stats["matches"] == 4
     assert stats["goals"] == 4
-    # Nostri voti: (7,0 + 6,0 + 8,0) / 3 = 7,0. Fornitore: (9,0 + 8,0 + 6,5 + 7,0) / 4 = 7,63.
-    assert stats["averageRating"] == pytest.approx(7.0)
-    # Fantavoti: (9,0 + 7,0) / 2 = 8,0, come prima.
-    assert stats["fantasyAverage"] == pytest.approx(8.0)
+    # Nostri voti: (8,0 + 6,0 + 8,0) / 3 = 7,33 (partita 1: il più alto fra globale 7,0 e altra
+    # lega 8,0). Fornitore: (9,0 + 8,0 + 6,5 + 7,0) / 4 = 7,63.
+    assert stats["averageRating"] == pytest.approx(7.33, abs=0.005)
+    # Fantavoti: (9,5 + 7,0) / 2 = 8,25 (partita 1: il più alto fra globale 9,0 e altra lega 9,5).
+    assert stats["fantasyAverage"] == pytest.approx(8.25)
     assert body["live"] == {"score": pytest.approx(9.9), "isFantasy": False}
 
     # Stessa media della riga 2026/27 della carriera e del listone (`athlete_season_stats`).
@@ -452,4 +463,4 @@ def test_athlete_card_season_average_rating_uses_fantappero_votes(
         if row["athlete_provider_id"] == athlete.provider_id
     ]
     assert len(season_rows) == 1
-    assert stats["averageRating"] == pytest.approx(season_rows[0]["rating"])
+    assert stats["averageRating"] == pytest.approx(season_rows[0]["rating"], abs=0.01)

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from uuid import UUID
 
-from sqlalchemy import or_, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
 from auth.exceptions import ValidationAuthError
@@ -262,28 +262,31 @@ def _season_stats(
     # Fantavoto e voto di FantApperò per partita, dalla stessa lettura. «Media voto» è la media
     # dei NOSTRI voti (`display`, formula in uso), non di quelli del fornitore: come il listone e
     # la riga della stagione in corso della carriera (3.15, QA del 28/11). Un solo voto per
-    # partita: il più alto fra lega e globale, come nello storico.
+    # partita: il più alto fra TUTTE le righe (lega, altre leghe, globale), come fanno la carriera
+    # (`aggregate_current_season`) e il listone: così la scheda, il listone e la carriera dicono
+    # lo stesso numero (QA del 30/11: Mbappé «Media voto» 8,5 nella scheda e 7,88 nel listone).
+    # Il voto LIVE (partita in corso) resta quello della lega della scheda o globale.
     fantasy_by_fixture: dict[UUID, float] = {}
     vote_by_fixture: dict[UUID, float] = {}
+    live_fantasy_by_fixture: dict[UUID, float] = {}
     for rating_row in session.scalars(
         select(PlayerMatchRating).where(
             PlayerMatchRating.athlete_id == athlete_id,
             PlayerMatchRating.fixture_id.in_(fixture_ids),
-            or_(
-                PlayerMatchRating.league_id == league_id,
-                PlayerMatchRating.league_id.is_(None),
-            ),
         )
     ).all():
         if rating_row.formula_version != DEFAULT_FORMULA_VERSION:
             continue
-        # Stessa regola per fantavoto e voto: formula in uso, il valore più alto per partita
-        # (come la carriera, `aggregate_current_season`). Prima il fantavoto era «l'ultima riga
-        # letta» di qualunque formula (QA 29/11: Mbappé 9,92 nella scheda, 10,17 nella carriera).
-        if rating_row.fantasy_score is not None and rating_row.fantasy_score > (
-            fantasy_by_fixture.get(rating_row.fixture_id, float("-inf"))
-        ):
-            fantasy_by_fixture[rating_row.fixture_id] = rating_row.fantasy_score
+        if rating_row.fantasy_score is not None:
+            if rating_row.fantasy_score > fantasy_by_fixture.get(
+                rating_row.fixture_id, float("-inf")
+            ):
+                fantasy_by_fixture[rating_row.fixture_id] = rating_row.fantasy_score
+            if rating_row.league_id in (league_id, None) and (
+                rating_row.fantasy_score
+                > live_fantasy_by_fixture.get(rating_row.fixture_id, float("-inf"))
+            ):
+                live_fantasy_by_fixture[rating_row.fixture_id] = rating_row.fantasy_score
         if rating_row.display is not None and rating_row.display > vote_by_fixture.get(
             rating_row.fixture_id, float("-inf")
         ):
@@ -298,7 +301,7 @@ def _season_stats(
         status = (fixture.status_short or "").upper()
         if status in LIVE_FIXTURE_STATUSES:
             if live is None and (stat.minutes or 0) > 0:
-                fantasy = fantasy_by_fixture.get(fixture.id)
+                fantasy = live_fantasy_by_fixture.get(fixture.id)
                 live = AthleteCardLiveResponse(
                     score=fantasy if fantasy is not None else _rating(stat.provider_rating),
                     isFantasy=fantasy is not None,
