@@ -6,12 +6,14 @@ import {
   describeH2HResult,
   h2hResultAriaLabel,
   labelFantasyTurnStatus,
+  movesBadgeValue,
 } from "@fantappero/contracts";
 import { theme } from "@fantappero/ui/theme";
 import { useEffect, useMemo, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { OptionPicker } from "../../components/OptionPicker";
 import { StatusBadge } from "../../components/StatusBadge";
+import { MovesBadge } from "../../components/MovesBadge";
 import { TeamAvatar } from "../../components/TeamAvatar";
 import { UiStatePanel } from "../../components/UiStatePanel";
 
@@ -97,6 +99,11 @@ function roundStatusHint(round: H2HCalendarRound): string {
   return "Giornata da disputare";
 }
 
+function MovesFor({ used, max }: { used?: number | null; max?: number | null }) {
+  const value = movesBadgeValue(used, max);
+  return value ? <MovesBadge used={value.used} max={value.max} /> : null;
+}
+
 function MatchupRow({
   matchup,
   onOpenMatchup,
@@ -153,6 +160,7 @@ function MatchupRow({
         <View style={styles.team}>
           <TeamAvatar name={homeName} avatarUrl={matchup.homeAvatarUrl} />
           <Text style={styles.teamLine} numberOfLines={2}>{homeName}</Text>
+          <MovesFor used={matchup.homeMovesUsed} max={matchup.maxMoves} />
         </View>
         {display.goalsAvailable && matchup.result ? (
           <Text style={styles.bigScore}>
@@ -164,6 +172,7 @@ function MatchupRow({
         <View style={styles.team}>
           <TeamAvatar name={awayName} avatarUrl={matchup.awayAvatarUrl} />
           <Text style={styles.teamLine} numberOfLines={2}>{awayName}</Text>
+          <MovesFor used={matchup.awayMovesUsed} max={matchup.maxMoves} />
         </View>
       </View>
       <View style={styles.matchupHeader}>

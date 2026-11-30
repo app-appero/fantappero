@@ -1,4 +1,4 @@
-import { type HTMLAttributes } from "react";
+import { type HTMLAttributes, type ReactNode } from "react";
 import { Badge } from "../Badge.js";
 import { Card, CardBody } from "../Card.js";
 import { classNames } from "../../utils/classNames.js";
@@ -24,6 +24,9 @@ export type MatchCardProps = HTMLAttributes<HTMLElement> & {
   awayAvatarUrl?: string | null;
   homeSubtitle?: string;
   awaySubtitle?: string;
+  /** Elemento sotto il nome (es. badge delle mosse usate). */
+  homeBadge?: ReactNode;
+  awayBadge?: ReactNode;
 };
 
 const STATUS_VARIANTS = {
@@ -77,6 +80,8 @@ export function MatchCard({
   awayAvatarUrl,
   homeSubtitle,
   awaySubtitle,
+  homeBadge,
+  awayBadge,
   className,
   ...rest
 }: MatchCardProps) {
@@ -89,6 +94,7 @@ export function MatchCard({
             <TeamMark name={homeTeam} logoUrl={homeLogoUrl} avatarUrl={homeAvatarUrl} />
             <span className="fa-match-card__team-name">{homeTeam}</span>
             {homeSubtitle ? <span className="fa-match-card__team-subtitle">{homeSubtitle}</span> : null}
+            {homeBadge ? <span className="fa-match-card__team-extra">{homeBadge}</span> : null}
           </span>
           {score ? (
             <span className="fa-match-card__score" data-testid="match-card-score">
@@ -103,6 +109,7 @@ export function MatchCard({
             <TeamMark name={awayTeam} logoUrl={awayLogoUrl} avatarUrl={awayAvatarUrl} />
             <span className="fa-match-card__team-name">{awayTeam}</span>
             {awaySubtitle ? <span className="fa-match-card__team-subtitle">{awaySubtitle}</span> : null}
+            {awayBadge ? <span className="fa-match-card__team-extra">{awayBadge}</span> : null}
           </span>
         </div>
         <div className="fa-match-card__footer">

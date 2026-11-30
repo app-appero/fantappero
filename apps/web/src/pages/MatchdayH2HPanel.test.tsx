@@ -64,12 +64,23 @@ function calendar(matchResult: H2HMatchupScore | null, matchupLive = false): H2H
   };
 }
 
-function render(matchResult: H2HMatchupScore | null, matchupLive = false): string {
+function render(
+  matchResult: H2HMatchupScore | null,
+  matchupLive = false,
+  moves?: { home: number; away: number; max: number },
+): string {
+  const cal = calendar(matchResult, matchupLive);
+  if (moves) {
+    const matchup = cal.rounds[0]!.matchups[0]!;
+    matchup.homeMovesUsed = moves.home;
+    matchup.awayMovesUsed = moves.away;
+    matchup.maxMoves = moves.max;
+  }
   return renderToStaticMarkup(
     createElement(MemoryRouter, {
       initialEntries: ["/turni"],
       children: createElement(MatchdayH2HPanel, {
-        calendar: calendar(matchResult, matchupLive),
+        calendar: cal,
         loading: false,
         error: null,
         liveDegraded: false,
@@ -158,5 +169,23 @@ describe("MatchdayH2HPanel — Punti e Gol fantasy espliciti (EP13-P02)", () => 
   it("espone un'etichetta accessibile che nomina le grandezze", () => {
     const html = render(result());
     expect(html).toContain("Gol fantasy 2 – 1. Punti 72,5 – 68,0");
+  });
+});
+describe("MatchdayH2HPanel — badge delle mosse usate", () => {
+  it("mostra le mosse di entrambi gli allenatori con l'etichetta per lo screen reader", () => {
+    const html = render(result(), false, { home: 2, away: 1, max: 3 });
+    expect(html).toContain('aria-label="2 mosse usate su 3"');
+    expect(html).toContain('aria-label="1 mossa usata su 3"');
+    expect(html.match(/data-testid="moves-badge"/g)).toHaveLength(2);
+  });
+
+  it("non mostra il badge se il turno non è iniziato (dati assenti)", () => {
+    expect(render(result())).not.toContain("moves-badge");
+  });
+
+  it("segna in rosso le mosse finite, ma scrive sempre il numero", () => {
+    const html = render(result(), false, { home: 3, away: 0, max: 3 });
+    expect(html).toContain("fa-badge--danger");
+    expect(html).toContain("3/3");
   });
 });

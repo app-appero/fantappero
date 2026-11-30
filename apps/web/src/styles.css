@@ -6095,3 +6095,15 @@ button.fa-starter-row:disabled {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* ── Mosse usate: intestazioni dello Scontro diretto ─────────────────────── */
+.fa-matchup-side-title {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem 0.75rem;
+}
+.fa-versus__head-name .fa-moves-badge {
+  align-self: flex-start;
+  margin-top: 4px;
+}

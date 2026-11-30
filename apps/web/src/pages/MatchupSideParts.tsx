@@ -10,8 +10,9 @@ import {
   formatCountdown,
   playerVoteState,
   probableToneOf,
+  movesBadgeValue,
 } from "@fantappero/contracts";
-import { EventBadges } from "@fantappero/ui";
+import { EventBadges, MovesBadge } from "@fantappero/ui";
 import { useEffect, useState, type ReactElement } from "react";
 import { AthleteName } from "../athletes/AthleteCard";
 
@@ -219,12 +220,25 @@ function VersusCell({ player, dim, now }: { player: H2HPlayerScore | undefined; 
   );
 }
 
+/** Badge delle mosse usate di una squadra; assente se il turno non è iniziato. */
+export function SideMovesBadge({
+  side,
+  variant = "dots",
+}: {
+  side: H2HSideLineup;
+  variant?: "dots" | "text";
+}) {
+  const value = movesBadgeValue(side.movesUsed, side.maxMoves);
+  return value ? <MovesBadge used={value.used} max={value.max} variant={variant} /> : null;
+}
+
 function TeamHead({ side }: { side: H2HSideLineup }) {
   return (
     <div className="fa-versus__head">
       <div className="fa-versus__head-name">
         <strong>{side.teamName ?? side.displayName}</strong>
         <span>{side.module ?? ""}</span>
+        <SideMovesBadge side={side} />
       </div>
       <span className="fa-versus__head-score">{formatFantasyPoints(side.totalScore)}</span>
     </div>

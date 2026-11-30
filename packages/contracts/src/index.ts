@@ -583,3 +583,11 @@ export {
   leagueBadgeSvg,
   leagueBadgeUrl,
 } from "./playerAvatar.js";
+
+export {
+  MOVES_BADGE_HELP,
+  movesBadgeLabel,
+  movesBadgeTone,
+  movesBadgeValue,
+} from "./movesBadge.js";
+export type { MovesBadgeTone } from "./movesBadge.js";

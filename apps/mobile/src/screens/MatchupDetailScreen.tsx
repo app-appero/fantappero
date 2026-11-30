@@ -19,7 +19,7 @@ import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { useCallback, useEffect, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useAthleteCard } from "../athletes/AthleteCard";
-import { BenchTabs, RosterVersus, kickoffCountdown, useNow } from "../components/match/MatchupLists";
+import { BenchTabs, RosterVersus, SideMovesBadge, kickoffCountdown, useNow } from "../components/match/MatchupLists";
 import { fetchH2HMatchup } from "../api/leagues";
 import { PitchView } from "../components/match/PitchView";
 import { probableTone } from "./formation/FormationParts";
@@ -79,10 +79,13 @@ function SideBlock({ side, title }: { side: H2HSideLineup; title: string }) {
   const teamLabel = side.teamName ?? side.displayName;
   return (
     <View style={styles.side} testID={`matchup-side-${title}`}>
-      <Text style={styles.heading}>
-        {teamLabel}
-        {side.module ? ` · ${side.module}` : ""}
-      </Text>
+      <View style={styles.headingRow}>
+        <Text style={styles.heading}>
+          {teamLabel}
+          {side.module ? ` · ${side.module}` : ""}
+        </Text>
+        <SideMovesBadge side={side} variant="text" />
+      </View>
       <Text style={styles.body}>
         {H2H_POINTS_LABEL}: {formatFantasyPoints(side.totalScore)} · {H2H_GOALS_LABEL}:{" "}
         {formatFantasyGoals(side.fantasyGoals)} · Fonte:{" "}
@@ -409,6 +412,7 @@ const styles = lazyStyles(() => StyleSheet.create({
     color: colors.foregroundMuted,
     fontSize: typography.fontSize.xs,
   },
+  headingRow: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: spacing.sm },
   heading: {
     color: colors.foreground,
     fontSize: typography.fontSize.lg,

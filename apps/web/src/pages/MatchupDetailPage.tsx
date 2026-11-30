@@ -28,7 +28,7 @@ import { getApiErrorMessage, useAuth } from "../auth/AuthContext";
 import { loadStoredSession } from "../auth/sessionStorage";
 import { useLiveMatchupPolling } from "../matchday/useLiveMatchupPolling";
 import { Link, useLocation } from "../router/simpleRouter";
-import { BenchTabs, RosterVersus, kickoffCountdown, useNow } from "./MatchupSideParts";
+import { BenchTabs, RosterVersus, SideMovesBadge, kickoffCountdown, useNow } from "./MatchupSideParts";
 import { parseWireframeStateFromSearch } from "../wireframes/useWireframeState";
 
 const DEMO_DETAIL: H2HMatchupDetail = {
@@ -155,9 +155,12 @@ function SideBlock({ side, title }: { side: H2HSideLineup; title: string }) {
   const teamLabel = side.teamName ?? side.displayName;
   return (
     <section data-testid={`matchup-side-${title}`}>
-      <h2>
-        {teamLabel}
-        {side.module ? ` · ${side.module}` : ""}
+      <h2 className="fa-matchup-side-title">
+        <span>
+          {teamLabel}
+          {side.module ? ` · ${side.module}` : ""}
+        </span>
+        <SideMovesBadge side={side} variant="text" />
       </h2>
       <p>
         {H2H_POINTS_LABEL}: <strong>{formatFantasyPoints(side.totalScore)}</strong>

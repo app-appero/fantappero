@@ -294,6 +294,31 @@ textarea::placeholder,
   color: #ffffff;
 }
 
+/* ── Mosse usate ─────────────────────────────────────────────────────── */
+
+.fa-moves-badge {
+  gap: 0.375rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.fa-moves-badge__dots {
+  display: inline-flex;
+  gap: 3px;
+}
+
+.fa-moves-badge__dot {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  border: 1.5px solid currentColor;
+  box-sizing: border-box;
+}
+
+.fa-moves-badge__dot--on {
+  background: currentColor;
+}
+
 /* ── Tabs ───────────────────────────────────────────────────────────── */
 
 .fa-tabs {
