@@ -348,8 +348,9 @@ def test_tap_opens_the_real_match_in_the_european_turn(
     _sync(db_session, lineups=_lineups())
 
     (note,) = _notes(db_session, owner)
+    # «?vai=formazioni»: la pagina scorre da sola alle formazioni in campo (Rosario, 30/11).
     assert note.deep_link == (
-        f"/turni/{fantasy_round.id}/partite/{fixture.id}?lega={owner.league_id}"
+        f"/turni/{fantasy_round.id}/partite/{fixture.id}?vai=formazioni&lega={owner.league_id}"
     )
 
 

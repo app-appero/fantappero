@@ -5,7 +5,7 @@ export type NotificationRoute =
   | { kind: "stack"; name: keyof RootStackParamList; params?: Record<string, string> }
   | { kind: "matchup"; slotId: string }
   // Partita reale nel suo turno europeo («Formazioni ufficiali», 1.5): schermata FixtureDetail.
-  | { kind: "fixture"; turnId: string; fixtureId: string }
+  | { kind: "fixture"; turnId: string; fixtureId: string; vai?: "formazioni" }
   | { kind: "tab"; screen: keyof AppTabParamList; params?: Record<string, string> }
   | { kind: "admin"; screen: keyof AdminStackParamList }
   // Link esterno da aprire nel browser: il download della nuova versione dell'app (1.4).
@@ -119,11 +119,13 @@ export function resolveNotificationRoute(
     // «/turni/<turno>/partite/<partita>»: la partita vera dentro il turno europeo (30/11, Rosario).
     const fixture = /^\/turni\/([^/]+)\/partite\/([^/]+)\/?$/.exec(path);
     if (fixture?.[1] && fixture[2]) {
-      return {
-        kind: "fixture",
+      const base = {
+        kind: "fixture" as const,
         turnId: decodeURIComponent(fixture[1]),
         fixtureId: decodeURIComponent(fixture[2]),
       };
+      // «?vai=formazioni»: la schermata scorre alle formazioni in campo.
+      return extractQueryParam(item.deepLink, "vai") === "formazioni" ? { ...base, vai: "formazioni" } : base;
     }
     if (/^\/mercato/.test(path)) {
       return { kind: "tab", screen: "Roster" };

@@ -163,6 +163,24 @@ test("«Formazioni ufficiali»: il deep link della partita apre il dettaglio par
   );
 });
 
+test("«?vai=formazioni» porta con sé lo scorrimento alle formazioni in campo", () => {
+  assert.deepEqual(
+    resolveNotificationRoute({
+      title: "Formazioni ufficiali: Inter–Genoa",
+      deepLink: "/turni/round-1/partite/fixture-9?vai=formazioni&lega=league-1",
+    }),
+    { kind: "fixture", turnId: "round-1", fixtureId: "fixture-9", vai: "formazioni" },
+  );
+  // Un valore sconosciuto non scorre da nessuna parte.
+  assert.deepEqual(
+    resolveNotificationRoute({
+      title: "Formazioni ufficiali: Inter–Genoa",
+      deepLink: "/turni/round-1/partite/fixture-9?vai=altro",
+    }),
+    { kind: "fixture", turnId: "round-1", fixtureId: "fixture-9" },
+  );
+});
+
 test("il tocco sulla partita di un'altra lega cambia prima la lega, poi apre la partita", () => {
   const plan = planNotificationOpen(
     { title: "Formazioni ufficiali: Inter–Genoa", deepLink: "/turni/round-1/partite/fixture-9?lega=league-2" },

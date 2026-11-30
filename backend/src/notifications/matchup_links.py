@@ -61,13 +61,22 @@ def matchup_deep_link(slot_id: UUID | str) -> str:
     return f"/turni/scontro/{slot_id}"
 
 
-def fixture_deep_link(round_id: UUID | str, fixture_id: UUID | str) -> str:
+#: Valore di ``?vai=``: la pagina della partita scorre da sola alle formazioni in campo.
+FIXTURE_SECTION_LINEUPS = "formazioni"
+
+
+def fixture_deep_link(
+    round_id: UUID | str, fixture_id: UUID | str, *, section: str | None = None
+) -> str:
     """Deep link alla partita reale dentro il suo turno europeo (30/11, Rosario).
 
     È lo stesso percorso della pagina «Dettaglio partita» del sito
     (``/turni/:turnId/partite/:fixtureId``): l'app apre la schermata ``FixtureDetail``.
-    ``round_id`` è il turno europeo (``FantasyRound``), ``fixture_id`` la partita vera."""
-    return f"/turni/{round_id}/partite/{fixture_id}"
+    ``round_id`` è il turno europeo (``FantasyRound``), ``fixture_id`` la partita vera.
+    Con ``section="formazioni"`` il link porta ``?vai=formazioni`` e la pagina scorre da sola
+    alle formazioni in campo (Rosario, 30/11)."""
+    link = f"/turni/{round_id}/partite/{fixture_id}"
+    return f"{link}?vai={section}" if section else link
 
 
 def resolve_fixture_deep_link(
@@ -76,6 +85,7 @@ def resolve_fixture_deep_link(
     team_id: UUID,
     fixture_id: UUID | None,
     fallback: str = DEFAULT_FALLBACK_DEEP_LINK,
+    section: str | None = None,
 ) -> str:
     """Deep link alla partita reale ``fixture_id`` nel turno europeo della lega di ``team_id``.
 
@@ -98,7 +108,7 @@ def resolve_fixture_deep_link(
     except Exception:
         logger.warning("fixture_deep_link_resolution_failed", exc_info=True)
         return fallback
-    return fixture_deep_link(round_id, fixture_id) if round_id is not None else fallback
+    return fixture_deep_link(round_id, fixture_id, section=section) if round_id is not None else fallback
 
 
 def resolve_matchup_deep_link(

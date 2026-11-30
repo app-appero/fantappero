@@ -134,6 +134,10 @@ def test_exception_is_swallowed_and_falls_back() -> None:
 def test_fixture_deep_link_format() -> None:
     round_id, fixture_id = uuid4(), uuid4()
     assert fixture_deep_link(round_id, fixture_id) == f"/turni/{round_id}/partite/{fixture_id}"
+    assert (
+        fixture_deep_link(round_id, fixture_id, section="formazioni")
+        == f"/turni/{round_id}/partite/{fixture_id}?vai=formazioni"
+    )
 
 
 def test_fixture_link_resolves_the_round_of_the_league() -> None:
@@ -144,6 +148,10 @@ def test_fixture_link_resolves_the_round_of_the_league() -> None:
     assert (
         resolve_fixture_deep_link(session, team_id=team_id, fixture_id=fixture_id)
         == f"/turni/{round_id}/partite/{fixture_id}"
+    )
+    assert (
+        resolve_fixture_deep_link(session, team_id=team_id, fixture_id=fixture_id, section="formazioni")
+        == f"/turni/{round_id}/partite/{fixture_id}?vai=formazioni"
     )
 
 

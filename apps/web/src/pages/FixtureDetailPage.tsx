@@ -35,7 +35,7 @@ import {
   VarIcon,
   YellowCardIcon,
 } from "@fantappero/ui";
-import { type ReactNode, useCallback, useEffect, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { AthleteName, useAthleteCard } from "../athletes/AthleteCard";
 import { fetchFixtureLiveDetail } from "../api/leagues";
 import { getApiErrorMessage, useAuth } from "../auth/AuthContext";
@@ -518,6 +518,17 @@ function buildTimelineEntries(detail: FixtureLiveDetail): TimelineEntry[] {
   return entries;
 }
 
+/** Id del blocco con le due formazioni in campo: la meta dello scorrimento da notifica. */
+export const FIXTURE_LINEUPS_ANCHOR = "fixture-lineups";
+
+/**
+ * «?vai=formazioni» (notifica «Formazioni ufficiali», Rosario 30/11): la pagina scorre da sola alle
+ * formazioni in campo invece di restare in cima.
+ */
+export function wantsLineupsFocus(search: string): boolean {
+  return new URLSearchParams(search).get("vai") === "formazioni";
+}
+
 export function FixtureDetailBody({ detail }: { detail: FixtureLiveDetail }) {
   const matchStatus = mapFixtureMatchStatus(detail.statusShort);
   const isFinished = matchStatus === "finished";
@@ -563,7 +574,7 @@ export function FixtureDetailBody({ detail }: { detail: FixtureLiveDetail }) {
         </p>
       ) : null}
 
-      <div className="fa-pitch-row">
+      <div className="fa-pitch-row" id={FIXTURE_LINEUPS_ANCHOR}>
         <LineupBlock lineup={detail.homeLineup} events={detail.events} side="home" unavailable={unavailableFor("home")} />
         <LineupBlock lineup={detail.awayLineup} events={detail.events} side="away" unavailable={unavailableFor("away")} />
       </div>
@@ -592,7 +603,7 @@ export function FixtureDetailBody({ detail }: { detail: FixtureLiveDetail }) {
 /** Dettaglio partita del turno europeo (EP13-P04). */
 export function FixtureDetailPage() {
   const { can } = useAuth();
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
   const segments = pathname.split("/").filter(Boolean);
   // /turni/:turnId/partite/:fixtureId
   const turnId = segments[1] ?? null;
@@ -632,6 +643,18 @@ export function FixtureDetailPage() {
   }, [load]);
 
   useLiveFixturePolling(activeLeagueId, turnId, fixtureId, detail, setDetail, !loading && !error);
+
+  // Da notifica «Formazioni ufficiali»: una sola volta, appena i dati ci sono, scorre alle
+  // formazioni in campo (non a ogni aggiornamento live).
+  const scrolledToLineups = useRef(false);
+  const focusLineups = wantsLineupsFocus(search);
+  useEffect(() => {
+    if (!focusLineups || scrolledToLineups.current || loading || error || !detail) {
+      return;
+    }
+    scrolledToLineups.current = true;
+    document.getElementById(FIXTURE_LINEUPS_ANCHOR)?.scrollIntoView?.({ behavior: "smooth", block: "start" });
+  }, [detail, error, focusLineups, loading]);
 
   if (!can(["matchday:view"])) {
     return (

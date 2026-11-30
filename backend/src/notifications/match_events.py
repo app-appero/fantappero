@@ -41,7 +41,11 @@ from database.enums import FantasyRoundHomologationStatus, NotificationCategory
 from fantasy_teams.models import FantasyRosterSlot, FantasyTeam
 from fantasy_turns.models import FantasyRound, FantasyRoundFixture
 from notifications.league_context import league_params
-from notifications.matchup_links import resolve_fixture_deep_link, resolve_matchup_deep_link
+from notifications.matchup_links import (
+    FIXTURE_SECTION_LINEUPS,
+    resolve_fixture_deep_link,
+    resolve_matchup_deep_link,
+)
 from notifications.models import Notification
 from notifications.recipients import user_ids_for_teams
 from notifications.service import NotificationService
@@ -639,7 +643,11 @@ def notify_official_lineups(session: Session, *, fixture: Fixture) -> int:
                 # La notifica parla delle formazioni della partita vera: il tocco apre la
                 # partita nel suo turno europeo (30/11), non lo scontro diretto.
                 "deep_link": resolve_fixture_deep_link(
-                    session, team_id=team_id, fixture_id=fixture.id, fallback="/turni"
+                    session,
+                    team_id=team_id,
+                    fixture_id=fixture.id,
+                    fallback="/turni",
+                    section=FIXTURE_SECTION_LINEUPS,
                 ),
             }
             with session.begin_nested():

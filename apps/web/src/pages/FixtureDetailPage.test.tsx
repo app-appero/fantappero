@@ -2,7 +2,7 @@ import type { FixtureLiveDetail } from "@fantappero/contracts";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { FixtureDetailBody, statusLabel } from "./FixtureDetailPage";
+import { FIXTURE_LINEUPS_ANCHOR, FixtureDetailBody, statusLabel, wantsLineupsFocus } from "./FixtureDetailPage";
 
 function detail(overrides: Partial<FixtureLiveDetail> = {}): FixtureLiveDetail {
   return {
@@ -260,5 +260,25 @@ describe("FixtureDetailBody (EP13-P04-quater)", () => {
     const html = render(detail({ homeGoals: null, awayGoals: null, statusShort: "NS" }));
     expect(html).toContain("— – —");
     expect(html).not.toContain("0 – 0");
+  });
+});
+
+describe("scorrimento alle formazioni da notifica (30/11)", () => {
+  it("«?vai=formazioni» chiede lo scorrimento, qualunque altro indirizzo no", () => {
+    expect(wantsLineupsFocus("?vai=formazioni")).toBe(true);
+    expect(wantsLineupsFocus("?vai=formazioni&lega=abc")).toBe(true);
+    expect(wantsLineupsFocus("?lega=abc&vai=formazioni")).toBe(true);
+    expect(wantsLineupsFocus("")).toBe(false);
+    expect(wantsLineupsFocus("?lega=abc")).toBe(false);
+    expect(wantsLineupsFocus("?vai=cronologia")).toBe(false);
+  });
+
+  it("le due formazioni in campo stanno in un blocco con l'id della meta", () => {
+    const html = render(detail());
+    expect(html).toContain(`id="${FIXTURE_LINEUPS_ANCHOR}"`);
+    const anchor = html.indexOf(`id="${FIXTURE_LINEUPS_ANCHOR}"`);
+    expect(html.indexOf('data-testid="fixture-lineup-home"')).toBeGreaterThan(anchor);
+    expect(html.indexOf('data-testid="fixture-lineup-away"')).toBeGreaterThan(anchor);
+    expect(html.indexOf('fixture-timeline-title')).toBeGreaterThan(anchor);
   });
 });

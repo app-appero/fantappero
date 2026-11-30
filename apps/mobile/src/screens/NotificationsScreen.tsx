@@ -151,7 +151,11 @@ export function NotificationsScreen() {
     } else if (route.kind === "matchup") {
       navigation.navigate("MatchupDetail", { slotId: route.slotId });
     } else if (route.kind === "fixture") {
-      navigation.navigate("FixtureDetail", { turnId: route.turnId, fixtureId: route.fixtureId });
+      navigation.navigate("FixtureDetail", {
+        turnId: route.turnId,
+        fixtureId: route.fixtureId,
+        ...(route.vai ? { vai: route.vai } : {}),
+      });
     } else if (route.kind === "stack") {
       (navigation as unknown as { navigate: (name: string, params?: object) => void }).navigate(route.name, route.params);
     } else if (route.kind === "tab") {

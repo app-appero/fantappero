@@ -158,6 +158,7 @@ export function usePushNotifications(accessToken: string | null | undefined): vo
         (navigation as unknown as { navigate: (name: string, params: object) => void }).navigate("FixtureDetail", {
           turnId: route.turnId,
           fixtureId: route.fixtureId,
+          ...(route.vai ? { vai: route.vai } : {}),
         });
       } else if (route.kind === "stack") {
         (navigation as unknown as { navigate: (name: string, params?: object) => void }).navigate(route.name, route.params);

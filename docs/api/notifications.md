@@ -87,7 +87,7 @@ fallire per colpa del deep link.
 | Gol, assist, ammonizione, espulsione, sostituzione, gol annullato, assist annullato | `/turni` |
 | Infortunio, squalifica (solo se la disponibilità è legata a una fixture) | `/formazione` |
 | Infortunio dalle probabili formazioni (v3, 29/11): scontro della prossima partita del club | `/formazione` |
-| Formazioni ufficiali (29/11; dal 30/11 la partita vera nel turno europeo): `/turni/{turno}/partite/{partita}`, altrimenti `/turni` | `/turni` |
+| Formazioni ufficiali (29/11; dal 30/11 la partita vera nel turno europeo, che scorre alle formazioni in campo): `/turni/{turno}/partite/{partita}?vai=formazioni`, altrimenti `/turni` | `/turni` |
 
 `risultati.infortunio`/`risultati.squalifica` nascono da
 `PlayerAvailability`, non da un `MatchEvent`: quando la riga ha un
@@ -258,7 +258,9 @@ plurale; i nomi sono `Athlete.canonical_name` in ordine alfabetico.
 **Link, push, silenzio, interruttore.** Dal 30/11 (Rosario: «io l'ho dato per scontato») il tocco apre
 la **partita vera** dentro il suo turno europeo, come dal Turni: `/turni/{turno}/partite/{partita}`
 (`resolve_fixture_deep_link`, `notifications/matchup_links.py`; sito: pagina «Dettaglio partita»;
-app: schermata `FixtureDetail`), altrimenti `/turni`, con `?lega=`. Le altre notifiche di partita
+app: schermata `FixtureDetail`) con `?vai=formazioni`: la pagina, a dati caricati, scorre una sola volta
+alle formazioni in campo (sito: `scrollIntoView` sul blocco `#fixture-lineups`; app: `scrollTo` con le
+posizioni di `onLayout`, `fixtureFocus.ts`); altrimenti `/turni`, con `?lega=`. Le altre notifiche di partita
 (gol, assist...) restano sullo scontro H2H (`/turni/scontro/{id}`). Resto come le altre: push e orari di silenzio
 del profilo; interruttore per evento `calciatori.formazioni_ufficiali` («Formazioni ufficiali»,
 categoria `calciatori`, acceso di default, in-app e push separati). L'elenco degli interruttori
