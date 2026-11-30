@@ -298,3 +298,84 @@ describe("AdminJobsPage — Esegui e Esegui tutti (1.5)", () => {
     expect(fetchSystemJobsMock).toHaveBeenCalledTimes(2);
   });
 });
+
+// QA 30/11: nella frequenza minima e massima si leggeva «Ammesso tra 1 ore e 1 giorni»: le unità erano
+// sempre al plurale. Con 1 si scrive «1 ora», «1 giorno»; lo stesso vale per il nome dell'unità accanto
+// al numero nel modulo «Ogni [1] [ora]».
+describe("AdminJobsPage — frequenza con il singolare giusto (QA 30/11)", () => {
+  let container: HTMLDivElement;
+  let root: Root;
+
+  beforeEach(() => {
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    root = createRoot(container);
+    fetchSystemJobsMock.mockReset();
+    saveStoredSession({
+      accessToken: "token-123",
+      refreshToken: "refresh-123",
+      user: { id: "user-1", displayName: "Operatore Test", globalRole: "global_operator" },
+    });
+  });
+
+  afterEach(() => {
+    act(() => {
+      root.unmount();
+    });
+    container.remove();
+    clearStoredSession();
+  });
+
+  async function renderPage(jobs: SystemJob[]) {
+    fetchSystemJobsMock.mockResolvedValue(jobs);
+    await act(async () => {
+      root.render(createElement(AdminJobsPage));
+    });
+  }
+
+  const range = (key: string) =>
+    container.querySelector(`[data-testid="admin-job-${key}"] .fa-job__range`)?.textContent ?? null;
+
+  const unitLabels = (key: string) =>
+    [...container.querySelectorAll(`[data-testid="admin-job-unit-${key}"] option`)].map((option) => option.textContent);
+
+  it("«Ammesso tra 1 ora e 1 giorno», non «1 ore e 1 giorni»", async () => {
+    await renderPage([job({ minIntervalSeconds: 3600, maxIntervalSeconds: 86400 })]);
+
+    expect(range("sports-data-sync-fixtures")).toBe("Ammesso tra 1 ora e 1 giorno.");
+  });
+
+  it("con più di 1 resta il plurale, e i minuti hanno il loro singolare", async () => {
+    await renderPage([
+      job({ key: "a", minIntervalSeconds: 60, maxIntervalSeconds: 7200 }),
+      job({ key: "b", minIntervalSeconds: 300, maxIntervalSeconds: 604800 }),
+    ]);
+
+    expect(range("a")).toBe("Ammesso tra 1 minuto e 2 ore.");
+    expect(range("b")).toBe("Ammesso tra 5 minuti e 7 giorni.");
+  });
+
+  it("nel modulo «Ogni» il nome dell'unità segue il numero: «ora» con 1, «ore» con 2", async () => {
+    await renderPage([job({ intervalSeconds: 3600 }), job({ key: "due", intervalSeconds: 7200 })]);
+
+    // La frequenza corrente è 1 ora: «Ogni [1] [ora]».
+    expect(unitLabels("sports-data-sync-fixtures")).toEqual(["minuto", "ora", "giorno"]);
+    // E 2 ore: «Ogni [2] [ore]».
+    expect(unitLabels("due")).toEqual(["minuti", "ore", "giorni"]);
+
+    // Scrivendo 3 nel primo modulo le unità tornano al plurale; i valori restano gli stessi.
+    const amount = container.querySelector<HTMLInputElement>('[data-testid="admin-job-amount-sports-data-sync-fixtures"]');
+    expect(amount).not.toBeNull();
+    await act(async () => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
+      setter?.call(amount, "3");
+      amount?.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    expect(unitLabels("sports-data-sync-fixtures")).toEqual(["minuti", "ore", "giorni"]);
+    expect(
+      [...container.querySelectorAll('[data-testid="admin-job-unit-sports-data-sync-fixtures"] option')].map(
+        (option) => (option as HTMLOptionElement).value,
+      ),
+    ).toEqual(["minutes", "hours", "days"]);
+  });
+});

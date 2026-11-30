@@ -1,9 +1,11 @@
-import type { ConfirmCopy, RunOutcomeLine, RunTone, SystemJob } from "@fantappero/contracts";
+import type { ConfirmCopy, JobIntervalUnit, RunOutcomeLine, RunTone, SystemJob } from "@fantappero/contracts";
 import {
   JOBS_INTRO,
   JOBS_POLL_MS,
   RUN_ALL_LABEL,
   RUN_JOB_LABEL,
+  formatJobIntervalBound,
+  jobIntervalUnitLabel,
   jobLastRunLabel,
   jobRunConfirmation,
   jobRunOutcome,
@@ -12,6 +14,7 @@ import {
   jobsRunAllTone,
   jobsSummaryTiles,
   runnableJobs,
+  splitJobInterval,
 } from "@fantappero/contracts";
 import {
   Breadcrumb,
@@ -30,7 +33,7 @@ import { RunOutcomeList } from "../admin/RunOutcomeList";
 import { getApiErrorMessage } from "../auth/AuthContext";
 import { loadStoredSession } from "../auth/sessionStorage";
 
-type IntervalUnit = "minutes" | "hours" | "days";
+type IntervalUnit = JobIntervalUnit;
 
 const UNIT_SECONDS: Record<IntervalUnit, number> = {
   minutes: 60,
@@ -38,11 +41,13 @@ const UNIT_SECONDS: Record<IntervalUnit, number> = {
   days: 86400,
 };
 
-const UNIT_OPTIONS = [
-  { value: "minutes", label: "minuti" },
-  { value: "hours", label: "ore" },
-  { value: "days", label: "giorni" },
-];
+const UNITS: IntervalUnit[] = ["minutes", "hours", "days"];
+
+/** Il nome dell'unità segue il numero scritto: «Ogni [1] [ora]», «Ogni [2] [ore]» (QA 30/11). */
+function unitOptions(amount: string): { value: IntervalUnit; label: string }[] {
+  const count = Number(amount);
+  return UNITS.map((value) => ({ value, label: jobIntervalUnitLabel(value, count) }));
+}
 
 function formatDateTime(value: string | null): string {
   if (!value) {
@@ -57,22 +62,6 @@ function formatDateTime(value: string | null): string {
   } catch {
     return value;
   }
-}
-
-function splitInterval(seconds: number): { amount: number; unit: IntervalUnit } {
-  if (seconds % UNIT_SECONDS.days === 0 && seconds >= UNIT_SECONDS.days) {
-    return { amount: seconds / UNIT_SECONDS.days, unit: "days" };
-  }
-  if (seconds % UNIT_SECONDS.hours === 0 && seconds >= UNIT_SECONDS.hours) {
-    return { amount: seconds / UNIT_SECONDS.hours, unit: "hours" };
-  }
-  return { amount: Math.max(1, Math.round(seconds / UNIT_SECONDS.minutes)), unit: "minutes" };
-}
-
-function formatBound(seconds: number): string {
-  const { amount, unit } = splitInterval(seconds);
-  const label = UNIT_OPTIONS.find((option) => option.value === unit)?.label ?? unit;
-  return `${amount} ${label}`;
 }
 
 /** Quanto manca alla prossima partenza, in percentuale tra ultima e prossima esecuzione. */
@@ -151,7 +140,7 @@ export function AdminJobsPage() {
         if (merged[job.key]) {
           continue;
         }
-        const split = splitInterval(job.intervalSeconds);
+        const split = splitJobInterval(job.intervalSeconds);
         merged[job.key] = { amount: String(split.amount), unit: split.unit };
       }
       return merged;
@@ -204,7 +193,7 @@ export function AdminJobsPage() {
 
   function replaceJob(updated: SystemJob) {
     setJobs((current) => current.map((job) => (job.key === updated.key ? updated : job)));
-    const split = splitInterval(updated.intervalSeconds);
+    const split = splitJobInterval(updated.intervalSeconds);
     setDrafts((current) => ({
       ...current,
       [updated.key]: { amount: String(split.amount), unit: split.unit },
@@ -366,7 +355,7 @@ export function AdminJobsPage() {
         <div className="fa-jobs__grid">
           {!loading && !loadError
             ? jobs.map((job) => {
-                const fallback = splitInterval(job.intervalSeconds);
+                const fallback = splitJobInterval(job.intervalSeconds);
                 const draft = drafts[job.key] ?? { amount: String(fallback.amount), unit: fallback.unit };
                 const busy = rowBusy === job.key;
                 return (
@@ -447,7 +436,7 @@ export function AdminJobsPage() {
                       />
                       <Select
                         label="Unità"
-                        options={UNIT_OPTIONS}
+                        options={unitOptions(draft.amount)}
                         value={draft.unit}
                         disabled={busy}
                         onChange={(event) =>
@@ -473,7 +462,7 @@ export function AdminJobsPage() {
                       </Button>
                     </div>
                     <p className="fa-job__range">
-                      Ammesso tra {formatBound(job.minIntervalSeconds)} e {formatBound(job.maxIntervalSeconds)}.
+                      Ammesso tra {formatJobIntervalBound(job.minIntervalSeconds)} e {formatJobIntervalBound(job.maxIntervalSeconds)}.
                     </p>
                   </article>
                 );

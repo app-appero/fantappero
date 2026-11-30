@@ -224,11 +224,14 @@ export type { CoachDirectoryFilters, CoachTypeFilter } from "./coachDirectoryFil
 
 export {
   JOBS_INTRO,
+  formatJobIntervalBound,
   formatTimeUntil,
+  jobIntervalUnitLabel,
   jobsSummaryTiles,
   nextJobToRun,
+  splitJobInterval,
 } from "./jobsSummary.js";
-export type { JobsSummaryTile } from "./jobsSummary.js";
+export type { JobIntervalUnit, JobsSummaryTile } from "./jobsSummary.js";
 export {
   JOBS_POLL_MS,
   PROVIDER_QUOTA_NOTE,

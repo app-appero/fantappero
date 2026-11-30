@@ -2,7 +2,14 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { SystemJob } from "./admin.ts";
 import { COACH_TYPE_OPTIONS, NO_COACH_FILTERS, hasCoachFilters } from "./coachDirectoryFilters.ts";
-import { formatTimeUntil, jobsSummaryTiles, nextJobToRun } from "./jobsSummary.ts";
+import {
+  formatJobIntervalBound,
+  formatTimeUntil,
+  jobIntervalUnitLabel,
+  jobsSummaryTiles,
+  nextJobToRun,
+  splitJobInterval,
+} from "./jobsSummary.ts";
 import {
   CUSTOM_RAISE_LABEL,
   customRaiseAmount,
@@ -57,6 +64,37 @@ describe("riepilogo dei Job automatici (sito e app 1.5)", () => {
       { label: "Prossimo giro", value: "—", hint: "Nessun job attivo" },
     ]);
     assert.deepEqual(jobsSummaryTiles([], NOW), []);
+  });
+});
+
+describe("frequenza dei job: «1 ora», «1 giorno», non «1 ore» né «1 giorni» (QA 30/11)", () => {
+  it("la frequenza si scrive nell'unità più grande che la contiene in modo esatto", () => {
+    assert.deepEqual(splitJobInterval(60), { amount: 1, unit: "minutes" });
+    assert.deepEqual(splitJobInterval(5400), { amount: 90, unit: "minutes" });
+    assert.deepEqual(splitJobInterval(3600), { amount: 1, unit: "hours" });
+    assert.deepEqual(splitJobInterval(7200), { amount: 2, unit: "hours" });
+    assert.deepEqual(splitJobInterval(86400), { amount: 1, unit: "days" });
+    assert.deepEqual(splitJobInterval(604800), { amount: 7, unit: "days" });
+  });
+
+  it("il nome dell'unità va al singolare solo con 1", () => {
+    assert.equal(jobIntervalUnitLabel("minutes", 1), "minuto");
+    assert.equal(jobIntervalUnitLabel("hours", 1), "ora");
+    assert.equal(jobIntervalUnitLabel("days", 1), "giorno");
+    for (const amount of [0, 2, 7, 1.5, Number.NaN]) {
+      assert.equal(jobIntervalUnitLabel("minutes", amount), "minuti");
+      assert.equal(jobIntervalUnitLabel("hours", amount), "ore");
+      assert.equal(jobIntervalUnitLabel("days", amount), "giorni");
+    }
+  });
+
+  it("la frequenza minima e massima ammessa", () => {
+    assert.equal(formatJobIntervalBound(60), "1 minuto");
+    assert.equal(formatJobIntervalBound(300), "5 minuti");
+    assert.equal(formatJobIntervalBound(3600), "1 ora");
+    assert.equal(formatJobIntervalBound(14400), "4 ore");
+    assert.equal(formatJobIntervalBound(86400), "1 giorno");
+    assert.equal(formatJobIntervalBound(604800), "7 giorni");
   });
 });
 

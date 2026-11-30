@@ -4,6 +4,7 @@ import {
   JOBS_POLL_MS,
   RUN_ALL_LABEL,
   RUN_JOB_LABEL,
+  jobIntervalUnitLabel,
   jobLastRunLabel,
   jobRunConfirmation,
   jobRunOutcome,
@@ -35,11 +36,7 @@ const UNIT_SECONDS: Record<IntervalUnit, number> = {
   days: 86400,
 };
 
-const UNIT_LABEL: Record<IntervalUnit, string> = {
-  minutes: "minuti",
-  hours: "ore",
-  days: "giorni",
-};
+const UNITS: IntervalUnit[] = ["minutes", "hours", "days"];
 
 function formatDateTime(value: string | null): string {
   if (!value) {
@@ -405,7 +402,7 @@ export function AdminJobsScreen() {
                     testID={`admin-job-amount-${job.key}`}
                   />
                   <View style={styles.rowActions}>
-                    {(Object.keys(UNIT_LABEL) as IntervalUnit[]).map((unit) => (
+                    {UNITS.map((unit) => (
                       <Pressable
                         key={unit}
                         style={draft.unit === unit ? styles.button : styles.secondaryButton}
@@ -415,7 +412,7 @@ export function AdminJobsScreen() {
                         }
                       >
                         <Text style={draft.unit === unit ? styles.buttonLabel : styles.secondaryButtonLabel}>
-                          {UNIT_LABEL[unit]}
+                          {jobIntervalUnitLabel(unit, Number(draft.amount))}
                         </Text>
                       </Pressable>
                     ))}
