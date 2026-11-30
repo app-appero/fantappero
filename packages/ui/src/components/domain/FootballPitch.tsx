@@ -1,8 +1,9 @@
 import type { MatchBadge, PitchPosition } from "@fantappero/contracts";
 import { firstGrapheme } from "@fantappero/contracts";
-import { type HTMLAttributes } from "react";
+import { type CSSProperties, type HTMLAttributes } from "react";
 import { classNames } from "../../utils/classNames.js";
 import { EventBadges } from "./EventBadges.js";
+import { pitchSlotWidths } from "./pitchSlots.js";
 import { RoleBadge } from "./RoleBadge.js";
 
 export type PitchPlayer = {
@@ -45,14 +46,30 @@ export type FootballPitchProps = HTMLAttributes<HTMLDivElement> & {
   onAthletePress?: (athleteId: string) => void;
 };
 
-function abbreviateName(name: string): string {
+/** `"Kevin De Bruyne"` → iniziali `"K. D. "` e cognome `"Bruyne"` (un solo nome: niente iniziali). */
+function splitName(name: string): { initials: string; surname: string } {
   const parts = name.trim().split(/\s+/);
   if (parts.length <= 1) {
-    return name;
+    return { initials: "", surname: name };
   }
   const last = parts[parts.length - 1] ?? name;
   const initials = parts.slice(0, -1).map((part) => `${firstGrapheme(part)}.`);
-  return `${initials.join(" ")} ${last}`;
+  return { initials: `${initials.join(" ")} `, surname: last };
+}
+
+/**
+ * Nome sotto il pallino. Il testo intero (con le iniziali) è nel DOM; su uno slot stretto il CSS
+ * toglie le iniziali (`.fa-pitch-player__initials`) per far stare il cognome, e in ogni caso mette i
+ * puntini invece di uscire dal campo. Il nome per esteso è nel `title` (e nel nome accessibile del pulsante).
+ */
+function PlayerName({ name }: { name: string }) {
+  const { initials, surname } = splitName(name);
+  return (
+    <span className="fa-pitch-player__name" title={name}>
+      {initials ? <span className="fa-pitch-player__initials">{initials}</span> : null}
+      {surname}
+    </span>
+  );
 }
 
 function PlayerScore({ player, above }: { player: PitchPlayer; above?: boolean }) {
@@ -101,7 +118,7 @@ function PlayerPillBody({ player }: { player: PitchPlayer }) {
       <>
         {card}
         <div className="fa-pitch-player__gkside">
-          <span className="fa-pitch-player__name">{abbreviateName(player.name)}</span>
+          <PlayerName name={player.name} />
           {player.lockCountdown ? <span className="fa-pitch-player__lock">{player.lockCountdown}</span> : null}
           <PlayerScore player={player} />
           <div className="fa-pitch-player__badges fa-pitch-player__badges--side">
@@ -117,7 +134,7 @@ function PlayerPillBody({ player }: { player: PitchPlayer }) {
         <EventBadges badges={player.badges ?? []} size={12} />
       </div>
       {card}
-      <span className="fa-pitch-player__name">{abbreviateName(player.name)}</span>
+      <PlayerName name={player.name} />
       {player.lockCountdown ? (
         <span className="fa-pitch-player__lock">{player.lockCountdown}</span>
       ) : null}
@@ -188,6 +205,7 @@ export function FootballPitch({
   ...rest
 }: FootballPitchProps) {
   const positionById = new Map(positions.map((position) => [position.id, position]));
+  const widthById = pitchSlotWidths(positions);
   return (
     <div className={classNames("fa-pitch-wrap", className)} data-testid="football-pitch" {...rest}>
       <h3 className="fa-pitch-wrap__title">{title}</h3>
@@ -206,7 +224,15 @@ export function FootballPitch({
               key={player.id}
               role="listitem"
               className="fa-pitch__slot"
-              style={{ left: `${position.xPercent}%`, top: `${position.yPercent}%` }}
+              style={
+                {
+                  // Posizione del centro del pallino e spazio che ha a disposizione il nome: il CSS
+                  // tiene dentro il campo icone e nome (vedi `.fa-pitch__slot` in layout.css).
+                  "--fa-pitch-x": `${position.xPercent}%`,
+                  "--fa-pitch-y": `${position.yPercent}%`,
+                  "--fa-pitch-w": String(widthById.get(player.id) ?? 100),
+                } as CSSProperties
+              }
             >
               <PlayerPill player={player} onAthletePress={onAthletePress} />
             </div>

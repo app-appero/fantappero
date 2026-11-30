@@ -1085,6 +1085,15 @@ button.fa-app-header__league-action {
   position: relative;
   width: 100%;
   aspect-ratio: 3 / 4;
+  /* Misure che tengono dentro il campo ciò che sta intorno al pallino (30/11, Rosario: icone di
+     bonus e malus tagliate in alto, nomi lunghi tagliati ai lati). Il centro del pallino non sta mai
+     più in alto di `--fa-pitch-top-clear`: spazio per due righe di icone (e per il pallino) più un
+     margine. A destra e a sinistra ogni slot ha la larghezza `--fa-pitch-w` (% del campo, calcolata
+     da `pitchSlotWidths`) meno `--fa-pitch-edge-gap`: il nome ha i puntini invece di uscire. */
+  --fa-pitch-card: 2.5rem;
+  --fa-pitch-badge-line: 14px;
+  --fa-pitch-edge-gap: 4px;
+  --fa-pitch-top-clear: calc(var(--fa-pitch-card) / 2 + 2px + 2 * var(--fa-pitch-badge-line) + 2px + 6px);
   background:
     repeating-linear-gradient(180deg, var(--fa-color-field) 0, var(--fa-color-field) 12.5%, var(--fa-color-field-alt) 12.5%, var(--fa-color-field-alt) 25%);
   border: 1px solid rgba(255, 255, 255, 0.18);
@@ -1132,9 +1141,14 @@ button.fa-app-header__league-action {
   border-bottom: none;
 }
 
+/* Lo slot è ancorato al CENTRO DEL PALLINO (non al centro di tutta la pila): con voto, countdown o
+   icone la posizione del pallino non cambia, e le icone stanno sempre sopra di lui, dentro il campo. */
 .fa-pitch__slot {
   position: absolute;
-  transform: translate(-50%, -50%);
+  left: var(--fa-pitch-x, 50%);
+  top: max(var(--fa-pitch-y, 50%), var(--fa-pitch-top-clear, 0px));
+  width: calc(var(--fa-pitch-w, 100) * 1% - var(--fa-pitch-edge-gap, 4px));
+  transform: translate(-50%, calc(var(--fa-pitch-card, 2.5rem) / -2));
   display: flex;
   justify-content: center;
 }
@@ -1144,13 +1158,26 @@ button.fa-app-header__league-action {
   flex-direction: column;
   align-items: center;
   gap: 2px;
-  width: 5.8rem;
+  width: min(5.8rem, 100%);
 }
 
-.fa-pitch-player__badges {
-  min-height: 14px;
+/* Bonus e malus: sopra il pallino, fuori dal flusso, larghi come lo slot. Se non stanno su una riga
+   vanno a capo verso l'alto (mai verso il pallino). */
+.fa-pitch-player > .fa-pitch-player__badges {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(100% + 2px);
   display: flex;
-  align-items: center;
+  align-items: flex-end;
+  justify-content: center;
+}
+
+.fa-pitch-player__badges .fa-event-badges {
+  flex-wrap: wrap-reverse;
+  justify-content: center;
+  max-width: 100%;
+  gap: 2px 3px;
 }
 
 .fa-pitch-player__card {
@@ -1158,8 +1185,8 @@ button.fa-app-header__league-action {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 2.5rem;
-  height: 2.5rem;
+  width: var(--fa-pitch-card, 2.5rem);
+  height: var(--fa-pitch-card, 2.5rem);
   border-radius: 50%;
   background: #ffffff;
   border: 3px solid rgba(255, 255, 255, 0.9);
@@ -1203,12 +1230,12 @@ button.fa-app-header__league-action {
 }
 
 .fa-pitch-player__name {
-  font-size: 0.7rem;
+  font-size: var(--fa-text-xs);
   font-weight: 600;
   line-height: 1.2;
   color: #fff;
   text-align: center;
-  padding: 1px 8px;
+  padding: 1px 6px;
   border-radius: var(--fa-radius-pill);
   background: rgba(8, 12, 30, 0.78);
   white-space: nowrap;
@@ -1224,6 +1251,10 @@ button.fa-app-header__league-action {
   background: rgba(0, 0, 0, 0.45);
   border-radius: var(--fa-radius-sm);
   padding: 0 4px;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* Nessuna informazione dalla formazione probabile: alone neutro (27/11). Prima degli altri stati,
@@ -1403,6 +1434,9 @@ button.fa-app-header__league-action {
   border-radius: var(--fa-radius-pill);
   background: rgba(8, 12, 30, 0.82);
   white-space: nowrap;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /* ── Event badges ────────────────────────────────────────────────────── */
@@ -3041,9 +3075,45 @@ button.fa-app-header__league-action {
 }
 
 .fa-pitch-player__gkside .fa-pitch-player__name {
-  max-width: 7.5rem;
+  max-width: 100%;
 }
 
 .fa-pitch-player__badges--side {
   min-height: 0;
+  display: flex;
+  align-items: center;
+}
+
+.fa-pitch-player__badges--side .fa-event-badges {
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  max-width: 100%;
+  gap: 2px 3px;
+}
+
+/* Lo slot è un «contenitore» (la sua larghezza è quella calcolata da `pitchSlotWidths`, quindi non
+   dipende dal contenuto): così il CSS sa quanto spazio ha davvero il giocatore.
+   - Il testo del portiere sta a destra del pallino: non passa il bordo destro del campo (metà slot
+     meno la distanza del testo dal centro), nemmeno su un campo stretto; il tetto resta 7,5 rem.
+   - Dove lo slot è stretto (5 in riga, colonne laterali di un telefono) il nome perde le iniziali e
+     mostra il cognome, che con i puntini si legge meglio di «N. Ba…». Il nome intero è nel `title`.
+   I browser senza container query tengono il nome intero con i puntini, come prima. */
+@supports (width: 1cqw) {
+  .fa-pitch__slot {
+    container-type: inline-size;
+  }
+
+  .fa-pitch-player__gkside {
+    max-width: min(7.5rem, calc(50cqw - 2.2rem));
+  }
+}
+
+@container (max-width: 5.5rem) {
+  .fa-pitch-player__initials {
+    display: none;
+  }
+
+  .fa-pitch-player__name {
+    padding-inline: 3px;
+  }
 }
