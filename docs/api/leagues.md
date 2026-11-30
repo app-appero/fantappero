@@ -446,6 +446,57 @@ Tabelle: `league_calendars`, `league_calendar_slots`, `league_calendar_round_win
 (FK ai membership; le `fantasy_team` esistono da EP05-01 ma il calendario resta
 ancorato ai membership).
 
+### Mosse tattiche usate negli scontri (30/11/2026, release 1.5)
+
+Richiesta di Rosario: vedere quante mosse ha già usato ogni allenatore, nell'elenco degli
+scontri del turno (pagina Turni) e nello Scontro diretto. Una «mossa» è un cambio di
+formazione fatto dopo che alcuni calciatori sono già bloccati (modulo o scambi con calciatori
+bloccati), massimo `MAX_TACTICAL_MOVES = 3` per turno (`fantasy_lineups/rules.py`): si registra
+come riga di `tactical_moves` della formazione salvata (`lineup_submissions`, una sola per
+squadra e turno). Sono **campi nuovi e facoltativi** delle due letture `matchday:view`: l'app 1.4
+e le versioni vecchie li ignorano, nomi e forme esistenti non cambiano.
+
+| Lettura | Percorso JSON | Tipo | Significato |
+|---|---|---|---|
+| `GET /leagues/{league_id}/calendario/h2h` | `rounds[].matchups[].homeMovesUsed` | intero 0..3 o `null` | mosse usate dall'allenatore di casa |
+| | `rounds[].matchups[].awayMovesUsed` | intero 0..3 o `null` | mosse usate dall'allenatore ospite |
+| | `rounds[].matchups[].maxMoves` | intero (3) o `null` | massimo di mosse del turno (uguale per i due lati) |
+| `GET /leagues/{league_id}/calendario/scontri/{slot_id}` | `home.movesUsed`, `away.movesUsed` | intero 0..3 o `null` | mosse usate da quel lato |
+| | `home.maxMoves`, `away.maxMoves` | intero (3) o `null` | massimo di mosse del turno |
+
+Tipi condivisi: `H2HCalendarMatchup` e `H2HSideLineup` in `packages/contracts/src/leagues.ts`
+(`number | null`, facoltativi); tono e testi del badge in
+`packages/contracts/src/movesBadge.ts`.
+
+Quando i campi sono `null` (nessun badge):
+
+- scontro di **riposo** (`isBye`): tutti i campi `null`, anche se la squadra a riposo ha una formazione;
+- turno europeo **programmato** (non ancora aperto) o **saltato**, o giornata senza turno
+  abbinato: `null` per tutti gli scontri della giornata;
+- lato **senza squadra fantasy** (iscritto senza `fantasy_team`): `null` solo per quel lato,
+  l'altro conserva il suo valore.
+
+Quando c'è il numero (turno `open` o `locked`, anche concluso e omologato):
+
+- squadra senza formazione salvata, oppure con formazione automatica (IA, turno precedente,
+  bozza) mai rielaborata dall'allenatore: **0** (nessuna riga in `tactical_moves`);
+- altrimenti il numero di righe `tactical_moves` della formazione di quel turno (0..3).
+
+Il turno `open` mostra il badge anche prima della chiusura (tutti a 0): il blocco di un
+calciatore scatta prima dell'orario di chiusura del turno (margine di blocco della lega) e da
+quel momento una mossa può già essere registrata.
+
+**Permessi invariati:** stessi `matchday:view` e stesse regole di lega di prima; chi non è della
+lega riceve lo stesso rifiuto di prima e nel corpo non c'è traccia dei campi. Nessuna regola di
+privacy nuova: i valori sono visibili a tutti i membri che già vedono gli scontri.
+
+**Prestazioni:** `leagues/h2h_matchday_service.py::_moves_by_round` legge le mosse di **tutti** i
+turni del calendario con **una sola query** (`lineup_submissions` con `LEFT JOIN tactical_moves`,
+raggruppata per turno e squadra), quindi il numero di query non cresce né con gli scontri né con
+le giornate. Lo Scontro diretto usa la stessa funzione per il suo turno.
+
+Test: `backend/tests/integration/leagues/test_h2h_moves_used.py`.
+
 ## Directory fantallenatori e profilo storico (EP13-P06)
 
 Endpoint amministrativi (`league:admin`), entrambi **paginati** e

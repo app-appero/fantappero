@@ -664,6 +664,10 @@ export interface H2HCalendarMatchup {
   awayAvatarUrl?: string | null;
   /** True solo se una fixture reale di almeno un titolare dello scontro è in corso. */
   live?: boolean;
+  /** Mosse tattiche usate (assenti prima dell'inizio del turno e per i riposi). */
+  homeMovesUsed?: number | null;
+  awayMovesUsed?: number | null;
+  maxMoves?: number | null;
   result: H2HMatchupScore | null;
 }
 
@@ -752,6 +756,9 @@ export interface H2HSideLineup {
   fantasyGoals: number | null;
   starters: H2HPlayerScore[];
   bench: H2HPlayerScore[];
+  /** Mosse tattiche usate (assenti prima dell'inizio del turno). */
+  movesUsed?: number | null;
+  maxMoves?: number | null;
 }
 
 export interface H2HMatchupDetail {

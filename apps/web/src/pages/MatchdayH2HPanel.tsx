@@ -5,11 +5,13 @@ import {
   describeH2HResult,
   h2hResultAriaLabel,
   labelFantasyTurnStatus,
+  movesBadgeValue,
 } from "@fantappero/contracts";
 import {
   Badge,
   Button,
   MatchCard,
+  MovesBadge,
   Select,
   UiStatePanel,
 } from "@fantappero/ui";
@@ -87,6 +89,11 @@ function roundStatusHint(round: H2HCalendarRound): string {
   return "Giornata da disputare";
 }
 
+function movesBadgeFor(used: number | null | undefined, max: number | null | undefined) {
+  const value = movesBadgeValue(used, max);
+  return value ? <MovesBadge used={value.used} max={value.max} /> : undefined;
+}
+
 function MatchupRow({ matchup }: { matchup: H2HCalendarMatchup }) {
   const homeName =
     matchup.homeNickname?.trim() || matchup.homeDisplayName || matchup.homeTeamName || "Fantallenatore";
@@ -132,6 +139,8 @@ function MatchupRow({ matchup }: { matchup: H2HCalendarMatchup }) {
           awayTeam={awayName}
           homeAvatarUrl={homeAvatarUrl}
           awayAvatarUrl={awayAvatarUrl}
+          homeBadge={movesBadgeFor(matchup.homeMovesUsed, matchup.maxMoves)}
+          awayBadge={movesBadgeFor(matchup.awayMovesUsed, matchup.maxMoves)}
           kickoffLabel={computedAtLabel(matchup.result?.computedAt)}
           status={status}
           statusLabel={statusLabel}
