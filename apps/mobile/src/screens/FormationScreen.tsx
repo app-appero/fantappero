@@ -12,6 +12,7 @@ import {
   BENCH_ACTIVE_SIZE,
   MAX_AUTOMATIC_SUBSTITUTIONS,
   MAX_TACTICAL_MOVES,
+  blockedModuleCodes,
   blockingLineupSaveIssue,
   evaluateBenchOrderLock,
   evaluateLineup,
@@ -1128,15 +1129,16 @@ export function FormationScreen() {
   // Mosse finite: ogni altro cambio verrebbe rifiutato, quindi la formazione non si tocca più.
   const movesExhausted = Boolean(context.lineup) && movesUsed >= maxMoves;
   const editable = context.modificationAllowed && canEdit && !movesExhausted;
-  const blockedModules = new Set(
-    editable && lockedAthleteIds.length > 0
-      ? APPROVED_MODULES.filter(
-          (code) =>
-            code !== moduleCode &&
-            (displayStarters.every(Boolean) ? planForModule(code) === null : !lockedStartersFit(code)),
-        )
-      : [],
-  );
+  // Lucchetto sui moduli: se la formazione non è modificabile (tutto bloccato, mosse finite, modifica
+  // non consentita) su tutti quelli diversi dal modulo in uso; se è modificabile con alcuni titolari
+  // bloccati, solo su quelli non raggiungibili senza spostarli (Rosario, 30/11).
+  const blockedModules = blockedModuleCodes<FantasyModule>({
+    modules: APPROVED_MODULES,
+    current: moduleCode,
+    editable,
+    lockedCount: lockedAthleteIds.length,
+    isUnreachable: (code) => (displayStarters.every(Boolean) ? planForModule(code) === null : !lockedStartersFit(code)),
+  });
   const maxSubs = context.maxAutomaticSubstitutions ?? MAX_AUTOMATIC_SUBSTITUTIONS;
   // Panchina attiva: i primi 10 posti (1P·3D·3C·3A); oltre è tribuna. I cambi automatici restano `maxSubs`.
   const benchActive = context.benchActiveSize ?? BENCH_ACTIVE_SIZE;

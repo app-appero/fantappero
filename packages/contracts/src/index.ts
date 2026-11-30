@@ -476,6 +476,8 @@ export {
   withoutRoleQuotaExcess,
 } from "./fantasyLineups.js";
 
+export { blockedModuleCodes } from "./moduleLocks.js";
+
 export { countWithNoun, missingCount, missingStartersLabel, pendingInvitesA11yLabel } from "./plural.js";
 
 export {
