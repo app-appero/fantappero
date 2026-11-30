@@ -925,6 +925,13 @@ export {
   leagueBadgeUrl,
 } from "./playerAvatar.js";
 
+export {
+  MOVES_BADGE_HELP,
+  movesBadgeLabel,
+  movesBadgeTone,
+  movesBadgeValue,
+} from "./movesBadge.js";
+export type { MovesBadgeTone } from "./movesBadge.js";
 export { avatarInitial, avatarInitials, avatarLetters, firstGrapheme, leadingGraphemes } from "./initials.js";
 export type { AvatarInitialsOptions } from "./initials.js";
 

@@ -13,6 +13,7 @@ import {
   formatCountdown,
   playerVoteState,
   playerAvatarUrl,
+  movesBadgeValue,
   sideModuleLabel,
 } from "@fantappero/contracts";
 import { theme } from "@fantappero/ui/theme";
@@ -20,6 +21,7 @@ import { useEffect, useRef, useState, type ReactElement } from "react";
 import { Animated, Easing, Pressable, StyleSheet, Text, View } from "react-native";
 import { AthleteName } from "../../athletes/AthleteCard";
 import { TONE_COLOR, probableTone, type ProbableTone } from "../../screens/formation/FormationParts";
+import { MovesBadge } from "../MovesBadge";
 import { PlayerPhotoRing } from "../PlayerPhotoRing";
 import { EventBadges } from "./EventBadges";
 
@@ -301,6 +303,18 @@ function VersusCell({ player, dim, now }: { player: H2HPlayerScore | undefined; 
   );
 }
 
+/** Badge delle mosse usate di una squadra; assente se il turno non è iniziato. */
+export function SideMovesBadge({
+  side,
+  variant = "dots",
+}: {
+  side: H2HSideLineup;
+  variant?: "dots" | "text";
+}) {
+  const value = movesBadgeValue(side.movesUsed, side.maxMoves);
+  return value ? <MovesBadge used={value.used} max={value.max} variant={variant} /> : null;
+}
+
 function TeamHead({ side }: { side: H2HSideLineup }) {
   return (
     <View style={styles.head}>
@@ -309,6 +323,7 @@ function TeamHead({ side }: { side: H2HSideLineup }) {
           {side.teamName ?? side.displayName}
         </Text>
         <Text style={styles.headModule}>{sideModuleLabel(side) ?? ""}</Text>
+        <SideMovesBadge side={side} />
       </View>
       <Text style={styles.headScore}>{formatFantasyPoints(side.totalScore)}</Text>
     </View>

@@ -866,6 +866,15 @@ button.fa-app-header__league-action {
   gap: var(--fa-space-xs);
   font-weight: 600;
   text-align: center;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+/* Riga sotto avatar e nome (es. badge delle mosse usate). */
+.fa-match-card__team-extra {
+  flex: 0 0 100%;
+  display: flex;
+  justify-content: center;
 }
 
 .fa-match-card__team-logo {
