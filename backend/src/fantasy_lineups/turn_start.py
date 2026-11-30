@@ -9,7 +9,15 @@ soglia di ``market.round_freeze`` e di ``fantasy_lineups.departures``) ogni form
 2. copre i posti vuoti tra i titolari: entra il primo della panchina attiva con il ruolo del
    posto, e il suo posto in panchina lo prende il primo della tribuna con lo stesso ruolo;
    senza nessuno in panchina entra direttamente il primo della tribuna; senza nessuno di quel
-   ruolo il posto resta vuoto (``rules.fill_lineup_holes_at_turn_start``).
+   ruolo il posto resta vuoto (``rules.fill_lineup_holes_at_turn_start``);
+3. solo per le formazioni che ha schierato il sistema (bozza o copia del turno precedente,
+   ``fallback_service``) e che nessuno ha salvato dopo (revisione 1): sostituisce i titolari
+   squalificati con il primo della panchina dello stesso ruolo che può giocare, e lo squalificato
+   prende il suo posto in panchina (``rules.replace_suspended_starters``, decisione di Rosario del
+   30/11). Le formazioni salvate dal fantallenatore non si toccano. Senza un sostituto lo
+   squalificato resta titolare e lo si segnala una volta sola. La stessa sostituzione la fa
+   ``fallback_service`` quando crea la formazione (anche a fine turno, quando questa regola non
+   vale più perché il turno è già calcolato): ``record_suspended_swaps``.
 
 Come la pulizia all'uscita è una regola di sistema, non una scelta del fantallenatore: nessuna
 nuova revisione, ``submitted_at`` invariato, nessuna mossa tattica. Per ogni formazione cambiata
@@ -42,6 +50,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
+from typing import Any
 from uuid import UUID
 
 from sqlalchemy import or_, select
@@ -55,7 +64,12 @@ from database.enums import (
     LineupAutoResolutionSource,
     LineupSlotKind,
 )
-from fantasy_lineups.availability import no_vote_reasons, probable_hints
+from fantasy_lineups.availability import (
+    SuspensionAvailability,
+    no_vote_reasons,
+    probable_hints,
+    suspension_availability,
+)
 from fantasy_lineups.departures import (
     DEPARTURE_AUDIT_SOURCE,
     lock_margin_minutes,
@@ -69,12 +83,15 @@ from fantasy_lineups.rules import (
     TURN_START_FROM_BENCH,
     TURN_START_FROM_TRIBUNA,
     LineupPlayerRef,
+    SuspendedStarterSwap,
+    SuspendedSwapLineup,
     TurnStartHoleFill,
     bench_active_role_shortfall,
     fill_lineup_holes_at_turn_start,
     fill_starter_holes,
     is_athlete_kickoff_locked,
     join_names,
+    replace_suspended_starters,
     restore_bench_active_roles,
     turn_start_role_label,
 )
@@ -100,6 +117,20 @@ TURN_START_SWEEP_HORIZON = timedelta(days=3)
 #: Posizioni di appoggio per riordinare senza violare l'unicità
 #: ``(submission_id, slot_kind, sort_order)`` durante gli UPDATE (come ``departures``).
 _SORT_ORDER_PARKING = 20_000
+#: Le formazioni schierate dal sistema su cui vale la sostituzione degli squalificati.
+SUSPENDED_SWAP_SOURCES = (
+    LineupAutoResolutionSource.DRAFT,
+    LineupAutoResolutionSource.PREVIOUS_ROUND,
+)
+
+
+def suspended_swap_applies(source: LineupAutoResolutionSource | None, revision: int) -> bool:
+    """La formazione l'ha schierata il sistema e nessuno l'ha salvata dopo.
+
+    Un salvataggio del fantallenatore su una formazione automatica ne alza la revisione (e non
+    azzera ``auto_resolution_source``): da lì in poi la formazione è sua e resta com'è.
+    """
+    return source in SUSPENDED_SWAP_SOURCES and revision == 1
 
 
 @dataclass(frozen=True)
@@ -111,6 +142,8 @@ class TurnStartTeamChange:
     removed_athlete_ids: tuple[UUID, ...]
     #: I posti vuoti tra i titolari e come sono stati coperti.
     fills: tuple[TurnStartHoleFill, ...]
+    #: I titolari squalificati sostituiti con la panchina (solo formazioni del sistema).
+    suspended_swaps: tuple[SuspendedStarterSwap, ...] = ()
 
 
 @dataclass
@@ -184,7 +217,12 @@ def settle_lineups_at_turn_start(
     league = session.get(League, fantasy_round.league_id)
     if league is None:
         return result
-    query = select(LineupSubmission.id, LineupSubmission.fantasy_team_id).where(
+    query = select(
+        LineupSubmission.id,
+        LineupSubmission.fantasy_team_id,
+        LineupSubmission.revision,
+        LineupSubmission.auto_resolution_source,
+    ).where(
         LineupSubmission.round_id == fantasy_round.id,
         or_(
             LineupSubmission.auto_resolution_source.is_(None),
@@ -196,7 +234,17 @@ def settle_lineups_at_turn_start(
             return result
         query = query.where(LineupSubmission.fantasy_team_id.in_(team_ids))
     rows = session.execute(query.order_by(LineupSubmission.fantasy_team_id)).all()
-    for submission_id, team_id in rows:
+    # Squalificati: solo per le formazioni del sistema, e i dati del turno si leggono una volta
+    # per tutte (il giro del job passa ogni minuto fino al primo calcolo).
+    swappable = {
+        submission_id
+        for submission_id, _team, revision, source in rows
+        if suspended_swap_applies(source, revision)
+    }
+    suspension = (
+        _suspension_availability(session, league, fantasy_round, swappable) if swappable else None
+    )
+    for submission_id, team_id, _revision, _source in rows:
         result.teams_checked += 1
         change = _settle_submission(
             session,
@@ -205,6 +253,7 @@ def settle_lineups_at_turn_start(
             submission_id=submission_id,
             team_id=team_id,
             now=moment,
+            suspension=suspension if submission_id in swappable else None,
         )
         if change is not None:
             result.changes.append(change)
@@ -375,6 +424,27 @@ def turn_start_messages(details: dict) -> list[str]:
                 f"{opening} {what} è rimasto vuoto: "
                 f"in rosa non c'è nessun altro {label} da schierare."
             )
+    for item in details.get("suspended") or ():
+        if not isinstance(item, dict):
+            continue
+        out = item.get("athleteName") or "un titolare squalificato"
+        entered = item.get("substituteName") or "un calciatore della panchina"
+        messages.append(
+            f"{opening} {entered} è entrato al posto di {out} (squalificato), che va in panchina."
+        )
+    for item in details.get("suspendedNoSubstitute") or ():
+        if not isinstance(item, dict):
+            continue
+        try:
+            role = FantasyRole(item["role"]) if item.get("role") else None
+        except ValueError:
+            role = None
+        who = f"nessun {turn_start_role_label(role)}" if role is not None else "nessuno"
+        name = item.get("athleteName") or "Un titolare"
+        messages.append(
+            f"{opening} {name} è squalificato e resta titolare: "
+            f"in panchina non c'è {who} che possa prendere il suo posto."
+        )
     cited = {
         str(fill.get("leftById"))
         for fill in details.get("fills") or ()
@@ -417,6 +487,7 @@ def _settle_submission(
     submission_id: UUID,
     team_id: UUID,
     now: datetime,
+    suspension: SuspensionAvailability | None = None,
 ) -> TurnStartTeamChange | None:
     # Prima una lettura senza blocco: quasi sempre non c'è niente da fare. Se c'è, la formazione
     # si rilegge sotto lo stesso blocco del salvataggio e della pulizia all'uscita, così chi
@@ -473,7 +544,16 @@ def _settle_submission(
                 unavailable_athlete_ids={athlete_id for athlete_id, excess in roster if excess},
             )
         )
-        if not departed and not has_hole and not bench_short:
+        # Squalificati: solo se la formazione è ancora quella del sistema (riletta sotto blocco:
+        # se nel frattempo il fantallenatore l'ha salvata, la revisione è cambiata).
+        suspended_now = (
+            suspension.suspended
+            if suspension is not None
+            and suspended_swap_applies(submission.auto_resolution_source, submission.revision)
+            else frozenset()
+        )
+        has_suspended_starter = any(ref.athlete_id in suspended_now for _, ref in starters)
+        if not departed and not has_hole and not bench_short and not has_suspended_starter:
             return None
 
     roster_ids = [athlete_id for athlete_id, _ in roster]
@@ -517,6 +597,28 @@ def _settle_submission(
         outside=outside,
         unavailable_ids=unavailable,
     )
+    # Titolari squalificati (solo formazioni del sistema): entra il primo della panchina dello
+    # stesso ruolo che può giocare e lo squalificato prende il suo posto in panchina. Dopo i
+    # posti vuoti: chi è uscito dalla rosa non è più titolare e la regola di sopra vince.
+    swap = replace_suspended_starters(
+        starters=outcome.starters,
+        bench=outcome.bench,
+        suspended_ids=suspended_now,
+        unavailable_ids=(
+            {*unavailable, *suspension.unavailable} if suspension is not None else unavailable
+        ),
+    )
+    # Senza sostituto lo squalificato resta titolare: lo si segnala una volta sola.
+    reported = (
+        _reported_without_substitute(
+            session, league_id=league.id, round_id=fantasy_round.id, team_id=team_id
+        )
+        if swap.without_substitute
+        else set()
+    )
+    without_substitute = tuple(
+        item for item in swap.without_substitute if str(item.suspended_athlete_id) not in reported
+    )
     # La quota per ruolo dei primi 10: chi è uscito ha fatto scalare la panchina, o un
     # panchinaro entrato tra i titolari non aveva nessuno dello stesso ruolo in tribuna. Sale il
     # primo della tribuna con il ruolo che manca; chi ha la partita già iniziata non si sposta
@@ -534,7 +636,7 @@ def _settle_submission(
         )
     }
     repair = restore_bench_active_roles(
-        outcome.bench,
+        swap.bench,
         locked_athlete_ids=locked,
         unavailable_athlete_ids={
             *(athlete_id for athlete_id, excess in roster if excess),
@@ -545,7 +647,8 @@ def _settle_submission(
         unfieldable_athlete_ids=set(reasons),
         overtake_locked_in_tribuna=True,
     )
-    if not departed and not outcome.changed and not repair.changed:
+    rows_changed = bool(departed) or outcome.changed or repair.changed or swap.changed
+    if not rows_changed and not without_substitute:
         # Un posto vuoto (o un ruolo nei primi 10) che nessuno può coprire: niente da scrivere.
         return None
 
@@ -567,13 +670,16 @@ def _settle_submission(
         )
     ]
     module, revision = submission.module.value, submission.revision
-    _write_rows(session, submission, starters=outcome.starters, bench=repair.bench)
+    if rows_changed:
+        _write_rows(session, submission, starters=swap.starters, bench=repair.bench)
 
     involved = {
         *departed_ids,
         *(item.starter_athlete_id for item in outcome.fills if item.starter_athlete_id),
         *(item.bench_athlete_id for item in outcome.fills if item.bench_athlete_id),
         *(athlete_id for move in repair.moves for athlete_id in move),
+        *(item.suspended_athlete_id for item in (*swap.replaced, *without_substitute)),
+        *(item.substitute_athlete_id for item in swap.replaced if item.substitute_athlete_id),
     }
     left_by = _left_by(
         session,
@@ -611,43 +717,48 @@ def _settle_submission(
                 "benchFromSortOrder": item.bench_from_position,
             }
         )
-    session.add(
-        LeagueAuditEvent(
-            league_id=league.id,
-            # Regola di sistema, non una scelta: come la pulizia all'uscita senza autore, l'evento
-            # va al proprietario della squadra; ``source`` dice che l'ha fatto il sistema.
-            actor_id=team_owner_id(session, team_id),
-            action=LeagueAuditAction.FANTASY_LINEUP_SAVED,
-            correlation_id=get_correlation_id(),
-            details={
-                "source": TURN_START_AUDIT_SOURCE,
-                "roundId": str(fantasy_round.id),
-                "roundNumber": fantasy_round.number,
-                "fantasyTeamId": str(team_id),
-                "appliedAt": now.isoformat(),
-                "module": module,
-                "revision": revision,
-                "tacticalMoveConsumed": False,
-                "removed": removed,
-                "fills": fills,
-                # Chi è salito dalla tribuna nei primi 10 per la quota per ruolo, e chi è sceso.
-                "benchRepair": [
-                    {
-                        "promotedId": str(promoted),
-                        "promotedName": names.get(promoted, ""),  # type: ignore[call-overload]
-                        "demotedId": str(demoted),
-                        "demotedName": names.get(demoted, ""),  # type: ignore[call-overload]
-                    }
-                    for promoted, demoted in repair.moves
-                ],
-            },
-        )
+    swapped, unreplaced = _suspended_swap_details(swap.replaced, without_substitute, names)
+    _add_turn_start_audit(
+        session,
+        league_id=league.id,
+        fantasy_round=fantasy_round,
+        team_id=team_id,
+        applied_at=now,
+        module=module,
+        revision=revision,
+        removed=removed,
+        fills=fills,
+        bench_repair=[
+            {
+                "promotedId": str(promoted),
+                "promotedName": names.get(promoted, ""),  # type: ignore[call-overload]
+                "demotedId": str(demoted),
+                "demotedName": names.get(demoted, ""),  # type: ignore[call-overload]
+            }
+            for promoted, demoted in repair.moves
+        ],
+        suspended=swapped,
+        suspended_without_substitute=unreplaced,
     )
     session.flush()
+    if swapped or unreplaced:
+        logger.info(
+            "fantasy_lineup_suspended_replaced",
+            extra={
+                "round_id": str(fantasy_round.id),
+                "fantasy_team_id": str(team_id),
+                "replaced": len(swapped),
+                "without_substitute": len(unreplaced),
+            },
+        )
+    if not rows_changed:
+        # Solo l'avviso «nessun sostituto»: la formazione non è cambiata.
+        return None
     return TurnStartTeamChange(
         fantasy_team_id=team_id,
         removed_athlete_ids=departed_ids,
         fills=outcome.fills,
+        suspended_swaps=swap.replaced,
     )
 
 
@@ -751,6 +862,196 @@ def _left_by(
     return found
 
 
+def _suspension_availability(
+    session: Session,
+    league: League,
+    fantasy_round: FantasyRound,
+    submission_ids: set[UUID],
+) -> SuspensionAvailability | None:
+    """Squalificati e indisponibili tra i calciatori delle formazioni date; ``None`` se nessuno."""
+    athlete_ids = list(
+        session.scalars(
+            select(LineupPlayer.athlete_id)
+            .where(LineupPlayer.submission_id.in_(submission_ids))
+            .distinct()
+        ).all()
+    )
+    availability = suspension_availability(
+        session,
+        round_id=fantasy_round.id,
+        season_year=league.season_year,
+        athlete_ids=athlete_ids,
+    )
+    return availability if availability.suspended else None
+
+
+def _reported_without_substitute(
+    session: Session, *, league_id: UUID, round_id: UUID, team_id: UUID
+) -> set[str]:
+    """Gli squalificati senza sostituto già segnalati per questa squadra in questo turno.
+
+    L'avviso «nessun sostituto» si scrive una volta sola: il job passa ogni minuto e la
+    formazione, senza un sostituto, non cambia.
+    """
+    rows = session.scalars(
+        select(LeagueAuditEvent.details).where(
+            LeagueAuditEvent.league_id == league_id,
+            LeagueAuditEvent.action == LeagueAuditAction.FANTASY_LINEUP_SAVED,
+            LeagueAuditEvent.details.contains(
+                {
+                    "source": TURN_START_AUDIT_SOURCE,
+                    "roundId": str(round_id),
+                    "fantasyTeamId": str(team_id),
+                }
+            ),
+        )
+    ).all()
+    return {
+        str(item.get("athleteId"))
+        for details in rows
+        if isinstance(details, dict)
+        for item in details.get("suspendedNoSubstitute") or ()
+        if isinstance(item, dict)
+    }
+
+
+def _suspended_swap_details(
+    replaced: tuple[SuspendedStarterSwap, ...],
+    without_substitute: tuple[SuspendedStarterSwap, ...],
+    names: dict[UUID, str],
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """I titolari squalificati come vanno nell'audit: chi è entrato e chi non ha un sostituto."""
+
+    def name(athlete_id: object) -> str:
+        return names.get(athlete_id, "") if isinstance(athlete_id, UUID) else ""
+
+    swapped = [
+        {
+            "athleteId": str(item.suspended_athlete_id),
+            "athleteName": name(item.suspended_athlete_id),
+            "role": item.role.value if item.role is not None else None,
+            "starterSortOrder": item.starter_position,
+            "substituteId": str(item.substitute_athlete_id),
+            "substituteName": name(item.substitute_athlete_id),
+            "benchSortOrder": item.bench_position,
+        }
+        for item in replaced
+    ]
+    unreplaced = [
+        {
+            "athleteId": str(item.suspended_athlete_id),
+            "athleteName": name(item.suspended_athlete_id),
+            "role": item.role.value if item.role is not None else None,
+            "starterSortOrder": item.starter_position,
+        }
+        for item in without_substitute
+    ]
+    return swapped, unreplaced
+
+
+def record_suspended_swaps(
+    session: Session,
+    *,
+    league_id: UUID,
+    fantasy_round: FantasyRound,
+    team_id: UUID,
+    module: str,
+    revision: int,
+    swap: SuspendedSwapLineup,
+    submitted_at: datetime,
+) -> None:
+    """Traccia e avviso per i titolari squalificati sostituiti da ``fallback_service``.
+
+    Lo stesso evento di audit della regola di inizio turno (``turn_start_autofill``): GET
+    formazione ne ricava l'avviso «All'inizio del turno … è entrato al posto di … (squalificato)»
+    finché il fantallenatore non salva di nuovo. L'istante dell'avviso deve venire dopo
+    ``submitted_at`` della formazione appena creata, o l'avviso non comparirebbe mai.
+    """
+    if not swap.swaps:
+        return
+    reported = (
+        _reported_without_substitute(
+            session, league_id=league_id, round_id=fantasy_round.id, team_id=team_id
+        )
+        if swap.without_substitute
+        else set()
+    )
+    without = tuple(
+        item for item in swap.without_substitute if str(item.suspended_athlete_id) not in reported
+    )
+    if not swap.replaced and not without:
+        return
+    involved: set[object] = {item.suspended_athlete_id for item in swap.swaps}
+    involved |= {item.substitute_athlete_id for item in swap.replaced if item.substitute_athlete_id}
+    names = _athlete_names(session, involved)
+    swapped, unreplaced = _suspended_swap_details(swap.replaced, without, names)
+    _add_turn_start_audit(
+        session,
+        league_id=league_id,
+        fantasy_round=fantasy_round,
+        team_id=team_id,
+        applied_at=max(datetime.now(UTC), ensure_utc(submitted_at) + timedelta(microseconds=1)),
+        module=module,
+        revision=revision,
+        suspended=swapped,
+        suspended_without_substitute=unreplaced,
+    )
+    logger.info(
+        "fantasy_lineup_suspended_replaced",
+        extra={
+            "round_id": str(fantasy_round.id),
+            "fantasy_team_id": str(team_id),
+            "replaced": len(swapped),
+            "without_substitute": len(unreplaced),
+        },
+    )
+
+
+def _add_turn_start_audit(
+    session: Session,
+    *,
+    league_id: UUID,
+    fantasy_round: FantasyRound,
+    team_id: UUID,
+    applied_at: datetime,
+    module: str,
+    revision: int,
+    removed: list[dict[str, Any]] | None = None,
+    fills: list[dict[str, Any]] | None = None,
+    bench_repair: list[dict[str, Any]] | None = None,
+    suspended: list[dict[str, Any]] | None = None,
+    suspended_without_substitute: list[dict[str, Any]] | None = None,
+) -> None:
+    session.add(
+        LeagueAuditEvent(
+            league_id=league_id,
+            # Regola di sistema, non una scelta: come la pulizia all'uscita senza autore, l'evento
+            # va al proprietario della squadra; ``source`` dice che l'ha fatto il sistema.
+            actor_id=team_owner_id(session, team_id),
+            action=LeagueAuditAction.FANTASY_LINEUP_SAVED,
+            correlation_id=get_correlation_id(),
+            details={
+                "source": TURN_START_AUDIT_SOURCE,
+                "roundId": str(fantasy_round.id),
+                "roundNumber": fantasy_round.number,
+                "fantasyTeamId": str(team_id),
+                "appliedAt": applied_at.isoformat(),
+                "module": module,
+                "revision": revision,
+                "tacticalMoveConsumed": False,
+                "removed": removed or [],
+                "fills": fills or [],
+                # Chi è salito dalla tribuna nei primi 10 per la quota per ruolo, e chi è sceso.
+                "benchRepair": bench_repair or [],
+                # I titolari squalificati: chi è entrato al loro posto (e dove va lo squalificato
+                # in panchina), e chi è rimasto titolare perché non c'era un sostituto.
+                "suspended": suspended or [],
+                "suspendedNoSubstitute": suspended_without_substitute or [],
+            },
+        )
+    )
+
+
 def _athlete_names(session: Session, athlete_ids: set[object]) -> dict[UUID, str]:
     ids = [item for item in athlete_ids if isinstance(item, UUID)]
     if not ids:
@@ -764,14 +1065,17 @@ def _athlete_names(session: Session, athlete_ids: set[object]) -> dict[UUID, str
 
 
 __all__ = [
+    "SUSPENDED_SWAP_SOURCES",
     "TURN_START_AUDIT_SOURCE",
     "TURN_START_SWEEP_HORIZON",
     "TurnStartNotice",
     "TurnStartResult",
     "TurnStartTeamChange",
+    "record_suspended_swaps",
     "round_already_scored",
     "settle_lineups_at_turn_start",
     "settle_started_turns",
+    "suspended_swap_applies",
     "turn_start_due",
     "turn_start_messages",
     "turn_start_notices",
