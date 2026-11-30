@@ -11,6 +11,7 @@ import {
   fantasyBadgesFromBonusMalus,
   substitutionBadges,
   playerVoteState,
+  showsProbableHalo,
   cleanDisplayName,
   formatFantasyGoals,
   formatFantasyPoints,
@@ -53,7 +54,8 @@ function toFantasyPitchPlayers(players: readonly H2HPlayerScore[], now: number) 
     // il countdown al calcio d'inizio, come già succede nella panchina.
     scoreLabel: playerScoreLabel(player) ?? kickoffCountdown(player, now),
     photoUrl: playerAvatarUrl(player.athleteId, player.realTeamName),
-    probable: probableTone(player),
+    // L'alone delle formazioni probabili serve prima della partita: con voto, voto LIVE o S.V. non c'è più.
+    probable: showsProbableHalo(player) ? probableTone(player) : null,
     live: playerVoteState(player).live,
     voteKind: (() => {
       const kind = playerVoteState(player).kind;

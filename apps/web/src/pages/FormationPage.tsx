@@ -10,6 +10,7 @@ import type {
 import {
   APPROVED_MODULES,
   FAQ_HELP,
+  blockedModuleCodes,
   playerVoteState,
   BENCH_ACTIVE_SIZE,
   CLEAR_LINEUP_CANCEL_LABEL,
@@ -2061,16 +2062,16 @@ export function FormationPage() {
       });
   };
 
-  // Moduli non più raggiungibili senza spostare i bloccati: nel menu compaiono con il lucchetto.
-  const blockedModules = new Set<FantasyModule>(
-    canModify && lockedAthleteIds.length > 0
-      ? APPROVED_MODULES.filter(
-          (code) =>
-            code !== moduleCode &&
-            (displayStarters.every(Boolean) ? planForModule(code) === null : !lockedStartersFit(code)),
-        )
-      : [],
-  );
+  // Lucchetto sui moduli del menu: se la formazione non è modificabile (tutto bloccato, mosse finite,
+  // modifica non consentita) su tutti quelli diversi dal modulo in uso; se è modificabile con alcuni
+  // titolari bloccati, solo su quelli non raggiungibili senza spostarli (Rosario, 30/11).
+  const blockedModules = blockedModuleCodes<FantasyModule>({
+    modules: APPROVED_MODULES,
+    current: moduleCode,
+    editable: canModify,
+    lockedCount: lockedAthleteIds.length,
+    isUnreachable: (code) => (displayStarters.every(Boolean) ? planForModule(code) === null : !lockedStartersFit(code)),
+  });
 
   return (
     <PageContainer
