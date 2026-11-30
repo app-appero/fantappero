@@ -6,6 +6,11 @@ import { Pressable, Text, View } from "react-native";
 import { AppTextInput as TextInput } from "../components/AppTextInput";
 import { register as registerApi } from "../api/auth";
 import { AuthShell } from "../auth/AuthShell";
+import {
+  passwordAutofill,
+  registrationRequestBody,
+  validateEmailRegistration,
+} from "../auth/emailRegistration";
 import { useAuthOptions } from "../auth/useAuthOptions";
 import { useGoogleAuth } from "../auth/useGoogleAuth";
 import { UiStatePanel } from "../components/UiStatePanel";
@@ -19,7 +24,11 @@ import { authFormStyles as styles } from "./AuthScreen";
  */
 const SHOW_APPLE_SIGN_IN = false;
 
-/** Registrazione — allineata a web /accedi/registrati. */
+/**
+ * Registrazione — allineata a web /accedi/registrati. Dal 19/11 la schermata di accesso registra
+ * nella scheda «Registrati» e non porta più qui: la rotta `AuthRegister` resta registrata ma
+ * nessun tasto o link ci arriva (da togliere se non serve più).
+ */
 export function AuthRegisterScreen() {
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const [email, setEmail] = useState("");
@@ -48,21 +57,16 @@ export function AuthRegisterScreen() {
 
   async function onSubmit() {
     setError(null);
-    if (!email.trim() || !password || !displayName.trim()) {
-      setError("Compila tutti i campi obbligatori.");
-      return;
-    }
-    if (password !== confirmPassword) {
-      setError("Le password non coincidono.");
+    // Stessi controlli della scheda «Registrati» della schermata di accesso.
+    const fields = { displayName, email, password, confirmPassword };
+    const invalid = validateEmailRegistration(fields);
+    if (invalid) {
+      setError(invalid);
       return;
     }
     setSubmitting(true);
     try {
-      const response = await registerApi({
-        email: email.trim(),
-        password,
-        displayName: displayName.trim(),
-      });
+      const response = await registerApi(registrationRequestBody(fields));
       setSuccessMessage(response.message);
     } catch (submitError) {
       setError(getApiErrorMessage(submitError, "Registrazione non riuscita."));
@@ -144,6 +148,7 @@ export function AuthRegisterScreen() {
               value={password}
               onChangeText={setPassword}
               secureTextEntry
+              {...passwordAutofill("register")}
               placeholder="Almeno 8 caratteri"
               placeholderTextColor={styles.muted.color}
               style={styles.input}
@@ -155,6 +160,7 @@ export function AuthRegisterScreen() {
               value={confirmPassword}
               onChangeText={setConfirmPassword}
               secureTextEntry
+              {...passwordAutofill("register")}
               placeholder="Ripeti la password"
               placeholderTextColor={styles.muted.color}
               style={styles.input}
@@ -172,6 +178,18 @@ export function AuthRegisterScreen() {
             </Pressable>
               </>
             )}
+            {/* Sempre visibile, anche con la sola registrazione Google: come nel login. */}
+            <Pressable
+              accessibilityRole="link"
+              accessibilityLabel="Leggi l'informativa privacy"
+              onPress={() => navigation.navigate("Privacy")}
+              style={styles.centerLink}
+              testID="register-privacy-link"
+            >
+              <Text style={styles.muted}>
+                Registrandoti accetti l'<Text style={styles.linkStrong}>informativa privacy</Text>
+              </Text>
+            </Pressable>
             {googleOnly ? null : (
               <Pressable
                 accessibilityRole="button"

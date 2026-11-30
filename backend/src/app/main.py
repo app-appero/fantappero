@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import os
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -13,6 +14,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, PlainTextResponse
 from starlette.types import ASGIApp, Receive, Scope, Send
 
+from admin.app_version import admin_router as admin_app_version_router
+from admin.app_version import router as app_version_router
 from admin.jobs_router import router as admin_jobs_router
 from admin.router import router as admin_router
 from admin.turni_router import router as admin_turni_router
@@ -108,6 +111,8 @@ app.include_router(profile_router)
 app.include_router(admin_router)
 app.include_router(admin_turni_router)
 app.include_router(admin_jobs_router)
+app.include_router(admin_app_version_router)
+app.include_router(app_version_router)
 app.include_router(leagues_router)
 app.include_router(scoring_router)
 app.include_router(fantasy_teams_router)
@@ -153,9 +158,12 @@ class AvatarCacheControlMiddleware:
                 headers = [
                     (key, value)
                     for key, value in message.get("headers") or []
-                    if key.lower() != b"cache-control"
+                    if key.lower() not in (b"cache-control", b"x-content-type-options")
                 ]
                 headers.append((b"cache-control", b"no-cache"))
+                # Il browser non deve mai "indovinare" un tipo diverso da quello
+                # dichiarato (decisione 13, 18/11).
+                headers.append((b"x-content-type-options", b"nosniff"))
                 message = {**message, "headers": headers}
             await send(message)
 
@@ -165,10 +173,28 @@ class AvatarCacheControlMiddleware:
 app.add_middleware(AvatarCacheControlMiddleware)
 
 
+def _json_safe(value: object) -> object:
+    """NaN e Infinity non sono JSON valido: nel dettaglio dell'errore diventano testo."""
+    if isinstance(value, float) and not math.isfinite(value):
+        return str(value)
+    if isinstance(value, str):
+        # Surrogati UTF-16 isolati non sono codificabili in JSON/UTF-8: niente 500.
+        return value.encode("utf-8", "replace").decode("utf-8")
+    if isinstance(value, dict):
+        return {key: _json_safe(item) for key, item in value.items()}
+    if isinstance(value, list | tuple):
+        return [_json_safe(item) for item in value]
+    return value
+
+
 @app.exception_handler(RequestValidationError)
 def request_validation_error_handler(_request: object, exc: RequestValidationError) -> JSONResponse:
     """422 nel formato `{message, code}` degli altri errori, con `detail` per i client esistenti."""
-    errors = jsonable_encoder(exc.errors())
+    # Mai rimandare indietro i valori inviati (`input`): possono contenere la password.
+    errors = _json_safe(
+        jsonable_encoder([{k: v for k, v in e.items() if k != "input"} for e in exc.errors()])
+    )
+    assert isinstance(errors, list)
     first = errors[0] if errors else {}
     # Solo i nomi dei campi: le posizioni numeriche (es. "1") non dicono nulla.
     location = ".".join(

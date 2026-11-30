@@ -13,8 +13,14 @@ import type {
   AdminImpersonateResult,
   AdminLeagueTurnStatus,
   AdminListoneEntry,
+  AdminListoneProviderRolesRequest,
+  AdminListoneProviderRolesResult,
   AdminListoneRefreshJob,
   AdminListoneRefreshProgress,
+  AdminListoneRoleRestoreRequest,
+  AdminListoneRoleRestoreResult,
+  AdminMarketValueDetail,
+  AdminMarketValuesRefreshResult,
   AdminOverview,
   AdminResultRecoveryJob,
   AdminResultRecoveryProgress,
@@ -23,14 +29,20 @@ import type {
   AdminSeasonImportJob,
   AdminSeasonImportProgress,
   AdminSeasonImportResult,
+  AdminSeasonHistoryImportResponse,
+  AdminSeasonHistoryProgress,
   AdminTurniSyncResult,
   PredictedLineupSyncResult,
   SystemJob,
+  SystemJobRunAllResult,
+  SystemJobRunResult,
   SystemJobUpdate,
+  TurniBatch,
   AdminUser,
   PaginatedAdminLeagues,
   PaginatedAdminUsers,
 } from "@fantappero/contracts";
+import { pollTurniBatch } from "../admin/turniBatch";
 import { apiRequest } from "./client";
 
 /** Mobile port of `apps/web/src/api/admin.ts` — global operator panel (EP11-04a/b). */
@@ -48,6 +60,22 @@ export function updateSystemJob(
     accessToken,
     method: "PATCH",
     body,
+  });
+}
+
+/** «Esegui» su un job (1.5): lo manda al worker subito, anche se è spento. 409 se già in corso. */
+export function runSystemJob(accessToken: string, jobKey: string): Promise<SystemJobRunResult> {
+  return apiRequest<SystemJobRunResult>(`/admin/job/${encodeURIComponent(jobKey)}/esegui`, {
+    accessToken,
+    method: "POST",
+  });
+}
+
+/** «Esegui tutti» nei Job (1.5): lancia i job accesi, esito per job. */
+export function runAllSystemJobs(accessToken: string): Promise<SystemJobRunAllResult> {
+  return apiRequest<SystemJobRunAllResult>("/admin/job/esegui-tutti", {
+    accessToken,
+    method: "POST",
   });
 }
 
@@ -109,6 +137,11 @@ export function fetchAdminLeagues(
   return apiRequest<PaginatedAdminLeagues>(`/admin/leagues${qs ? `?${qs}` : ""}`, { accessToken });
 }
 
+/** Elimina una lega in qualsiasi stato; il backend avvisa i partecipanti (risposta 204). */
+export function deleteAdminLeague(accessToken: string, leagueId: string): Promise<void> {
+  return apiRequest<void>(`/admin/leagues/${leagueId}`, { accessToken, method: "DELETE" });
+}
+
 export function fetchAdminListone(
   accessToken: string,
   seasonYear: number,
@@ -120,11 +153,40 @@ export function fetchAdminListone(
 export function startAdminListoneRefresh(
   accessToken: string,
   seasonYear: number,
+  options: { updateRoles?: boolean } = {},
 ): Promise<AdminListoneRefreshJob> {
   const params = new URLSearchParams({ seasonYear: String(seasonYear) });
+  if (options.updateRoles) {
+    // Anche l'anteprima dei ruoli che cambierebbero; si applicano solo dopo la conferma.
+    params.set("updateRoles", "true");
+  }
   return apiRequest<AdminListoneRefreshJob>(`/admin/listone/aggiorna?${params}`, {
     accessToken,
     method: "POST",
+  });
+}
+
+/** «Aggiorna anche i ruoli dal fornitore»: anteprima (`dryRun`) o conferma dei nuovi ruoli. */
+export function updateAdminListoneRolesFromProvider(
+  accessToken: string,
+  body: AdminListoneProviderRolesRequest,
+): Promise<AdminListoneProviderRolesResult> {
+  return apiRequest<AdminListoneProviderRolesResult>("/admin/listone/ruoli-dal-fornitore", {
+    accessToken,
+    method: "POST",
+    body,
+  });
+}
+
+/** «Ripristina i ruoli cambiati da un aggiornamento»: anteprima (`dryRun`) o ripristino. */
+export function restoreAdminListoneRoles(
+  accessToken: string,
+  body: AdminListoneRoleRestoreRequest,
+): Promise<AdminListoneRoleRestoreResult> {
+  return apiRequest<AdminListoneRoleRestoreResult>("/admin/listone/ripristina-ruoli", {
+    accessToken,
+    method: "POST",
+    body,
   });
 }
 
@@ -144,6 +206,70 @@ export function fetchActiveAdminListoneRefresh(
   return apiRequest<AdminListoneRefreshProgress | null>(`/admin/listone/aggiorna`, {
     accessToken,
   });
+}
+
+// --- Storico stagioni dal fornitore, medie e Valore (1.3) -------------------------------------
+
+/** «Calcola chiamate»: conto delle chiamate, nessuna chiamata al fornitore (`dryRun`). */
+export function estimateSeasonHistoryImport(
+  accessToken: string,
+  seasonYear: number,
+): Promise<AdminSeasonHistoryImportResponse> {
+  return apiRequest<AdminSeasonHistoryImportResponse>("/admin/listone/storico", {
+    accessToken,
+    method: "POST",
+    body: { seasonYear, dryRun: true },
+  });
+}
+
+/** «Avvia import»: parte il job (o torna quello già in corso). */
+export function startSeasonHistoryImport(
+  accessToken: string,
+  seasonYear: number,
+): Promise<AdminSeasonHistoryImportResponse> {
+  return apiRequest<AdminSeasonHistoryImportResponse>("/admin/listone/storico", {
+    accessToken,
+    method: "POST",
+    body: { seasonYear, dryRun: false },
+  });
+}
+
+/** L'import in corso, anche se l'ha avviato un altro operatore; `null` se non ce n'è. */
+export function fetchActiveSeasonHistoryImport(
+  accessToken: string,
+): Promise<AdminSeasonHistoryProgress | null> {
+  return apiRequest<AdminSeasonHistoryProgress | null>("/admin/listone/storico", { accessToken });
+}
+
+export function fetchSeasonHistoryImportProgress(
+  accessToken: string,
+  jobId: string,
+): Promise<AdminSeasonHistoryProgress> {
+  return apiRequest<AdminSeasonHistoryProgress>(`/admin/listone/storico/${jobId}`, { accessToken });
+}
+
+/** «Ricalcola valori»: storico della stagione in corso, medie e Valore del listone. */
+export function refreshMarketValues(
+  accessToken: string,
+  seasonYear: number,
+): Promise<AdminMarketValuesRefreshResult> {
+  return apiRequest<AdminMarketValuesRefreshResult>("/admin/listone/valori/ricalcola", {
+    accessToken,
+    method: "POST",
+    body: { seasonYear },
+  });
+}
+
+/** «Dettaglio del Valore» (1.4): ogni passaggio del Valore di un calciatore, dall'ultimo ricalcolo. */
+export function fetchMarketValueDetail(
+  accessToken: string,
+  athleteId: string,
+  seasonYear: number,
+): Promise<AdminMarketValueDetail> {
+  return apiRequest<AdminMarketValueDetail>(
+    `/admin/listone/valori/${encodeURIComponent(athleteId)}?seasonYear=${seasonYear}`,
+    { accessToken },
+  );
 }
 
 // --- Pannello operatore: turni, calendario, formazioni IA (EP-turni-automazione/calcolo) ---
@@ -224,6 +350,40 @@ export async function syncCalendarForAllLeagues(
       setTimeout(resolve, pollIntervalMs);
     });
   }
+}
+
+/** «Esegui tutti» nei Turni (1.5): avvia il blocco di operazioni sul server (409 se già in corso). */
+export function startTurniBatch(accessToken: string): Promise<TurniBatch> {
+  return apiRequest<TurniBatch>("/admin/turni/esegui-tutti", {
+    accessToken,
+    method: "POST",
+  });
+}
+
+export function fetchTurniBatch(accessToken: string, batchId: string): Promise<TurniBatch> {
+  return apiRequest<TurniBatch>(`/admin/turni/esegui-tutti/${encodeURIComponent(batchId)}`, {
+    accessToken,
+  });
+}
+
+/**
+ * Avvia «Esegui tutti» nei Turni e rilegge l'avanzamento finché le operazioni non sono finite
+ * (bene o male): `onProgress` riceve ogni stato, il risultato è l'ultimo.
+ */
+export function runTurniBatch(
+  accessToken: string,
+  options?: {
+    onProgress?: (batch: TurniBatch) => void;
+    pollIntervalMs?: number;
+  },
+): Promise<TurniBatch> {
+  return pollTurniBatch(
+    {
+      start: () => startTurniBatch(accessToken),
+      fetch: (batchId) => fetchTurniBatch(accessToken, batchId),
+    },
+    options,
+  );
 }
 
 export function startSeasonImport(accessToken: string): Promise<AdminSeasonImportJob> {

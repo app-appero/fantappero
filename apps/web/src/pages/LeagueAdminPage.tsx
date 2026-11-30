@@ -16,12 +16,22 @@ import {
   Tabs,
   UiStatePanel,
 } from "@fantappero/ui";
-import { type FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  type ComponentProps,
+  type FormEvent,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { fetchLeagueAdminPanel, updateLeagueRules } from "../api/leagues";
 import { getApiErrorMessage, useAuth } from "../auth/AuthContext";
 import { ManagerDirectory } from "../components/ManagerDirectory";
 import { loadStoredSession } from "../auth/sessionStorage";
 import { NoLeagueSelectedPanel } from "../components/NoLeagueSelectedPanel";
+import { MarketGateBar } from "../market/MarketGateBar";
+import { MarketGateProvider, useMarketGate } from "../market/MarketGateContext";
 import { useLocation } from "../router/simpleRouter";
 import { parseWireframeStateFromSearch } from "../wireframes/useWireframeState";
 import { LeagueDeletePanel } from "./LeagueDeletePanel";
@@ -148,6 +158,14 @@ function buildPayloadFromRules(rules: LeagueRules): UpdateLeagueRulesRequest {
   };
 }
 
+/** Il conto degli iscritti con gli inviti nominativi in attesa dello stato del mercato (20/11). */
+function LeagueMembersPanelWithPendingInvites(
+  props: Omit<ComponentProps<typeof LeagueMembersPanel>, "pendingInviteCount">,
+) {
+  const { pendingInviteCount } = useMarketGate();
+  return <LeagueMembersPanel {...props} pendingInviteCount={pendingInviteCount} />;
+}
+
 /** Configurazione regolamento lega prima dell'avvio stagione (EP03-02). */
 export function LeagueAdminPage() {
   const { isDemoMode, activeLeagueId, activeLeague } = useAuth();
@@ -177,6 +195,13 @@ export function LeagueAdminPage() {
   const [saveSuccess, setSaveSuccess] = useState(false);
   const [saving, setSaving] = useState(false);
   const [membersReloadToken, setMembersReloadToken] = useState(0);
+  // Un invito nominativo inviato o annullato cambia gli inviti in attesa accanto al conto.
+  const [invitesReloadToken, setInvitesReloadToken] = useState(0);
+  const refreshAfterInvitesChange = useCallback(() => {
+    setInvitesReloadToken((current) => current + 1);
+  }, []);
+  // «Salva regolamento» può cambiare i partecipanti: il banner del mercato («(1/8)») va riletto.
+  const [rulesReloadToken, setRulesReloadToken] = useState(0);
   const [memberCount, setMemberCount] = useState<number | null>(null);
   const configurationSavedRef = useRef(configurationSaved);
   configurationSavedRef.current = configurationSaved;
@@ -366,6 +391,7 @@ export function LeagueAdminPage() {
         buildPayloadFromRules(rules),
       );
       setRules(saved);
+      setRulesReloadToken((current) => current + 1);
       setSaveSuccess(true);
       setConfigurationSaved(true);
       setSetupTab("invitati");
@@ -421,7 +447,10 @@ export function LeagueAdminPage() {
       ) : null}
 
       {!loading && !loadError && rules ? (
-        <>
+        // Lo stato del mercato serve all'interruttore e al conto degli iscritti (inviti in attesa
+        // compresi, Rosario 20/11): si rilegge quando cambiano iscritti, inviti nominativi o
+        // regolamento (numero di partecipanti, QA 24-25/11).
+        <MarketGateProvider reloadToken={membersReloadToken + invitesReloadToken + rulesReloadToken}>
           {lifecycle ? (
             <LeagueSeasonPanel
               leagueId={activeLeagueId}
@@ -432,15 +461,28 @@ export function LeagueAdminPage() {
             />
           ) : null}
 
+          {/* Interruttore «Mercato aperto»: a lega incompleta non si accende (decisione del 20/11). */}
+          <section
+            aria-label="Mercato"
+            style={{ marginTop: "1.5rem" }}
+            data-testid="league-admin-market"
+          >
+            <MarketGateBar />
+          </section>
+
           <section
             aria-labelledby="league-admin-next-title"
             style={{ marginTop: "1.5rem" }}
             data-testid="league-admin-setup"
           >
             <h2 id="league-admin-next-title">Prossime fasi</h2>
-            <p>
-              Prima salva la configurazione della lega, poi invita i fantallenatori.
-            </p>
+            {/* Solo finché la configurazione non è salvata: una lega avviata conta come
+                configurata anche senza un salvataggio del regolamento (Rosario 22/11). */}
+            {!configurationSaved ? (
+              <p data-testid="league-admin-save-first">
+                Prima salva la configurazione della lega, poi invita i fantallenatori.
+              </p>
+            ) : null}
 
             <Tabs
               value={setupTab}
@@ -703,11 +745,12 @@ export function LeagueAdminPage() {
                   />
                 ) : (
                   <>
-                    <LeagueMembersPanel
+                    <LeagueMembersPanelWithPendingInvites
                       leagueId={activeLeagueId}
                       isDemoMode={isDemoMode}
                       search={search}
                       participantCount={rules.participantCount}
+                      participantMin={rules.participantMin}
                       reloadToken={membersReloadToken}
                       onMembersLoaded={setMemberCount}
                       onMembersChanged={refreshAfterMembershipChange}
@@ -728,6 +771,7 @@ export function LeagueAdminPage() {
                       participantCount={rules.participantCount}
                       reloadToken={membersReloadToken}
                       onMembershipChanged={refreshAfterMembershipChange}
+                      onInvitesChanged={refreshAfterInvitesChange}
                     />
                   </>
                 )}
@@ -743,7 +787,7 @@ export function LeagueAdminPage() {
               isDemoMode={isDemoMode}
             />
           ) : null}
-        </>
+        </MarketGateProvider>
       ) : null}
     </PageContainer>
   );

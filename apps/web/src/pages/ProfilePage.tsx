@@ -1,11 +1,13 @@
 import { NotificationEventSettings } from "../notifications/NotificationEventSettings";
 import {
+  avatarInitials,
   DELETE_ACCOUNT_CONFIRMATION_PHRASE,
   PROFILE_LANGUAGE_OPTIONS,
   PROFILE_TIMEZONE_OPTIONS,
   type UserProfile,
 } from "@fantappero/contracts";
 import {
+  AvatarWithFallback,
   Breadcrumb,
   Button,
   Card,
@@ -132,6 +134,7 @@ export function ProfilePage() {
     demoProfile ? profileInviteAvailability(demoProfile) : true,
   );
   const [deleteConfirmPhrase, setDeleteConfirmPhrase] = useState("");
+  const [deletePassword, setDeletePassword] = useState("");
   const [privacyError, setPrivacyError] = useState<string | null>(null);
   const [privacySuccess, setPrivacySuccess] = useState<string | null>(null);
 
@@ -362,9 +365,11 @@ export function ProfilePage() {
     try {
       const result = await deleteAccount(stored.accessToken, {
         confirmPhrase: deleteConfirmPhrase.trim(),
+        ...(deletePassword ? { password: deletePassword } : {}),
       });
       setPrivacySuccess(result.message);
       setDeleteConfirmPhrase("");
+      setDeletePassword("");
       await logout();
     } catch (deleteError) {
       setPrivacyError(getApiErrorMessage(deleteError, "Eliminazione account non riuscita."));
@@ -438,19 +443,18 @@ export function ProfilePage() {
           <CardHeader title="Identità" />
           <CardBody>
             <div className="fa-profile-avatar">
-              {avatarSrc ? (
-                <img
-                  key={avatarSrc}
-                  src={avatarSrc}
-                  alt=""
-                  className="fa-profile-avatar__image"
-                  data-testid="profile-avatar-image"
-                />
-              ) : (
-                <div className="fa-profile-avatar__placeholder" data-testid="profile-avatar-placeholder">
-                  {profile.displayName.charAt(0).toUpperCase()}
-                </div>
-              )}
+              {/* Se la foto non si carica (es. 404) restano le iniziali, non un'immagine rotta;
+                  un avatar nuovo ha un indirizzo nuovo (`?v=`) e viene riprovato. */}
+              <AvatarWithFallback
+                src={avatarSrc}
+                className="fa-profile-avatar__image"
+                testId="profile-avatar-image"
+                fallback={
+                  <div className="fa-profile-avatar__placeholder" data-testid="profile-avatar-placeholder">
+                    {avatarInitials(profile.displayName)}
+                  </div>
+                }
+              />
               <div className="fa-profile-avatar__actions">
                 <label className="fa-button fa-button--secondary fa-button--sm">
                   {avatarUploading ? "Caricamento…" : "Carica avatar"}
@@ -624,6 +628,15 @@ export function ProfilePage() {
                 onChange={(event) => setDeleteConfirmPhrase(event.target.value)}
                 disabled={deleting || isDemoMode}
               />
+              <Input
+                label="Password (lascia vuoto se accedi solo con Google)"
+                name="deletePassword"
+                type="password"
+                autoComplete="current-password"
+                value={deletePassword}
+                onChange={(event) => setDeletePassword(event.target.value)}
+                disabled={deleting || isDemoMode}
+              />
               <Button
                 type="button"
                 variant="ghost"
@@ -734,6 +747,12 @@ export function NotFoundPage() {
         message="La pagina richiesta non esiste o è stata spostata."
         testId="not-found"
       />
+      {/* Fuori dalla shell non c'è il menu: dall'app sulla schermata Home (senza il tasto Indietro di Safari) è l'unica via d'uscita. */}
+      <p>
+        <Link to="/leghe" data-testid="not-found-home">
+          Torna alle tue leghe
+        </Link>
+      </p>
     </PageContainer>
   );
 }

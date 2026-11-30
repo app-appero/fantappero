@@ -2,6 +2,7 @@ import { RequireAuth } from "./auth/RequireAuth";
 import { RequireGlobalOperator, RequirePermissions } from "./auth/RequirePermissions";
 import { AdminLayout, AppLayout } from "./layout/AppLayout";
 import {
+  AdminAppVersionPage,
   AdminDashboardPage,
   AdminFeedbackPage,
   AdminLeaguesPage,
@@ -33,6 +34,7 @@ import {
   StandingsPage,
 } from "./pages/AppPages";
 import { DevShowcasePage } from "./pages/DevShowcasePage";
+import { FaqPage } from "./pages/FaqPage";
 import { FixtureDetailPage } from "./pages/FixtureDetailPage";
 import { PrivacyPage } from "./pages/PrivacyPage";
 import { WireframesHubPage } from "./pages/WireframesHubPage";
@@ -193,6 +195,7 @@ export function AppRoutes() {
     pathname === "/asta" ||
     pathname === "/asta-live" ||
     pathname === "/svincoli" ||
+    pathname === "/svincolati" ||
     pathname === "/mercato"
   ) {
     return (
@@ -229,6 +232,16 @@ export function AppRoutes() {
       <AppSection>
         <RequirePermissions required={["profile:view"]}>
           <FeedbackPage />
+        </RequirePermissions>
+      </AppSection>
+    );
+  }
+
+  if (pathname === "/domande-frequenti") {
+    return (
+      <AppSection>
+        <RequirePermissions required={["profile:view"]}>
+          <FaqPage />
         </RequirePermissions>
       </AppSection>
     );
@@ -331,6 +344,16 @@ export function AppRoutes() {
       <AdminSection>
         <RequirePermissions required={["global:operate"]}>
           <AdminFeedbackPage />
+        </RequirePermissions>
+      </AdminSection>
+    );
+  }
+
+  if (pathname === "/admin/versione-app") {
+    return (
+      <AdminSection>
+        <RequirePermissions required={["global:operate"]}>
+          <AdminAppVersionPage />
         </RequirePermissions>
       </AdminSection>
     );

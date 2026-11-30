@@ -12,7 +12,6 @@ from sqlalchemy.orm import Session, selectinload
 from auth.exceptions import ValidationAuthError
 from authorization.context import LeagueAccess
 from database.enums import (
-    CreditLedgerReason,
     LeagueAuditAction,
     LeagueMemberRole,
     MarketBidStatus,
@@ -22,21 +21,28 @@ from database.enums import (
     NotificationCategory,
 )
 from fantasy_teams.composition_service import (
+    assert_assignment_respects_role_quota,
     reconcile_roster_overflow,
     resolve_effective_athlete_role,
     sync_team_composition_status,
 )
 from fantasy_teams.factory import ensure_team_for_membership, find_team_for_membership
-from fantasy_teams.ledger import apply_ledger_movement, find_account_for_team
+from fantasy_teams.ledger import find_account_for_team
 from fantasy_teams.models import FantasyRosterSlot, FantasyTeam
 from fantasy_teams.ownership import sync_ownership_on_release
-from leagues.market_open import read_market_open, write_market_open
+from leagues.capacity import assert_league_full_for_market
+from leagues.market_open import write_market_open
 from leagues.models.league import League
 from leagues.models.league_audit_event import LeagueAuditEvent
 from leagues.models.league_membership import LeagueMembership
-from leagues.models.league_rules import LeagueRules
-from market.assignment import assign_winning_bid, assign_winning_waiver_bid
-from market.gate import assert_market_open
+from market.assignment import (
+    WaiverSwap,
+    apply_release_refund,
+    assign_winning_bid,
+    assign_winning_waiver_bid,
+    release_refund_percent,
+)
+from market.gate import assert_market_open, market_status
 from market.models import MarketBid, MarketSession
 from market.schemas import (
     CreateMarketSessionRequest,
@@ -64,6 +70,7 @@ from market.validators import (
     validate_slot_has_athlete,
     validate_team_eligible_for_session,
 )
+from market.valuation_service import AthleteMarketInfo, load_market_info
 from market.windows import effective_status, is_open_for_bids
 from notifications.league_context import league_params
 from notifications.recipients import user_ids_for_teams
@@ -74,10 +81,15 @@ from sports_data.roster.models import Athlete
 
 logger = get_logger(__name__)
 
-# Parity rule for the initial auction is an open decision in the functional spec
-# (Doc §20 "Parità nell'asta iniziale e nello spareggio mercato"). Default: reopen a
-# 24h tiebreak session scoped to the tied teams and the contested athlete.
+# Regola di parità (Doc §20 "Parità nell'asta iniziale e nello spareggio mercato"), decisa da
+# Rosario il 19/11, uguale per buste e svincolati: la parità sull'offerta più alta apre UN SOLO
+# spareggio di 24 ore, riservato alle squadre in parità e al calciatore conteso. Se anche lo
+# spareggio finisce in parità non se ne apre un altro: il calciatore va all'offerta in parità
+# inviata per prima (conta l'ultimo invio; a pari orario decide l'id dell'offerta). Se quella
+# non si può assegnare (crediti, rosa o ruolo) si passa alla successiva in parità, poi alle
+# offerte più basse come in ogni risoluzione. Senza offerte nello spareggio non si assegna nulla.
 TIEBREAK_WINDOW = timedelta(hours=24)
+TIEBREAK_RULE_FIRST_BID = "first_bid"
 
 
 MAX_SLOT_INDEX = 1000  # oltre non esiste nessuna rosa: evita int fuori range nel database
@@ -108,16 +120,20 @@ class MarketService:
         self._session = session
 
     def get_gate(self, league_access: LeagueAccess) -> MarketGateResponse:
-        return MarketGateResponse(
-            marketOpen=read_market_open(self._session, league_access.league.id),
-        )
+        return self._gate_response(league_access.league.id)
 
     def set_gate(
         self,
         league_access: LeagueAccess,
         payload: SetMarketGateRequest,
     ) -> MarketGateResponse:
+        if payload.open:
+            # Decisione del 20/11: l'interruttore si accende solo a lega al completo (il blocco
+            # della lega serializza con gli ingressi e le uscite). Spegnerlo resta sempre possibile.
+            self._lock_league(league_access.league.id)
+            assert_league_full_for_market(self._session, league_access.league.id)
         write_market_open(self._session, league_access.league.id, payload.open)
+        self._pause_or_resume_live_lots(league_access.league.id, resume=payload.open)
         self._session.add(
             LeagueAuditEvent(
                 league_id=league_access.league.id,
@@ -137,7 +153,40 @@ class MarketService:
             "market_gate_toggled_total",
             labels={"open": "true" if payload.open else "false"},
         )
-        return MarketGateResponse(marketOpen=payload.open)
+        return self._gate_response(league_access.league.id)
+
+    def _gate_response(self, league_id: UUID) -> MarketGateResponse:
+        status = market_status(self._session, league_id)
+        return MarketGateResponse(
+            marketOpen=status.market_open,
+            memberCount=status.member_count,
+            participantCount=status.participant_count,
+            leagueFull=status.league_full,
+            marketBlockedReason=status.blocked_reason,
+            pendingInviteCount=status.pending_invite_count,
+        )
+
+    def _pause_or_resume_live_lots(self, league_id: UUID, *, resume: bool) -> None:
+        """Chiusura del mercato: il timer del lotto live si ferma; riapertura: riparte."""
+        from database.enums import MarketLiveLotStatus
+        from market.live_models import MarketLiveLot
+
+        now = datetime.now(UTC)
+        lots = self._session.scalars(
+            select(MarketLiveLot)
+            .join(MarketSession, MarketSession.id == MarketLiveLot.session_id)
+            .where(
+                MarketSession.league_id == league_id,
+                MarketLiveLot.status == MarketLiveLotStatus.OPEN,
+            )
+            .with_for_update(of=MarketLiveLot)
+        ).all()
+        for lot in lots:
+            if resume and lot.paused_at is not None:
+                lot.closes_at = lot.closes_at + (now - lot.paused_at)
+                lot.paused_at = None
+            elif not resume and lot.paused_at is None:
+                lot.paused_at = now
 
     # -- sessions ---------------------------------------------------------
 
@@ -183,6 +232,20 @@ class MarketService:
         if any(effective_status(row, now=now) in active_states for row in same_kind):
             raise ValidationAuthError(
                 "Esiste già una sessione di questo tipo attiva per questa lega.",
+                code="market_session_already_active",
+            )
+        # Uno spareggio ancora aperto (sessione figlia) blocca ogni nuova sessione: altrimenti
+        # un altro partecipante potrebbe vincere il calciatore contestato nel frattempo.
+        tiebreaks = self._session.scalars(
+            select(MarketSession).where(
+                MarketSession.league_id == league.id,
+                MarketSession.parent_session_id.is_not(None),
+                MarketSession.status.in_(active_states),
+            )
+        ).all()
+        if any(effective_status(row, now=now) in active_states for row in tiebreaks):
+            raise ValidationAuthError(
+                "C'è uno spareggio in corso: concludilo prima di creare una nuova sessione.",
                 code="market_session_already_active",
             )
         if kind == MarketSessionKind.INITIAL_AUCTION:
@@ -279,6 +342,9 @@ class MarketService:
     ) -> MarketResolutionResponse:
         """Resolve a closed session: highest bid wins, ties reopen a tiebreak session.
 
+        Lo spareggio è uno solo: una nuova parità dentro lo spareggio va all'offerta in
+        parità inviata per prima (vedi ``TIEBREAK_WINDOW``), senza aprire altre sessioni.
+
         Atomic and idempotent: replaying against an already-resolved session just
         returns the persisted outcome without recomputing or re-charging anyone.
         """
@@ -315,10 +381,15 @@ class MarketService:
         for bid in bids:
             by_athlete.setdefault(bid.athlete_id, []).append(bid)
 
+        is_tiebreak = market_session.parent_session_id is not None
         candidates: list[MarketBid] = []
         tie_groups: dict[UUID, list[MarketBid]] = {}
+        # Parità dentro uno spareggio: non si riapre nulla, decide l'ordine d'invio.
+        repeated_ties: dict[UUID, list[MarketBid]] = {}
         for athlete_id, group in by_athlete.items():
-            group.sort(key=lambda row: (-row.amount_credits, row.submitted_at))
+            # A parità d'importo vale l'orario d'invio (aggiornato a ogni nuovo invio), poi l'id:
+            # l'ordine è sempre lo stesso, anche con due offerte arrivate nello stesso istante.
+            group.sort(key=lambda row: (-row.amount_credits, row.submitted_at, row.id))
             top_amount = group[0].amount_credits
             top_bids = [row for row in group if row.amount_credits == top_amount]
             for loser in group:
@@ -326,6 +397,8 @@ class MarketService:
                     loser.status = MarketBidStatus.LOST
             if len(top_bids) == 1:
                 candidates.append(top_bids[0])
+            elif is_tiebreak:
+                repeated_ties[athlete_id] = top_bids
             else:
                 tie_groups[athlete_id] = top_bids
 
@@ -336,10 +409,13 @@ class MarketService:
         # Offerte più alte che non si sono potute assegnare (crediti, rosa o ruolo): la notifica
         # non deve dire "offerta inferiore".
         unassignable_bid_ids: set[UUID] = set()
-        for bid in candidates:
+        # Svincolati vinti con un rimborso di chi esce (KI-23): l'esito al vincitore lo dice.
+        waiver_refunds: dict[UUID, WaiverSwap] = {}
+
+        def try_assign(bid: MarketBid) -> bool:
             transaction_id = f"market:{market_session.id}:{bid.fantasy_team_id}:{bid.athlete_id}"
             if market_session.kind == MarketSessionKind.WAIVER:
-                slot = (
+                swap = (
                     assign_winning_waiver_bid(
                         self._session,
                         league=league,
@@ -353,6 +429,9 @@ class MarketService:
                     if bid.release_athlete_id is not None
                     else None
                 )
+                if swap is not None and swap.refund_credits > 0:
+                    waiver_refunds[bid.id] = swap
+                slot = swap.slot if swap is not None else None
             else:
                 slot = assign_winning_bid(
                     self._session,
@@ -365,8 +444,58 @@ class MarketService:
                     allow_overflow=True,
                 )
             bid.status = MarketBidStatus.WON if slot is not None else MarketBidStatus.LOST
-            if slot is None:
+            return slot is not None
+
+        failed_top_bids: list[MarketBid] = []
+        for bid in candidates:
+            if not try_assign(bid):
                 unassignable_bid_ids.add(bid.id)
+                failed_top_bids.append(bid)
+
+        # Se l'offerta più alta non si può assegnare (crediti o rosa), il calciatore va alla
+        # seconda offerta più alta che ha crediti e posto; a parità vince chi ha offerto prima.
+        for failed in failed_top_bids:
+            runners_up = [
+                row
+                for row in by_athlete[failed.athlete_id]
+                if row.id != failed.id and row.status == MarketBidStatus.LOST
+            ]
+            for runner_up in runners_up:
+                if try_assign(runner_up):
+                    break
+
+        # Spareggio finito di nuovo in parità (regola "first_bid"): si prova l'offerta in parità
+        # inviata per prima, poi le altre in parità nello stesso ordine, poi le offerte più basse.
+        # Chi resta fuori perché un'offerta uguale è arrivata prima lo dice la notifica.
+        lost_on_tie_bid_ids: set[UUID] = set()
+        tiebreak_results: list[dict[str, object]] = []
+        for athlete_id, tied_bids in repeated_ties.items():
+            winner: MarketBid | None = None
+            for bid in tied_bids:
+                if try_assign(bid):
+                    winner = bid
+                    break
+                unassignable_bid_ids.add(bid.id)
+            for bid in tied_bids:
+                if bid.status == MarketBidStatus.SUBMITTED:
+                    bid.status = MarketBidStatus.LOST
+                    lost_on_tie_bid_ids.add(bid.id)
+            if winner is None:
+                tied_ids = {bid.id for bid in tied_bids}
+                for runner_up in by_athlete[athlete_id]:
+                    if runner_up.id in tied_ids or runner_up.status != MarketBidStatus.LOST:
+                        continue
+                    if try_assign(runner_up):
+                        winner = runner_up
+                        break
+            tiebreak_results.append(
+                {
+                    "athleteId": str(athlete_id),
+                    "tiedAmountCredits": tied_bids[0].amount_credits,
+                    "teamIds": [str(bid.fantasy_team_id) for bid in tied_bids],
+                    "winnerTeamId": str(winner.fantasy_team_id) if winner is not None else None,
+                }
+            )
 
         tiebreak_count = 0
         for athlete_id, tied_bids in tie_groups.items():
@@ -402,7 +531,26 @@ class MarketService:
 
         bidder_user_ids = user_ids_for_teams(self._session, (bid.fantasy_team_id for bid in bids))
         notifications = NotificationService(self._session)
+        # Spareggio "orfano": il calciatore conteso è finito nel frattempo in una rosa (per
+        # esempio assegnato a mano dall'amministratore) e nessuna offerta dello spareggio l'ha
+        # vinto. Si guarda sempre il calciatore dello spareggio, anche se nessuno ha offerto.
+        target_athlete_id = market_session.target_athlete_id
+        tiebreak_owner_team_id: UUID | None = None
+        tiebreak_cancelled = False
+        if is_tiebreak and target_athlete_id is not None:
+            tiebreak_owner_team_id = self._session.scalar(
+                select(FantasyRosterSlot.fantasy_team_id).where(
+                    FantasyRosterSlot.league_id == market_session.league_id,
+                    FantasyRosterSlot.athlete_id == target_athlete_id,
+                )
+            )
+            tiebreak_cancelled = tiebreak_owner_team_id is not None and not any(
+                bid.athlete_id == target_athlete_id and bid.status == MarketBidStatus.WON
+                for bid in bids
+            )
         for bid in bids:
+            if tiebreak_cancelled and bid.athlete_id == target_athlete_id:
+                continue  # l'annullamento si comunica sotto, una volta per squadra in parità
             # Le offerte in parità (EXPIRED) vanno allo spareggio: anche loro vanno avvisate.
             if bid.status not in (
                 MarketBidStatus.WON,
@@ -419,47 +567,118 @@ class MarketService:
                 outcome = "tiebreak"
             else:
                 outcome = "lost"
+            params: dict[str, object] = {
+                "outcome": outcome,
+                "athlete_name": bid.athlete.canonical_name,
+                "amount_credits": bid.amount_credits,
+                "not_assignable": bid.id in unassignable_bid_ids,
+                "lost_on_tie": bid.id in lost_on_tie_bid_ids,
+                # Asta a buste o svincolati: titoli, testi e link dipendono dal tipo.
+                "session_kind": market_session.kind.value,
+                **league_params(self._session, market_session.league_id),
+            }
+            refunded = waiver_refunds.get(bid.id)
+            if refunded is not None and outcome == "assigned":
+                # v2: «+12 crediti di rimborso per Rossi» (solo con un rimborso maggiore di 0).
+                params["release_refund_credits"] = refunded.refund_credits
+                params["released_athlete_name"] = refunded.released_athlete_name
             notifications.create_notification(
                 user_id=recipient_id,
                 category=NotificationCategory.MERCATO,
                 template_key="mercato.esito_busta",
-                template_version=1,
-                params={
-                    "outcome": outcome,
-                    "athlete_name": bid.athlete.canonical_name,
-                    "amount_credits": bid.amount_credits,
-                    "not_assignable": bid.id in unassignable_bid_ids,
-                    **league_params(self._session, market_session.league_id),
-                },
+                template_version=2,
+                params=params,
                 dedup_key=f"market_bid_outcome:{bid.id}",
+            )
+        if tiebreak_cancelled:
+            self._notify_tiebreak_cancelled(
+                notifications, market_session, owner_team_id=tiebreak_owner_team_id
             )
 
         market_session.status = MarketSessionStatus.RESOLVED
         market_session.resolved_at = now
         self._session.flush()
+        # Tutte le assegnazioni, anche quelle andate a un'offerta successiva o decise dalla
+        # regola dello spareggio: lo storico mostra l'evento alle squadre vincitrici.
+        won_bids = sorted(
+            (bid for bid in bids if bid.status == MarketBidStatus.WON),
+            key=lambda row: (-row.amount_credits, row.submitted_at, row.id),
+        )
         winners = [
             {
                 "fantasyTeamId": str(bid.fantasy_team_id),
                 "athleteId": str(bid.athlete_id),
                 "amountCredits": bid.amount_credits,
             }
-            for bid in candidates
-            if bid.status == MarketBidStatus.WON
+            for bid in won_bids
         ]
+        resolution_details: dict[str, object] = {
+            "sessionId": str(market_session.id),
+            "assigned": len(winners),
+            "tiebreaksOpened": tiebreak_count,
+            "winners": winners,
+        }
+        if tiebreak_results:
+            resolution_details["tiebreakRule"] = TIEBREAK_RULE_FIRST_BID
+            resolution_details["tiebreakResults"] = tiebreak_results
+        if tiebreak_cancelled:
+            resolution_details["tiebreakCancelled"] = True
         self._add_audit(
             league.id,
             league_access.user.id,
             LeagueAuditAction.MARKET_SESSION_RESOLVED,
-            details={
-                "sessionId": str(market_session.id),
-                "assigned": len(winners),
-                "tiebreaksOpened": tiebreak_count,
-                "winners": winners,
-            },
+            details=resolution_details,
         )
         self._session.commit()
         get_metrics().incr("market_session_resolved_total")
         return self._resolution_summary(market_session)
+
+    def _notify_tiebreak_cancelled(
+        self,
+        notifications: NotificationService,
+        market_session: MarketSession,
+        *,
+        owner_team_id: UUID | None,
+    ) -> None:
+        """Avviso «Spareggio annullato» a ogni squadra ammessa allo spareggio, abbia offerto o no.
+
+        Non lo riceve la squadra che ora ha il calciatore (se era fra quelle in parità).
+        """
+        team_ids: list[UUID] = []
+        for raw_team_id in market_session.eligible_team_ids or []:
+            try:
+                team_id = UUID(str(raw_team_id))
+            except ValueError:
+                continue
+            if team_id != owner_team_id and team_id not in team_ids:
+                team_ids.append(team_id)
+        if not team_ids:
+            return
+        athlete = (
+            self._session.get(Athlete, market_session.target_athlete_id)
+            if market_session.target_athlete_id is not None
+            else None
+        )
+        recipients = user_ids_for_teams(self._session, team_ids)
+        params = {
+            "outcome": "lost",
+            "athlete_name": athlete.canonical_name if athlete is not None else "un giocatore",
+            "tiebreak_cancelled": True,
+            "session_kind": market_session.kind.value,
+            **league_params(self._session, market_session.league_id),
+        }
+        for team_id in team_ids:
+            recipient_id = recipients.get(team_id)
+            if recipient_id is None:
+                continue
+            notifications.create_notification(
+                user_id=recipient_id,
+                category=NotificationCategory.MERCATO,
+                template_key="mercato.esito_busta",
+                template_version=2,
+                params=params,
+                dedup_key=f"market_tiebreak_cancelled:{market_session.id}:{team_id}",
+            )
 
     def _resolution_summary(self, market_session: MarketSession) -> MarketResolutionResponse:
         bids = self._session.scalars(
@@ -539,6 +758,19 @@ class MarketService:
         validate_bid_targets_session_athlete(
             target_athlete_id=market_session.target_athlete_id, athlete_id=athlete_id
         )
+        if market_session.parent_session_id is not None:
+            # Spareggio: si può pareggiare o rilanciare l'importo del pareggio, non scendere.
+            tied_amount = self._session.scalar(
+                select(func.max(MarketBid.amount_credits)).where(
+                    MarketBid.session_id == market_session.parent_session_id,
+                    MarketBid.athlete_id == athlete_id,
+                )
+            )
+            if tied_amount is not None and amount < tied_amount:
+                raise ValidationAuthError(
+                    f"Nello spareggio l'offerta deve essere almeno {tied_amount} crediti.",
+                    code="tiebreak_bid_below_tied_amount",
+                )
 
         team = self._my_team(league_access)
         validate_team_eligible_for_session(
@@ -601,6 +833,25 @@ class MarketService:
                 owner_team_id=release_slot.fantasy_team_id if release_slot is not None else None,
                 team_id=team.id,
             )
+            # La risoluzione waiver rispetta la quota di ruolo: se il cambio la supera,
+            # l'offerta non potrebbe mai essere assegnata, quindi si rifiuta subito.
+            if release_slot is not None:
+                try:
+                    assert_assignment_respects_role_quota(
+                        self._session,
+                        league=league_access.league,
+                        team=team,
+                        athlete_id=athlete_id,
+                        slot_index=release_slot.slot_index,
+                    )
+                except ValidationAuthError as exc:
+                    if exc.code != "role_quota_exceeded":
+                        raise
+                    raise ValidationAuthError(
+                        f"{exc.message} Svincola un calciatore dello stesso ruolo "
+                        "per fare questa offerta.",
+                        code="waiver_role_quota_exceeded",
+                    ) from exc
         else:
             validate_release_athlete_not_allowed(payload.release_athlete_id)
             release_athlete_id = None
@@ -621,6 +872,8 @@ class MarketService:
             existing_bid.amount_credits = amount
             existing_bid.release_athlete_id = release_athlete_id
             existing_bid.status = MarketBidStatus.SUBMITTED
+            # A parità d'importo vince chi ha offerto prima: un nuovo invio riparte da adesso.
+            existing_bid.submitted_at = datetime.now(UTC)
             bid = existing_bid
             self._session.flush()
         else:
@@ -670,7 +923,12 @@ class MarketService:
         release_athlete = (
             self._session.get(Athlete, release_athlete_id) if release_athlete_id else None
         )
-        return self._to_bid_response(bid, athlete=athlete, release_athlete=release_athlete)
+        market = load_market_info(
+            self._session, league_id=league_access.league.id, athlete_ids=[athlete.id]
+        )
+        return self._to_bid_response(
+            bid, athlete=athlete, release_athlete=release_athlete, market=market.get(athlete.id)
+        )
 
     def withdraw_bid(
         self,
@@ -678,6 +936,9 @@ class MarketService:
         session_id: UUID,
         athlete_id: UUID,
     ) -> None:
+        # Come l'invio: a mercato chiuso (o turno in corso) non si ritira nulla.
+        league = self._lock_league(league_access.league.id)
+        assert_market_open(league)
         market_session = self._find_session(league_access.league.id, session_id)
         now = datetime.now(UTC)
         if not is_open_for_bids(market_session, now=now):
@@ -697,6 +958,8 @@ class MarketService:
         )
         if bid is None:
             raise ValidationAuthError("Offerta non trovata.", code="market_bid_not_found")
+        if bid.status == MarketBidStatus.CANCELLED:
+            return  # già ritirata: nessun secondo evento nello storico
         bid.status = MarketBidStatus.CANCELLED
         self._session.flush()
         self._add_audit(
@@ -731,11 +994,21 @@ class MarketService:
             )
             .order_by(MarketBid.submitted_at.desc())
         ).all()
+        market = load_market_info(
+            self._session,
+            league_id=league_access.league.id,
+            athlete_ids=[row.athlete_id for row in rows],
+        )
         return MarketBidListResponse(
             sessionId=str(market_session.id),
             fantasyTeamId=str(team.id),
             bids=[
-                self._to_bid_response(row, athlete=row.athlete, release_athlete=row.release_athlete)
+                self._to_bid_response(
+                    row,
+                    athlete=row.athlete,
+                    release_athlete=row.release_athlete,
+                    market=market.get(row.athlete_id),
+                )
                 for row in rows
             ],
         )
@@ -787,7 +1060,9 @@ class MarketService:
         if not 0 <= slot_index <= MAX_SLOT_INDEX:
             raise ValidationAuthError("Slot non trovato.", code="slot_not_found")
         league = self._lock_league(league_access.league.id)
-        assert_market_open(league)
+        # Lo svincolo dell'amministratore vale anche a lega incompleta e a interruttore
+        # spento; si ferma solo a turno in corso (20/11).
+        assert_market_open(league, actor_is_admin=self._is_league_admin(league_access))
         team = self._my_team(league_access)
         reason, percent = self._resolve_release_reason(league_access, reason_raw)
 
@@ -811,7 +1086,6 @@ class MarketService:
         athlete = self._session.get(Athlete, athlete_id)
         assert athlete is not None
         purchase_credits = slot.purchase_credits or 0
-        refund = compute_release_refund(purchase_credits=purchase_credits, refund_percent=percent)
 
         account = find_account_for_team(self._session, team.id, for_update=True)
         if account is None:
@@ -819,21 +1093,27 @@ class MarketService:
 
         slot.athlete_id = None
         slot.purchase_credits = None
+        slot.exceeds_role_quota = False
         sync_ownership_on_release(
             self._session,
             fantasy_team_id=team.id,
             slot_index=slot_index,
+            athlete_id=athlete_id,
+            actor_id=league_access.user.id,
         )
-        if refund > 0:
-            apply_ledger_movement(
-                self._session,
-                account,
-                amount=refund,
-                reason=CreditLedgerReason.MARKET_RELEASE_REFUND,
-                transaction_id=f"release:{team.id}:{slot_index}:{athlete_id}:v{account.version}",
-                actor_id=league_access.user.id,
-                note=f"Svincolo {athlete.canonical_name} ({reason.value}, {percent}%)",
-            )
+        # Stessa regola del calciatore che esce con un'offerta degli svincolati (KI-23).
+        refund = apply_release_refund(
+            self._session,
+            account,
+            team_id=team.id,
+            slot_index=slot_index,
+            athlete_id=athlete_id,
+            athlete_name=athlete.canonical_name,
+            purchase_credits=purchase_credits,
+            reason=reason,
+            percent=percent,
+            actor_id=league_access.user.id,
+        )
         # Chi era in esubero (di ruolo o di rosa) può rientrare: ripulisce i flag e gli slot extra.
         reconcile_roster_overflow(self._session, league=league, team=team)
         sync_team_composition_status(self._session, team, league=league)
@@ -866,6 +1146,12 @@ class MarketService:
             balance=account.balance,
         )
 
+    @staticmethod
+    def _is_league_admin(league_access: LeagueAccess) -> bool:
+        return (
+            league_access.operator_bypass or league_access.membership_role == LeagueMemberRole.OWNER
+        )
+
     def _resolve_release_reason(
         self, league_access: LeagueAccess, reason_raw: str
     ) -> tuple[MarketReleaseReason, int]:
@@ -885,12 +1171,7 @@ class MarketService:
                 "Solo l'amministratore può svincolare per uscita dai 5 campionati.",
                 code="release_reason_forbidden",
             )
-        rules = self._session.scalar(select(LeagueRules).where(LeagueRules.league_id == league_id))
-        if reason == MarketReleaseReason.LEAGUE_EXIT:
-            percent = rules.league_exit_refund_percent if rules else 100
-        else:
-            percent = rules.voluntary_release_refund_percent if rules else 50
-        return reason, percent
+        return reason, release_refund_percent(self._session, league_id=league_id, reason=reason)
 
     # -- helpers --------------------------------------------------------------
 
@@ -1007,6 +1288,7 @@ class MarketService:
         *,
         athlete: Athlete,
         release_athlete: Athlete | None = None,
+        market: AthleteMarketInfo | None = None,
     ) -> MarketBidResponse:
         return MarketBidResponse(
             id=str(bid.id),
@@ -1020,4 +1302,6 @@ class MarketService:
             submittedAt=bid.submitted_at.isoformat(),
             releaseAthleteId=str(bid.release_athlete_id) if bid.release_athlete_id else None,
             releaseAthleteName=release_athlete.canonical_name if release_athlete else None,
+            marketValue=market.market_value if market is not None else None,
+            seasonAverage=market.season_average if market is not None else None,
         )

@@ -1,4 +1,5 @@
 import type { CreditAccount, FantasyTeamSummary } from "@fantappero/contracts";
+import { avatarLetters } from "@fantappero/contracts";
 import { theme } from "@fantappero/ui/theme";
 import { useState } from "react";
 import { Modal, Pressable, ScrollView, Text, View } from "react-native";
@@ -59,7 +60,7 @@ export function RosterCreditsPanel({
       <View style={styles.heroCard}>
         <View style={styles.heroTop}>
           <View style={styles.heroAvatar}>
-            <Text style={styles.heroAvatarLabel}>{(teamName ?? "?").slice(0, 2).toUpperCase()}</Text>
+            <Text style={styles.heroAvatarLabel}>{avatarLetters(teamName)}</Text>
           </View>
           <View style={{ flex: 1, minWidth: 0 }}>
             <Text style={styles.heroName} numberOfLines={2}>
@@ -89,25 +90,16 @@ export function RosterCreditsPanel({
             </View>
           ) : null}
         </View>
-        {spent != null && credits ? (
-          <>
-            <View style={styles.heroBar}>
-              <View
-                style={[
-                  styles.heroBarFill,
-                  { width: `${Math.min(100, Math.round((spent / Math.max(1, spent + credits.balance)) * 100))}%` as `${number}%` },
-                ]}
-              />
-            </View>
-            <View style={styles.heroFoot}>
-              <Text style={styles.heroFootLabel}>
-                Spesi {spent} su {spent + credits.balance}
-              </Text>
-              <Text style={styles.heroFootLabel}>
-                {Math.round((spent / Math.max(1, spent + credits.balance)) * 100)}%
-              </Text>
-            </View>
-          </>
+        {/* Solo spesi e residui, come il web: il vecchio totale "su Y" era spesi + residui,
+            che non è il budget della lega (es. dopo un aggiustamento crediti) e mostrava
+            "Spesi X su 999". Via anche barra e percentuale, calcolate sullo stesso totale. */}
+        {spent != null ? (
+          <View style={styles.heroFoot}>
+            <Text style={styles.heroFootLabel} testID="roster-credits-spent">
+              Spesi {spent}
+            </Text>
+            <Text style={styles.heroFootLabel}>Residui {credits?.balance ?? "—"}</Text>
+          </View>
         ) : null}
         {canSwitch || isAdmin ? (
           <HScroll>

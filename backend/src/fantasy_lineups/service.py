@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from collections.abc import Iterable, Mapping
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from typing import Literal
 from uuid import UUID
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session, selectinload
 
 from auth.exceptions import ValidationAuthError
@@ -27,11 +28,18 @@ from database.enums import (
 )
 from fantasy_lineups.ai_selection import LineupPlan
 from fantasy_lineups.ai_service import DEFAULT_MODULE
+from fantasy_lineups.availability import (
+    best_lineup_availability,
+    no_vote_reasons,
+    probable_hints,
+)
 from fantasy_lineups.best_lineup_service import (
+    best_lineup_incomplete_message,
     compute_best_lineup_for_team,
     compute_best_lineup_respecting_locks,
     select_best_module,
 )
+from fantasy_lineups.departures import departure_notices, is_purgeable_turn_status
 from fantasy_lineups.kickoffs import KickoffRef, athlete_kickoffs
 from fantasy_lineups.models import LineupDraft, LineupPlayer, LineupSubmission, TacticalMove
 from fantasy_lineups.rules import (
@@ -39,8 +47,10 @@ from fantasy_lineups.rules import (
     BENCH_ACTIVE_ROLE_QUOTA,
     BENCH_ACTIVE_SIZE,
     DEFAULT_LINEUP_LOCK_MARGIN_MINUTES,
+    LINEUP_ATHLETE_LEFT_ROSTER_CODE,
     MAX_AUTOMATIC_SUBSTITUTIONS,
     MAX_TACTICAL_MOVES,
+    LeftRosterRemoval,
     LineupPlayerRef,
     approved_module_catalog,
     assert_bench_order_lock,
@@ -49,13 +59,18 @@ from fantasy_lineups.rules import (
     assert_progressive_lock,
     assert_tactical_move,
     copy_previous_lineup,
+    drop_departed_athletes,
+    drop_role_quota_excess_from_tribuna,
     evaluate_lineup,
+    fill_starter_holes,
     is_athlete_kickoff_locked,
     is_lineup_modification_allowed,
+    lineup_athlete_left_roster_messages,
     lineup_signature,
     next_unlocked_kickoff,
     parse_module,
     remaining_tactical_moves,
+    restore_bench_active_roles,
 )
 from fantasy_lineups.schemas import (
     LineupContextResponse,
@@ -71,6 +86,7 @@ from fantasy_lineups.schemas import (
     SaveLineupRequest,
     TacticalMoveResponse,
 )
+from fantasy_lineups.turn_start import settle_lineups_at_turn_start, turn_start_notices
 from fantasy_lineups.validators import (
     MAX_LINEUP_LOCK_MARGIN_MINUTES,
     parse_optional_athlete_ids,
@@ -79,24 +95,35 @@ from fantasy_lineups.validators import (
 )
 from fantasy_ratings.round_scores import RoundAthleteScore, compute_round_athlete_scores
 from fantasy_teams.composition_service import (
+    flag_role_quota_overflow,
     reconcile_roster_overflow,
     resolve_effective_athlete_roles,
+    resolve_league_rules_limits,
+    roster_allows_lineup,
 )
 from fantasy_teams.factory import ensure_team_for_membership, find_team_for_membership
-from fantasy_teams.models import FantasyRosterSlot, FantasyTeam
-from fantasy_turns.models import FantasyRound, FantasyRoundFixture
-from fantasy_turns.rules import INACTIVE_FIXTURE_STATUSES, derive_effective_status
+from fantasy_teams.models import FantasyRosterSlot, FantasyTeam, RosterOwnershipInterval
+from fantasy_turns.models import FantasyRound
+from fantasy_turns.rules import derive_effective_status
 from fantasy_turns.service import FantasyTurnService
+from leagues.models.league import League
 from leagues.models.league_audit_event import LeagueAuditEvent
 from leagues.models.league_membership import LeagueMembership
 from leagues.models.league_rules import LeagueRules
+from market.trade_replacement import missing_roles_label, open_replacements
 from observability.context import get_correlation_id
 from observability.logging import get_logger
 from observability.metrics import get_metrics
 from sports_data.catalog.models import Club
-from sports_data.predicted.read import AthleteProbable, hints_for_fixtures
+from sports_data.predicted.read import AthleteProbable
+from sports_data.roster.models import Athlete
 
 logger = get_logger(__name__)
+
+#: Formazione rifiutata perché la rosa non la permette (`roster_allows_lineup`): incompleta,
+#: oltre quota senza esuberi segnati o con meno di 3 campionati. Anche in GET formazione.
+ROSTER_NOT_VALIDATED_CODE = "roster_not_validated"
+ROSTER_NOT_VALIDATED_MESSAGE = "La rosa deve essere convalidata prima di schierare la formazione."
 
 #: Alias storico: la definizione vive in fantasy_lineups.kickoffs (condivisa
 #: con LineupLockReminderService).
@@ -157,38 +184,51 @@ class FantasyLineupService:
         now: datetime,
         kickoffs: dict[UUID, _KickoffRef] | None = None,
     ) -> None:
-        """Primo blocco del turno senza formazione confermata: arriva subito quella automatica.
+        """Primo blocco del turno: formazione automatica e regola di inizio turno.
 
-        Bozza valida, poi formazione del turno precedente, poi vuota (come a fine turno). Da lì
-        ogni cambio costa una mossa: la bozza non resta un modo per cambiare senza limiti.
+        Senza formazione confermata arriva subito quella automatica: bozza valida, poi
+        formazione del turno precedente, poi vuota (come a fine turno). Da lì ogni cambio costa
+        una mossa: la bozza non resta un modo per cambiare senza limiti.
+
+        Poi, per la formazione della squadra (anche quella appena creata), la regola di inizio
+        turno: chi non è più in rosa esce e i posti vuoti tra i titolari si coprono dalla
+        panchina e dalla tribuna (``fantasy_lineups.turn_start``). È la stessa che applica il
+        job del calcolo; vale solo dal primo blocco e fino al primo calcolo del turno, e
+        rieseguirla non cambia niente. Nessuna nuova revisione né mossa tattica.
         """
         # Nessuna query finché il primo blocco possibile del turno è ancora lontano.
         if fantasy_round.cutoff_at is not None and now < fantasy_round.cutoff_at - timedelta(
             minutes=MAX_LINEUP_LOCK_MARGIN_MINUTES
         ):
             return
-        if self._load_submission(fantasy_round.id, team.id) is not None:
-            return
-        if kickoffs is None:
-            kickoffs = self._athlete_kickoffs(
-                round_id=fantasy_round.id,
-                season_year=season_year,
-                athlete_ids=[row.athlete_id for row in roster],
-            )
-        margin = self._lineup_lock_margin_for_league(fantasy_round.league_id)
-        if not any(self._is_row_locked(row.athlete_id, kickoffs, now, margin) for row in roster):
-            return
-        from fantasy_lineups.fallback_service import ensure_lineup_submissions_for_round
+        if self._load_submission(fantasy_round.id, team.id) is None:
+            if kickoffs is None:
+                kickoffs = self._athlete_kickoffs(
+                    round_id=fantasy_round.id,
+                    season_year=season_year,
+                    athlete_ids=[row.athlete_id for row in roster],
+                )
+            margin = self._lineup_lock_margin_for_league(fantasy_round.league_id)
+            if any(self._is_row_locked(row.athlete_id, kickoffs, now, margin) for row in roster):
+                from fantasy_lineups.fallback_service import ensure_lineup_submissions_for_round
 
-        ensure_lineup_submissions_for_round(
-            self._session,
-            round_id=fantasy_round.id,
-            league_id=fantasy_round.league_id,
-            actor_id=None,
-            team_ids={team.id},
+                ensure_lineup_submissions_for_round(
+                    self._session,
+                    round_id=fantasy_round.id,
+                    league_id=fantasy_round.league_id,
+                    actor_id=None,
+                    team_ids={team.id},
+                )
+                self._session.flush()
+                logger.info("fantasy_lineup_materialized_at_first_lock")
+                # La formazione automatica ha ``submitted_at`` di adesso, dopo ``now``: la regola
+                # di inizio turno che la sistema subito dopo deve risultare successiva, o
+                # l'avviso «All'inizio del turno …» (solo per ciò che segue l'ultimo salvataggio)
+                # non comparirebbe mai (voce 6.7 del 28/11).
+                now = max(now, datetime.now(UTC))
+        settle_lineups_at_turn_start(
+            self._session, fantasy_round=fantasy_round, now=now, team_ids={team.id}
         )
-        self._session.flush()
-        logger.info("fantasy_lineup_materialized_at_first_lock")
 
     def get_my_lineup(
         self,
@@ -205,12 +245,15 @@ class FantasyLineupService:
             commit=True,
         )
         team = self._resolve_lineup_team(league_access, target_team_id, ensure_created=True)
-        roster = self._roster_rows(league_access.league.season_year, team)
+        roster = self._roster_rows(
+            league_access.league.season_year, team, round_number=fantasy_round.number
+        )
         submission = self._load_submission(fantasy_round.id, team.id)
-        if submission is None and (
-            fantasy_round.cutoff_at is None
-            or now >= fantasy_round.cutoff_at - timedelta(minutes=MAX_LINEUP_LOCK_MARGIN_MINUTES)
+        if fantasy_round.cutoff_at is None or now >= fantasy_round.cutoff_at - timedelta(
+            minutes=MAX_LINEUP_LOCK_MARGIN_MINUTES
         ):
+            # Dal primo blocco: formazione automatica se manca, poi la regola di inizio turno
+            # (la stessa del job del calcolo, nel caso questa richiesta arrivi prima del job).
             self._materialize_if_started(
                 fantasy_round=fantasy_round,
                 team=team,
@@ -274,7 +317,8 @@ class FantasyLineupService:
             self._session.commit()
         team = find_team_for_membership(self._session, membership.id, with_slots=True)
         assert team is not None
-        roster = self._roster_rows(league.season_year, team)
+        # Ruoli del turno di riferimento: è quello per cui si calcola il prossimo blocco.
+        roster = self._roster_rows(league.season_year, team, round_number=reference.number)
         if not roster:
             return LineupLockCountdownResponse(**base, state="no_roster")
         kickoffs = self._athlete_kickoffs(
@@ -327,18 +371,18 @@ class FantasyLineupService:
 
         team = self._resolve_lineup_team(league_access, target_team_id, for_update=True)
 
-        if team.composition_status != RosterCompositionStatus.VALIDATED:
+        try:
+            self._require_validated_roster(team, league_access)
+        except ValidationAuthError as exc:
             get_metrics().incr(
                 "fantasy_lineup_saved_total",
-                labels={"result": "roster_not_validated"},
+                labels={"result": exc.code},
             )
-            raise ValidationAuthError(
-                "La rosa deve essere convalidata prima di schierare la formazione.",
-                code="roster_not_validated",
-            )
+            raise
 
-        roster = self._roster_rows(league_access.league.season_year, team)
-        roster_ids = [str(row.athlete_id) for row in roster if not row.exceeds_role_quota]
+        roster = self._roster_rows(
+            league_access.league.season_year, team, round_number=fantasy_round.number
+        )
 
         # Chi è bloccato e con quale ruolo è stato schierato va saputo *prima*
         # di validare il modulo (vedi `_validation_roles`). `for_update=True`
@@ -370,6 +414,17 @@ class FantasyLineupService:
             kickoffs=kickoffs,
         )
         submission = self._load_submission(fantasy_round.id, team.id, for_update=True)
+        roster = self._keep_fielded_locked_excess(roster, submission, locked_ids)
+        roster_ids = self._fieldable_ids(roster)
+        # Chi è in esubero di ruolo arriva in coda alla panchina (web e app, anche le versioni
+        # già installate, mandano tutta la rosa): in tribuna non gioca, si toglie senza errore e
+        # non si salva. Titolare o nei primi 10 della panchina lo rifiuta `evaluate_lineup`.
+        # Lo stesso per chi non ha un ruolo nel listone (20/11).
+        excess = self._role_quota_excess(roster)
+        unresolved = self._role_unresolved(roster)
+        bench_ids = drop_role_quota_excess_from_tribuna(
+            bench_ids, excess.keys() | unresolved.keys(), key=str
+        )
 
         roles_by_id = self._validation_roles(
             roster=roster,
@@ -384,11 +439,26 @@ class FantasyLineupService:
             LineupPlayerRef(athlete_id=str(athlete_id), role=roles_by_id.get(athlete_id))
             for athlete_id in bench_ids
         ]
+        outside_names = self._outside_roster_names(roster, [*starter_ids, *bench_ids])
+        roster_athlete_ids = [row.athlete_id for row in roster]
+        no_vote = self._no_vote_reasons(
+            roster_athlete_ids,
+            kickoffs,
+            self._probable_hints(fantasy_round.id, roster_athlete_ids),
+        )
         evaluation = evaluate_lineup(
             module=module_code,
             starters=starters,
             bench=bench,
             roster_athlete_ids=roster_ids,
+            # Chi non è in rosa (es. formazione aperta prima di uno scambio, o un calciatore di
+            # un'altra squadra), è in esubero di ruolo o non ha un ruolo va nominato.
+            athlete_names={**outside_names, **excess, **unresolved},
+            excess_athlete_ids=excess,
+            left_roster_athlete_ids=self._left_roster_athlete_ids(team.id, outside_names),
+            role_unresolved_athlete_ids=unresolved,
+            # Chi di sicuro non prende il voto non alza la quota dei primi 10 (Rosario, 20/11).
+            unfieldable_athlete_ids={str(item) for item in no_vote},
         )
         if not evaluation.valid:
             first = evaluation.issues[0]
@@ -398,6 +468,11 @@ class FantasyLineupService:
             )
             raise ValidationAuthError(first.message, code=first.code)
 
+        # Anche nel confronto con la formazione salvata chi è in esubero (o senza ruolo) in
+        # tribuna non conta: toglierlo non è un cambio di formazione né una mossa tattica.
+        compared_bench = drop_role_quota_excess_from_tribuna(
+            self._bench_order_from_submission(submission), excess.keys() | unresolved.keys()
+        )
         try:
             assert_progressive_lock(
                 previous_slots=self._slots_from_submission(submission),
@@ -433,7 +508,7 @@ class FantasyLineupService:
                 proposed_bench_ids=[str(athlete_id) for athlete_id in bench_ids],
                 previous_module=submission.module.value if submission is not None else None,
                 previous_starter_ids=self._starter_order_from_submission(submission),
-                previous_bench_ids=self._bench_order_from_submission(submission),
+                previous_bench_ids=compared_bench,
             )
             record_move = move_evaluation.would_consume and moves_used < MAX_TACTICAL_MOVES
         except ValidationAuthError as exc:
@@ -451,8 +526,17 @@ class FantasyLineupService:
         ) == lineup_signature(
             module=submission.module.value,
             starter_ids=self._starter_order_from_submission(submission),
-            bench_ids=self._bench_order_from_submission(submission),
+            bench_ids=compared_bench,
         ):
+            # Formazione identica alla confermata: nessuna nuova revisione, ma la bozza
+            # eventualmente aperta non ha più senso e va scartata.
+            self._session.execute(
+                delete(LineupDraft).where(
+                    LineupDraft.round_id == fantasy_round.id,
+                    LineupDraft.fantasy_team_id == team.id,
+                )
+            )
+            self._session.commit()
             return self._to_context(
                 league_access=league_access,
                 fantasy_round=fantasy_round,
@@ -602,12 +686,14 @@ class FantasyLineupService:
 
         team = self._resolve_lineup_team(league_access, target_team_id, for_update=True)
         try:
-            self._require_validated_roster(team)
+            self._require_validated_roster(team, league_access)
         except ValidationAuthError as exc:
             get_metrics().incr("fantasy_lineup_copied_total", labels={"result": exc.code})
             raise
 
-        roster = self._roster_rows(league_access.league.season_year, team)
+        roster = self._roster_rows(
+            league_access.league.season_year, team, round_number=fantasy_round.number
+        )
         previous = self._load_previous_submission(team.id, fantasy_round)
         if previous is None:
             get_metrics().incr(
@@ -643,17 +729,21 @@ class FantasyLineupService:
             kickoffs=kickoffs,
         )
         submission = self._load_submission(fantasy_round.id, team.id, for_update=True)
+        roster = self._keep_fielded_locked_excess(roster, submission, locked_ids)
+        excess = self._role_quota_excess(roster)
+        unresolved = self._role_unresolved(roster)
         copied = copy_previous_lineup(
             previous_module=previous.module.value,
             previous_starter_ids=self._starter_order_from_submission(previous),
             previous_bench_ids=self._bench_order_from_submission(previous),
-            roster_athlete_ids=[
-                str(row.athlete_id) for row in roster if not row.exceeds_role_quota
-            ],
+            roster_athlete_ids=self._fieldable_ids(roster),
             locked_athlete_ids=locked_ids,
             current_confirmed_slots=self._slots_from_submission(submission),
             current_confirmed_bench=self._bench_order_from_submission(submission),
             role_by_athlete_id={str(row.athlete_id): row.role for row in roster},
+            excess_athlete_ids=excess,
+            athlete_names={**excess, **unresolved},
+            role_unresolved_athlete_ids=unresolved,
         )
         try:
             assert_copy_previous_lineup(copied)
@@ -769,7 +859,7 @@ class FantasyLineupService:
 
         team = self._resolve_lineup_team(league_access, target_team_id, for_update=True)
         try:
-            self._require_validated_roster(team)
+            self._require_validated_roster(team, league_access)
         except ValidationAuthError as exc:
             get_metrics().incr(
                 "fantasy_lineup_best_applied_total",
@@ -780,7 +870,9 @@ class FantasyLineupService:
         self._materialize_if_started(
             fantasy_round=fantasy_round,
             team=team,
-            roster=self._roster_rows(league_access.league.season_year, team),
+            roster=self._roster_rows(
+                league_access.league.season_year, team, round_number=fantasy_round.number
+            ),
             season_year=league_access.league.season_year,
             now=now,
         )
@@ -801,7 +893,9 @@ class FantasyLineupService:
                     "Modulo non valido.", code="invalid_lineup_module"
                 ) from exc
 
-        roster = self._roster_rows(league_access.league.season_year, team)
+        roster = self._roster_rows(
+            league_access.league.season_year, team, round_number=fantasy_round.number
+        )
         kickoffs = self._athlete_kickoffs(
             round_id=fantasy_round.id,
             season_year=league_access.league.season_year,
@@ -818,6 +912,16 @@ class FantasyLineupService:
             }
         )
 
+        # Chi in campo è grigio (indisponibile) non entra tra i titolari: stessa regola del
+        # contesto mandato a sito e app (Rosario, 27/11). Chi è «in dubbio» (arancione, 1.5)
+        # entra solo come ultima risorsa, se nel suo ruolo manca un disponibile (28/11).
+        roster_athlete_ids = [row.athlete_id for row in roster]
+        unavailable_ids, doubtful_ids = best_lineup_availability(
+            roster_athlete_ids,
+            kickoffs,
+            self._probable_hints(fantasy_round.id, roster_athlete_ids),
+        )
+
         if mode == "best_module":
             module, plan = self._best_module_plan(
                 league_access=league_access,
@@ -827,6 +931,8 @@ class FantasyLineupService:
                 locked_ids=locked_ids,
                 submission=submission,
                 fallback_module=current_module,
+                unavailable_ids=unavailable_ids,
+                doubtful_ids=doubtful_ids,
             )
         else:
             module = current_module
@@ -838,6 +944,8 @@ class FantasyLineupService:
                 now=now,
                 locked_ids=locked_ids,
                 submission=submission,
+                unavailable_ids=unavailable_ids,
+                doubtful_ids=doubtful_ids,
             )
         if not plan.is_complete:
             get_metrics().incr(
@@ -845,7 +953,7 @@ class FantasyLineupService:
                 labels={"result": "incomplete"},
             )
             raise ValidationAuthError(
-                "La rosa non permette di completare il modulo con la formula automatica.",
+                best_lineup_incomplete_message(module.value, plan.unfilled_roles),
                 code="ai_lineup_incomplete",
             )
 
@@ -895,6 +1003,8 @@ class FantasyLineupService:
         now: datetime,
         locked_ids: set[UUID],
         submission: LineupSubmission | None,
+        unavailable_ids: set[UUID] | None = None,
+        doubtful_ids: set[UUID] | None = None,
     ) -> LineupPlan:
         """Un piano per un modulo specifico — stessa scelta tra le due euristiche
         (libera o a blocchi rispettati) già usata da ``apply_best_lineup``,
@@ -908,6 +1018,8 @@ class FantasyLineupService:
                 season_year=league_access.league.season_year,
                 module=module,
                 decided_at=now,
+                unavailable_athlete_ids=unavailable_ids or (),
+                doubtful_athlete_ids=doubtful_ids or (),
             )
         confirmed_slots = self._slots_from_submission(submission)
         confirmed_starter_ids = {
@@ -929,6 +1041,8 @@ class FantasyLineupService:
             locked_athlete_ids=locked_ids,
             confirmed_starter_ids=confirmed_starter_ids,
             confirmed_bench_order=confirmed_bench_order,
+            unavailable_athlete_ids=unavailable_ids or (),
+            doubtful_athlete_ids=doubtful_ids or (),
         )
 
     def _best_module_plan(
@@ -941,6 +1055,8 @@ class FantasyLineupService:
         locked_ids: set[UUID],
         submission: LineupSubmission | None,
         fallback_module: FantasyModule,
+        unavailable_ids: set[UUID] | None = None,
+        doubtful_ids: set[UUID] | None = None,
     ) -> tuple[FantasyModule, LineupPlan]:
         """Il modulo approvato (tra tutti quelli del catalogo) che massimizza il
         punteggio totale degli undici titolari scelti, vincoli di blocco
@@ -964,6 +1080,8 @@ class FantasyLineupService:
                     now=now,
                     locked_ids=locked_ids,
                     submission=submission,
+                    unavailable_ids=unavailable_ids,
+                    doubtful_ids=doubtful_ids,
                 ),
             )
             for module in APPROVED_MODULES
@@ -979,6 +1097,8 @@ class FantasyLineupService:
             now=now,
             locked_ids=locked_ids,
             submission=submission,
+            unavailable_ids=unavailable_ids,
+            doubtful_ids=doubtful_ids,
         )
 
     def save_my_draft(
@@ -1009,13 +1129,14 @@ class FantasyLineupService:
 
         team = self._resolve_lineup_team(league_access, target_team_id, for_update=True)
         try:
-            self._require_validated_roster(team)
+            self._require_validated_roster(team, league_access)
         except ValidationAuthError as exc:
             get_metrics().incr("fantasy_lineup_draft_saved_total", labels={"result": exc.code})
             raise
 
-        roster = self._roster_rows(league_access.league.season_year, team)
-        roster_ids = [str(row.athlete_id) for row in roster if not row.exceeds_role_quota]
+        roster = self._roster_rows(
+            league_access.league.season_year, team, round_number=fantasy_round.number
+        )
 
         # Come in `save_my_lineup`: serve sapere chi è bloccato prima di
         # validare, per usare il ruolo di schieramento (vedi `_validation_roles`).
@@ -1043,6 +1164,15 @@ class FantasyLineupService:
             kickoffs=kickoffs,
         )
         submission = self._load_submission(fantasy_round.id, team.id, for_update=True)
+        roster = self._keep_fielded_locked_excess(roster, submission, locked_ids)
+        roster_ids = self._fieldable_ids(roster)
+        # Come in `save_my_lineup`: chi è in esubero di ruolo, o non ha un ruolo, in tribuna si
+        # toglie senza errore.
+        excess = self._role_quota_excess(roster)
+        unresolved = self._role_unresolved(roster)
+        bench_ids = drop_role_quota_excess_from_tribuna(
+            bench_ids, excess.keys() | unresolved.keys()
+        )
 
         roles_by_uuid = self._validation_roles(
             roster=roster,
@@ -1064,12 +1194,17 @@ class FantasyLineupService:
             )
             for athlete_id in bench_ids
         ]
+        outside_names = self._outside_roster_names(roster, [*starter_ids, *bench_ids])
         evaluation = evaluate_lineup(
             module=module_code,
             starters=starters,
             bench=bench,
             roster_athlete_ids=roster_ids,
             strict=False,
+            athlete_names={**outside_names, **excess, **unresolved},
+            excess_athlete_ids=excess,
+            left_roster_athlete_ids=self._left_roster_athlete_ids(team.id, outside_names),
+            role_unresolved_athlete_ids=unresolved,
         )
         if not evaluation.valid:
             first = evaluation.issues[0]
@@ -1169,6 +1304,10 @@ class FantasyLineupService:
     ) -> LineupContextResponse:
         """Elimina la bozza: l'editor torna alla formazione confermata del turno (se c'è)."""
         fantasy_round = self._load_round(league_access.league.id, round_id, for_update=True)
+        # Stesso controllo del salvataggio: a turno non aperto la bozza non si
+        # tocca (QA 18/11: il DELETE rispondeva 200 su un turno `scheduled`).
+        if not self._bypasses_locks_for(league_access, target_team_id):
+            assert_lineup_modification_allowed(stored=fantasy_round.status)
         team = self._resolve_lineup_team(league_access, target_team_id, for_update=True)
         self._session.execute(
             delete(LineupDraft).where(
@@ -1241,17 +1380,27 @@ class FantasyLineupService:
                 roles[player.athlete_id] = player.role
         return roles
 
-    def _roster_rows(self, season_year: int, team: FantasyTeam) -> list[_RosterRow]:
+    def _roster_rows(
+        self,
+        season_year: int,
+        team: FantasyTeam,
+        *,
+        round_number: int,
+    ) -> list[_RosterRow]:
         athlete_ids = [
             slot.athlete_id
             for slot in team.slots
             if slot.athlete_id is not None and slot.athlete is not None
         ]
+        # Il numero del turno serve agli override di ruolo decisi a lega avviata: valgono solo
+        # da `effective_from_round` in poi. Senza, il risolutore usa il turno 0 e l'override
+        # non si applica mai alla formazione.
         effective_roles = resolve_effective_athlete_roles(
             self._session,
             league_id=team.league_id,
             athlete_ids=athlete_ids,
             season_year=season_year,
+            current_round=round_number,
         )
         club_ids = {item.club_id for item in effective_roles.values() if item.club_id is not None}
         club_names: dict[UUID, str] = (
@@ -1321,64 +1470,268 @@ class FantasyLineupService:
             )
             for row in roster
         }
+        roster = self._keep_fielded_locked_excess(
+            roster,
+            submission,
+            [row.athlete_id for row in roster if locked_flags[row.athlete_id]],
+        )
+        probable = self._probable_hints(
+            fantasy_round.id,
+            [row.athlete_id for row in roster],
+        )
+        no_vote_reasons = self._no_vote_reasons(
+            [row.athlete_id for row in roster], kickoffs, probable
+        )
         any_unlocked = any(not locked for locked in locked_flags.values()) if roster else True
         turn_editable = operator_bypass or is_lineup_modification_allowed(
             stored=fantasy_round.status
         )
         issues: list[LineupIssueResponse] = []
         saved: SavedLineupResponse | None = None
+        draft = self._load_draft(fantasy_round.id, fantasy_team_id)
+        draft_response = self._to_draft(draft) if draft is not None else None
+        owned_ids = {str(row.athlete_id) for row in roster}
+        excess = self._role_quota_excess(roster)
+        unresolved = self._role_unresolved(roster)
+        # Turno ancora aperto (non bloccato né concluso): chi non è più in rosa (scambio,
+        # svincolo, asta, rimozione dell'admin) esce dalla formazione e dalla bozza
+        # restituite e il suo posto torna vuoto (QA 19/11). Solo in lettura: nel DB resta
+        # fino al prossimo salvataggio, che lo rifiuta finché c'è. Chi ha già la partita
+        # iniziata resta dov'è, e i turni bloccati o conclusi non si toccano.
+        departed_cleanup = effective == FantasyTurnStatus.OPEN
+        fielded_ids = [
+            *(str(player.athlete_id) for player in (submission.players if submission else ())),
+            *(draft_response.starter_athlete_ids if draft_response else ()),
+            *(draft_response.bench_athlete_ids if draft_response else ()),
+        ]
+        locked_departed = (
+            self._locked_departed_ids(
+                round_id=fantasy_round.id,
+                season_year=season_year,
+                owned_ids=owned_ids,
+                athlete_ids=fielded_ids,
+                now=now,
+                lock_margin=lock_margin,
+            )
+            if departed_cleanup
+            else set()
+        )
+        # Chi non è più in rosa ed è uscito dalla formazione: l'avviso dice chi, e se il suo posto
+        # è già coperto (fantasy_lineups.departures) o resta da coprire. Quelli tolti qui, in
+        # lettura, hanno sempre un posto da coprire: la loro uscita non è passata dalla pulizia.
+        left_roster: list[LeftRosterRemoval] = []
         if submission is not None:
             saved = self._to_saved(submission)
-            starters = [
-                LineupPlayerRef(
-                    athlete_id=player.athlete_id,
-                    role=self._parse_role(player.role),
+            names_by_id = {
+                player.athlete_id: player.athlete_name
+                for player in (*saved.starters, *saved.bench)
+                if player.athlete_id not in owned_ids
+            }
+            removed: set[object] = set()
+            if departed_cleanup:
+                cleanup = drop_departed_athletes(
+                    starter_ids=[player.athlete_id for player in saved.starters],
+                    bench_ids=[player.athlete_id for player in saved.bench],
+                    roster_athlete_ids=owned_ids,
+                    locked_athlete_ids=locked_departed,
                 )
-                for player in saved.starters
-            ]
+                removed = set(cleanup.removed_ids)
+                left_roster.extend(
+                    LeftRosterRemoval(name=names_by_id.get(str(item), ""))
+                    for item in cleanup.removed_ids
+                )
+            # Posto vuoto ma con il ruolo di chi c'era: la validazione segnala lo slot da
+            # riempire (`missing_athlete`), non un modulo sbagliato. Lo stesso per il posto
+            # lasciato nel DB da chi è uscito dalla rosa (fantasy_lineups.departures): lì il
+            # ruolo è quello che manca al modulo.
+            starters = fill_starter_holes(
+                module=saved.module,
+                starters=[
+                    (
+                        player.sort_order,
+                        LineupPlayerRef(
+                            athlete_id="" if player.athlete_id in removed else player.athlete_id,
+                            role=self._parse_role(player.role),
+                        ),
+                    )
+                    for player in saved.starters
+                ],
+            )
             bench = [
                 LineupPlayerRef(
                     athlete_id=player.athlete_id,
                     role=self._parse_role(player.role),
                 )
                 for player in saved.bench
+                if player.athlete_id not in removed
             ]
+            if removed:
+                saved = saved.model_copy(
+                    update={
+                        "starters": [
+                            player for player in saved.starters if player.athlete_id not in removed
+                        ],
+                        "bench": [
+                            player for player in saved.bench if player.athlete_id not in removed
+                        ],
+                    }
+                )
+            if unresolved:
+                # Chi non ha un ruolo non è nella `roster` restituita (vedi sotto): se è in
+                # tribuna (salvato quando il ruolo l'aveva) esce anche dalla formazione
+                # restituita, come farà il prossimo salvataggio, così web e app non vedono una
+                # differenza con la loro panchina («1 modifica non salvata»). Solo in lettura.
+                kept_bench = drop_role_quota_excess_from_tribuna(
+                    saved.bench, unresolved, key=lambda player: player.athlete_id
+                )
+                if len(kept_bench) != len(saved.bench):
+                    saved = saved.model_copy(update={"bench": kept_bench})
+            # Prima del primo blocco della squadra (blocchi veri, anche per l'operatore).
+            if is_purgeable_turn_status(effective) and not any(
+                self._is_row_locked(row.athlete_id, kickoffs, now, lock_margin) for row in roster
+            ):
+                saved, bench = self._bench_for_editing(
+                    saved=saved,
+                    bench=bench,
+                    roster=roster,
+                    excess=excess,
+                    unresolved=unresolved,
+                    no_vote=no_vote_reasons,
+                )
             evaluation = evaluate_lineup(
                 module=saved.module,
                 starters=starters,
                 bench=bench,
-                roster_athlete_ids=[
-                    str(row.athlete_id) for row in roster if not row.exceeds_role_quota
-                ],
+                roster_athlete_ids=self._fieldable_ids(roster),
+                athlete_names={**names_by_id, **excess, **unresolved},
+                excess_athlete_ids=excess,
+                # Chi è nella formazione salvata era in rosa quando è stata salvata: se ora
+                # non c'è, l'ha lasciata davvero («non è più nella tua rosa»).
+                left_roster_athlete_ids=names_by_id.keys(),
+                role_unresolved_athlete_ids=unresolved,
+                unfieldable_athlete_ids={str(item) for item in no_vote_reasons},
             )
             issues = [
                 LineupIssueResponse(code=item.code, message=item.message)
                 for item in evaluation.issues
             ]
+        if draft_response is not None and departed_cleanup:
+            cleanup = drop_departed_athletes(
+                starter_ids=draft_response.starter_athlete_ids,
+                bench_ids=draft_response.bench_athlete_ids,
+                roster_athlete_ids=owned_ids,
+                locked_athlete_ids=locked_departed,
+            )
+            if cleanup.removed_ids:
+                draft_response = draft_response.model_copy(
+                    update={
+                        "starter_athlete_ids": [str(item) for item in cleanup.starter_ids],
+                        "bench_athlete_ids": [str(item) for item in cleanup.bench_ids],
+                    }
+                )
+                if any(draft_response.starter_athlete_ids):
+                    draft_names = self._athlete_names([str(item) for item in cleanup.removed_ids])
+                    left_roster.extend(
+                        LeftRosterRemoval(name=draft_names.get(str(item), ""))
+                        for item in cleanup.removed_ids
+                    )
+        if turn_editable:
+            roster_block = self._roster_block_issue(fantasy_team_id, league=league_access.league)
+            if roster_block is not None:
+                issues.insert(0, roster_block)
+        if draft_response is not None and unresolved:
+            # Come per la formazione salvata: chi non ha un ruolo in tribuna non si restituisce.
+            kept_ids = drop_role_quota_excess_from_tribuna(
+                draft_response.bench_athlete_ids, unresolved
+            )
+            if len(kept_ids) != len(draft_response.bench_athlete_ids):
+                draft_response = draft_response.model_copy(update={"bench_athlete_ids": kept_ids})
+        if draft_response is not None and not any(draft_response.starter_athlete_ids):
+            # Bozza senza nessun titolare (es. copia di una formazione non più in rosa): non è una
+            # formazione, la si ignora invece di mostrarla come «bozza salvata».
+            draft_response = None
+        # All'inizio del turno la formazione è stata sistemata dalla regola di sistema
+        # (fantasy_lineups.turn_start): l'avviso dice chi è entrato al posto di chi, finché il
+        # fantallenatore non salva di nuovo. Per chi è citato lì non serve più l'avviso
+        # «scegli chi mettere al suo posto». Nessuna query finché il primo blocco è lontano.
+        turn_start = (
+            [
+                notice
+                for notice in turn_start_notices(
+                    self._session,
+                    league_id=league_id,
+                    round_id=fantasy_round.id,
+                    team_id=fantasy_team_id,
+                )
+                if notice.applied_at > submission.submitted_at
+            ]
+            if submission is not None
+            and (
+                fantasy_round.cutoff_at is None
+                or now
+                >= fantasy_round.cutoff_at - timedelta(minutes=MAX_LINEUP_LOCK_MARGIN_MINUTES)
+            )
+            else []
+        )
+        settled_ids = {item for notice in turn_start for item in notice.departed_athlete_ids}
+        if is_purgeable_turn_status(effective) and (submission is not None or draft is not None):
+            # Chi è uscito dalla rosa è già stato tolto dal DB al momento dell'uscita
+            # (fantasy_lineups.departures): l'avviso col nome resta finché il fantallenatore non
+            # salva di nuovo formazione o bozza, e sparisce se nel frattempo è tornato in rosa.
+            # Se in panchina al suo posto è già salito qualcuno l'avviso lo nomina, invece di
+            # chiedere chi mettere al suo posto (Rosario, 20/11).
+            last_saved = max(
+                moment
+                for moment in (
+                    submission.submitted_at if submission is not None else None,
+                    draft.saved_at if draft is not None else None,
+                )
+                if moment is not None
+            )
+            left_roster[:0] = [
+                notice.removal()
+                for notice in departure_notices(
+                    self._session,
+                    league_id=league_id,
+                    round_id=fantasy_round.id,
+                    team_id=fantasy_team_id,
+                )
+                if notice.removed_at > last_saved
+                and notice.athlete_id not in owned_ids
+                and notice.athlete_id not in settled_ids
+            ]
+        if left_roster:
+            issues[:0] = [
+                LineupIssueResponse(code=LINEUP_ATHLETE_LEFT_ROSTER_CODE, message=message)
+                for message in lineup_athlete_left_roster_messages(left_roster)
+            ]
+        # Stesso codice dell'avviso «non è più nella tua rosa»: web e app lo mostrano già nello
+        # stesso riquadro, in testa.
+        issues[:0] = [
+            LineupIssueResponse(code=LINEUP_ATHLETE_LEFT_ROSTER_CODE, message=message)
+            for notice in turn_start
+            for message in notice.messages
+        ]
         max_automatic_substitutions = self._max_automatic_substitutions_for_league(league_id)
         moves = list(submission.tactical_moves) if submission is not None else []
         moves.sort(key=lambda row: row.sequence)
         used = len(moves)
         locked_ids = [str(row.athlete_id) for row in roster if locked_flags[row.athlete_id]]
         previous = self._load_previous_submission(fantasy_team_id, fantasy_round)
-        draft = self._load_draft(fantasy_round.id, fantasy_team_id)
-        if draft is not None and not any(item for item in draft.starter_athlete_ids):
-            # Bozza senza nessun titolare (es. copia di una formazione non più in rosa): non è una
-            # formazione, la si ignora invece di mostrarla come «bozza salvata».
-            draft = None
         copy_preview = None
         if previous is not None:
             copy_preview = copy_previous_lineup(
                 previous_module=previous.module.value,
                 previous_starter_ids=self._starter_order_from_submission(previous),
                 previous_bench_ids=self._bench_order_from_submission(previous),
-                roster_athlete_ids=[
-                    str(row.athlete_id) for row in roster if not row.exceeds_role_quota
-                ],
+                roster_athlete_ids=self._fieldable_ids(roster),
                 locked_athlete_ids=locked_ids,
                 current_confirmed_slots=self._slots_from_submission(submission),
                 current_confirmed_bench=self._bench_order_from_submission(submission),
                 role_by_athlete_id={str(row.athlete_id): row.role for row in roster},
+                excess_athlete_ids=excess,
+                athlete_names={**excess, **unresolved},
+                role_unresolved_athlete_ids=unresolved,
             )
         copy_issues = (
             [
@@ -1400,13 +1753,6 @@ class FantasyLineupService:
             )
         )
         loaded_team = self._session.get(FantasyTeam, fantasy_team_id)
-        probable = self._probable_hints(
-            fantasy_round.id,
-            [row.athlete_id for row in roster],
-        )
-        no_vote_reasons = self._no_vote_reasons(
-            [row.athlete_id for row in roster], kickoffs, probable
-        )
         return LineupContextResponse(
             leagueId=str(league_id),
             fantasyTeamId=str(fantasy_team_id),
@@ -1447,15 +1793,99 @@ class FantasyLineupService:
                     no_vote_reason=no_vote_reasons.get(row.athlete_id),
                 )
                 for row in roster
+                # Chi non ha un ruolo nel listone non si schiera e qui non c'è (20/11): web e app,
+                # anche le versioni già installate, mettono in panchina tutta questa `roster` e
+                # rifiutano da sé un panchinaro senza ruolo (`unresolved_role`), quindi con lui
+                # la formazione non si salverebbe mai. Resta in GET /rosa con `role: null` e il
+                # problema `role_unresolved`. Chi è già in campo e bloccato ha il ruolo con cui è
+                # stato schierato (`_keep_fielded_locked_excess`) e resta.
+                if row.role is not None
             ],
             lineup=saved,
             previousLineup=self._to_previous(previous) if previous is not None else None,
-            draft=self._to_draft(draft) if draft is not None else None,
+            draft=draft_response,
             copyAvailable=copy_available,
             copyIssues=copy_issues,
             issues=issues,
             leagueHasAiManager=self._league_has_ai_manager(league_id),
         )
+
+    @staticmethod
+    def _bench_for_editing(
+        *,
+        saved: SavedLineupResponse,
+        bench: list[LineupPlayerRef],
+        roster: list[_RosterRow],
+        excess: Mapping[str, str],
+        unresolved: Mapping[str, str],
+        no_vote: Mapping[UUID, str],
+    ) -> tuple[SavedLineupResponse, list[LineupPlayerRef]]:
+        """Panchina restituita da GET prima del primo blocco: completa e con la quota dei primi 10.
+
+        Rosario, 20/11 (lega demo): con un portiere salito al 10° posto e l'unico attaccante da
+        far salire arrivato in rosa dopo l'ultimo salvataggio e senza voto in questo turno, web e
+        app (anche le versioni già installate) lo tengono sempre in coda alla tribuna, perché non
+        è nella formazione salvata: «Sistema la panchina» e «Formazione migliore» non cambiavano
+        niente e il salvataggio restava bloccato da loro stessi. Qui chi è in rosa ma non nella
+        formazione salvata entra in coda alla panchina restituita, come la mettono web e app
+        (prima chi prende il voto, poi chi no; chi è in esubero o senza ruolo no), e se nei primi
+        10 manca un ruolo sale il primo della tribuna con quel ruolo
+        (``restore_bench_active_roles``, con la quota contata come web e app). Solo in lettura:
+        nel DB la formazione resta com'è fino al prossimo salvataggio, che la manda completa.
+        Nessuno ha la partita iniziata (il chiamante lo garantisce), quindi niente blocchi.
+        """
+        present = {player.athlete_id for player in (*saved.starters, *saved.bench)}
+        present |= {str(ref.athlete_id) for ref in bench}
+        newcomers = [
+            row
+            for row in roster
+            if str(row.athlete_id) not in present
+            and row.role is not None
+            and str(row.athlete_id) not in excess
+            and str(row.athlete_id) not in unresolved
+        ]
+        newcomers.sort(key=lambda row: row.athlete_id in no_vote)
+        refs = [
+            *bench,
+            *(LineupPlayerRef(athlete_id=str(row.athlete_id), role=row.role) for row in newcomers),
+        ]
+        outcome = restore_bench_active_roles(
+            refs,
+            unavailable_athlete_ids={
+                ref.athlete_id
+                for ref in refs
+                if str(ref.athlete_id) in excess or str(ref.athlete_id) in unresolved
+            },
+            # Con chi è arrivato dopo l'ultimo salvataggio la quota si conta come web e app già
+            # installati (anche chi non prende il voto), perché solo così da lì si salva. Senza
+            # nuovi arrivati come la validazione: una formazione salvata valida non cambia.
+            unfieldable_athlete_ids=(
+                ()
+                if newcomers
+                else {ref.athlete_id for ref in refs if UUID(str(ref.athlete_id)) in no_vote}
+            ),
+        )
+        if not newcomers and not outcome.changed:
+            return saved, bench
+        by_id: dict[str, LineupPlayerResponse] = {
+            player.athlete_id: player for player in saved.bench
+        }
+        for row in newcomers:
+            assert row.role is not None
+            by_id[str(row.athlete_id)] = LineupPlayerResponse(
+                athleteId=str(row.athlete_id),
+                athleteName=row.athlete_name,
+                role=row.role.value,
+                slotKind=LineupSlotKind.BENCH.value,
+                sortOrder=0,
+            )
+        shown = [
+            by_id[str(ref.athlete_id)].model_copy(update={"sort_order": index})
+            for index, ref in enumerate(
+                ref for ref in outcome.bench if str(ref.athlete_id) in by_id
+            )
+        ]
+        return saved.model_copy(update={"bench": shown}), list(outcome.bench)
 
     def _league_has_ai_manager(self, league_id: UUID) -> bool:
         found = self._session.scalar(
@@ -1487,6 +1917,165 @@ class FantasyLineupService:
             athlete_ids=athlete_ids,
             for_update=for_update,
         )
+
+    def _locked_departed_ids(
+        self,
+        *,
+        round_id: UUID,
+        season_year: int,
+        owned_ids: set[str],
+        athlete_ids: list[str],
+        now: datetime,
+        lock_margin: int,
+    ) -> set[str]:
+        """Tra chi è schierato ma non è più in rosa, chi ha la partita già iniziata (o in blocco).
+
+        Il blocco è quello vero della partita, senza l'esenzione dell'operatore: la formazione
+        di chi ha già giocato è storia del punteggio e non si tocca.
+        """
+        departed: list[UUID] = []
+        for raw in dict.fromkeys(athlete_ids):
+            if not raw or raw in owned_ids:
+                continue
+            try:
+                departed.append(UUID(raw))
+            except ValueError:
+                continue
+        if not departed:
+            return set()
+        kickoffs = self._athlete_kickoffs(
+            round_id=round_id, season_year=season_year, athlete_ids=departed
+        )
+        return {
+            str(athlete_id)
+            for athlete_id in departed
+            if self._is_row_locked(athlete_id, kickoffs, now, lock_margin)
+        }
+
+    def _athlete_names(self, athlete_ids: list[str]) -> dict[str, str]:
+        """Nome (``canonical_name``) per id calciatore, chiavi come stringhe."""
+        parsed: list[UUID] = []
+        for raw in dict.fromkeys(athlete_ids):
+            try:
+                parsed.append(UUID(str(raw)))
+            except ValueError:
+                continue
+        if not parsed:
+            return {}
+        return {
+            str(athlete_id): name
+            for athlete_id, name in self._session.execute(
+                select(Athlete.id, Athlete.canonical_name).where(Athlete.id.in_(parsed))
+            ).all()
+        }
+
+    def _outside_roster_names(
+        self, roster: list[_RosterRow], athlete_ids: list[UUID] | list[str]
+    ) -> dict[str, str]:
+        """Nomi di chi è nella formazione proposta ma non nella rosa della squadra.
+
+        Sia chi l'ha lasciata (ceduto, svincolato, tolto dall'admin) sia chi non c'è mai stato:
+        li distingue `_left_roster_athlete_ids`. Nessuna query quando sono tutti in rosa (il
+        caso normale). Chi è in rosa ma in esubero di ruolo non è tra questi: lo nomina
+        `_role_quota_excess`.
+        """
+        owned = {str(row.athlete_id) for row in roster}
+        outside = [str(item) for item in athlete_ids if item and str(item) not in owned]
+        return self._athlete_names(outside) if outside else {}
+
+    def _left_roster_athlete_ids(self, team_id: UUID, athlete_ids: Iterable[str]) -> set[str]:
+        """Chi, tra questi calciatori fuori rosa, nella rosa della squadra c'è stato davvero.
+
+        Lo dice lo storico dei possessi (``RosterOwnershipInterval``), che ogni ingresso in rosa
+        apre: per loro il messaggio è «… non è più nella tua rosa». Per gli altri (es. un
+        calciatore di un'altra squadra) resta il neutro «… non è nella tua rosa». Nessuna query
+        se la lista è vuota (il caso normale).
+        """
+        parsed = [UUID(item) for item in athlete_ids]
+        if not parsed:
+            return set()
+        return {
+            str(athlete_id)
+            for athlete_id in self._session.scalars(
+                select(RosterOwnershipInterval.athlete_id)
+                .where(
+                    RosterOwnershipInterval.fantasy_team_id == team_id,
+                    RosterOwnershipInterval.athlete_id.in_(parsed),
+                )
+                .distinct()
+            ).all()
+        }
+
+    @staticmethod
+    def _keep_fielded_locked_excess(
+        roster: list[_RosterRow],
+        submission: LineupSubmission | None,
+        locked_athlete_ids: Iterable[object],
+    ) -> list[_RosterRow]:
+        """Chi è già in campo resta schierabile per il turno anche se segnato in esubero dopo.
+
+        Un cambio di ruolo arrivato dopo lo schieramento (listone aggiornato a turno in corso,
+        QA 20/11) ricalcola la rosa e può segnare in esubero proprio un calciatore della
+        formazione confermata già bloccato (partita iniziata o imminente). Lui non si può più
+        togliere: se contasse come esubero la formazione resterebbe non salvabile fino alla
+        fine del turno, e i client lo toglierebbero dalla formazione inviata. Come per il ruolo
+        (`_validation_roles`), per il turno in corso vale la situazione con cui è stato
+        schierato: qui il flag non conta. Dal turno dopo, o appena non è più bloccato, sì.
+
+        Lo stesso per chi ha perso il ruolo nel listone dopo lo schieramento (20/11): già in
+        campo e bloccato, ha il ruolo con cui è stato schierato e non conta tra chi non ha un
+        ruolo (`_role_unresolved`).
+        """
+        if submission is None:
+            return roster
+        locked = {str(item) for item in locked_athlete_ids}
+        fielded_locked = {
+            str(player.athlete_id): player.role
+            for player in submission.players
+            if str(player.athlete_id) in locked
+        }
+        if not fielded_locked:
+            return roster
+        kept: list[_RosterRow] = []
+        for row in roster:
+            fielded_role = fielded_locked.get(str(row.athlete_id))
+            if fielded_role is not None and (row.exceeds_role_quota or row.role is None):
+                role = row.role if row.role is not None else fielded_role
+                row = replace(row, exceeds_role_quota=False, role=role)
+            kept.append(row)
+        return kept
+
+    @staticmethod
+    def _role_quota_excess(roster: list[_RosterRow]) -> dict[str, str]:
+        """Chi è in rosa ma in esubero di ruolo (``exceeds_role_quota``): id -> nome.
+
+        Non si schiera finché la rosa non torna in regola; il nome serve ai messaggi.
+        """
+        return {str(row.athlete_id): row.athlete_name for row in roster if row.exceeds_role_quota}
+
+    @staticmethod
+    def _role_unresolved(roster: list[_RosterRow]) -> dict[str, str]:
+        """Chi è in rosa ma senza ruolo nemmeno con i ripieghi del risolutore: id -> nome.
+
+        Decisione di Rosario del 20/11: vale come chi è in esubero di ruolo. Resta in rosa (e
+        la rosa resta ``invalid`` con ``role_unresolved``), non si schiera finché non riceve un
+        ruolo e non blocca la formazione degli altri (`roster_allows_lineup`). Chi è anche
+        segnato in esubero conta lì.
+        """
+        return {
+            str(row.athlete_id): row.athlete_name
+            for row in roster
+            if row.role is None and not row.exceeds_role_quota
+        }
+
+    @staticmethod
+    def _fieldable_ids(roster: list[_RosterRow]) -> list[str]:
+        """La rosa schierabile: tutti tranne chi è in esubero di ruolo o non ha un ruolo."""
+        return [
+            str(row.athlete_id)
+            for row in roster
+            if not row.exceeds_role_quota and row.role is not None
+        ]
 
     @staticmethod
     def _is_row_locked(
@@ -1623,20 +2212,7 @@ class FantasyLineupService:
         athlete_ids: list[UUID],
     ) -> dict[UUID, AthleteProbable]:
         """Indizi opzionali. Un errore qui non deve impedire di aprire la formazione."""
-        try:
-            with self._session.begin_nested():
-                fixture_ids = list(
-                    self._session.scalars(
-                        select(FantasyRoundFixture.fixture_id).where(
-                            FantasyRoundFixture.round_id == round_id,
-                            FantasyRoundFixture.excluded_at.is_(None),
-                        )
-                    ).all()
-                )
-                return hints_for_fixtures(self._session, fixture_ids, athlete_ids)
-        except Exception:
-            logger.warning("probable_lineup_hints_unavailable", exc_info=True)
-            return {}
+        return probable_hints(self._session, round_id, athlete_ids)
 
     @staticmethod
     def _no_vote_reasons(
@@ -1646,28 +2222,8 @@ class FantasyLineupService:
         *,
         include_schedule: bool = True,
     ) -> dict[UUID, str]:
-        """Chi di sicuro non prende il voto in questo turno, con il motivo da mostrare.
-
-        Nessuna partita nel turno, partita rinviata o annullata, indisponibilità confermata.
-        Non può entrare tra i titolari: altrimenti lo si schiera apposta per far entrare un
-        panchinaro di cui si conosce già il voto.
-        """
-        reasons: dict[UUID, str] = {}
-        for athlete_id in athlete_ids:
-            ref = kickoffs.get(athlete_id)
-            if include_schedule and ref is None:
-                reasons[athlete_id] = "Nessuna partita in questo turno"
-            elif (
-                include_schedule
-                and ref is not None
-                and (ref.status_short or "").strip().upper() in INACTIVE_FIXTURE_STATUSES
-            ):
-                reasons[athlete_id] = "Partita rinviata o annullata"
-            else:
-                hint = probable.get(athlete_id)
-                if hint is not None and hint.blocked:
-                    reasons[athlete_id] = hint.note
-        return reasons
+        """Chi di sicuro non prende il voto in questo turno (``fantasy_lineups.availability``)."""
+        return no_vote_reasons(athlete_ids, kickoffs, probable, include_schedule=include_schedule)
 
     def _reject_newly_blocked_starters(
         self,
@@ -1681,14 +2237,14 @@ class FantasyLineupService:
     ) -> None:
         """Chi di sicuro non prende il voto non entra tra i titolari (chi c'era già resta).
 
-        Le indisponibilità confermate valgono sempre. «Nessuna partita» e «partita rinviata»
-        contano dal primo blocco del turno: prima nessun voto è noto, quindi non c'è vantaggio.
+        Le indisponibilità confermate, «nessuna partita» e «partita rinviata» valgono sempre,
+        come nell'interfaccia (che li segnala non selezionabili già prima del primo blocco).
         """
         reasons = self._no_vote_reasons(
             roster_ids,
             kickoffs,
             self._probable_hints(round_id, roster_ids),
-            include_schedule=round_started,
+            include_schedule=True,
         )
         entering = [
             item for item in starter_ids if item in reasons and item not in previous_starter_ids
@@ -1785,6 +2341,8 @@ class FantasyLineupService:
                 if probable is None
                 else probable.absence
             ),
+            # In dubbio (1.5): solo se nient'altro gli toglie il voto. Resta selezionabile.
+            probableDoubt=(no_vote_reason is None and probable is not None and probable.doubtful),
             # Chi di sicuro non prende il voto non è selezionabile come titolare.
             selectionBlocked=no_vote_reason is not None,
             exceedsRoleQuota=row.exceeds_role_quota,
@@ -1829,12 +2387,83 @@ class FantasyLineupService:
                 result.append(str(item))
         return result
 
-    def _require_validated_roster(self, team: FantasyTeam) -> None:
-        if team.composition_status == RosterCompositionStatus.VALIDATED:
+    def _require_validated_roster(self, team: FantasyTeam, league_access: LeagueAccess) -> None:
+        """Rosa convalidata, o non convalidata solo per gli esuberi o per chi non ha un ruolo.
+
+        I calciatori in esubero (``exceeds_role_quota``) e quelli senza ruolo nel listone
+        (``role_unresolved``, 20/11) restano comunque fuori dalla formazione: vedi
+        `roster_allows_lineup`. Se la rosa è bloccata perché un ruolo è
+        oltre quota senza nessuno segnato (KO-A), si segnano gli esuberi e si riprova.
+        Una rosa convalidata non si tocca: la formazione già passa e un calciatore
+        riclassificato dopo lo schieramento deve restare schierabile. Uno stato salvato
+        "validated" ormai oltre quota lo correggono i cambi di ruolo, le scritture e le
+        letture della rosa (`refresh_team_composition`), non la formazione; chi era già in
+        campo resta schierabile per il turno (`_keep_fielded_locked_excess`). La squadra è già
+        bloccata ``for_update`` e il flag appena scritto vale anche per `_roster_rows`
+        (stessi oggetti della sessione); il commit resta quello del salvataggio, o del
+        router se il salvataggio fallisce.
+        """
+        league = league_access.league
+        if roster_allows_lineup(self._session, team, league=league):
+            return
+        if flag_role_quota_overflow(self._session, team, league=league) and roster_allows_lineup(
+            self._session, team, league=league
+        ):
             return
         raise ValidationAuthError(
-            "La rosa deve essere convalidata prima di schierare la formazione.",
-            code="roster_not_validated",
+            self._roster_block_message(team, league=league),
+            code=ROSTER_NOT_VALIDATED_CODE,
+        )
+
+    def _roster_block_message(self, team: FantasyTeam, *, league: League) -> str:
+        """Perché la rosa non può schierare: per una rosa incompleta lo si dice coi numeri.
+
+        Il caso tipico è lo scambio 2 per 1 o lo svincolo che lascia la squadra a 34/35 (QA del
+        19/11): il regolamento lo blocca finché la rosa non è completa, ma il messaggio parlava
+        solo di «convalida».
+        """
+        filled = (
+            self._session.scalar(
+                select(func.count(FantasyRosterSlot.id)).where(
+                    FantasyRosterSlot.fantasy_team_id == team.id,
+                    FantasyRosterSlot.athlete_id.is_not(None),
+                )
+            )
+            or 0
+        )
+        roster_size = resolve_league_rules_limits(self._session, league.id).roster_size
+        if filled < roster_size:
+            pending = open_replacements(self._session, team.id)
+            if pending:
+                # 1.5: dopo uno scambio sbilanciato il sostituto si sceglie subito, anche a
+                # mercato chiuso: lo si dice invece di rimandare a mercato o scambi.
+                missing = missing_roles_label(row.role for row in pending)
+                return (
+                    f"Rosa incompleta: {filled} giocatori su {roster_size}. Dopo lo scambio "
+                    f"{'ti mancano' if len(pending) > 1 else 'ti manca'} {missing}: scegli il "
+                    "sostituto per schierare la formazione."
+                )
+            return (
+                f"Rosa incompleta: {filled} giocatori su {roster_size}. Completa la rosa "
+                "(mercato o scambio) per schierare la formazione."
+            )
+        return ROSTER_NOT_VALIDATED_MESSAGE
+
+    def _roster_block_issue(
+        self, fantasy_team_id: UUID, *, league: League
+    ) -> LineupIssueResponse | None:
+        """Lo stesso controllo di `_require_validated_roster`, in lettura (GET formazione).
+
+        Prima GET diceva ``issues: []`` e il salvataggio rispondeva 400 ``roster_not_validated``
+        (QA del 19/11, squadra rimasta a 34/35): ora il motivo arriva già con la formazione.
+        Non cambia cosa è permesso.
+        """
+        team = self._session.get(FantasyTeam, fantasy_team_id)
+        if team is None or roster_allows_lineup(self._session, team, league=league):
+            return None
+        return LineupIssueResponse(
+            code=ROSTER_NOT_VALIDATED_CODE,
+            message=self._roster_block_message(team, league=league),
         )
 
     def _upsert_draft(
@@ -2045,9 +2674,20 @@ class FantasyLineupService:
             else find_team_for_membership(self._session, membership.id, with_slots=True)
         )
         assert team is not None
-        if not for_update and any(slot.exceeds_role_quota for slot in team.slots):
-            # Auto-riparazione di un esubero (EP08-10) ormai risolto.
-            if reconcile_roster_overflow(self._session, league=league_access.league, team=team):
+        if not for_update:
+            league = league_access.league
+            # Auto-riparazione degli esuberi (EP08-10): si toglie il flag a chi è
+            # rientrato in quota e, se la rosa non è convalidata, lo si mette a chi è
+            # oltre quota senza flag (KO-A), così la pagina formazione mostra subito chi
+            # non è schierabile. Stesso criterio di `_require_validated_roster`.
+            changed = False
+            if any(slot.exceeds_role_quota for slot in team.slots):
+                changed = reconcile_roster_overflow(self._session, league=league, team=team)
+            if team.composition_status != RosterCompositionStatus.VALIDATED and (
+                flag_role_quota_overflow(self._session, team, league=league)
+            ):
+                changed = True
+            if changed:
                 self._session.commit()
                 healed = find_team_for_membership(self._session, membership.id, with_slots=True)
                 assert healed is not None

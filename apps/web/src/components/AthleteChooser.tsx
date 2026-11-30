@@ -1,8 +1,9 @@
 import { playerAvatarUrl } from "@fantappero/contracts";
+import { foldSearchText } from "../utils/searchText";
 import type { FantasyRole, LeagueListoneEntry } from "@fantappero/contracts";
 import { PlayerPhotoBadge } from "@fantappero/ui";
 import { useEffect, useMemo, useState } from "react";
-import { AthleteName } from "../athletes/AthleteCard";
+import { AthleteMarketTags } from "../market/AthleteValueTags";
 
 const PAGE_SIZE = 10;
 const ROLE_PILLS: Array<{ value: "all" | FantasyRole; label: string }> = [
@@ -42,11 +43,11 @@ export function AthleteChooser({
     [entries, ownedAthleteIds],
   );
   const filtered = useMemo(() => {
-    const needle = query.trim().toLocaleLowerCase("it-IT");
+    const needle = foldSearchText(query);
     return available.filter(
       (entry) =>
         (role === "all" || entry.effectiveRole === role) &&
-        (!needle || `${entry.canonicalName} ${entry.clubName ?? ""}`.toLocaleLowerCase("it-IT").includes(needle)),
+        (!needle || foldSearchText(`${entry.canonicalName} ${entry.clubName ?? ""}`).includes(needle)),
     );
   }, [available, query, role]);
 
@@ -116,8 +117,12 @@ export function AthleteChooser({
                   </span>
                 )}
                 <span className="fa-athlete-chooser__name">
-                  <AthleteName athleteId={entry.athleteId}>{entry.canonicalName}</AthleteName>
+                  {/* Testo semplice: un nome cliccabile qui sarebbe un pulsante dentro il pulsante della
+                      riga e, toccato, aprirebbe la scheda invece di scegliere il calciatore. */}
+                  <span>{entry.canonicalName}</span>
                   {entry.clubName ? <small>{entry.clubName}</small> : null}
+                  {/* Valore e media stagionale (1.3): solo mostrati, la scelta resta il tocco. */}
+                  <AthleteMarketTags marketValue={entry.marketValue} seasonAverage={entry.seasonAverage} />
                 </span>
               </button>
             </li>

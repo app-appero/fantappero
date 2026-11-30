@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
+from app.text_validation import NoNulStr
+
 
 class ApiModel(BaseModel):
     model_config = ConfigDict(populate_by_name=True, serialize_by_alias=True)
@@ -12,7 +14,7 @@ class ApiModel(BaseModel):
 class RegisterRequest(ApiModel):
     email: EmailStr
     password: str = Field(min_length=8, max_length=128)
-    display_name: str = Field(min_length=1, max_length=120, alias="displayName")
+    display_name: NoNulStr = Field(min_length=1, max_length=80, alias="displayName")
 
 
 class LoginRequest(ApiModel):
@@ -30,7 +32,7 @@ class TesterRequestSubmit(ApiModel):
     request_token: str = Field(min_length=1, alias="requestToken")
     first_name: str = Field(min_length=1, max_length=80, alias="firstName")
     last_name: str = Field(min_length=1, max_length=80, alias="lastName")
-    phone: str = Field(min_length=6, max_length=30)
+    phone: str | None = Field(default=None, max_length=30)
     motivation: str | None = Field(default=None, max_length=1000)
     consent: bool = False
 
@@ -87,3 +89,6 @@ class AuthOptionsResponse(ApiModel):
     """Opzioni di accesso attive (pubbliche): leggono le schermate di login e registrazione."""
 
     email_registration_enabled: bool = Field(alias="emailRegistrationEnabled")
+    # Con `false` (dev e pilota) dopo la registrazione con email si entra subito, senza
+    # aspettare il messaggio di verifica.
+    email_verification_required: bool = Field(alias="emailVerificationRequired")

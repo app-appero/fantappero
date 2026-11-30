@@ -122,7 +122,18 @@ def sync_predicted_lineups(
                 oracle_min_confidence,
                 oracle_max_lookup_calls,
             )
-            remaining = []
+            # Oracle risponde ma può non avere la formazione di alcune partite (o nessuna):
+            # quelle senza snapshot ripiegano su FotMob, invece di restare scoperte.
+            covered = {
+                row
+                for row in session.scalars(
+                    select(PredictedLineupSnapshot.fixture_id).where(
+                        PredictedLineupSnapshot.fixture_id.in_([f.id for f in pending]),
+                        PredictedLineupSnapshot.fetched_at >= moment - timedelta(minutes=5),
+                    )
+                ).all()
+            }
+            remaining = [fixture for fixture in pending if fixture.id not in covered]
         except SoccerOracleError:
             logger.warning("soccer_oracle_sync_unavailable_falling_back_to_fotmob", exc_info=True)
             remaining = pending
@@ -158,6 +169,30 @@ def sync_predicted_lineups(
         },
     )
     return summary
+
+
+def snapshot_min_age(
+    now: datetime,
+    *,
+    min_age_hours: int,
+    daily_refresh_hour_utc: int | None,
+) -> timedelta:
+    """Età sotto la quale uno snapshot è ancora buono e la partita si salta.
+
+    Il job gira ogni ora. Con l'ora del mattino (default 07:00 UTC, dopo
+    l'aggiornamento di Soccer-Oracle delle 06:30) uno snapshot vale fino al
+    mattino successivo: il primo giro dopo quell'ora riscarica tutte le partite,
+    gli altri solo quelle ancora senza snapshot da allora. Così ogni partita costa
+    circa una chiamata al giorno, e un beat riavviato dopo le 07:00 recupera al
+    giro successivo invece di saltare la giornata. Senza ora: età fissa.
+    """
+    if daily_refresh_hour_utc is None:
+        return timedelta(hours=min_age_hours)
+    moment = now.astimezone(UTC)
+    anchor = moment.replace(hour=daily_refresh_hour_utc, minute=0, second=0, microsecond=0)
+    if anchor > moment:
+        anchor -= timedelta(days=1)
+    return moment - anchor
 
 
 class _LookupBudget:
@@ -407,10 +442,25 @@ def _store_snapshot(
         club_id=fixture.away_club_id,
         kickoff_at=fixture.kickoff_at,
     )
+    _notify_new_injuries(session, snapshot, now)
     summary.snapshots_saved += 1
     summary.warnings += len(warnings)
     if reliability_code == RELIABILITY_REJECTED:
         summary.rejected += 1
+
+
+def _notify_new_injuries(
+    session: Session, snapshot: PredictedLineupSnapshot, now: datetime
+) -> None:
+    """«Infortunio» a chi ha in rosa un calciatore che nello snapshot risulta infortunato e prima
+    non lo era (29/11). Solo dati già scaricati: nessuna chiamata nuova al fornitore. Mai
+    bloccante: un errore qui non fa fallire il salvataggio delle formazioni."""
+    try:
+        from notifications.match_events import notify_predicted_injuries
+
+        notify_predicted_injuries(session, snapshot=snapshot, now=now)
+    except Exception:
+        logger.warning("predicted_injury_notification_failed", exc_info=True)
 
 
 def _align(
@@ -749,6 +799,7 @@ def _store_oracle_snapshot(
         oracle=oracle,
         lookup_budget=lookup_budget,
     )
+    _notify_new_injuries(session, snapshot, now)
     summary.snapshots_saved += 1
     summary.warnings += len(warnings)
     if reliability_code == RELIABILITY_REJECTED:

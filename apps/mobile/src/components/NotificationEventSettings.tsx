@@ -22,11 +22,13 @@ const EVENT_GLYPH: Record<string, string> = {
   "calciatori.sostituzione": "🔁",
   "calciatori.infortunio": "🩹",
   "calciatori.squalifica": "⛔",
+  "calciatori.formazioni_ufficiali": "📋",
   "sistema.scambi": "⇄",
   "sistema.asta": "🔨",
   "sistema.formazione": "⏰",
   "sistema.turno_omologato": "🏁",
   "sistema.avvisi_operatori": "📣",
+  "sistema.versione_app": "📲",
 };
 
 type Change = { eventKey: string; inAppEnabled?: boolean; pushEnabled?: boolean };

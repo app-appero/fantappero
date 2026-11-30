@@ -4,17 +4,32 @@ import { submitTesterRequest } from "../../api/auth";
 import { ApiError } from "../../api/client";
 import { getApiErrorMessage } from "../../auth/AuthContext";
 
-/** Cosa ha risposto l'accesso con Google a chi non è ancora tester. */
+/** Cosa ha risposto l'accesso (con Google o con email) a chi non è ancora tester. */
 export type TesterGateInfo = {
   status: "none" | "pending" | "rejected";
   requestToken?: string;
   submittedAt?: string;
-  /** Account Google a cui si riferisce la richiesta e nome da precompilare. */
+  /** Account a cui si riferisce la richiesta e nome da precompilare. */
   email?: string;
   name?: string;
+  /** Nome e cognome separati, come li fornisce Google (se disponibili). */
+  firstName?: string;
+  lastName?: string;
+  /**
+   * Da dove arriva il rifiuto: lo imposta chi chiama (il server risponde allo stesso modo).
+   * Cambia solo i testi («accedi con Google» o «con email e password»). Assente vale Google.
+   */
+  provider?: TesterGateProvider;
 };
 
-/** Se l'errore è il rifiuto `tester_only` dell'accesso con Google, dice a che punto è la richiesta. */
+export type TesterGateProvider = "google" | "email";
+
+/** Come si rientra dopo l'approvazione, nei testi della pagina. */
+function signInLabel(provider?: TesterGateProvider): string {
+  return provider === "email" ? "con la stessa email e password" : "con lo stesso account Google";
+}
+
+/** Se l'errore è il rifiuto `tester_only` dell'accesso, dice a che punto è la richiesta. */
 export function testerGateFromError(error: unknown): TesterGateInfo | null {
   if (!(error instanceof ApiError) || error.code !== "tester_only") {
     return null;
@@ -30,6 +45,10 @@ export function testerGateFromError(error: unknown): TesterGateInfo | null {
         : undefined,
     email: typeof error.payload.requestEmail === "string" ? error.payload.requestEmail : undefined,
     name: typeof error.payload.requestName === "string" ? error.payload.requestName : undefined,
+    firstName:
+      typeof error.payload.requestFirstName === "string" ? error.payload.requestFirstName : undefined,
+    lastName:
+      typeof error.payload.requestLastName === "string" ? error.payload.requestLastName : undefined,
   };
 }
 
@@ -49,16 +68,21 @@ function splitName(name?: string): { first: string; last: string } {
   return { first: parts[0] ?? "", last: parts.slice(1).join(" ") };
 }
 
-const STEPS = [
-  { title: "Invii la richiesta", detail: "Nome, cognome e telefono" },
-  { title: "La valutiamo", detail: "Ti avvisiamo noi" },
-  { title: "Entri nel gruppo", detail: "Poi accedi con lo stesso Google" },
-] as const;
+function testerSteps(provider?: TesterGateProvider) {
+  return [
+    { title: "Invii la richiesta", detail: "Nome e cognome, telefono facoltativo" },
+    { title: "La valutiamo", detail: "Ti avvisiamo noi" },
+    {
+      title: "Entri nel gruppo",
+      detail: provider === "email" ? "Poi accedi con la stessa email" : "Poi accedi con lo stesso Google",
+    },
+  ] as const;
+}
 
-function TesterSteps({ current }: { current: number }) {
+function TesterSteps({ current, provider }: { current: number; provider?: TesterGateProvider }) {
   return (
     <ol className="fa-tester-steps" aria-label="Come funziona">
-      {STEPS.map((step, index) => {
+      {testerSteps(provider).map((step, index) => {
         const state = index < current ? "done" : index === current ? "now" : "todo";
         return (
           <li key={step.title} className={`fa-tester-steps__item fa-tester-steps__item--${state}`}>
@@ -81,10 +105,12 @@ function TesterShell({
   current,
   children,
   testId,
+  provider,
 }: {
   current: number;
   children: ReactNode;
   testId: string;
+  provider?: TesterGateProvider;
 }) {
   return (
     <div className="fa-auth-page fa-tester-page" data-testid={testId}>
@@ -96,24 +122,33 @@ function TesterShell({
         <p className="fa-tester-page__lead">
           Stiamo provando il gioco con un gruppo ristretto. Chiedi di entrare: ti rispondiamo noi.
         </p>
-        <TesterSteps current={current} />
+        <TesterSteps current={current} provider={provider} />
       </section>
       <section className="fa-tester-card">{children}</section>
     </div>
   );
 }
 
-function GoogleAccountRow({ email, onBack }: { email?: string; onBack: () => void }) {
+function AccountRow({
+  email,
+  provider,
+  onBack,
+}: {
+  email?: string;
+  provider?: TesterGateProvider;
+  onBack: () => void;
+}) {
   if (!email) {
     return null;
   }
+  const viaEmail = provider === "email";
   return (
     <div className="fa-tester-account" data-testid="tester-request-account">
       <span className="fa-tester-account__g" aria-hidden="true">
-        G
+        {viaEmail ? "@" : "G"}
       </span>
       <span className="fa-tester-account__text">
-        <small>Account Google</small>
+        <small>{viaEmail ? "Account" : "Account Google"}</small>
         <strong>{email}</strong>
       </span>
       <button type="button" className="fa-tester-account__change" onClick={onBack}>
@@ -125,7 +160,7 @@ function GoogleAccountRow({ email, onBack }: { email?: string; onBack: () => voi
 
 /**
  * Pilota in modalità test: chi non è tra i tester non crea nessun account, ma può chiedere di
- * partecipare. Il numero di telefono serve solo per aggiungere la persona al gruppo WhatsApp.
+ * partecipare. Il telefono è facoltativo: serve solo per aggiungere la persona alla chat WhatsApp.
  */
 export function TesterRequestPanel({
   info,
@@ -134,7 +169,11 @@ export function TesterRequestPanel({
   info: TesterGateInfo;
   onBack: () => void;
 }) {
-  const prefill = splitName(info.name);
+  const split = splitName(info.name);
+  const prefill = {
+    first: info.firstName?.trim() || split.first,
+    last: info.lastName?.trim() || split.last,
+  };
   const [firstName, setFirstName] = useState(prefill.first);
   const [lastName, setLastName] = useState(prefill.last);
   const [phone, setPhone] = useState("");
@@ -147,7 +186,7 @@ export function TesterRequestPanel({
   if (sent || info.status === "pending") {
     const date = formatDate(info.submittedAt) || (sent ? new Date().toLocaleDateString("it-IT") : "");
     return (
-      <TesterShell current={1} testId="tester-request-pending">
+      <TesterShell current={1} testId="tester-request-pending" provider={info.provider}>
         <div className="fa-tester-card__done" aria-hidden="true">
           ✓
         </div>
@@ -158,10 +197,10 @@ export function TesterRequestPanel({
           {sent
             ? "Abbiamo ricevuto la tua richiesta."
             : `La tua richiesta${date ? ` del ${date}` : ""} è in valutazione.`}{" "}
-          Quando verrà accolta potrai accedere con Google e ti aggiungeremo al gruppo WhatsApp dei
-          tester. <strong>Non serve inviarla di nuovo.</strong>
+          Quando verrà accolta potrai accedere {signInLabel(info.provider)} e ti aggiungeremo al
+          gruppo WhatsApp dei tester. <strong>Non serve inviarla di nuovo.</strong>
         </p>
-        <TesterSteps current={1} />
+        <TesterSteps current={1} provider={info.provider} />
         {info.email || date ? (
           <p className="fa-tester-card__note">
             {date ? `Richiesta del ${date}` : null}
@@ -178,7 +217,7 @@ export function TesterRequestPanel({
 
   if (info.status === "rejected") {
     return (
-      <TesterShell current={1} testId="tester-request-rejected">
+      <TesterShell current={1} testId="tester-request-rejected" provider={info.provider}>
         <h2 className="fa-tester-card__title">Accesso non disponibile</h2>
         <p className="fa-tester-card__text">
           La tua richiesta è già stata valutata e per ora non è stata accolta. Potrai riprovare più
@@ -194,7 +233,7 @@ export function TesterRequestPanel({
   async function onSubmit(event: FormEvent) {
     event.preventDefault();
     if (!info.requestToken) {
-      setError("Non riesco a inviare la richiesta da questa schermata: torna indietro e accedi di nuovo con Google.");
+      setError("Non riesco a inviare la richiesta da questa schermata: torna indietro e accedi di nuovo.");
       return;
     }
     setSending(true);
@@ -204,7 +243,7 @@ export function TesterRequestPanel({
         requestToken: info.requestToken,
         firstName,
         lastName,
-        phone,
+        phone: phone.trim() ? phone : null,
         motivation: motivation.trim() ? motivation : null,
         consent,
       });
@@ -217,7 +256,7 @@ export function TesterRequestPanel({
   }
 
   return (
-    <TesterShell current={0} testId="tester-request-page">
+    <TesterShell current={0} testId="tester-request-page" provider={info.provider}>
       <form className="fa-tester-request" onSubmit={onSubmit} data-testid="tester-request-form">
         <p className="fa-tester-card__kick">
           <i aria-hidden="true" />
@@ -228,9 +267,9 @@ export function TesterRequestPanel({
         </h2>
         <p className="fa-tester-card__text">
           L&apos;accesso al pilota è riservato ai tester. Lasciaci i tuoi dati: valuteremo la
-          richiesta e, se accolta, entri con lo stesso account Google.
+          richiesta e, se accolta, entri {signInLabel(info.provider)}.
         </p>
-        <GoogleAccountRow email={info.email} onBack={onBack} />
+        <AccountRow email={info.email} provider={info.provider} onBack={onBack} />
         <div className="fa-tester-request__names">
           <Input
             label="Nome"
@@ -252,14 +291,13 @@ export function TesterRequestPanel({
           />
         </div>
         <Input
-          label="Numero di telefono"
+          label="Numero di telefono (facoltativo)"
           type="tel"
           value={phone}
           onChange={(event) => setPhone(event.target.value)}
-          required
           maxLength={30}
           autoComplete="tel"
-          hint="Lo useremo solo per aggiungerti al gruppo WhatsApp dei tester, per nessun altro scopo."
+          hint="Per avere info più direttamente: chi lascia il numero viene inserito nella chat WhatsApp dei tester. Lo useremo solo per questo."
           data-testid="tester-request-phone"
         />
         <Textarea
@@ -278,9 +316,9 @@ export function TesterRequestPanel({
             data-testid="tester-request-consent"
           />
           <span>
-            Acconsento al trattamento di questi dati per valutare la richiesta e, se accolta, per
-            aggiungermi al gruppo WhatsApp dei tester. Se la richiesta non viene accolta i dati si
-            cancellano entro 30 giorni.
+            Acconsento al trattamento di questi dati per valutare la richiesta e, se ho lasciato il
+            numero, per aggiungermi alla chat WhatsApp dei tester. Se la richiesta non viene accolta
+            i dati si cancellano entro 30 giorni.
           </span>
         </label>
         {error ? (

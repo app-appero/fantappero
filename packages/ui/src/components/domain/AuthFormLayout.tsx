@@ -27,6 +27,11 @@ export type AuthFormLayoutProps = {
   showPassword?: boolean;
   showConfirmPassword?: boolean;
   showDisplayName?: boolean;
+  /**
+   * `autocomplete` del campo password. Di default `new-password` nei moduli che creano una
+   * password (registrazione, nuova password), `current-password` altrimenti (accesso).
+   */
+  passwordAutoComplete?: "current-password" | "new-password";
   loading?: boolean;
   error?: string;
   email?: string;
@@ -63,6 +68,7 @@ export function AuthFormLayout({
   showPassword = true,
   showConfirmPassword = false,
   showDisplayName = false,
+  passwordAutoComplete,
   loading = false,
   error,
   email = "",
@@ -87,7 +93,8 @@ export function AuthFormLayout({
     <form className="fa-auth-layout" data-testid={testId} onSubmit={onSubmit} noValidate>
       {hideBrand ? null : <div className="fa-auth-layout__brand">{brand}</div>}
       <Card>
-        <CardHeader>{title}</CardHeader>
+        {/* Senza titolo nessuna intestazione (es. quando il titolo lo dà già una scheda). */}
+        {title ? <CardHeader>{title}</CardHeader> : null}
         <CardBody>
           {error ? (
             <p className="fa-field__error" role="alert" data-testid="auth-form-error">
@@ -127,7 +134,10 @@ export function AuthFormLayout({
               placeholder={passwordPlaceholder}
               name="password"
               type="password"
-              autoComplete={showConfirmPassword ? "new-password" : "current-password"}
+              autoComplete={
+                passwordAutoComplete ??
+                (showConfirmPassword || showDisplayName ? "new-password" : "current-password")
+              }
               value={password}
               onChange={(event) => onPasswordChange?.(event.target.value)}
               disabled={loading}

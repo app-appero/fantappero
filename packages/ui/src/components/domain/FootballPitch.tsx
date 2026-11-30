@@ -1,4 +1,5 @@
 import type { MatchBadge, PitchPosition } from "@fantappero/contracts";
+import { firstGrapheme } from "@fantappero/contracts";
 import { type HTMLAttributes } from "react";
 import { classNames } from "../../utils/classNames.js";
 import { EventBadges } from "./EventBadges.js";
@@ -23,8 +24,12 @@ export type PitchPlayer = {
   live?: boolean;
   /** `sv` = titolare senza voto (viola); `provisional` = 6 LIVE provvisorio (bollino tratteggiato). */
   voteKind?: "sv" | "provisional" | "final" | null;
-  /** Altri stati dalle formazioni probabili: possibile panchina (giallo), espulso (rosso), indisponibile (grigio). */
-  probableState?: "bench" | "expelled" | "unavailable" | null;
+  /**
+   * Altri stati dalle formazioni probabili: possibile panchina (giallo), espulso (rosso),
+   * indisponibile (grigio), in dubbio (arancione, 1.5), `none` = nessuna informazione (alone
+   * neutro, legenda «Nessuna informazione»).
+   */
+  probableState?: "bench" | "expelled" | "unavailable" | "doubt" | "none" | null;
   /** Calciatore bloccato (partita iniziata): lucchetto sul pallino. */
   locked?: boolean;
   /** Countdown del prossimo blocco, sotto il nome. */
@@ -46,7 +51,7 @@ function abbreviateName(name: string): string {
     return name;
   }
   const last = parts[parts.length - 1] ?? name;
-  const initials = parts.slice(0, -1).map((part) => `${part.charAt(0)}.`);
+  const initials = parts.slice(0, -1).map((part) => `${firstGrapheme(part)}.`);
   return `${initials.join(" ")} ${last}`;
 }
 
@@ -138,6 +143,8 @@ function PlayerPill({
     player.probableState === "bench" && "fa-pitch-player--bench",
     player.probableState === "expelled" && "fa-pitch-player--expelled",
     player.probableState === "unavailable" && "fa-pitch-player--unavailable",
+    player.probableState === "doubt" && "fa-pitch-player--doubt",
+    player.probableState === "none" && "fa-pitch-player--no-info",
   );
   if (player.athleteId && onAthletePress) {
     const athleteId = player.athleteId;

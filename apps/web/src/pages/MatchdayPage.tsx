@@ -1,5 +1,6 @@
 import type {
   FantasyTurnDetail,
+  FantasyTurnExclusionKind,
   FantasyTurnExclusionResult,
   FantasyTurnFixture,
   FantasyTurnSummary,
@@ -7,7 +8,10 @@ import type {
   PendingFixtureSummary,
 } from "@fantappero/contracts";
 import {
+  FAQ_HELP,
   TURN_DISPLAY_LABEL,
+  exclusionProgressMessage,
+  exclusionResultTone,
   isUnplayedFixtureStatus,
   mapFixtureMatchStatus,
   resolveDefaultEuropeanTurn,
@@ -36,6 +40,7 @@ import {
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   excludeFantasyTurnFixture,
+  reincludeFantasyTurnFixture,
   excludeUnplayedFantasyTurnFixtures,
   fetchFantasyTurn,
   fetchFantasyTurns,
@@ -44,6 +49,7 @@ import {
 } from "../api/leagues";
 import { getApiErrorMessage, useAuth } from "../auth/AuthContext";
 import { loadStoredSession } from "../auth/sessionStorage";
+import { FaqHelpButton } from "../components/FaqHelpButton";
 import { useLiveH2HPolling } from "../matchday/useLiveH2HPolling";
 import { useLiveTurnPolling } from "../matchday/useLiveTurnPolling";
 import { useLockCountdown } from "../matchday/useLockCountdown";
@@ -358,12 +364,21 @@ export function MatchdayPage() {
   });
 
   // Stato mostrato all'utente: dipende da dove cade il turno rispetto ad
-  // adesso, non dallo stato interno del ciclo di vita formazioni.
-  const turnDisplayStates = useMemo(() => resolveTurnDisplayStates(turns), [turns]);
+  // adesso, non dallo stato interno del ciclo di vita formazioni. L'orologio va
+  // avanti da solo: al primo blocco il turno passa da «Prossimo» a «In corso»
+  // anche senza ricaricare la pagina (QA 20-21/11).
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(new Date()), 30_000);
+    return () => clearInterval(timer);
+  }, []);
+  const turnDisplayStates = useMemo(() => resolveTurnDisplayStates(turns, now), [turns, now]);
   const selectedDisplayState = useMemo(() => {
     const index = turns.findIndex((turn) => turn.id === selected?.id);
     return index >= 0 ? (turnDisplayStates[index] ?? "upcoming") : "upcoming";
   }, [turns, turnDisplayStates, selected?.id]);
+  // «Turno saltato»: accanto c'è il «?» che apre la risposta delle Domande frequenti (1.4).
+  const selectedSkipped = selectedDisplayState === "skipped";
   const [pendingFixtures, setPendingFixtures] = useState<PendingFixtureSummary[]>([]);
   const [loading, setLoading] = useState(() => {
     if (isDemoMode) {
@@ -382,7 +397,9 @@ export function MatchdayPage() {
   const [actionMessage, setActionMessage] = useState<string | null>(null);
   const [fixtureFilter, setFixtureFilter] = useState<"all" | "unplayed">("all");
   const [competitionTab, setCompetitionTab] = useState("");
-  const [excluding, setExcluding] = useState(false);
+  /** Testo dell'operazione in corso (esclusione o reinclusione); null quando non ce n'è. */
+  const [exclusionProgress, setExclusionProgress] = useState<string | null>(null);
+  const excluding = exclusionProgress !== null;
   const toast = useOptionalToast();
 
   const isAdmin = can(["league:admin"]);
@@ -591,6 +608,7 @@ export function MatchdayPage() {
     request: () => Promise<FantasyTurnExclusionResult>,
     demoApply: () => void,
     demoMessage: string,
+    kind: FantasyTurnExclusionKind = "exclude",
   ) {
     if (!selected) {
       return;
@@ -601,33 +619,49 @@ export function MatchdayPage() {
         return;
       }
     }
-    toast?.push({
-      title: "Esclusione in corso. Poi ricalcolo la giornata.",
+    // Senza calendario H2H non c'è nessuna giornata da ricalcolare: non la si annuncia.
+    const progressMessage = exclusionProgressMessage(kind, h2hCalendar !== null);
+    const progressToastId = toast?.push({
+      title: progressMessage,
       variant: "info",
     });
+    // L'esito sostituisce l'avviso «in corso», che altrimenti resterebbe a contraddirlo.
+    const closeProgressToast = () => {
+      if (progressToastId) {
+        toast?.dismiss(progressToastId);
+      }
+    };
     if (isDemoMode) {
       demoApply();
       setActionMessage(demoMessage);
+      closeProgressToast();
       toast?.push({ title: demoMessage, variant: "info" });
       return;
     }
-    setExcluding(true);
+    setExclusionProgress(progressMessage);
     setActionError(null);
     try {
       const result = await request();
       setSelected(result.turn);
       setActionMessage(result.message);
+      closeProgressToast();
       toast?.push({
         title: result.message,
-        variant: result.homologated || result.resultFinal ? "success" : result.recalculated ? "info" : "warning",
+        variant: exclusionResultTone(result),
       });
-      await loadTurns();
+      // Solo l'elenco (conteggi e stati): loadTurns() riselezionerebbe il turno di default,
+      // facendo saltare l'admin via dal turno su cui sta lavorando.
+      const session = loadStoredSession();
+      if (session?.accessToken && activeLeagueId) {
+        await fetchFantasyTurns(session.accessToken, activeLeagueId).then(setTurns).catch(() => undefined);
+      }
     } catch (error) {
       const message = getApiErrorMessage(error, "Esclusione non consentita.");
       setActionError(message);
+      closeProgressToast();
       toast?.push({ title: message, variant: "danger" });
     } finally {
-      setExcluding(false);
+      setExclusionProgress(null);
     }
   }
 
@@ -649,6 +683,30 @@ export function MatchdayPage() {
         });
       },
       "Partita esclusa (demo). Il ricalcolo parte solo su una lega reale.",
+    );
+  }
+
+  function runReinclude(fixtureId: string) {
+    if (!selected) {
+      return;
+    }
+    const current = selected;
+    return applyExclusion(
+      () =>
+        reincludeFantasyTurnFixture(loadStoredSession()?.accessToken ?? "", activeLeagueId ?? "", current.id, {
+          fixtureId,
+        }),
+      () => {
+        const back = (current.excludedFixtures ?? []).find((row) => row.fixtureId === fixtureId);
+        setSelected({
+          ...current,
+          fixtureCount: current.fixtureCount + (back ? 1 : 0),
+          fixtures: back ? [...current.fixtures, back] : current.fixtures,
+          excludedFixtures: (current.excludedFixtures ?? []).filter((row) => row.fixtureId !== fixtureId),
+        });
+      },
+      "Partita rimessa nel turno (demo). Il ricalcolo parte solo su una lega reale.",
+      "reinclude",
     );
   }
 
@@ -730,12 +788,14 @@ export function MatchdayPage() {
         });
       },
       "Partite non disputate e rinviate escluse (demo). Il ricalcolo parte solo su una lega reale.",
+      "exclude_unplayed",
     );
   }
 
   return (
     <PageContainer
       title="Turni"
+      className="fa-matchday-page"
       header={
         <Breadcrumb
           items={[
@@ -826,6 +886,8 @@ export function MatchdayPage() {
 
             {!loading && !loadError && turns.length > 0 ? (
               <div className="fa-matchday-europei" data-testid="matchday-turn-list">
+                {/* Il «?» di un turno saltato sta solo accanto a «Stato: Turno saltato», non qui
+                    accanto al menù (Rosario, 23/11). */}
                 <div className="fa-matchday-toolbar">
                   <Select
                     label="Turno europeo"
@@ -848,17 +910,30 @@ export function MatchdayPage() {
                     <h2>Turno {selected.number}</h2>
                     <p className="fa-matchday-lede">
                       Stato: <strong>{TURN_DISPLAY_LABEL[selectedDisplayState]}</strong>
+                      {selectedSkipped ? (
+                        <>
+                          {" "}
+                          <FaqHelpButton faqId={FAQ_HELP.skippedTurn} data-testid="matchday-turn-skipped-help" />
+                        </>
+                      ) : null}
                     </p>
                     <p className="fa-matchday-hint">
                       Finestra {formatDateTime(selected.windowStartAt)} →{" "}
                       {formatDateTime(selected.windowEndAt)} · Cutoff{" "}
                       {formatDateTime(selected.cutoffAt)}
                     </p>
-                    {countdown && countdown.roundId === selected.id ? (
+                    {/* «Prossimo blocco»: con il conto alla rovescia in corso c'è una sola riga, la fascia
+                        dell'intestazione (AppLayout), e qui non si ripete (Rosario, 28/11). Senza conto
+                        («Turno non ancora aperto», «Turno saltato», «Formazione confermata»…) resta il
+                        testo di stato: su telefono la fascia lo nasconde e qui si vede; dal computer in su c'è la fascia e
+                        qui lo stile lo nasconde (`fa-lock-countdown--page-note`), così è una volta sola. */}
+                    {countdown && countdown.roundId === selected.id && countdown.state !== "counting_down" ? (
                       <LockCountdown
                         state={countdown.state}
                         nextLockAt={countdown.nextLockAt}
+                        roundStatus={countdown.roundStatus}
                         onExpire={refetchCountdown}
+                        className="fa-lock-countdown--page-note"
                       />
                     ) : null}
                   </div>
@@ -885,7 +960,10 @@ export function MatchdayPage() {
                     già trascorso. Le mosse tattiche già usate restano consumate.
                   </p>
                 ) : null}
-                {selected.skipReason ? <p>{selected.skipReason}</p> : null}
+                {/* [Home/Turni 9] Classe solo grafica: il motivo del turno saltato in un riquadro. */}
+                {selected.skipReason ? (
+                  <p className="fa-matchday-skip-reason">{selected.skipReason}</p>
+                ) : null}
 
                 <div className="fa-matchday-fixture-tools" data-testid="matchday-fixture-filters">
                   <Button
@@ -920,9 +998,9 @@ export function MatchdayPage() {
                     </Button>
                   ) : null}
                 </div>
-                {excluding ? (
+                {exclusionProgress ? (
                   <p className="fa-matchday-hint" data-testid="matchday-exclude-progress">
-                    Esclusione e ricalcolo in corso…
+                    {exclusionProgress}
                   </p>
                 ) : null}
 
@@ -969,6 +1047,32 @@ export function MatchdayPage() {
                   </Tabs>
                 )}
               </div>
+            ) : null}
+
+            {isAdmin && selected && (selected.excludedFixtures ?? []).length > 0 ? (
+              <Card data-testid="matchday-excluded-fixtures">
+                <CardHeader title="Partite escluse dal turno" />
+                <CardBody>
+                  {(selected.excludedFixtures ?? []).map((fixture) => (
+                    <div key={fixture.id} className="fa-matchday-fixture">
+                      <p>
+                        {fixture.homeClubName} – {fixture.awayClubName} · {formatDateTime(fixture.kickoffAt)}
+                      </p>
+                      {selected.modificationAllowed ? (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          disabled={busy || excluding}
+                          onClick={() => void runReinclude(fixture.fixtureId)}
+                          data-testid={`matchday-reinclude-${fixture.fixtureId}`}
+                        >
+                          Rimetti nel turno
+                        </Button>
+                      ) : null}
+                    </div>
+                  ))}
+                </CardBody>
+              </Card>
             ) : null}
 
             {pendingFixtures.length > 0 ? (

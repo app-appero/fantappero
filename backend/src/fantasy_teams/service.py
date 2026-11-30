@@ -12,6 +12,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
+from app.text_folding import repair_provider_text
 from auth.exceptions import ValidationAuthError
 from auth.models.user import User
 from authorization.context import LeagueAccess
@@ -26,17 +27,27 @@ from database.enums import (
     RosterOwnershipSource,
     UserType,
 )
-from fantasy_teams.composition import RosterCompositionReport
+from fantasy_teams.composition import (
+    ROLE_LABEL_IT,
+    RosterCompositionReport,
+    role_quota_overflow,
+    under_quota_roles,
+)
 from fantasy_teams.composition_service import (
+    STORED_STATUS_REQUIRES_COMPLETE,
     assert_assignment_respects_role_quota,
+    composition_needs_refresh,
+    evaluate_league_team_compositions,
     evaluate_team_composition,
     reconcile_roster_overflow,
-    resolve_effective_athlete_role,
+    refresh_team_composition,
     resolve_effective_athlete_roles,
     resolve_league_rules_limits,
     sync_team_composition_status,
 )
 from fantasy_teams.csv_import import (
+    PreviewRow,
+    PreviewRowIssue,
     apply_resolutions,
     csv_template_bytes,
     parse_roster_csv,
@@ -47,6 +58,7 @@ from fantasy_teams.csv_import import (
 from fantasy_teams.csv_preview import (
     build_preview_rows,
     count_preview_issues,
+    has_unresolved_ambiguities,
     recompute_slot_assignments,
     skip_unmatched_excel_rows,
 )
@@ -60,6 +72,7 @@ from fantasy_teams.ledger import (
     apply_ledger_movement,
     ensure_credit_account_for_team,
     find_account_for_team,
+    ledger_note_for_display,
     order_ledger_entries,
     reconstruct_balance,
 )
@@ -111,6 +124,7 @@ from fantasy_teams.schemas import (
     RosterTurnSnapshotDetailResponse,
     RosterTurnSnapshotEntryResponse,
     RosterTurnSnapshotSummaryResponse,
+    RosterUnderQuotaRoleResponse,
     TeamRosterPlayerResponse,
 )
 from fantasy_teams.validators import (
@@ -130,8 +144,10 @@ from fantasy_teams.xlsx_roster import (
 from leagues.models.league import League
 from leagues.models.league_audit_event import LeagueAuditEvent
 from leagues.models.league_membership import LeagueMembership
+from leagues.models.league_rules import LeagueRules
 from leagues.standings_service import compute_league_standings
 from market.gate import assert_market_open
+from market.validators import compute_release_refund
 from observability.context import get_correlation_id
 from observability.logging import get_logger
 from observability.metrics import get_metrics
@@ -178,7 +194,8 @@ class FantasyTeamService:
         team = find_team_for_membership(self._session, membership.id, with_slots=True)
         assert team is not None
         # Auto-riparazione: un esubero (EP08-10) già risolto non deve restare
-        # segnato "in attesa" solo perché la rosa è cambiata per altre vie.
+        # segnato "in attesa" solo perché la rosa è cambiata per altre vie. Gli esuberi
+        # senza flag (KO-A) e uno stato salvato scaduto li riallinea `_to_team_response`.
         if any(slot.exceeds_role_quota for slot in team.slots) and reconcile_roster_overflow(
             self._session, league=league_access.league, team=team
         ):
@@ -188,17 +205,48 @@ class FantasyTeamService:
         return self._to_team_response(team)
 
     def list_teams(self, league_access: LeagueAccess) -> list[FantasyTeamSummaryResponse]:
-        teams = self._session.scalars(
-            select(FantasyTeam)
-            .where(FantasyTeam.league_id == league_access.league.id)
-            .options(
-                selectinload(FantasyTeam.slots),
-                selectinload(FantasyTeam.membership).selectinload(LeagueMembership.user),
-            )
-            .order_by(FantasyTeam.created_at.asc())
-        ).all()
-        roster_size = resolve_roster_size(self._session, league_access.league.id)
+        league = league_access.league
+        teams = self._load_league_teams(league.id)
+        if self._refresh_stale_compositions(league, teams):
+            self._session.commit()
+            teams = self._load_league_teams(league.id)
+        roster_size = resolve_roster_size(self._session, league.id)
         return [self._to_summary(team, roster_size=roster_size) for team in teams]
+
+    def _load_league_teams(self, league_id: UUID) -> list[FantasyTeam]:
+        return list(
+            self._session.scalars(
+                select(FantasyTeam)
+                .where(FantasyTeam.league_id == league_id)
+                .options(
+                    selectinload(FantasyTeam.slots).undefer(FantasyRosterSlot.exceeds_role_quota),
+                    selectinload(FantasyTeam.membership).selectinload(LeagueMembership.user),
+                )
+                .order_by(FantasyTeam.created_at.asc())
+                .execution_options(populate_existing=True)
+            ).all()
+        )
+
+    def _refresh_stale_compositions(self, league: League, teams: Sequence[FantasyTeam]) -> bool:
+        """Riallinea lo stato salvato delle squadre rimaste indietro (``/squadre``).
+
+        Lo stato della rosa ha una fonte unica, ``composition_status``, che ``/squadre``,
+        ``/rosa`` e la vista admin mostrano tutte. Qui si valutano tutte le rose della lega in
+        un numero fisso di query e si ricalcola (`refresh_team_composition`) solo chi ha lo
+        stato o i flag scaduti, per esempio una rosa salvata come convalidata prima che un
+        cambio di ruolo la portasse oltre quota (QA 20/11). Ritorna True se ha ricalcolato.
+        """
+        if not teams:
+            return False
+        reports, roles = evaluate_league_team_compositions(self._session, league, teams)
+        stale = [
+            team
+            for team in teams
+            if composition_needs_refresh(team, reports[team.id], effective_roles=roles)
+        ]
+        for team in sorted(stale, key=lambda item: str(item.id)):
+            refresh_team_composition(self._session, team, league=league)
+        return bool(stale)
 
     def get_team_for_admin(
         self,
@@ -258,7 +306,7 @@ class FantasyTeamService:
         roster_size = resolve_roster_size(self._session, league.id)
         created = 0
         existing = 0
-        summaries: list[FantasyTeamSummaryResponse] = []
+        teams: list[FantasyTeam] = []
         for membership in memberships:
             name = self._default_team_name(membership.user, membership)
             team, was_created = ensure_team_for_membership(
@@ -291,7 +339,13 @@ class FantasyTeamService:
                 existing += 1
             team = find_team_for_membership(self._session, membership.id, with_slots=True)
             assert team is not None
-            summaries.append(self._to_summary(team, roster_size=roster_size))
+            teams.append(team)
+        # Stesso stato di `/squadre` (fonte unica, riallineata se scaduta).
+        if self._refresh_stale_compositions(league, teams):
+            self._session.flush()
+            reloaded = {row.id: row for row in self._load_league_teams(league.id)}
+            teams = [reloaded.get(team.id, team) for team in teams]
+        summaries = [self._to_summary(team, roster_size=roster_size) for team in teams]
 
         if created:
             # La classifica deve elencare **tutti** i fantallenatori della
@@ -332,7 +386,9 @@ class FantasyTeamService:
             )
 
         league = self._lock_league(league_access.league.id)
-        assert_market_open(league)
+        # Operazione dell'amministratore: vale a lega incompleta e a interruttore spento,
+        # ferma solo a turno in corso (20/11).
+        assert_market_open(league, actor_is_admin=True)
         team = self._get_team_for_update(league.id, team_id)
         membership = self._session.scalar(
             select(LeagueMembership)
@@ -379,17 +435,17 @@ class FantasyTeamService:
             FantasyRole.C: 0,
             FantasyRole.A: 0,
         }
+        # Stessi ruoli della valutazione della rosa e del controllo di quota.
+        filled_roles = resolve_effective_athlete_roles(
+            self._session,
+            league_id=league.id,
+            athlete_ids=[slot.athlete_id for slot in slots if slot.athlete_id is not None],
+            season_year=league.season_year,
+        )
         for slot in slots:
-            if slot.athlete_id is None:
-                continue
-            role = resolve_effective_athlete_role(
-                self._session,
-                league_id=league.id,
-                athlete_id=slot.athlete_id,
-                season_year=league.season_year,
-            )
-            if role is not None:
-                filled_by_role[role] += 1
+            filled = filled_roles.get(slot.athlete_id) if slot.athlete_id else None
+            if filled is not None:
+                filled_by_role[filled.role] += 1
 
         needed_by_role: dict[FantasyRole, int] = {}
         for role in FantasyRole:
@@ -715,7 +771,10 @@ class FantasyTeamService:
         payload: AssignRosterSlotRequest,
     ) -> FantasyTeamResponse:
         league = self._lock_league(league_access.league.id)
-        assert_market_open(league)
+        # Il partecipante si inserisce calciatori in rosa solo a lega al completo e a
+        # interruttore acceso (20/11); l'amministratore prepara le rose in anticipo:
+        # assegna, sostituisce e rettifica i prezzi fermandosi solo a turno in corso.
+        assert_market_open(league, actor_is_admin=self._is_league_admin(league_access))
         team = self._get_team_for_update(league.id, team_id)
         self._assert_can_edit_team(league_access, team)
         roster_size = resolve_roster_size(self._session, league.id)
@@ -801,7 +860,9 @@ class FantasyTeamService:
                 slot_index=slot_index,
                 athlete_id=previous_athlete_id,
                 athlete_name=previous.canonical_name if previous is not None else "Calciatore",
-                purchase_credits=previous_purchase,
+                purchase_credits=self._release_refund_credits(
+                    league_access, league.id, previous_purchase
+                ),
                 actor_id=league_access.user.id,
             )
 
@@ -828,13 +889,12 @@ class FantasyTeamService:
                 reason=CreditLedgerReason.ROSTER_PURCHASE,
                 transaction_id=(f"purchase:{team.id}:{slot_index}:{athlete_id}:{account.version}"),
                 actor_id=league_access.user.id,
-                note=f"Acquisto {athlete.canonical_name}",
+                note=f"Acquisto {repair_provider_text(athlete.canonical_name)}",
             )
-        elif (
-            purchase_credits > 0
-            and previous_athlete_id == athlete_id
-            and (previous_purchase or 0) != purchase_credits
-        ):
+        elif previous_athlete_id == athlete_id and (previous_purchase or 0) != purchase_credits:
+            # Rettifica del prezzo dello stesso calciatore, anche verso 0: la
+            # differenza torna sul conto (prima il ramo richiedeva un prezzo
+            # nuovo > 0 e i crediti pagati sparivano, QA 18/11).
             delta = purchase_credits - (previous_purchase or 0)
             if delta != 0:
                 apply_ledger_movement(
@@ -847,7 +907,7 @@ class FantasyTeamService:
                         f"{purchase_credits}:{account.version}"
                     ),
                     actor_id=league_access.user.id,
-                    note=f"Rettifica prezzo {athlete.canonical_name}",
+                    note=f"Rettifica prezzo {repair_provider_text(athlete.canonical_name)}",
                 )
 
         ownership = sync_ownership_on_assign(
@@ -859,6 +919,7 @@ class FantasyTeamService:
             purchase_credits=purchase_credits,
             source=self._ownership_source(league_access, csv_import=False),
             previous_athlete_id=previous_athlete_id,
+            actor_id=league_access.user.id,
         )
         if ownership.closed is not None:
             self._add_audit(
@@ -920,10 +981,11 @@ class FantasyTeamService:
         slot_index: int,
     ) -> FantasyTeamResponse:
         league = self._lock_league(league_access.league.id)
-        assert_market_open(league)
+        # Come l'assegnazione: lo svincolo dell'amministratore si ferma solo a turno in corso.
+        assert_market_open(league, actor_is_admin=self._is_league_admin(league_access))
         team = self._get_team_for_update(league.id, team_id)
         self._assert_can_edit_team(league_access, team)
-        if slot_index < 0:
+        if not 0 <= slot_index <= 1_000:
             raise ValidationAuthError("Slot non trovato.", code="slot_not_found")
 
         slot = self._session.scalar(
@@ -953,13 +1015,14 @@ class FantasyTeamService:
         assert account is not None
         athlete = self._session.get(Athlete, previous_athlete_id)
         athlete_name = athlete.canonical_name if athlete is not None else "Calciatore"
+        refund_credits = self._release_refund_credits(league_access, league.id, previous_purchase)
         self._refund_purchase(
             account,
             team_id=team.id,
             slot_index=slot_index,
             athlete_id=previous_athlete_id,
             athlete_name=athlete_name,
-            purchase_credits=previous_purchase,
+            purchase_credits=refund_credits,
             actor_id=league_access.user.id,
         )
 
@@ -970,6 +1033,8 @@ class FantasyTeamService:
             self._session,
             fantasy_team_id=team.id,
             slot_index=slot_index,
+            athlete_id=previous_athlete_id,
+            actor_id=league_access.user.id,
         )
         # Svincolare chiunque di quel ruolo (anche un acquisto appena fatto da uno
         # scambio) può liberare la quota per un calciatore dello stesso ruolo
@@ -1000,7 +1065,7 @@ class FantasyTeamService:
                 "fantasyTeamId": str(team.id),
                 "slotIndex": slot_index,
                 "athleteId": str(previous_athlete_id),
-                "refundedCredits": previous_purchase,
+                "refundedCredits": refund_credits,
             },
         )
         report = self._sync_composition(team, league, actor_id=league_access.user.id)
@@ -1098,11 +1163,16 @@ class FantasyTeamService:
         *,
         team_id: UUID | None = None,
     ) -> RosterTurnSnapshotDetailResponse:
-        snapshot = find_snapshot(
-            self._session,
-            league_id=league_access.league.id,
-            round_number=round_number,
-            with_entries=True,
+        # La colonna è un INTEGER Postgres: fuori da int32 la query andrebbe in overflow (500).
+        snapshot = (
+            find_snapshot(
+                self._session,
+                league_id=league_access.league.id,
+                round_number=round_number,
+                with_entries=True,
+            )
+            if -(2**31) <= round_number <= 2**31 - 1
+            else None
         )
         if snapshot is None:
             raise ValidationAuthError(
@@ -1330,6 +1400,10 @@ class FantasyTeamService:
         )
         if excel:
             skip_unmatched_excel_rows(rows)
+        self._flag_role_quota_overflow(league, rows)
+        # Le righe oltre quota non devono tenersi uno slot: si riassegnano gli
+        # slot liberi solo alle righe valide (QA 18/11, `roster_full` su righe ok).
+        rows = recompute_slot_assignments(self._session, league_id=league.id, rows=rows)
         error_count, warning_count = count_preview_issues(rows)
         payload = {
             "rows": [preview_row_to_dict(row) for row in rows],
@@ -1362,6 +1436,67 @@ class FantasyTeamService:
         )
         return self._to_import_preview(session)
 
+    def _flag_role_quota_overflow(self, league: League, rows: list[PreviewRow]) -> None:
+        """Segnala in anteprima le righe che farebbero superare il limite per ruolo.
+
+        Senza questo controllo l'anteprima direbbe "confermabile" e la conferma fallirebbe
+        con `role_quota_exceeded`.
+        """
+        candidates = [
+            row for row in rows if row.status == "ok" and row.athlete_id and row.fantasy_team_id
+        ]
+        if not candidates:
+            return
+        limits = resolve_league_rules_limits(self._session, league.id)
+        competition_ids = {competition.id for competition in league.competitions}
+        team_ids = {UUID(row.fantasy_team_id) for row in candidates if row.fantasy_team_id}
+        owned = self._session.execute(
+            select(FantasyRosterSlot.fantasy_team_id, FantasyRosterSlot.athlete_id).where(
+                FantasyRosterSlot.fantasy_team_id.in_(team_ids),
+                FantasyRosterSlot.athlete_id.is_not(None),
+            )
+        ).all()
+        athlete_ids = [UUID(row.athlete_id) for row in candidates if row.athlete_id]
+        athlete_ids += [athlete_id for _, athlete_id in owned if athlete_id is not None]
+        roles = resolve_effective_athlete_roles(
+            self._session,
+            league_id=league.id,
+            athlete_ids=athlete_ids,
+            season_year=league.season_year,
+            competition_ids=competition_ids,
+        )
+        counts: dict[str, dict[FantasyRole, int]] = {}
+        for team_id, athlete_id in owned:
+            effective = roles.get(athlete_id) if athlete_id is not None else None
+            per_team = counts.setdefault(str(team_id), {})
+            # Chi in rosa non ha un ruolo conta in ogni ruolo, come nel controllo di quota
+            # della conferma (`assert_assignment_respects_role_quota`).
+            for role in (effective.role,) if effective is not None else tuple(FantasyRole):
+                per_team[role] = per_team.get(role, 0) + 1
+        rows_by_team: dict[str, list[tuple[PreviewRow, FantasyRole]]] = {}
+        for row in candidates:
+            effective = roles.get(UUID(row.athlete_id)) if row.athlete_id else None
+            if effective is None or row.fantasy_team_id is None:
+                continue
+            rows_by_team.setdefault(row.fantasy_team_id, []).append((row, effective.role))
+        # Stessa regola dell'auto-riparazione degli slot (`flag_role_quota_overflow`):
+        # partendo dalla rosa attuale, in ordine di file vanno oltre quota le ultime righe.
+        for team_key, team_rows in rows_by_team.items():
+            for row, role in role_quota_overflow(
+                limits=limits, items=team_rows, base_counts=counts.get(team_key)
+            ):
+                row.status = "error"
+                row.issues.append(
+                    PreviewRowIssue(
+                        code="role_quota_exceeded",
+                        message=(
+                            f"Limite {ROLE_LABEL_IT[role]} superato "
+                            f"({limits.for_role(role)}) per questa squadra."
+                        ),
+                        severity="error",
+                    )
+                )
+
     @rollback_on_error
     def confirm_csv_import(
         self,
@@ -1370,7 +1505,9 @@ class FantasyTeamService:
         payload: RosterImportConfirmRequest,
     ) -> RosterImportConfirmResponse:
         league = self._lock_league(league_access.league.id)
-        assert_market_open(league)
+        # Import delle rose (CSV/Excel): l'amministratore lo fa anche a lega incompleta e a
+        # interruttore spento; si ferma solo a turno in corso (20/11).
+        assert_market_open(league, actor_is_admin=self._is_league_admin(league_access))
         session = self._session.scalars(
             select(RosterImportSession)
             .where(
@@ -1417,18 +1554,16 @@ class FantasyTeamService:
                 ) from exc
 
         rows = apply_resolutions(rows, resolutions)
+        # Un nome ambiguo appena risolto può superare la quota del ruolo.
+        self._flag_role_quota_overflow(league, rows)
         rows = recompute_slot_assignments(self._session, league_id=league.id, rows=rows)
         error_count, warning_count = count_preview_issues(rows)
-        session.preview_payload = {
-            "rows": [preview_row_to_dict(row) for row in rows],
-            "skippedSheets": skipped_sheets,
-        }
-        session.error_count = error_count
-        session.warning_count = warning_count
-        session.row_count = len(rows)
 
+        # Una conferma rifiutata non salva niente, nemmeno le scelte dei nomi ambigui:
+        # l'anteprima resta quella del file e la conferma dopo applica le sue scelte. Prima le
+        # righe scelte restavano salvate come risolte e una scelta diversa veniva ignorata
+        # (QA 20-21/11). Annulla tutto `rollback_on_error`, all'uscita con l'errore.
         if error_count > 0:
-            self._session.commit()
             get_metrics().incr(
                 "fantasy_roster_csv_confirm_total",
                 labels={"result": "blocked"},
@@ -1437,6 +1572,20 @@ class FantasyTeamService:
                 "L'anteprima contiene errori bloccanti: correggi il file o risolvi le ambiguità.",
                 code="import_has_errors",
             )
+        # I nomi ambigui non sono errori (QA 19-20/11), ma senza una scelta la riga
+        # resterebbe fuori in silenzio: la conferma aspetta il calciatore giusto.
+        if has_unresolved_ambiguities(rows):
+            get_metrics().incr(
+                "fantasy_roster_csv_confirm_total",
+                labels={"result": "blocked"},
+            )
+            raise ValidationAuthError(
+                "Scegli il calciatore giusto per ogni nome ambiguo prima di confermare.",
+                code="import_has_ambiguities",
+            )
+        session.error_count = error_count
+        session.warning_count = warning_count
+        session.row_count = len(rows)
 
         ok_rows = [row for row in rows if row.status == "ok"]
         if not ok_rows:
@@ -1598,9 +1747,11 @@ class FantasyTeamService:
                 account,
                 amount=-purchase_credits,
                 reason=CreditLedgerReason.ROSTER_PURCHASE,
-                transaction_id=f"{ledger_tx_prefix}:{team.id}:{slot_index}:{athlete_id}",
+                transaction_id=(
+                    f"{ledger_tx_prefix}:{team.id}:{slot_index}:{athlete_id}:{account.version}"
+                ),
                 actor_id=league_access.user.id,
-                note=f"Assegnazione {athlete.canonical_name}",
+                note=f"Assegnazione {repair_provider_text(athlete.canonical_name)}",
             )
 
         sync_ownership_on_assign(
@@ -1636,12 +1787,15 @@ class FantasyTeamService:
         rows_payload = session.preview_payload.get("rows") or []
         rows: list[RosterImportRowResponse] = []
         ok_rows = 0
+        ambiguous_rows = 0
         if isinstance(rows_payload, list):
             for item in rows_payload:
                 if not isinstance(item, dict):
                     continue
                 if str(item.get("status") or "") == "ok":
                     ok_rows += 1
+                elif str(item.get("status") or "") == "ambiguous":
+                    ambiguous_rows += 1
                 rows.append(
                     RosterImportRowResponse(
                         rowNumber=int(item.get("rowNumber") or 0),
@@ -1669,6 +1823,9 @@ class FantasyTeamService:
                                 athleteId=str(candidate["athleteId"]),
                                 providerId=int(candidate["providerId"]),
                                 canonicalName=str(candidate["canonicalName"]),
+                                role=candidate.get("role"),  # type: ignore[arg-type]
+                                clubName=candidate.get("clubName"),  # type: ignore[arg-type]
+                                competitionName=candidate.get("competitionName"),  # type: ignore[arg-type]
                             )
                             for candidate in (item.get("candidates") or [])
                             if isinstance(candidate, dict)
@@ -1680,13 +1837,16 @@ class FantasyTeamService:
             status=session.status.value,
             fileSha256=session.file_sha256,
             originalFilename=session.original_filename,
+            # Confermabile così com'è: con nomi ambigui serve prima la scelta del candidato.
             canConfirm=(
                 session.status == RosterImportStatus.DRAFT
                 and session.error_count == 0
+                and ambiguous_rows == 0
                 and ok_rows > 0
             ),
             rowCount=session.row_count,
             errorCount=session.error_count,
+            ambiguousCount=ambiguous_rows,
             warningCount=session.warning_count,
             rows=rows,
             confirmedAt=session.confirmed_at.isoformat() if session.confirmed_at else None,
@@ -1696,6 +1856,22 @@ class FantasyTeamService:
                 if isinstance(name, str)
             ],
         )
+
+    def _release_refund_credits(
+        self, league_access: LeagueAccess, league_id: UUID, purchase_credits: int | None
+    ) -> int:
+        """Quanto torna in cassa quando un calciatore lascia la rosa.
+
+        L'amministratore che corregge una rosa restituisce l'intero prezzo; l'allenatore che
+        svincola o sostituisce dalla propria rosa riceve la percentuale di "svincolo volontario"
+        scelta nella configurazione della lega (arrotondata per difetto).
+        """
+        paid = purchase_credits or 0
+        if paid <= 0 or self._is_league_admin(league_access):
+            return max(paid, 0)
+        rules = self._session.scalar(select(LeagueRules).where(LeagueRules.league_id == league_id))
+        percent = rules.voluntary_release_refund_percent if rules is not None else 100
+        return compute_release_refund(purchase_credits=paid, refund_percent=percent)
 
     def _refund_purchase(
         self,
@@ -1717,7 +1893,7 @@ class FantasyTeamService:
             reason=CreditLedgerReason.ROSTER_RELEASE_REFUND,
             transaction_id=f"refund:{team_id}:{slot_index}:{athlete_id}:{account.version}",
             actor_id=actor_id,
-            note=f"Rimborso {athlete_name}",
+            note=f"Rimborso {repair_provider_text(athlete_name)}",
         )
 
     def _is_league_admin(self, league_access: LeagueAccess) -> bool:
@@ -1922,12 +2098,7 @@ class FantasyTeamService:
         actor_id: UUID | None = None,
     ) -> RosterCompositionReport:
         previous = team.composition_status
-        report = sync_team_composition_status(
-            self._session,
-            team,
-            league=league,
-            require_complete=False,
-        )
+        report = sync_team_composition_status(self._session, team, league=league)
         if (
             report.status == RosterCompositionStatus.VALIDATED
             and previous != RosterCompositionStatus.VALIDATED
@@ -1978,6 +2149,12 @@ class FantasyTeamService:
                 RosterCompositionIssueResponse(code=issue.code, message=issue.message)
                 for issue in report.issues
             ],
+            underQuotaRoles=[
+                RosterUnderQuotaRoleResponse(
+                    role=item.role.value, count=item.count, quota=item.quota
+                )
+                for item in under_quota_roles(report.limits, report.counts)
+            ],
         )
 
     def _to_summary(
@@ -2016,6 +2193,29 @@ class FantasyTeamService:
             athlete_ids=athlete_ids,
             season_year=season_year,
         )
+        report = composition
+        if report is None and league is not None:
+            report = evaluate_team_composition(
+                self._session,
+                team,
+                league=league,
+                require_complete=STORED_STATUS_REQUIRES_COMPLETE,
+                effective_roles=effective_roles,
+            )
+            if composition_needs_refresh(team, report, effective_roles=effective_roles):
+                # Stato salvato o flag scaduti, per esempio "validated" ma oltre quota dopo un
+                # cambio di ruolo (QA 20/11): si riallineano qui, così stato e dettaglio
+                # coincidono con `/squadre` (fonte unica: `composition_status`).
+                report = refresh_team_composition(self._session, team, league=league)
+                self._session.commit()
+                # Slot ricompattati o flag cambiati: la rosa si rilegge (expire_on_commit=False).
+                team_id, league_id = team.id, team.league_id
+                self._session.expire(team)
+                reloaded = find_team_by_id(
+                    self._session, league_id=league_id, team_id=team_id, with_slots=True
+                )
+                assert reloaded is not None
+                team = reloaded
         club_ids = {item.club_id for item in effective_roles.values() if item.club_id is not None}
         club_names = (
             dict(
@@ -2041,19 +2241,9 @@ class FantasyTeamService:
             for slot in sorted(team.slots, key=lambda row: row.slot_index)
         ]
         filled = sum(1 for slot in slots if slot.athlete_id is not None)
-        report = composition
-        if report is None and league is not None:
-            report = evaluate_team_composition(
-                self._session,
-                team,
-                league=league,
-                require_complete=False,
-                effective_roles=effective_roles,
-            )
         composition_payload = (
             self._composition_response(team, report) if report is not None else None
         )
-        status_value = report.status.value if report is not None else team.composition_status.value
         user = team.membership.user
         return FantasyTeamResponse(
             id=str(team.id),
@@ -2064,7 +2254,8 @@ class FantasyTeamService:
             name=team.name,
             rosterSize=roster_size,
             filledSlots=filled,
-            compositionStatus=status_value,
+            # Fonte unica: lo stato salvato, lo stesso di `/squadre` (`_to_summary`).
+            compositionStatus=team.composition_status.value,
             composition=composition_payload,
             slots=slots,
         )
@@ -2095,7 +2286,7 @@ class FantasyTeamService:
             reason=entry.reason.value,
             transactionId=entry.transaction_id,
             balanceAfter=entry.balance_after,
-            note=entry.note,
+            note=ledger_note_for_display(entry),
             actorId=str(entry.actor_id) if entry.actor_id else None,
             createdAt=entry.created_at.isoformat(),
         )

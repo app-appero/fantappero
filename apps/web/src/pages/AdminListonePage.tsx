@@ -1,4 +1,18 @@
-import type { AdminListoneEntry, FantasyRole } from "@fantappero/contracts";
+import type {
+  AdminListoneEntry,
+  AdminListoneProviderRolesResult,
+  FantasyRole,
+  ListoneRefreshMode,
+} from "@fantappero/contracts";
+import {
+  LISTONE_REFRESH_OPTIONS,
+  LISTONE_REFRESH_QUESTION,
+  LISTONE_REFRESH_ROLES_WARNING,
+  LISTONE_ROLES_KEPT_MESSAGE,
+  listoneRefreshStartLabel,
+  listoneRefreshSummary,
+  listoneRolesAppliedMessage,
+} from "@fantappero/contracts";
 import {
   Badge,
   Breadcrumb,
@@ -7,6 +21,7 @@ import {
   CardBody,
   CardHeader,
   Input,
+  Modal,
   PageContainer,
   Tab,
   Table,
@@ -22,11 +37,16 @@ import {
 } from "@fantappero/ui";
 import { AthleteName } from "../athletes/AthleteCard";
 import { useCallback, useEffect, useState } from "react";
+import { ListoneProviderRolesPreview } from "../admin/ListoneProviderRolesPreview";
 import { useListoneRefresh } from "../admin/ListoneRefreshContext";
+import { ListoneRoleRestoreSection } from "../admin/ListoneRoleRestoreSection";
+import { MarketValueDetailPanel } from "../admin/MarketValueDetailPanel";
+import { SeasonHistoryPanel } from "../admin/SeasonHistoryPanel";
 import { fetchAdminListone } from "../api/admin";
 import { ApiError } from "../api/client";
 import { getApiErrorMessage } from "../auth/AuthContext";
 import { loadStoredSession } from "../auth/sessionStorage";
+import { foldSearchText } from "../utils/searchText";
 
 type RoleTab = "all" | FantasyRole;
 
@@ -65,7 +85,7 @@ function filterEntries(
   tab: RoleTab,
   query: string,
 ): AdminListoneEntry[] {
-  const normalized = query.trim().toLocaleLowerCase("it-IT");
+  const normalized = foldSearchText(query);
   return entries.filter((entry) => {
     if (tab !== "all" && entry.officialRole !== tab) {
       return false;
@@ -73,7 +93,7 @@ function filterEntries(
     if (!normalized) {
       return true;
     }
-    const haystack = `${entry.canonicalName} ${entry.clubName ?? ""}`.toLocaleLowerCase("it-IT");
+    const haystack = foldSearchText(`${entry.canonicalName} ${entry.clubName ?? ""}`);
     return haystack.includes(normalized);
   });
 }
@@ -161,6 +181,9 @@ export function AdminListonePage() {
   const { refreshing, progress: refreshProgress, startRefresh } = useListoneRefresh();
   const [refreshError, setRefreshError] = useState<string | null>(null);
   const [refreshSuccess, setRefreshSuccess] = useState<string | null>(null);
+  const [refreshModalOpen, setRefreshModalOpen] = useState(false);
+  const [refreshMode, setRefreshMode] = useState<ListoneRefreshMode>("keep_roles");
+  const [rolePreview, setRolePreview] = useState<AdminListoneProviderRolesResult | null>(null);
 
   const load = useCallback(async () => {
     const year = Number(seasonYear);
@@ -195,7 +218,13 @@ export function AdminListonePage() {
     void load();
   }, [load]);
 
-  async function onRefresh() {
+  function openRefreshModal() {
+    setRefreshMode("keep_roles");
+    setRefreshModalOpen(true);
+  }
+
+  async function onRefresh(mode: ListoneRefreshMode) {
+    setRefreshModalOpen(false);
     const year = Number(seasonYear);
     if (!Number.isInteger(year) || year < 2000) {
       setRefreshError("Inserisci un anno stagione valido.");
@@ -206,17 +235,38 @@ export function AdminListonePage() {
       setRefreshError("Sessione non disponibile. Accedi di nuovo.");
       return;
     }
+    const updateRoles = mode === "update_roles";
     setRefreshError(null);
     setRefreshSuccess(null);
+    setRolePreview(null);
     try {
-      const result = await startRefresh(session.accessToken, year);
+      const result = await startRefresh(session.accessToken, year, { updateRoles });
+      const { counters } = result;
       setRefreshSuccess(
-        `${result.message} Creati: ${result.counters.listoneCreated}, aggiornati: ${result.counters.listoneUpdated}.`,
+        listoneRefreshSummary(
+          result.message,
+          counters.listoneCreated,
+          counters.listoneUpdated,
+          updateRoles ? 0 : (counters.roleChangesSkipped ?? 0),
+        ),
       );
+      if (updateRoles && result.roleChanges && result.roleChanges.counts.changes > 0) {
+        setRolePreview(result.roleChanges);
+      }
       await load();
     } catch (refreshErr) {
       setRefreshError(getApiErrorMessage(refreshErr, "Aggiornamento listone non riuscito."));
     }
+  }
+
+  function onRolePreviewDone(applied: AdminListoneProviderRolesResult | null) {
+    setRolePreview(null);
+    if (applied === null) {
+      setRefreshSuccess(LISTONE_ROLES_KEPT_MESSAGE);
+      return;
+    }
+    setRefreshSuccess(listoneRolesAppliedMessage(applied.counts));
+    void load();
   }
 
   return (
@@ -240,7 +290,7 @@ export function AdminListonePage() {
               type="button"
               variant="primary"
               loading={refreshing}
-              onClick={() => void onRefresh()}
+              onClick={openRefreshModal}
               data-testid="admin-listone-refresh"
             >
               Aggiorna listone dal provider
@@ -351,6 +401,78 @@ export function AdminListonePage() {
           ) : null}
         </CardBody>
       </Card>
+      {rolePreview ? (
+        <ListoneProviderRolesPreview preview={rolePreview} onDone={onRolePreviewDone} />
+      ) : null}
+      <Modal
+        open={refreshModalOpen}
+        onClose={() => setRefreshModalOpen(false)}
+        title="Aggiorna listone dal provider"
+        footer={
+          <>
+            <Button
+              type="button"
+              variant="ghost"
+              onClick={() => setRefreshModalOpen(false)}
+              data-testid="admin-listone-refresh-cancel"
+            >
+              Annulla
+            </Button>
+            <Button
+              type="button"
+              variant="primary"
+              onClick={() => void onRefresh(refreshMode)}
+              data-testid="admin-listone-refresh-start"
+            >
+              {listoneRefreshStartLabel(refreshMode)}
+            </Button>
+          </>
+        }
+      >
+        <fieldset className="fa-admin-listone-refresh-choice" data-testid="admin-listone-refresh-choice">
+          <legend>{LISTONE_REFRESH_QUESTION}</legend>
+          {LISTONE_REFRESH_OPTIONS.map((option) => (
+            <label key={option.mode} className="fa-admin-listone-refresh-choice__option">
+              <input
+                type="radio"
+                name="admin-listone-refresh-mode"
+                value={option.mode}
+                checked={refreshMode === option.mode}
+                onChange={() => setRefreshMode(option.mode)}
+                data-testid={
+                  option.mode === "keep_roles"
+                    ? "admin-listone-refresh-mode-keep"
+                    : "admin-listone-refresh-mode-roles"
+                }
+              />
+              <span>
+                <strong>{option.title}</strong>
+                <small>{option.hint}</small>
+              </span>
+            </label>
+          ))}
+        </fieldset>
+        {refreshMode === "update_roles" ? (
+          <p
+            className="fa-admin-listone-refresh-choice__warning"
+            role="alert"
+            data-testid="admin-listone-refresh-roles-warning"
+          >
+            {LISTONE_REFRESH_ROLES_WARNING}
+          </p>
+        ) : null}
+      </Modal>
+      {/* 1.3: storico delle stagioni passate dal fornitore, medie e Valore di mercato. */}
+      <SeasonHistoryPanel defaultSeasonYear={CURRENT_YEAR} />
+      {/* 1.4: come si arriva al Valore di un calciatore (cerca nel listone caricato qui sopra). */}
+      <MarketValueDetailPanel
+        entries={entries}
+        seasonYear={Number.isInteger(Number(seasonYear)) && Number(seasonYear) >= 2000 ? Number(seasonYear) : null}
+      />
+      <ListoneRoleRestoreSection
+        seasonYear={Number.isInteger(Number(seasonYear)) ? Number(seasonYear) : null}
+        onRestored={() => void load()}
+      />
     </PageContainer>
   );
 }

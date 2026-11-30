@@ -169,6 +169,36 @@ describe("FixtureDetailBody (EP13-P04-quater)", () => {
     expect(html).toContain("Luca Bianchi");
   });
 
+  it("scrive gli eventi VAR in italiano e lascia com'è un testo del fornitore sconosciuto (QA 28/11, N6)", () => {
+    const varEvent = (id: string, eventDetail: string | null) => ({
+      ...detail().events[0]!,
+      id,
+      eventType: "Var",
+      eventDetail,
+      scoringKind: null,
+      athleteId: null,
+      athleteName: null,
+      relatedAthleteId: null,
+      relatedAthleteName: null,
+    });
+    const html = render(
+      detail({
+        events: [
+          varEvent("v1", "Goal cancelled"),
+          varEvent("v2", "Goal Disallowed - offside"),
+          varEvent("v3", "Check complete"),
+          varEvent("v4", null),
+        ],
+      }),
+    );
+    expect(html).toContain("VAR — Gol annullato");
+    expect(html).toContain("VAR — Gol annullato · fuorigioco");
+    expect(html).toContain("VAR — Check complete");
+    expect(html).toContain("VAR — Revisione");
+    expect(html).not.toContain("Goal cancelled");
+    expect(html).not.toContain("Disallowed");
+  });
+
   it("collega il badge gol al giocatore in formazione, per id e non per nome", () => {
     const html = render(detail());
     expect(html).toContain('data-testid="event-badge-goal"');
@@ -184,6 +214,46 @@ describe("FixtureDetailBody (EP13-P04-quater)", () => {
     const html = render(detail({ feedState: "stale", feedStateLabel: "Dati fermi" }));
     expect(html).toContain("Dati fermi");
     expect(html).toContain("2 – 1");
+  });
+
+  it("«Infortunati e squalificati» con stati e rientri del fornitore in italiano (Rosario 27/11)", () => {
+    const html = render(
+      detail({
+        unavailablePlayers: [
+          { athleteId: null, name: "Sergio Ramos", clubName: "Milan FC", side: "away", kind: "injury", label: "Mid December 2026", blocksSelection: true },
+          { athleteId: null, name: "Luis Diaz", clubName: "Milan FC", side: "away", kind: "injury", label: "Early January 2027", blocksSelection: true },
+          { athleteId: null, name: "Pablo Marì", clubName: "Milan FC", side: "away", kind: "injury", label: "Late February 2027", blocksSelection: true },
+          { athleteId: null, name: "Antonio Rüdiger", clubName: "Milan FC", side: "away", kind: "injury", label: "Doubtful", blocksSelection: false },
+          { athleteId: null, name: "Mario Gila", clubName: "Milan FC", side: "away", kind: "suspension", label: "Day to day", blocksSelection: true },
+        ],
+      }),
+    );
+    expect(html).toContain("Infortunio · metà dicembre 2026");
+    expect(html).toContain("Infortunio · inizio gennaio 2027");
+    expect(html).toContain("Infortunio · fine febbraio 2027");
+    expect(html).toContain("Infortunio · Dubbio");
+    expect(html).toContain("Squalifica · Giorno per giorno");
+    expect(html).not.toMatch(/Mid December|Early January|Late February|Doubtful|Day to day/);
+  });
+
+  it("assenti: «Out for season» in italiano, nazionale e pillola del tipo (QA 29/11)", () => {
+    const html = render(
+      detail({
+        unavailablePlayers: [
+          { athleteId: null, name: "L. Colombo", clubName: "Milan FC", side: "away", kind: "injury", label: "Out for season", blocksSelection: true },
+          { athleteId: null, name: "Pedro Nazionale", clubName: "Milan FC", side: "away", kind: "internationalDuty", label: null, blocksSelection: true },
+          { athleteId: null, name: "Marco Malato", clubName: "Milan FC", side: "away", kind: "illness", label: "Out until mid December", blocksSelection: true },
+          { athleteId: null, name: "Luca Nuovo", clubName: "Milan FC", side: "away", kind: null, label: null, blocksSelection: true },
+        ],
+      }),
+    );
+    expect(html).toContain("Infortunio · Fuori per tutta la stagione");
+    expect(html).toContain("Impegno con la nazionale");
+    expect(html).toContain("Malattia · Fuori fino a metà dicembre");
+    expect(html).not.toMatch(/Out for season|Out until/);
+    // La pillola dice il tipo vero, non «Infortunio» per forza.
+    const chips = [...html.matchAll(/class="fa-mrow__chip fa-mrow__chip--(?:gone|out)">([^<]*)</g)].map((m) => m[1]);
+    expect(chips).toEqual(["Infortunio", "Nazionale", "Malattia", "Indisponibile"]);
   });
 
   it("non trasforma un punteggio assente in zero", () => {

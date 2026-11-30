@@ -8,6 +8,7 @@ from uuid import UUID
 
 from pydantic import Field
 
+from app.text_validation import AthleteNameStr, NoNulStr
 from auth.schemas import ApiModel
 
 
@@ -49,15 +50,15 @@ class FixtureTimelineEventResponse(ApiModel):
     club_id: str | None = Field(default=None, alias="clubId")
     club_name: str | None = Field(default=None, alias="clubName")
     athlete_id: str | None = Field(default=None, alias="athleteId")
-    athlete_name: str | None = Field(default=None, alias="athleteName")
+    athlete_name: AthleteNameStr | None = Field(default=None, alias="athleteName")
     related_athlete_id: str | None = Field(default=None, alias="relatedAthleteId")
-    related_athlete_name: str | None = Field(default=None, alias="relatedAthleteName")
+    related_athlete_name: AthleteNameStr | None = Field(default=None, alias="relatedAthleteName")
     comments: str | None = None
 
 
 class FixtureLineupPlayerResponse(ApiModel):
     athlete_id: str | None = Field(default=None, alias="athleteId")
-    name: str
+    name: AthleteNameStr
     shirt_number: int | None = Field(default=None, alias="shirtNumber")
     position: str | None = None
     grid: str | None = None
@@ -85,12 +86,14 @@ class FixtureLineupResponse(ApiModel):
 
 class FixtureUnavailablePlayerResponse(ApiModel):
     athlete_id: str | None = Field(default=None, alias="athleteId")
-    name: str
+    name: AthleteNameStr
     club_name: str | None = Field(default=None, alias="clubName")
     side: str
     kind: str | None = None
     label: str | None = None
     blocks_selection: bool = Field(default=False, alias="blocksSelection")
+    # 1.5: assenza «in dubbio» (può giocare). Campo nuovo e opzionale.
+    probable_doubt: bool = Field(default=False, alias="probableDoubt")
 
 
 class FixtureLiveDetailResponse(ApiModel):
@@ -149,6 +152,9 @@ class FantasyTurnSummaryResponse(ApiModel):
     opens_at: datetime | None = Field(default=None, alias="opensAt")
     closes_at: datetime | None = Field(default=None, alias="closesAt")
     cutoff_at: datetime | None = Field(default=None, alias="cutoffAt")
+    # Primo blocco reale: primo calcio d'inizio meno il margine di blocco della lega (16/11).
+    # Le app lo usano per dire «In corso» a turno aperto e iniziato (QA 20-21/11).
+    first_lock_at: datetime | None = Field(default=None, alias="firstLockAt")
     status: str
     effective_status: str = Field(alias="effectiveStatus")
     skip_reason: str | None = Field(default=None, alias="skipReason")
@@ -159,11 +165,19 @@ class FantasyTurnSummaryResponse(ApiModel):
     # scheduled | needs_update — distinto dal ciclo di vita fantasy
     # (status/effectiveStatus: scheduled/open/locked/skipped).
     match_status: str = Field(alias="matchStatus")
+    # Anche nell'elenco (25/11): un turno omologato mai aperto resta ``status: scheduled``
+    # (stato memorizzato), ma ``effectiveStatus`` è ``locked`` e qui si vede che è concluso.
+    homologation_status: Literal["provisional", "homologated"] = Field(
+        default="provisional", alias="homologationStatus"
+    )
 
 
 class FantasyTurnDetailResponse(FantasyTurnSummaryResponse):
-    homologation_status: Literal["provisional", "homologated"] = Field(alias="homologationStatus")
     fixtures: list[FantasyTurnFixtureResponse] = Field(default_factory=list)
+    # Partite escluse dall'admin: restano visibili per poterle rimettere nel turno.
+    excluded_fixtures: list[FantasyTurnFixtureResponse] = Field(
+        default_factory=list, alias="excludedFixtures"
+    )
 
 
 class FantasyTurnPreviewResponse(ApiModel):
@@ -242,7 +256,8 @@ class PendingFixtureResponse(ApiModel):
 
 
 class ApplyRoundCorrectionRequest(ApiModel):
-    reason: str = Field(min_length=1)
+    # Il motivo finisce nel JSONB dell'audit: con il byte NUL Postgres dava 500 (QA 19/11).
+    reason: NoNulStr = Field(min_length=1)
 
 
 class RoundHomologationResponse(ApiModel):
@@ -264,6 +279,8 @@ class FantasyTurnExclusionResponse(ApiModel):
     recalculated: bool
     result_final: bool = Field(alias="resultFinal")
     homologated: bool
+    # Nessuna giornata da ricalcolare: la lega non ha ancora un calendario H2H (QA 20-21/11).
+    recalculation_skipped: bool = Field(default=False, alias="recalculationSkipped")
     message: str
 
 

@@ -75,6 +75,17 @@ def validate_trade_sides_not_empty(
         )
 
 
+def validate_trade_involves_athletes(
+    *, offered_athlete_ids: list[UUID], requested_athlete_ids: list[UUID]
+) -> None:
+    """Uno scambio di soli crediti, senza nessun calciatore, non è uno scambio."""
+    if not offered_athlete_ids and not requested_athlete_ids:
+        raise ValidationAuthError(
+            "Uno scambio deve coinvolgere almeno un calciatore: i soli crediti non bastano.",
+            code="trade_credits_only",
+        )
+
+
 def validate_no_athlete_overlap(
     *, offered_athlete_ids: list[UUID], requested_athlete_ids: list[UUID]
 ) -> None:
@@ -103,6 +114,26 @@ def validate_active_proposal_limit(*, active_count: int, limit: int) -> None:
         raise ValidationAuthError(
             f"Hai raggiunto il limite di {limit} proposte di scambio attive.",
             code="trade_active_limit_reached",
+        )
+
+
+def validate_trade_credits_available(
+    *,
+    offered_credits: int,
+    proposer_balance: int | None,
+    requested_credits: int,
+    recipient_balance: int | None,
+) -> None:
+    """All'accettazione i crediti dello scambio devono esserci ancora (``None``: nessun conto)."""
+    if proposer_balance is None or proposer_balance < offered_credits:
+        raise ValidationAuthError(
+            "Il proponente non ha più crediti sufficienti per lo scambio.",
+            code="insufficient_credits",
+        )
+    if recipient_balance is None or recipient_balance < requested_credits:
+        raise ValidationAuthError(
+            "Il destinatario non ha più crediti sufficienti per lo scambio.",
+            code="insufficient_credits",
         )
 
 

@@ -1,12 +1,22 @@
 import { DISPLAY_FONT } from "../../theme/fonts";
 import { HScroll } from "../../components/HScroll";
 import type { LineupRole } from "@fantappero/contracts";
+import { avatarInitial } from "@fantappero/contracts";
 import { theme } from "@fantappero/ui/theme";
 import { useMemo, useState, type ReactNode } from "react";
 import { Image, Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { AppTextInput as TextInput } from "../../components/AppTextInput";
 import { lazyStyles } from "../../theme/lazyStyles";
 import { AvatarImage } from "../../components/AvatarImage";
+import {
+  HALO_COLOR,
+  LABEL_BG,
+  LABEL_TEXT,
+  PITCH_HALO_LEGEND,
+  haloToneOf,
+  type PitchHalo,
+  type ProbableRow,
+} from "./pitchHalo";
 
 const { colors, spacing, typography, radius } = theme;
 
@@ -44,28 +54,28 @@ export type PitchSlot = {
   sv?: boolean;
   /** Voto definitivo a partita finita: bianco semplice. */
   final?: boolean;
-  /** Altri stati dalle formazioni probabili: giallo = possibile panchina, rosso = espulso, grigio = indisponibile. */
+  /** Altri stati dalle formazioni probabili: giallo = possibile panchina, rosso = espulso, grigio = indisponibile, arancione = in dubbio. */
   probableState?: ProbableTone | null;
+  /** Nessuna informazione dalla formazione probabile: alone neutro (27/11). */
+  noInfo?: boolean;
   photoUrl?: string | null;
   /** Countdown del prossimo blocco, sotto il nome. */
   lockCountdown?: string | null;
 };
 
-export type ProbableTone = "starter" | "bench" | "expelled" | "unavailable";
+export type ProbableTone = "starter" | "bench" | "expelled" | "unavailable" | "doubt";
 
 export const TONE_COLOR: Record<ProbableTone, string> = {
   starter: "#22c55e",
   bench: "#facc15",
   expelled: "#ef4444",
   unavailable: "#9ca3af",
+  doubt: HALO_COLOR.doubt,
 };
 
-export const TONE_LABEL_BG: Record<ProbableTone, string> = {
-  starter: "#0b8a6b",
-  bench: "#ca8a04",
-  expelled: "#dc2626",
-  unavailable: "#6b7280",
-};
+/** Fondo e testo del nome sotto il pallino: da `pitchHalo.ts`, dove il contrasto è provato (QA 29/11). */
+export const TONE_LABEL_BG: Record<ProbableTone, string> = LABEL_BG;
+export const TONE_LABEL_TEXT: Record<ProbableTone, string> = LABEL_TEXT;
 
 function hexToRgb(hex: string): string {
   const n = parseInt(hex.slice(1), 16);
@@ -78,9 +88,10 @@ function hexToRgb(hex: string): string {
  * shadow/elevation si vedono uguali su iOS e Android, come l'alone del web.
  * `offset` = spessore del bordo del pallino, `width` = spessore di ogni anello.
  */
-export function ToneHalo({ tone, offset, width = 3 }: { tone: ProbableTone; offset: number; width?: number }) {
-  const rgb = hexToRgb(TONE_COLOR[tone]);
-  const alphas = tone === "unavailable" ? [0.5, 0.3, 0.15] : [0.95, 0.6, 0.3];
+export function ToneHalo({ tone, offset, width = 3 }: { tone: PitchHalo; offset: number; width?: number }) {
+  const rgb = hexToRgb(HALO_COLOR[tone]);
+  // Grigio e neutro più tenui: non devono sembrare uno stato «buono» come verde e giallo.
+  const alphas = tone === "unavailable" ? [0.5, 0.3, 0.15] : tone === "none" ? [0.75, 0.4, 0.18] : [0.95, 0.6, 0.3];
   return (
     <>
       {alphas.map((alpha, k) => {
@@ -107,31 +118,22 @@ export function ToneHalo({ tone, offset, width = 3 }: { tone: ProbableTone; offs
 }
 
 /** Stato di un calciatore dalle formazioni probabili, per colorare campo, panchina e scelta. */
-export function probableTone(row: {
-  probableHint?: "starter" | "bench" | "unavailable" | null;
-  probableAbsence?: "suspended" | "injured" | "other" | null;
-  selectionBlocked?: boolean;
-}): ProbableTone | null {
-  if (row.probableHint === "unavailable" || row.selectionBlocked) {
-    return row.probableAbsence === "suspended" ? "expelled" : "unavailable";
-  }
-  if (row.probableHint === "starter") return "starter";
-  if (row.probableHint === "bench") return "bench";
-  return null;
+export function probableTone(row: ProbableRow): ProbableTone | null {
+  return haloToneOf(row);
 }
 
 export function FormationLegend() {
-  const items: { tone: ProbableTone; label: string }[] = [
-    { tone: "starter", label: "Titolare probabile" },
-    { tone: "bench", label: "Possibile panchina" },
-    { tone: "expelled", label: "Espulso / squalificato (non selezionabile)" },
-    { tone: "unavailable", label: "Indisponibile" },
-  ];
   return (
     <View style={styles.legend} testID="formation-legend">
-      {items.map((item) => (
-        <View key={item.tone} style={styles.legendItem}>
-          <View style={[styles.legendDot, { backgroundColor: TONE_COLOR[item.tone] }]} />
+      {PITCH_HALO_LEGEND.map((item) => (
+        <View key={item.halo} style={styles.legendItem} testID={`formation-legend-${item.halo}`}>
+          <View
+            style={[
+              styles.legendDot,
+              { backgroundColor: HALO_COLOR[item.halo] },
+              item.halo === "none" ? styles.legendDotNone : null,
+            ]}
+          />
           <Text style={styles.legendText}>{item.label}</Text>
         </View>
       ))}
@@ -219,11 +221,13 @@ export function FormationPitch({
           >
             {slot.probableState ?? (slot.probable ? "starter" : null) ? (
               <ToneHalo tone={(slot.probableState ?? "starter") as ProbableTone} offset={4} />
+            ) : slot.noInfo ? (
+              <ToneHalo tone="none" offset={4} />
             ) : null}
             {slot.photoUrl ? (
               <AvatarImage uri={slot.photoUrl} style={styles.photo} size={38} />
             ) : (
-              <Text style={styles.initial}>{(slot.name ?? "?").trim().charAt(0).toUpperCase()}</Text>
+              <Text style={styles.initial}>{avatarInitial(slot.name)}</Text>
             )}
             {slot.locked ? (
               <View style={styles.lockDot}>
@@ -242,7 +246,10 @@ export function FormationPitch({
               empty && selected ? styles.labelSelected : null,
             ]}
           >
-            <Text style={styles.labelText} numberOfLines={1}>
+            <Text
+              style={[styles.labelText, slot.probableState ? { color: TONE_LABEL_TEXT[slot.probableState] } : null]}
+              numberOfLines={1}
+            >
               {empty ? ROLE_SHORT[slot.role] : surname(slot.name)}
             </Text>
           </View>
@@ -593,7 +600,7 @@ const styles = lazyStyles(() =>
     },
     scorePillFinal: { backgroundColor: "#ffffff", borderColor: "#ffffff" },
     probableLabel: {
-      backgroundColor: "#0b8a6b",
+      backgroundColor: LABEL_BG.starter,
     },
     plus: { color: "#ffffff", fontSize: 26, fontWeight: "300", marginTop: -2 },
     initial: { color: "#0A0F22", fontSize: 19, fontFamily: DISPLAY_FONT },
@@ -674,7 +681,8 @@ const styles = lazyStyles(() =>
     close: { color: colors.foregroundMuted, fontSize: 20 },
     roleDot: { width: 34, height: 34, borderRadius: 17, alignItems: "center", justifyContent: "center" },
     roleDotSm: { width: 34, height: 34, borderRadius: 17, alignItems: "center", justifyContent: "center" },
-    roleDotText: { color: "#11162B", fontWeight: "800", fontStyle: "italic" },
+    // Come RoleBadge: lettera scura nel tema scuro, bianca nel chiaro sui fondi del ruolo.
+    roleDotText: { color: colors.accentContrast, fontWeight: "800", fontStyle: "italic" },
     search: {
       minHeight: 44,
       borderWidth: 1,
@@ -739,6 +747,8 @@ const styles = lazyStyles(() =>
     },
     legendItem: { flexDirection: "row", alignItems: "center", gap: 6, marginRight: spacing.sm },
     legendDot: { width: 12, height: 12, borderRadius: 6 },
+    // Alone neutro: chiaro con un filo scuro, leggibile su fondo chiaro e scuro.
+    legendDotNone: { borderWidth: 1.5, borderColor: "rgba(100,116,139,0.7)" },
     legendText: { color: colors.foreground, fontSize: typography.fontSize.xs },
     clearText: { color: colors.danger, fontWeight: "600" },
   }),

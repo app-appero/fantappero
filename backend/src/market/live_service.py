@@ -42,11 +42,12 @@ from fantasy_teams.composition_service import (
 from fantasy_teams.factory import ensure_team_for_membership, find_team_for_membership
 from fantasy_teams.ledger import find_account_for_team
 from fantasy_teams.models import FantasyRosterSlot, FantasyTeam
+from leagues.capacity import league_is_full
 from leagues.market_open import read_market_open
 from leagues.models.league import League
 from leagues.models.league_audit_event import LeagueAuditEvent
 from leagues.models.league_membership import LeagueMembership
-from market.assignment import assign_winning_bid, resolve_live_swap
+from market.assignment import LIVE_AUCTION_WIN_NOTE, assign_winning_bid, resolve_live_swap
 from market.gate import assert_market_open
 from market.live_models import (
     MarketLiveLot,
@@ -85,6 +86,7 @@ from market.validators import (
     validate_athlete_is_free_agent,
     validate_session_window,
 )
+from market.valuation_service import LeagueMarketInfoCache
 from market.windows import effective_status
 from notifications.league_context import league_params
 from notifications.recipients import user_ids_for_league, user_ids_for_teams
@@ -124,9 +126,15 @@ def _parse_required_datetime(value: str, *, field: str) -> datetime:
         ) from exc
 
 
+# Tetto alla lista di chiamata: oltre, la query supererebbe i parametri consentiti da Postgres.
+MAX_NOMINATION_QUEUE = 10_000
+
+
 class LiveMarketService:
     def __init__(self, session: Session) -> None:
         self._session = session
+        # Valore e media stagionale del calciatore del lotto (1.3), letti una volta per richiesta.
+        self._market_info = LeagueMarketInfoCache(session)
 
     # -- session lifecycle --------------------------------------------------
 
@@ -140,7 +148,7 @@ class LiveMarketService:
         assert_market_open(league)
         opens_at = _parse_required_datetime(payload.opens_at, field="opensAt")
         closes_at = _parse_required_datetime(payload.closes_at, field="closesAt")
-        validate_session_window(opens_at=opens_at, closes_at=closes_at)
+        validate_session_window(opens_at=opens_at, closes_at=closes_at, now=datetime.now(UTC))
         validate_live_session_config(
             min_increment_credits=payload.min_increment_credits,
             soft_close_seconds=payload.soft_close_seconds,
@@ -215,6 +223,7 @@ class LiveMarketService:
         get_metrics().incr("market_live_session_created_total")
         return self._to_session_response(market_session)
 
+    @rollback_on_error
     def configure_session(
         self,
         league_access: LeagueAccess,
@@ -293,6 +302,11 @@ class LiveMarketService:
                 "La sessione è già avviata.",
                 code="market_live_session_already_started",
             )
+        if market_session.closes_at <= datetime.now(UTC):
+            raise ValidationAuthError(
+                "La finestra della sessione è già scaduta: creane una nuova.",
+                code="invalid_session_window",
+            )
         market_session.status = MarketSessionStatus.OPEN
         self._session.flush()
         self._add_audit(
@@ -309,13 +323,17 @@ class LiveMarketService:
     def end_session(
         self, league_access: LeagueAccess, session_id: UUID
     ) -> LiveAuctionSessionResponse:
+        # Prima la lega, poi la sessione (lo stesso ordine delle altre operazioni sui lotti):
+        # chiudere uno scambio in sospeso può assegnare il calciatore e addebitare crediti.
+        league = self._lock_league(league_access.league.id)
         market_session = self._get_session_for_update(league_access.league.id, session_id)
         self._assert_is_live(market_session)
         if market_session.status == MarketSessionStatus.RESOLVED:
             return self._to_session_response(market_session)
         # Un lotto con il tempo finito va chiuso prima di terminare, anche se nessuno ha
-        # aperto la schermata di stato (il tick fa commit: si ri-prende il blocco).
-        if self._tick_current_lot(league_access, market_session):
+        # aperto la schermata di stato (il tick fa commit: si riprendono i blocchi).
+        if self._tick_current_lot(market_session):
+            league = self._lock_league(league_access.league.id)
             market_session = self._get_session_for_update(league_access.league.id, session_id)
         open_lot = self._session.scalar(
             select(MarketLiveLot).where(
@@ -328,7 +346,7 @@ class LiveMarketService:
                 "Chiudi il lotto in corso prima di terminare la sessione.",
                 code="market_live_lot_still_open",
             )
-        self._auto_decline_pending_swaps(league_access, market_session)
+        self._auto_decline_pending_swaps(league_access, market_session, league=league)
         market_session.status = MarketSessionStatus.RESOLVED
         market_session.resolved_at = datetime.now(UTC)
         self._session.flush()
@@ -343,31 +361,83 @@ class LiveMarketService:
         return self._to_session_response(market_session)
 
     def _auto_decline_pending_swaps(
-        self, league_access: LeagueAccess, market_session: MarketSession
+        self, league_access: LeagueAccess, market_session: MarketSession, *, league: League
     ) -> None:
-        """Ending the session must never leave a swap decision dangling (EP08-09)."""
+        """Ending the session must never leave a swap decision dangling (EP08-09).
+
+        Decisione di Rosario del 19/11: lo scambio non scelto conta come rinuncia, e il lotto
+        va all'offerta successiva valida come quando il capofila non ha i crediti; passa solo
+        se nessuno si qualifica. Assegnare e addebitare a mercato chiuso non si può: con uno
+        scambio in sospeso la sessione si termina solo a mercato aperto.
+        """
         pending_lots = self._session.scalars(
             select(MarketLiveLot)
             .where(
                 MarketLiveLot.session_id == market_session.id,
                 MarketLiveLot.status == MarketLiveLotStatus.PENDING_SWAP,
             )
+            .order_by(MarketLiveLot.sequence_number.asc())
             .with_for_update()
         ).all()
+        if not pending_lots:
+            return
+        assert_market_open(league)
         now = datetime.now(UTC)
         for lot in pending_lots:
-            lot.status = MarketLiveLotStatus.PASSED
-            lot.closed_at = now
             self._add_audit(
                 market_session.league_id,
                 league_access.user.id,
                 LeagueAuditAction.MARKET_LIVE_LOT_SWAP_DECLINED,
                 details={"lotId": str(lot.id), "reason": "session_ended"},
             )
-        if pending_lots:
-            self._session.flush()
+            self._close_declined_swap(
+                market_session,
+                lot,
+                league=league,
+                now=now,
+                reason="session_ended",
+                actor_id=league_access.user.id,
+            )
+
+    def _close_declined_swap(
+        self,
+        market_session: MarketSession,
+        lot: MarketLiveLot,
+        *,
+        league: League,
+        now: datetime,
+        reason: str,
+        actor_id: UUID | None,
+    ) -> None:
+        """Scambio rifiutato o non scelto: il lotto va all'offerta successiva, o passa."""
+        former_leader = (
+            self._session.get(FantasyTeam, lot.current_leader_team_id)
+            if lot.current_leader_team_id is not None
+            else None
+        )
+        if former_leader is None:
+            self._pass_lot_internal(market_session, lot, now=now, actor_id=actor_id, reason=reason)
+            return
+        self._sell_to_runner_up_or_pass(
+            market_session,
+            lot,
+            league=league,
+            former_leader=former_leader,
+            now=now,
+            reason=reason,
+            actor_id=actor_id,
+        )
 
     # -- lots -----------------------------------------------------------------
+
+    @staticmethod
+    def _assert_window_open(market_session: MarketSession) -> None:
+        """Dopo `closesAt` la sessione non accetta più nomine né rilanci."""
+        if market_session.closes_at <= datetime.now(UTC):
+            raise ValidationAuthError(
+                "La sessione non è aperta.",
+                code="market_live_session_not_open",
+            )
 
     @rollback_on_error
     def nominate_lot(
@@ -380,7 +450,8 @@ class LiveMarketService:
         assert_market_open(league)
         market_session = self._get_session_for_update(league_access.league.id, session_id)
         self._assert_is_live(market_session)
-        self._tick_current_lot(league_access, market_session)
+        self._tick_current_lot(market_session)
+        self._assert_window_open(market_session)
         if market_session.status != MarketSessionStatus.OPEN:
             raise ValidationAuthError(
                 "La sessione non è aperta.",
@@ -444,6 +515,24 @@ class LiveMarketService:
         athlete = self._session.get(Athlete, athlete_id)
         if athlete is None:
             raise ValidationAuthError("Calciatore non trovato.", code="athlete_not_found")
+
+        if (
+            resolve_effective_athlete_role(
+                self._session,
+                league_id=league.id,
+                athlete_id=athlete_id,
+                season_year=league.season_year,
+                competition_ids={competition.id for competition in league.competitions},
+            )
+            is None
+        ):
+            if queue_entry is not None:
+                queue_entry.consumed_at = datetime.now(UTC)
+                self._session.commit()
+            raise ValidationAuthError(
+                "Il calciatore non ha un ruolo valido nel listone: non si può chiamare.",
+                code="role_unresolved",
+            )
 
         owner_slot = self._session.scalar(
             select(FantasyRosterSlot).where(
@@ -513,9 +602,11 @@ class LiveMarketService:
         assert_market_open(league)
         market_session = self._find_session(league_access.league.id, session_id)
         self._assert_is_live(market_session)
-        self._tick_current_lot(league_access, market_session)
+        self._tick_current_lot(market_session)
 
         team = self._my_team(league_access)
+        # Tolleranza: il lotto già aperto alla fine della sessione si chiude da sé (i rilanci
+        # restano accettati finché il lotto è aperto); solo le nuove chiamate sono rifiutate.
 
         lot = self._session.scalars(
             select(MarketLiveLot)
@@ -591,7 +682,8 @@ class LiveMarketService:
                 code="market_live_lot_no_bids",
             )
         now = datetime.now(UTC)
-        self._sell_lot(league_access, market_session, lot, now=now)
+        # «Aggiudica» è una decisione dell'amministratore: nel registro l'autore è lui.
+        self._sell_lot(market_session, lot, now=now, actor_id=league_access.user.id)
         self._session.commit()
         athlete = self._session.get(Athlete, lot.athlete_id)
         assert athlete is not None
@@ -600,11 +692,13 @@ class LiveMarketService:
     def pass_lot(
         self, league_access: LeagueAccess, session_id: UUID, lot_id: UUID
     ) -> LiveLotResponse:
+        league = self._lock_league(league_access.league.id)
+        assert_market_open(league)
         market_session = self._get_session_for_update(league_access.league.id, session_id)
         self._assert_is_live(market_session)
         lot = self._get_open_lot_for_update(market_session.id, lot_id)
         now = datetime.now(UTC)
-        self._pass_lot_internal(league_access, market_session, lot, now=now)
+        self._pass_lot_internal(market_session, lot, now=now, actor_id=league_access.user.id)
         self._session.commit()
         athlete = self._session.get(Athlete, lot.athlete_id)
         assert athlete is not None
@@ -613,6 +707,8 @@ class LiveMarketService:
     def cancel_lot(
         self, league_access: LeagueAccess, session_id: UUID, lot_id: UUID
     ) -> LiveLotResponse:
+        league = self._lock_league(league_access.league.id)
+        assert_market_open(league)
         market_session = self._get_session_for_update(league_access.league.id, session_id)
         self._assert_is_live(market_session)
         lot = self._get_open_lot_for_update(market_session.id, lot_id)
@@ -645,6 +741,46 @@ class LiveMarketService:
         assert athlete is not None
         return self._to_lot_response(lot, athlete=athlete)
 
+    def _raise_swap_failure(
+        self, team: FantasyTeam, release_athlete_id: UUID, lot: MarketLiveLot
+    ) -> None:
+        """Dice il motivo vero del rifiuto invece di un messaggio unico e fuorviante."""
+        slot = self._session.scalar(
+            select(FantasyRosterSlot).where(
+                FantasyRosterSlot.fantasy_team_id == team.id,
+                FantasyRosterSlot.athlete_id == release_athlete_id,
+            )
+        )
+        if slot is None:
+            raise ValidationAuthError(
+                "Il calciatore scelto non è nella tua rosa.",
+                code="market_live_swap_athlete_not_in_roster",
+            )
+        league = self._session.get(League, team.league_id)
+        if league is not None:
+            roles = resolve_effective_athlete_roles(
+                self._session,
+                league_id=team.league_id,
+                athlete_ids=[release_athlete_id, lot.athlete_id],
+                season_year=league.season_year,
+                competition_ids={competition.id for competition in league.competitions},
+            )
+            released_role = roles.get(release_athlete_id)
+            won_role = roles.get(lot.athlete_id)
+            if (
+                released_role is not None
+                and won_role is not None
+                and released_role.role != won_role.role
+            ):
+                raise ValidationAuthError(
+                    "Puoi scambiare solo con un calciatore dello stesso ruolo.",
+                    code="market_live_swap_role_mismatch",
+                )
+        raise ValidationAuthError(
+            "Impossibile completare lo scambio: la rosa è cambiata nel frattempo.",
+            code="market_live_swap_failed",
+        )
+
     def resolve_swap(
         self,
         league_access: LeagueAccess,
@@ -652,12 +788,12 @@ class LiveMarketService:
         lot_id: UUID,
         payload: ResolveSwapRequest,
     ) -> LiveLotResponse:
+        league = self._lock_league(league_access.league.id)
+        assert_market_open(league)
         market_session = self._get_session_for_update(league_access.league.id, session_id)
         self._assert_is_live(market_session)
         lot = self._get_pending_swap_lot_for_update(market_session.id, lot_id)
         team = self._assert_swap_owner(league_access, lot)
-        league = self._session.get(League, market_session.league_id)
-        assert league is not None
         try:
             release_athlete_id = UUID(payload.release_athlete_id)
         except ValueError as exc:
@@ -682,10 +818,7 @@ class LiveMarketService:
             actor_id=league_access.user.id,
         )
         if updated is None:
-            raise ValidationAuthError(
-                "Impossibile completare lo scambio: la rosa è cambiata nel frattempo.",
-                code="market_live_swap_failed",
-            )
+            self._raise_swap_failure(team, release_athlete_id, lot)
         lot.status = MarketLiveLotStatus.SOLD
         lot.closed_at = now
         self._session.flush()
@@ -711,19 +844,33 @@ class LiveMarketService:
     def decline_swap(
         self, league_access: LeagueAccess, session_id: UUID, lot_id: UUID
     ) -> LiveLotResponse:
+        """Il capofila a rosa piena rinuncia allo scambio proposto.
+
+        Decisione di Rosario del 19/11: come quando il capofila non ha i crediti, il lotto va
+        all'offerta successiva valida (stessi controlli, a parità la prima, ognuno paga la
+        propria offerta una volta sola) e passa solo se nessuno si qualifica. Poiché può
+        assegnare e addebitare, come lo scambio stesso si fa solo a mercato aperto.
+        """
+        league = self._lock_league(league_access.league.id)
+        assert_market_open(league)
         market_session = self._get_session_for_update(league_access.league.id, session_id)
         self._assert_is_live(market_session)
         lot = self._get_pending_swap_lot_for_update(market_session.id, lot_id)
         team = self._assert_swap_owner(league_access, lot)
         now = datetime.now(UTC)
-        lot.status = MarketLiveLotStatus.PASSED
-        lot.closed_at = now
-        self._session.flush()
         self._add_audit(
             market_session.league_id,
             league_access.user.id,
             LeagueAuditAction.MARKET_LIVE_LOT_SWAP_DECLINED,
             details={"lotId": str(lot.id), "fantasyTeamId": str(team.id)},
+        )
+        self._close_declined_swap(
+            market_session,
+            lot,
+            league=league,
+            now=now,
+            reason="swap_declined",
+            actor_id=league_access.user.id,
         )
         self._session.commit()
         get_metrics().incr("market_live_swap_declined_total")
@@ -759,7 +906,7 @@ class LiveMarketService:
         market_session = self._find_session(league_access.league.id, session_id)
         self._assert_is_live(market_session)
         if market_session.status == MarketSessionStatus.OPEN:
-            if self._tick_current_lot(league_access, market_session):
+            if self._tick_current_lot(market_session):
                 self._session.refresh(market_session)
 
         current_lot = self._session.scalars(
@@ -778,7 +925,9 @@ class LiveMarketService:
         seconds_remaining: int | None = None
         if current_lot is not None:
             now = datetime.now(UTC)
-            seconds_remaining = max(0, int((current_lot.closes_at - now).total_seconds()))
+            # In pausa (mercato chiuso) il tempo restante resta fermo a quello della chiusura.
+            reference = current_lot.paused_at or now
+            seconds_remaining = max(0, int((current_lot.closes_at - reference).total_seconds()))
             raises = self._session.scalars(
                 select(MarketLiveRaise)
                 .options(selectinload(MarketLiveRaise.fantasy_team))
@@ -858,7 +1007,7 @@ class LiveMarketService:
     def list_lots(self, league_access: LeagueAccess, session_id: UUID) -> LiveLotListResponse:
         market_session = self._find_session(league_access.league.id, session_id)
         self._assert_is_live(market_session)
-        self._tick_current_lot(league_access, market_session)
+        self._tick_current_lot(market_session)
         rows = self._session.scalars(
             select(MarketLiveLot)
             .options(
@@ -868,6 +1017,8 @@ class LiveMarketService:
             .where(MarketLiveLot.session_id == market_session.id)
             .order_by(MarketLiveLot.sequence_number.asc())
         ).all()
+        # Una sola lettura del Valore per tutti i lotti della sessione.
+        self._market_info.get(market_session.league_id, [row.athlete_id for row in rows])
         return LiveLotListResponse(
             sessionId=str(market_session.id),
             lots=[self._to_lot_response(row, athlete=row.athlete) for row in rows],
@@ -875,13 +1026,20 @@ class LiveMarketService:
 
     # -- internal: lazy finalization -------------------------------------------
 
-    def _tick_current_lot(self, league_access: LeagueAccess, market_session: MarketSession) -> bool:
+    def _tick_current_lot(self, market_session: MarketSession) -> bool:
         """Finalize the current lot if its window has passed. Returns True if it did.
 
         A mercato chiuso non si assegna né si addebita nulla: il lotto resta com'è e viene
         chiuso al primo controllo dopo la riapertura (e una lettura non scrive niente).
+
+        La chiusura per scadenza del tempo è automatica: nel registro (e sull'addebito) non ha
+        un autore (``actor_id`` nullo). Chi ha solo aperto la schermata non ha deciso nulla.
         """
         if not read_market_open(self._session, market_session.league_id):
+            return False
+        # Lo stesso a lega non più al completo (un'uscita, 20/11): nessuna assegnazione finché
+        # tutti i posti non sono di nuovo occupati.
+        if not league_is_full(self._session, market_session.league_id):
             return False
         now = datetime.now(UTC)
         lot = self._session.scalars(
@@ -895,20 +1053,25 @@ class LiveMarketService:
         if lot is None or not lot_is_expired(lot, now=now):
             return False
         if lot.current_leader_team_id is not None:
-            self._sell_lot(league_access, market_session, lot, now=now)
+            self._sell_lot(market_session, lot, now=now, actor_id=None)
         else:
-            self._pass_lot_internal(league_access, market_session, lot, now=now)
+            self._pass_lot_internal(market_session, lot, now=now, actor_id=None)
         self._session.commit()
         return True
 
     def _sell_lot(
         self,
-        league_access: LeagueAccess,
         market_session: MarketSession,
         lot: MarketLiveLot,
         *,
         now: datetime,
+        actor_id: UUID | None,
     ) -> None:
+        """Assegna il lotto al capofila.
+
+        ``actor_id`` è chi ha deciso la chiusura («Aggiudica» dell'amministratore), oppure
+        ``None`` quando il lotto lo chiude la scadenza del tempo.
+        """
         league = self._session.get(League, market_session.league_id)
         assert league is not None
         team = self._session.get(FantasyTeam, lot.current_leader_team_id)
@@ -916,20 +1079,26 @@ class LiveMarketService:
 
         account = find_account_for_team(self._session, team.id)
         if account is None or account.balance < lot.current_amount_credits:
-            self._pass_lot_internal(
-                league_access, market_session, lot, now=now, reason="insufficient_credits"
+            self._sell_to_runner_up_or_pass(
+                market_session,
+                lot,
+                league=league,
+                former_leader=team,
+                now=now,
+                reason="insufficient_credits",
+                actor_id=actor_id,
             )
             return
 
-        transaction_id = f"market-live:{lot.id}:{team.id}:{lot.athlete_id}"
         slot = assign_winning_bid(
             self._session,
             league=league,
             team=team,
             athlete_id=lot.athlete_id,
             amount_credits=lot.current_amount_credits,
-            transaction_id=transaction_id,
-            actor_id=league_access.user.id,
+            transaction_id=self._win_transaction_id(lot, team.id),
+            actor_id=actor_id,
+            note=LIVE_AUCTION_WIN_NOTE,
         )
         if slot is None:
             # Budget was fine, so the failure is roster-full or role-quota: offer
@@ -940,7 +1109,7 @@ class LiveMarketService:
                 self._session.flush()
                 self._add_audit(
                     market_session.league_id,
-                    league_access.user.id,
+                    actor_id,
                     LeagueAuditAction.MARKET_LIVE_LOT_SWAP_PENDING,
                     details={
                         "lotId": str(lot.id),
@@ -952,10 +1121,16 @@ class LiveMarketService:
                 assert athlete is not None
                 self._notify_pending_swap(lot, team=team, athlete=athlete)
                 return
-            # No same-role player to release either (rare) — a legitimate pass,
-            # not a fatal error (mirrors sealed resolution's own "lost bid" outcome).
-            self._pass_lot_internal(
-                league_access, market_session, lot, now=now, reason="assignment_failed"
+            # Nessun calciatore dello stesso ruolo da liberare (raro): come per i crediti,
+            # il lotto va alla seconda offerta valida e passa solo se non ce n'è nessuna.
+            self._sell_to_runner_up_or_pass(
+                market_session,
+                lot,
+                league=league,
+                former_leader=team,
+                now=now,
+                reason="assignment_failed",
+                actor_id=actor_id,
             )
             return
         lot.status = MarketLiveLotStatus.SOLD
@@ -965,7 +1140,7 @@ class LiveMarketService:
         assert athlete is not None
         self._add_audit(
             market_session.league_id,
-            league_access.user.id,
+            actor_id,
             LeagueAuditAction.MARKET_LIVE_LOT_SOLD,
             details={
                 "lotId": str(lot.id),
@@ -975,6 +1150,108 @@ class LiveMarketService:
             },
         )
         self._notify_lot_sold(lot, team=team, athlete=athlete)
+
+    @staticmethod
+    def _win_transaction_id(lot: MarketLiveLot, team_id: UUID) -> str:
+        """Una sola chiave per lotto e squadra: l'addebito dell'aggiudicazione non si ripete."""
+        return f"market-live:{lot.id}:{team_id}:{lot.athlete_id}"
+
+    def _sell_to_runner_up_or_pass(
+        self,
+        market_session: MarketSession,
+        lot: MarketLiveLot,
+        *,
+        league: League,
+        former_leader: FantasyTeam,
+        now: datetime,
+        reason: str,
+        actor_id: UUID | None,
+    ) -> None:
+        """Il capofila non si può aggiudicare il lotto (crediti, rosa o ruolo).
+
+        Come nell'asta a buste: il calciatore va alla seconda offerta più alta di una squadra
+        che ha crediti e posto, al prezzo di quell'offerta; a parità vince chi ha offerto
+        prima. Il lotto passa solo se nessuno lo può prendere. Il capofila viene avvisato in
+        entrambi i casi. Sulla chiusura automatica il registro non ha un autore
+        (``actor_id`` nullo): chi ha solo aperto la schermata non ha deciso nulla.
+        """
+        former_amount = lot.current_amount_credits
+        athlete = self._session.get(Athlete, lot.athlete_id)
+        assert athlete is not None
+        for bid in self._runner_up_bids(lot, exclude_team_id=former_leader.id):
+            team = self._session.get(FantasyTeam, bid.fantasy_team_id)
+            if team is None:
+                continue
+            # Stessi controlli del capofila: crediti per la propria offerta, posto libero e
+            # quota del ruolo. Da seconda offerta non si propone lo scambio, serve un posto.
+            slot = assign_winning_bid(
+                self._session,
+                league=league,
+                team=team,
+                athlete_id=lot.athlete_id,
+                amount_credits=bid.amount_credits,
+                transaction_id=self._win_transaction_id(lot, team.id),
+                actor_id=actor_id,
+                note=LIVE_AUCTION_WIN_NOTE,
+            )
+            if slot is None:
+                continue
+            # Capofila e prezzo mostrati devono essere quelli di chi ha preso il calciatore.
+            lot.current_leader_team = team
+            lot.current_amount_credits = bid.amount_credits
+            lot.status = MarketLiveLotStatus.SOLD
+            lot.closed_at = now
+            self._session.flush()
+            self._add_audit(
+                market_session.league_id,
+                actor_id,
+                LeagueAuditAction.MARKET_LIVE_LOT_SOLD,
+                details={
+                    "lotId": str(lot.id),
+                    "athleteId": str(lot.athlete_id),
+                    "fantasyTeamId": str(team.id),
+                    "amountCredits": bid.amount_credits,
+                    "formerLeaderTeamId": str(former_leader.id),
+                    "formerAmountCredits": former_amount,
+                    "reason": reason,
+                },
+            )
+            self._notify_lot_sold(lot, team=team, athlete=athlete)
+            self._notify_lot_lost(
+                lot,
+                team_id=former_leader.id,
+                athlete=athlete,
+                amount_credits=former_amount,
+                reason=reason,
+                reassigned=True,
+            )
+            return
+        self._pass_lot_internal(market_session, lot, now=now, actor_id=actor_id, reason=reason)
+        self._notify_lot_lost(
+            lot,
+            team_id=former_leader.id,
+            athlete=athlete,
+            amount_credits=former_amount,
+            reason=reason,
+            reassigned=False,
+        )
+
+    def _runner_up_bids(
+        self, lot: MarketLiveLot, *, exclude_team_id: UUID
+    ) -> list[MarketLiveRaise]:
+        """Ultima offerta di ogni altra squadra sul lotto, dalla più alta (a parità, la prima)."""
+        rows = self._session.scalars(
+            select(MarketLiveRaise)
+            .where(
+                MarketLiveRaise.lot_id == lot.id,
+                MarketLiveRaise.fantasy_team_id != exclude_team_id,
+            )
+            .order_by(MarketLiveRaise.placed_at.asc(), MarketLiveRaise.id.asc())
+        ).all()
+        last_by_team: dict[UUID, MarketLiveRaise] = {}
+        for row in rows:
+            last_by_team[row.fantasy_team_id] = row
+        return sorted(last_by_team.values(), key=lambda row: (-row.amount_credits, row.placed_at))
 
     def _pending_swap_candidates(
         self, league: League, team: FantasyTeam, athlete_id: UUID
@@ -1018,19 +1295,20 @@ class LiveMarketService:
 
     def _pass_lot_internal(
         self,
-        league_access: LeagueAccess,
         market_session: MarketSession,
         lot: MarketLiveLot,
         *,
         now: datetime,
+        actor_id: UUID | None,
         reason: str | None = None,
     ) -> None:
+        """Il lotto passa invenduto; ``actor_id`` è ``None`` sulla chiusura automatica."""
         lot.status = MarketLiveLotStatus.PASSED
         lot.closed_at = now
         self._session.flush()
         self._add_audit(
             market_session.league_id,
-            league_access.user.id,
+            actor_id,
             LeagueAuditAction.MARKET_LIVE_LOT_PASSED,
             details={"lotId": str(lot.id), "reason": reason},
         )
@@ -1073,6 +1351,11 @@ class LiveMarketService:
         return operator_user_id
 
     def _set_nomination_queue(self, session_id: UUID, athlete_ids_raw: list[str]) -> None:
+        if len(athlete_ids_raw) > MAX_NOMINATION_QUEUE:
+            raise ValidationAuthError(
+                f"La lista di chiamata può avere al massimo {MAX_NOMINATION_QUEUE} calciatori.",
+                code="nomination_queue_too_long",
+            )
         self._session.execute(
             delete(MarketLiveNominationQueueEntry).where(
                 MarketLiveNominationQueueEntry.session_id == session_id
@@ -1096,6 +1379,16 @@ class LiveMarketService:
             known = set(
                 self._session.scalars(select(Athlete.id).where(Athlete.id.in_(ordered_ids))).all()
             )
+            owned = self._occupied_athlete_ids(
+                self._session.scalar(
+                    select(MarketSession.league_id).where(MarketSession.id == session_id)
+                )
+            )
+            if any(athlete_id in owned for athlete_id in ordered_ids):
+                raise ValidationAuthError(
+                    "Nella lista di chiamata c'è un calciatore già in una rosa.",
+                    code="athlete_already_owned",
+                )
             if len(known) != len(ordered_ids):
                 raise ValidationAuthError(
                     "Uno o più calciatori della lista di chiamata non esistono.",
@@ -1268,20 +1561,37 @@ class LiveMarketService:
         raise ForbiddenError()
 
     def _assert_no_conflicting_initial_auction(self, league_id: UUID) -> None:
-        """A league cannot run both auction mechanisms for the initial auction."""
-        existing_sealed = self._session.scalar(
+        """Niente live con un'asta iniziale a buste attiva o con uno spareggio aperto.
+
+        Si guardano tutte le righe "aperte": una sessione scaduta ma non chiusa non deve
+        nascondere quella davvero attiva. Lo spareggio blocca qualunque sia la sessione madre
+        (asta iniziale o svincolati), così il calciatore conteso non finisce altrove.
+        """
+        now = datetime.now(UTC)
+        active_states = (MarketSessionStatus.SCHEDULED, MarketSessionStatus.OPEN)
+        sealed = self._session.scalars(
             select(MarketSession).where(
                 MarketSession.league_id == league_id,
                 MarketSession.kind == MarketSessionKind.INITIAL_AUCTION,
                 MarketSession.parent_session_id.is_(None),
-                MarketSession.status.in_((MarketSessionStatus.SCHEDULED, MarketSessionStatus.OPEN)),
+                MarketSession.status.in_(active_states),
             )
-        )
-        if existing_sealed is not None and effective_status(
-            existing_sealed, now=datetime.now(UTC)
-        ) in (MarketSessionStatus.SCHEDULED, MarketSessionStatus.OPEN):
+        ).all()
+        if any(effective_status(row, now=now) in active_states for row in sealed):
             raise ValidationAuthError(
                 "Esiste già un'asta iniziale a buste chiuse attiva per questa lega.",
+                code="market_session_already_active",
+            )
+        tiebreaks = self._session.scalars(
+            select(MarketSession).where(
+                MarketSession.league_id == league_id,
+                MarketSession.parent_session_id.is_not(None),
+                MarketSession.status.in_(active_states),
+            )
+        ).all()
+        if any(effective_status(row, now=now) in active_states for row in tiebreaks):
+            raise ValidationAuthError(
+                "C'è uno spareggio in corso: concludilo prima di creare una nuova sessione.",
                 code="market_session_already_active",
             )
 
@@ -1295,9 +1605,18 @@ class LiveMarketService:
             )
         ).all()
         now = datetime.now(UTC)
+        open_lot_session_ids = set(
+            self._session.scalars(
+                select(MarketLiveLot.session_id).where(
+                    MarketLiveLot.session_id.in_([row.id for row in rows]),
+                    MarketLiveLot.status == MarketLiveLotStatus.OPEN,
+                )
+            ).all()
+        )
         if any(
             effective_status(row, now=now)
             in (MarketSessionStatus.SCHEDULED, MarketSessionStatus.OPEN)
+            or row.id in open_lot_session_ids  # un lotto ancora aperto tiene viva la sessione
             for row in rows
         ):
             raise ValidationAuthError(
@@ -1372,7 +1691,7 @@ class LiveMarketService:
     def _add_audit(
         self,
         league_id: UUID,
-        actor_id: UUID,
+        actor_id: UUID | None,
         action: LeagueAuditAction,
         *,
         details: dict[str, object] | None = None,
@@ -1431,6 +1750,35 @@ class LiveMarketService:
                 **self._lot_league_params(lot),
             },
             dedup_key=f"market_live_lot_sold:{lot.id}",
+        )
+
+    def _notify_lot_lost(
+        self,
+        lot: MarketLiveLot,
+        *,
+        team_id: UUID,
+        athlete: Athlete,
+        amount_credits: int,
+        reason: str,
+        reassigned: bool,
+    ) -> None:
+        """Avvisa il capofila che alla chiusura non ha potuto prendere il calciatore."""
+        recipient_id = user_ids_for_teams(self._session, [team_id]).get(team_id)
+        if recipient_id is None:
+            return
+        NotificationService(self._session).create_notification(
+            user_id=recipient_id,
+            category=NotificationCategory.MERCATO,
+            template_key="mercato.asta_live_perso",
+            template_version=1,
+            params={
+                "athlete_name": athlete.canonical_name,
+                "amount_credits": amount_credits,
+                "reason": reason,
+                "reassigned": reassigned,
+                **self._lot_league_params(lot),
+            },
+            dedup_key=f"market_live_lot_lost:{lot.id}:{team_id}",
         )
 
     def _notify_pending_swap(
@@ -1524,7 +1872,13 @@ class LiveMarketService:
             or 0
         )
 
+    def _lot_league_id(self, lot: MarketLiveLot) -> UUID | None:
+        market_session = self._session.get(MarketSession, lot.session_id)
+        return market_session.league_id if market_session is not None else None
+
     def _to_lot_response(self, lot: MarketLiveLot, *, athlete: Athlete) -> LiveLotResponse:
+        league_id = self._lot_league_id(lot)
+        market = self._market_info.one(league_id, lot.athlete_id) if league_id is not None else None
         minimum_next = compute_minimum_next_amount(
             current_amount_credits=lot.current_amount_credits,
             has_leader=lot.current_leader_team_id is not None,
@@ -1553,6 +1907,8 @@ class LiveMarketService:
             currentAmountCredits=lot.current_amount_credits,
             minimumNextAmountCredits=minimum_next,
             closedAt=lot.closed_at.isoformat() if lot.closed_at else None,
+            marketValue=market.market_value if market is not None else None,
+            seasonAverage=market.season_average if market is not None else None,
         )
 
     def _to_raise_response(self, row: MarketLiveRaise) -> LiveRaiseResponse:

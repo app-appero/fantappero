@@ -77,6 +77,12 @@ export interface LineupRosterPlayer {
   probableNote?: string | null;
   /** Solo se indisponibile: espulso/squalificato, infortunato o altro motivo. */
   probableAbsence?: "suspended" | "injured" | "other" | null;
+  /**
+   * 1.5: assente «in dubbio» per il fornitore (Doubtful, Questionable, Day to day…). Resta
+   * selezionabile; alone arancione «In dubbio». `probableHint` resta "unavailable" per l'app 1.4.
+   * Assente da un backend più vecchio.
+   */
+  probableDoubt?: boolean;
   /** Non può essere aggiunto tra i titolari. Chi è già schierato resta finché non lo si toglie. */
   selectionBlocked?: boolean;
   /** In rosa ma oltre la quota di ruolo dopo uno scambio: non schierabile finché non si libera uno slot. */
@@ -226,6 +232,29 @@ export interface LineupLockCountdown {
   serverNow: string;
 }
 
+/** Testo del conto alla rovescia quando non c'è nessun blocco da contare. */
+export const LOCK_COUNTDOWN_IDLE_LABEL: Record<LineupLockCountdownState, string> = {
+  no_active_turn: "Nessun turno attivo",
+  turn_not_open: "Turno non ancora aperto",
+  no_roster: "Rosa non ancora assegnata",
+  no_pending_lock: "Formazione confermata",
+  counting_down: "",
+};
+
+/**
+ * Come `LOCK_COUNTDOWN_IDLE_LABEL`, ma un turno di riferimento saltato (sotto la soglia di
+ * copertura) si legge «Turno saltato», non «Turno non ancora aperto» (Rosario, 21/11).
+ */
+export function lockCountdownIdleLabel(
+  state: LineupLockCountdownState,
+  roundStatus?: string | null,
+): string {
+  if (state === "turn_not_open" && roundStatus === "skipped") {
+    return "Turno saltato";
+  }
+  return LOCK_COUNTDOWN_IDLE_LABEL[state] ?? "";
+}
+
 export const APPROVED_MODULES: readonly FantasyModule[] = [
   "3-4-3",
   "3-5-2",
@@ -295,14 +324,27 @@ const BENCH_ROLE_LABEL: Record<LineupRole, [string, string]> = {
   C: ["centrocampista", "centrocampisti"],
   A: ["attaccante", "attaccanti"],
 };
+/** Plurale con l'articolo: «i portieri», «gli attaccanti». */
+const BENCH_ROLE_PLURAL_ARTICLE: Record<LineupRole, string> = {
+  P: "i portieri",
+  D: "i difensori",
+  C: "i centrocampisti",
+  A: "gli attaccanti",
+};
 
 /**
  * Ruoli che mancano nella panchina attiva. Il vincolo per ruolo è `min(quota, disponibili in
  * panchina)`: se la rosa non ha abbastanza giocatori di un ruolo non lo si può pretendere.
+ * Chi è in `unfieldableAthleteIds` (di sicuro senza voto nel turno, `selectionBlocked`) non conta
+ * tra i disponibili, come sul server (Rosario, 20/11); nei primi 10 conta comunque.
  */
-export function benchActiveShortfall(bench: readonly LineupPlayerInput[]): Partial<Record<LineupRole, number>> {
+export function benchActiveShortfall(
+  bench: readonly LineupPlayerInput[],
+  unfieldableAthleteIds: readonly string[] = [],
+): Partial<Record<LineupRole, number>> {
+  const unfieldable = new Set(unfieldableAthleteIds.filter(Boolean));
   const filled = bench.filter((player) => player.athleteId);
-  const available = countRoles(filled);
+  const available = countRoles(filled.filter((player) => !unfieldable.has(player.athleteId)));
   const active = countRoles(filled.slice(0, BENCH_ACTIVE_SIZE));
   const missing: Partial<Record<LineupRole, number>> = {};
   for (const role of ["P", "D", "C", "A"] as const) {
@@ -355,6 +397,382 @@ export function orderBenchForActiveRoles<T extends LineupPlayerInput>(bench: rea
   return [...activeOrdered, ...tribuna, ...empty];
 }
 
+/** «1 attaccante», «2 difensori e 1 attaccante»: i ruoli che mancano nei primi 10. */
+function benchShortfallText(missing: Partial<Record<LineupRole, number>>): string {
+  return (["P", "D", "C", "A"] as const)
+    .filter((role) => missing[role])
+    .map((role) => `${missing[role]} ${BENCH_ROLE_LABEL[role][(missing[role] ?? 0) === 1 ? 0 : 1]}`)
+    .join(", ");
+}
+
+function benchQuotaMessage(missing: Partial<Record<LineupRole, number>>): string {
+  return `Nei primi ${BENCH_ACTIVE_SIZE} della panchina servono 1 portiere, 3 difensori, 3 centrocampisti e 3 attaccanti (mancano: ${benchShortfallText(missing)}).`;
+}
+
+/** Perché un ruolo che manca nei primi 10 non si può far salire dalla tribuna. */
+export type BenchRepairBlock = "locked_in_tribuna" | "locked_in_bench" | "locked_between";
+
+export interface BenchActiveRoleRepair<T extends LineupPlayerInput> {
+  /** La panchina sistemata (o com'era, se non c'era niente da fare). */
+  bench: T[];
+  /** Ogni scambio fatto: chi è salito dalla tribuna e chi è sceso al suo posto. */
+  moves: Array<{ promoted: T; demoted: T }>;
+  /** Ruoli ancora scoperti nei primi 10: vuoto se la panchina ora è in regola. */
+  missing: Partial<Record<LineupRole, number>>;
+  /** Con `missing` non vuoto: quale ruolo manca e perché non si può sistemare. */
+  message: string | null;
+}
+
+const isLineupRole = (role: unknown): role is LineupRole =>
+  role === "P" || role === "D" || role === "C" || role === "A";
+
+/**
+ * Riporta i primi 10 della panchina alla quota per ruolo (1P·3D·3C·3A, o quanti ce ne sono) con il
+ * minimo di spostamenti: per ogni ruolo che manca l'ultimo dei primi 10 che è in più per il suo
+ * ruolo scende e diventa il primo della tribuna, chi era dopo di lui sale di un posto e il primo
+ * della tribuna con il ruolo che manca diventa il 10°. Nessun altro si sposta e l'ordine dentro
+ * ogni ruolo resta quello scelto (conta per i cambi automatici, che vanno solo a parità di ruolo).
+ * Stessa regola del server (`restore_bench_active_roles`), usata dopo la pulizia di chi esce
+ * dalla rosa: lì, di solito, scende proprio chi era appena salito dalla tribuna.
+ *
+ * Chi ha la partita già iniziata (`lockedAthleteIds`) non si sposta e non si scavalca: se l'unico
+ * scambio possibile lo richiede, la panchina resta com'è e `message` dice quale ruolo manca e perché.
+ */
+export function restoreBenchActiveRoles<T extends LineupPlayerInput>(
+  bench: readonly T[],
+  options: { lockedAthleteIds?: readonly string[]; unfieldableAthleteIds?: readonly string[] } = {},
+): BenchActiveRoleRepair<T> {
+  const locked = new Set((options.lockedAthleteIds ?? []).filter(Boolean));
+  const unfieldableIds = (options.unfieldableAthleteIds ?? []).filter(Boolean);
+  const unfieldable = new Set(unfieldableIds);
+  const empty = bench.filter((player) => !player.athleteId);
+  let list = bench.filter((player) => player.athleteId);
+  const moves: Array<{ promoted: T; demoted: T }> = [];
+  const blocked: Partial<Record<LineupRole, BenchRepairBlock>> = {};
+  for (;;) {
+    const missing = benchActiveShortfall(list, unfieldableIds);
+    const short = (["P", "D", "C", "A"] as const).filter((role) => missing[role]);
+    if (short.length === 0) {
+      break;
+    }
+    const available = countRoles(list.filter((player) => !unfieldable.has(player.athleteId)));
+    const active = countRoles(list.slice(0, BENCH_ACTIVE_SIZE));
+    const surplus = (player: T) =>
+      !isLineupRole(player.role) ||
+      active[player.role] > Math.min(BENCH_ACTIVE_ROLE_QUOTA[player.role], available[player.role]);
+    let applied = false;
+    for (const role of short) {
+      const promotable: number[] = [];
+      list.forEach((player, index) => {
+        if (
+          index >= BENCH_ACTIVE_SIZE &&
+          player.role === role &&
+          !locked.has(player.athleteId) &&
+          !unfieldable.has(player.athleteId)
+        ) {
+          promotable.push(index);
+        }
+      });
+      const demotable: number[] = [];
+      for (let index = Math.min(BENCH_ACTIVE_SIZE, list.length) - 1; index >= 0; index -= 1) {
+        const player = list[index] as T;
+        if (!locked.has(player.athleteId) && surplus(player)) {
+          demotable.push(index);
+        }
+      }
+      if (promotable.length === 0) {
+        blocked[role] = "locked_in_tribuna";
+        continue;
+      }
+      if (demotable.length === 0) {
+        blocked[role] = "locked_in_bench";
+        continue;
+      }
+      let pair: [number, number] | null = null;
+      for (const down of demotable) {
+        const up = promotable.find(
+          (candidate) => !list.slice(down + 1, candidate).some((player) => locked.has(player.athleteId)),
+        );
+        if (up !== undefined) {
+          pair = [down, up];
+          break;
+        }
+      }
+      if (pair === null) {
+        blocked[role] = "locked_between";
+        continue;
+      }
+      const [down, up] = pair;
+      const promoted = list[up] as T;
+      const demoted = list[down] as T;
+      const nextActive = list.filter((_, index) => index < BENCH_ACTIVE_SIZE && index !== down);
+      nextActive.push(promoted);
+      const nextTribuna = list.filter((_, index) => index >= BENCH_ACTIVE_SIZE && index !== up);
+      list = [...nextActive, demoted, ...nextTribuna];
+      moves.push({ promoted, demoted });
+      delete blocked[role];
+      applied = true;
+      break;
+    }
+    if (!applied) {
+      break;
+    }
+  }
+  const missing = benchActiveShortfall(list, unfieldableIds);
+  const short = (["P", "D", "C", "A"] as const).filter((role) => missing[role]);
+  let message: string | null = null;
+  if (short.length > 0) {
+    const reasons = short.map((role) => {
+      const plural = BENCH_ROLE_LABEL[role][1];
+      switch (blocked[role]) {
+        case "locked_in_bench":
+          return `nei primi ${BENCH_ACTIVE_SIZE} chi potrebbe lasciare il posto a un ${BENCH_ROLE_LABEL[role][0]} ha la partita già iniziata`;
+        case "locked_between":
+          return `tra la panchina e ${BENCH_ROLE_PLURAL_ARTICLE[role]} in tribuna c'è chi ha la partita già iniziata e non si può scavalcare`;
+        default:
+          return `in tribuna non ci sono ${plural} schierabili: hanno la partita già iniziata`;
+      }
+    });
+    message = `${benchQuotaMessage(missing)} Non si può sistemare da sola: ${reasons.join("; ")}.`;
+  }
+  return { bench: [...list, ...empty], moves, missing, message };
+}
+
+/**
+ * Con la panchina fuori quota, con chi si può scambiare il calciatore al posto `index` per
+ * rimetterla in regola: per uno dei primi 10 che è in più per il suo ruolo, chi in tribuna ha un
+ * ruolo che manca; per uno in tribuna con un ruolo che manca, chi nei primi 10 è in più. Il «Cambia»
+ * della panchina li propone insieme a quelli dello stesso ruolo.
+ */
+export function benchQuotaSwapIds(
+  bench: readonly LineupPlayerInput[],
+  index: number,
+  unfieldableAthleteIds: readonly string[] = [],
+): string[] {
+  const current = bench[index];
+  if (!current?.athleteId) {
+    return [];
+  }
+  const unfieldable = new Set(unfieldableAthleteIds.filter(Boolean));
+  const missing = benchActiveShortfall(bench, unfieldableAthleteIds);
+  if (Object.keys(missing).length === 0) {
+    return [];
+  }
+  const available = countRoles(bench.filter((player) => player.athleteId && !unfieldable.has(player.athleteId)));
+  const active = countRoles(bench.slice(0, BENCH_ACTIVE_SIZE).filter((player) => player.athleteId));
+  const surplus = (player: LineupPlayerInput) =>
+    !isLineupRole(player.role) ||
+    active[player.role] > Math.min(BENCH_ACTIVE_ROLE_QUOTA[player.role], available[player.role]);
+  if (index < BENCH_ACTIVE_SIZE) {
+    if (!surplus(current)) {
+      return [];
+    }
+    return bench
+      .slice(BENCH_ACTIVE_SIZE)
+      .filter(
+        (player) =>
+          player.athleteId && !unfieldable.has(player.athleteId) && isLineupRole(player.role) && missing[player.role],
+      )
+      .map((player) => player.athleteId);
+  }
+  if (!isLineupRole(current.role) || !missing[current.role] || unfieldable.has(current.athleteId)) {
+    return [];
+  }
+  return bench
+    .slice(0, BENCH_ACTIVE_SIZE)
+    .filter((player) => player.athleteId && surplus(player))
+    .map((player) => player.athleteId);
+}
+
+/**
+ * La panchina della formazione mostrata e salvata (panchina e tribuna).
+ *
+ * Chi è arrivato in rosa dopo l'ultimo salvataggio e oggi non può essere schierato (`isBlocked`:
+ * nessun voto, squalificato) va in coda alla tribuna. Ma se il fantallenatore, o
+ * «Sistema la panchina», l'ha già messo in un posto (`placedBench`, la panchina dell'editor), quel
+ * posto si rispetta: prima tornava sempre in coda, e con lui l'unico attaccante che poteva
+ * rimettere in regola i primi 10 (Rosario, 20/11: il tasto non cambiava niente).
+ */
+export function formationLineupBench(input: {
+  orderedBench: readonly string[];
+  savedBench: readonly string[];
+  placedBench: readonly string[];
+  isBlocked: (athleteId: string) => boolean;
+}): string[] {
+  const kept = new Set([...input.savedBench, ...input.placedBench]);
+  const deferred = (athleteId: string) => input.isBlocked(athleteId) && !kept.has(athleteId);
+  return [
+    ...input.orderedBench.filter((athleteId) => !deferred(athleteId)),
+    ...input.orderedBench.filter((athleteId) => deferred(athleteId)),
+  ];
+}
+
+/** Esito di «Svuota formazione» (`clearLineupKeepingLocked`). */
+export interface ClearedLineup {
+  /** Gli slot del modulo: restano solo i titolari bloccati, nel loro slot; gli altri sono vuoti. */
+  starterIds: string[];
+  /** Panchina e tribuna ricomposte (tutta la rosa che non è titolare, come sempre). */
+  benchIds: string[];
+  /**
+   * Chi non è bloccato ma resta al suo posto in panchina perché davanti a un bloccato: spostarlo
+   * cambierebbe il posto del bloccato e il salvataggio verrebbe rifiutato.
+   */
+  heldBenchIds: string[];
+}
+
+/**
+ * «Svuota formazione» (Rosario, 20/11): toglie i titolari e la scelta della panchina per
+ * ricominciare da capo. Solo l'editor: niente salvataggi, niente mosse.
+ *
+ * - Titolari: restano solo i bloccati (partita già iniziata), nello stesso slot.
+ * - Panchina: non può restare vuota (tutta la rosa che non gioca è in panchina o in tribuna, e il
+ *   server la vuole completa), quindi torna all'ordine della rosa (`rosterAthleteIds`), con in coda
+ *   chi oggi non si può schierare (`unavailableAthleteIds`) e i primi 10 riportati alla quota
+ *   1P·3D·3C·3A da `restoreBenchActiveRoles`. I titolari tolti finiscono lì dentro.
+ * - Bloccati in panchina: restano al loro posto, e con loro chi li precede. Davanti a un bloccato
+ *   non si può né entrare né uscire (`evaluateBenchOrderLock`): ricomporre quel tratto farebbe
+ *   rifiutare il salvataggio. Si riordina solo quello che viene dopo l'ultimo bloccato.
+ *
+ * Con tutti bloccati non cambia niente.
+ */
+export function clearLineupKeepingLocked(input: {
+  /** Gli slot del modulo ("" = vuoto). */
+  starterIds: readonly string[];
+  /** Panchina e tribuna attuali, in ordine (senza chi è in esubero di ruolo). */
+  benchIds: readonly string[];
+  /** La rosa schierabile nell'ordine della rosa (senza chi è in esubero di ruolo). */
+  rosterAthleteIds: readonly string[];
+  lockedAthleteIds: readonly string[];
+  /** Ruolo per la quota dei primi 10. */
+  roleByAthleteId: Readonly<Record<string, string | null | undefined>>;
+  /** Chi oggi non si può schierare (indisponibile, squalificato): in coda, dopo gli altri. */
+  unavailableAthleteIds?: readonly string[];
+  /** Di sicuro senza voto (`selectionBlocked`): non alza la quota dei primi 10, come in `evaluateLineup`. */
+  unfieldableAthleteIds?: readonly string[];
+}): ClearedLineup {
+  const locked = new Set(input.lockedAthleteIds.filter(Boolean));
+  const roster = [...new Set(input.rosterAthleteIds.filter(Boolean))];
+  const inRoster = new Set(roster);
+  const starterIds = input.starterIds.map((athleteId) => (athleteId && locked.has(athleteId) ? athleteId : ""));
+  const keptStarters = new Set(starterIds.filter(Boolean));
+  const bench = [...new Set(input.benchIds)].filter(
+    (athleteId) => athleteId && inRoster.has(athleteId) && !keptStarters.has(athleteId),
+  );
+  // Fino all'ultimo bloccato la panchina resta com'è.
+  let lastLocked = -1;
+  bench.forEach((athleteId, index) => {
+    if (locked.has(athleteId)) {
+      lastLocked = index;
+    }
+  });
+  const held = bench.slice(0, lastLocked + 1);
+  const heldSet = new Set(held);
+  const unavailable = new Set((input.unavailableAthleteIds ?? []).filter(Boolean));
+  const rest = roster.filter((athleteId) => !keptStarters.has(athleteId) && !heldSet.has(athleteId));
+  const ordered = [
+    ...held,
+    ...rest.filter((athleteId) => !unavailable.has(athleteId)),
+    ...rest.filter((athleteId) => unavailable.has(athleteId)),
+  ];
+  const roleOf = (athleteId: string): LineupRole | null => {
+    const role = input.roleByAthleteId[athleteId];
+    return isLineupRole(role) ? role : null;
+  };
+  // Chi resta al suo posto conta come bloccato: la quota si sistema solo dopo l'ultimo bloccato.
+  const repaired = restoreBenchActiveRoles(
+    ordered.map((athleteId) => ({ athleteId, role: roleOf(athleteId) })),
+    { lockedAthleteIds: held, unfieldableAthleteIds: input.unfieldableAthleteIds ?? [] },
+  );
+  return {
+    starterIds,
+    benchIds: repaired.bench.map((player) => player.athleteId),
+    heldBenchIds: held.filter((athleteId) => !locked.has(athleteId)),
+  };
+}
+
+/**
+ * Chi sale titolare in uno slot vuoto (dopo «Svuota formazione», o dopo che il server ha tolto chi
+ * non è più in rosa) lascia un buco in panchina, e chi viene dopo scorre di un posto. Se dopo il
+ * buco c'è chi ha la partita già iniziata, scorrendo cambierebbe posto e il salvataggio verrebbe
+ * rifiutato (`evaluateBenchOrderLock`). Allora il buco lo prende, come in uno scambio, il primo
+ * pari ruolo non bloccato dopo l'ultimo bloccato che non era nella panchina salvata (di solito un
+ * titolare tolto con «Svuota formazione»).
+ *
+ * Restituisce la panchina senza `athleteId` con il buco riempito, oppure `null` quando non serve
+ * (nessun bloccato dopo il buco, nessuna formazione salvata) o non c'è chi lo riempia: allora la
+ * panchina scorre come prima.
+ */
+export function benchAfterStarterPick(input: {
+  /** Panchina e tribuna attuali, in ordine. */
+  bench: readonly string[];
+  /** Chi sale titolare. */
+  athleteId: string;
+  /** La panchina della formazione salvata (quella con cui il server confronta). */
+  savedBench: readonly string[];
+  lockedAthleteIds: readonly string[];
+  roleByAthleteId: Readonly<Record<string, string | null | undefined>>;
+}): string[] | null {
+  const bench = input.bench.filter(Boolean);
+  const index = bench.indexOf(input.athleteId);
+  const locked = new Set(input.lockedAthleteIds.filter(Boolean));
+  let lastLocked = -1;
+  bench.forEach((athleteId, position) => {
+    if (locked.has(athleteId)) {
+      lastLocked = position;
+    }
+  });
+  if (index < 0 || lastLocked < index || input.savedBench.filter(Boolean).length === 0) {
+    return null;
+  }
+  const saved = new Set(input.savedBench);
+  const role = input.roleByAthleteId[input.athleteId];
+  const fill = bench.findIndex(
+    (athleteId, position) =>
+      position > lastLocked &&
+      !locked.has(athleteId) &&
+      !saved.has(athleteId) &&
+      role != null &&
+      input.roleByAthleteId[athleteId] === role,
+  );
+  if (fill < 0) {
+    return null;
+  }
+  const next = [...bench];
+  next[index] = bench[fill] as string;
+  next.splice(fill, 1);
+  return next;
+}
+
+/**
+ * Testi di «Svuota formazione» (Rosario, 20/11). La panchina non può restare vuota: torna
+ * all'ordine della rosa, e i testi lo dicono. Copia per l'app in
+ * `apps/mobile/src/screens/formation/clearLineup.ts`.
+ */
+export const CLEAR_LINEUP_TITLE = "Svuota formazione";
+export const CLEAR_LINEUP_DESCRIPTION =
+  "Toglie i titolari e rimette la panchina nell'ordine della rosa, per ricominciare da capo.";
+export const CLEAR_LINEUP_CONFIRM_TITLE = "Svuotare la formazione?";
+export const CLEAR_LINEUP_CONFIRM_BODY =
+  "Tolgo tutti i titolari e rimetto la panchina nell'ordine della rosa, così la ricomponi da capo.";
+export const CLEAR_LINEUP_CONFIRM_POINTS: readonly string[] = [
+  "I giocatori già bloccati restano al loro posto.",
+  "Finché non salvi, vale ancora la formazione salvata: puoi tornare indietro con «Annulla modifiche».",
+  "A turno iniziato, salvare la nuova formazione conta come una mossa.",
+];
+export const CLEAR_LINEUP_CANCEL_LABEL = "Indietro";
+/** Sul web il tasto della conferma ripete l'azione; nell'app (Alert) basta «Svuota». */
+export const CLEAR_LINEUP_CONFIRM_LABEL = "Svuota formazione";
+const CLEAR_LINEUP_HELD_NOTE = "In panchina resta al suo posto anche chi è davanti a un giocatore già bloccato.";
+
+/**
+ * Messaggio dopo lo svuotamento sul web: i titolari si scelgono dall'elenco «Titolari» (i cerchi
+ * del campo aprono la scheda del calciatore) e il tasto è «Applica formazione migliore».
+ */
+export function clearLineupSuccessMessage(heldBenchCount: number): string {
+  const base = "Formazione svuotata. Scegli i titolari nell'elenco «Titolari», oppure usa «Applica formazione migliore».";
+  return heldBenchCount > 0 ? `${base} ${CLEAR_LINEUP_HELD_NOTE}` : base;
+}
+
 function issue(code: string, message: string): LineupIssue {
   return { code, message };
 }
@@ -367,6 +785,8 @@ export function evaluateLineup(input: {
   rosterAthleteIds: readonly string[];
   /** Confirmed save is strict; drafts may be incomplete (EP06-06). */
   strict?: boolean;
+  /** Di sicuro senza voto nel turno (`selectionBlocked`): non alzano la quota dei primi 10. */
+  unfieldableAthleteIds?: readonly string[];
 }): LineupEvaluation {
   const strict = input.strict !== false;
   const issues: LineupIssue[] = [];
@@ -460,23 +880,19 @@ export function evaluateLineup(input: {
     issues.push(
       issue(
         "bench_incomplete",
-        `Tutti i calciatori in rosa devono essere schierati: mancano ${unusedRoster.length} in panchina.`,
+        // Con 1 «manca 1», non «mancano 1» (QA 24-25/11; `missingCount` di plural.ts, qui in
+        // linea perché i moduli dei contratti non si importano a runtime fra loro).
+        `Tutti i calciatori in rosa devono essere schierati: ${
+          unusedRoster.length === 1 ? "manca 1" : `mancano ${unusedRoster.length}`
+        } in panchina.`,
       ),
     );
   }
 
   if (strict) {
-    const missing = benchActiveShortfall(input.bench);
-    const parts = (["P", "D", "C", "A"] as const)
-      .filter((role) => missing[role])
-      .map((role) => `${missing[role]} ${BENCH_ROLE_LABEL[role][(missing[role] ?? 0) === 1 ? 0 : 1]}`);
-    if (parts.length > 0) {
-      issues.push(
-        issue(
-          "bench_roles_invalid",
-          `Nei primi ${BENCH_ACTIVE_SIZE} della panchina servono 1 portiere, 3 difensori, 3 centrocampisti e 3 attaccanti (mancano: ${parts.join(", ")}).`,
-        ),
-      );
+    const missing = benchActiveShortfall(input.bench, input.unfieldableAthleteIds ?? []);
+    if (Object.keys(missing).length > 0) {
+      issues.push(issue("bench_roles_invalid", benchQuotaMessage(missing)));
     }
   }
 
@@ -673,6 +1089,8 @@ export function preserveLockedStarters(input: {
   currentStarters: readonly string[];
   roster: readonly LineupRosterPlayer[];
   now?: string | Date;
+  /** Anticipo del blocco in minuti (come `isAthleteKickoffLocked`); 0 se assente. */
+  lockMarginMinutes?: number;
 }): string[] {
   const next = input.template.map(() => "");
   const rosterById = new Map(input.roster.map((row) => [row.athleteId, row]));
@@ -689,11 +1107,7 @@ export function preserveLockedStarters(input: {
     if (!player?.role) {
       continue;
     }
-    const locked =
-      player.locked === true ||
-      (input.now != null &&
-        isAthleteKickoffLocked(input.now, player.kickoffAt, player.fixtureStatus, player.lockLatched));
-    if (!locked) {
+    if (!isRosterPlayerLocked(player, input.now, input.lockMarginMinutes)) {
       continue;
     }
     const slot = next.findIndex((value, index) => !value && input.template[index] === player.role);
@@ -703,6 +1117,81 @@ export function preserveLockedStarters(input: {
     }
   }
   return next;
+}
+
+function isRosterPlayerLocked(
+  player: LineupRosterPlayer,
+  now: string | Date | undefined,
+  marginMinutes = 0,
+): boolean {
+  return (
+    player.locked === true ||
+    (now != null &&
+      isAthleteKickoffLocked(now, player.kickoffAt, player.fixtureStatus, player.lockLatched, marginMinutes))
+  );
+}
+
+/**
+ * Cambio modulo quando la «formazione migliore» non si può chiedere al server (demo, turno non
+ * modificabile, errore di rete, rosa insufficiente): tiene i titolari compatibili con il nuovo
+ * modulo invece di svuotare la formazione.
+ *
+ * 1. I titolari bloccati prima di tutti, come `preserveLockedStarters` (primo slot libero del
+ *    loro ruolo).
+ * 2. Poi i titolari non bloccati, nel loro ordine attuale, nei posti rimasti del loro ruolo.
+ * 3. Chi non entra più torna in panchina con la regola di `orderedBenchFromRoster` (l'ordine
+ *    salvato resta, chi scende va in coda); gli slot senza un pari ruolo restano vuoti.
+ *
+ * Un titolare bloccato che non trova posto nel nuovo modulo resta fuori dagli slot: chi chiama
+ * deve controllarlo prima (il modulo non è raggiungibile) e non applicare il risultato.
+ */
+export function keepStartersForModule(input: {
+  module: FantasyModule;
+  currentStarters: readonly string[];
+  /** Ordine di panchina attuale, da conservare per chi resta in panchina. */
+  benchIds?: readonly string[];
+  roster: readonly LineupRosterPlayer[];
+  now?: string | Date;
+  lockMarginMinutes?: number;
+}): ModuleChangePlan {
+  const template = starterTemplate(input.module);
+  const starters = preserveLockedStarters({
+    template,
+    currentStarters: input.currentStarters,
+    roster: input.roster,
+    now: input.now,
+    lockMarginMinutes: input.lockMarginMinutes,
+  });
+  const rosterById = new Map(input.roster.map((row) => [row.athleteId, row]));
+  // Stesso atleta ripetuto in `currentStarters`: entra una volta sola.
+  const placed = new Set(starters.filter(Boolean));
+  for (const athleteId of input.currentStarters) {
+    if (!athleteId || placed.has(athleteId)) {
+      continue;
+    }
+    const player = rosterById.get(athleteId);
+    // I bloccati li ha già sistemati il primo passaggio: se non sono lì, non c'è posto per loro.
+    if (!player?.role || isRosterPlayerLocked(player, input.now, input.lockMarginMinutes)) {
+      continue;
+    }
+    const slot = starters.findIndex((value, index) => !value && template[index] === player.role);
+    if (slot >= 0) {
+      starters[slot] = athleteId;
+      placed.add(athleteId);
+    }
+  }
+  return {
+    starterIds: starters,
+    // Chi è in esubero di ruolo non entra nella panchina della formazione.
+    benchIds: orderedBenchFromRoster(
+      withoutRoleQuotaExcess(
+        input.roster.map((row) => row.athleteId),
+        input.roster,
+      ),
+      starters,
+      input.benchIds ?? [],
+    ),
+  };
 }
 
 /**
@@ -732,6 +1221,81 @@ const TACTICAL_MOVES_EXHAUSTED_MESSAGE =
 
 const BENCH_ORDER_LOCKED_MESSAGE =
   "Non puoi cambiare l'ordine di panchina di un calciatore la cui partita è già iniziata.";
+
+/**
+ * Avviso del server nel contesto formazione (QA 19/11): chi non è più in rosa (scambio,
+ * svincolo, asta, rimozione dell'admin) è stato tolto dalla formazione o dalla bozza di un
+ * turno ancora aperto e il suo posto è vuoto.
+ */
+export const LINEUP_ATHLETE_LEFT_ROSTER_CODE = "lineup_athlete_left_roster";
+
+/** Messaggi degli avvisi «non è più nella tua rosa» tra le `issues` del contesto. */
+export function rosterDepartureNotices(issues: readonly LineupIssue[] | null | undefined): string[] {
+  return (issues ?? [])
+    .filter((item) => item.code === LINEUP_ATHLETE_LEFT_ROSTER_CODE)
+    .map((item) => item.message);
+}
+
+/**
+ * Rosa che non può schierare (es. 34/35 dopo uno scambio 2 per 1): il server la mette come primo
+ * elemento delle `issues` del contesto formazione, col motivo («Rosa incompleta: 34 giocatori su
+ * 35. Completa la rosa (mercato o scambio) per schierare la formazione.»).
+ */
+export const ROSTER_NOT_VALIDATED_CODE = "roster_not_validated";
+
+/** Messaggio del server sulla rosa che non può schierare, `null` se la rosa è a posto. */
+export function rosterBlockNotice(issues: readonly LineupIssue[] | null | undefined): string | null {
+  return (issues ?? []).find((item) => item.code === ROSTER_NOT_VALIDATED_CODE)?.message ?? null;
+}
+
+/**
+ * Titolari della formazione salvata nei posti del modulo, secondo `sortOrder`.
+ *
+ * Il server toglie dalla formazione restituita chi non è più in rosa e il suo posto resta vuoto:
+ * gli altri tengono il loro `sortOrder`. In fila per indice scalerebbero di un posto (es. un
+ * centrocampista nello slot di un difensore). Un `sortOrder` fuori dal modulo o già occupato va
+ * nel primo posto libero.
+ */
+export function savedStarterSlotIds(
+  starters: readonly Pick<LineupPlayer, "athleteId" | "sortOrder">[],
+  slotCount: number,
+): string[] {
+  const slots = Array.from({ length: slotCount }, () => "");
+  const unplaced: string[] = [];
+  for (const player of starters) {
+    const index = player.sortOrder;
+    if (Number.isInteger(index) && index >= 0 && index < slotCount && !slots[index]) {
+      slots[index] = player.athleteId;
+    } else {
+      unplaced.push(player.athleteId);
+    }
+  }
+  for (const athleteId of unplaced) {
+    const free = slots.indexOf("");
+    if (free < 0) {
+      break;
+    }
+    slots[free] = athleteId;
+  }
+  return slots;
+}
+
+/**
+ * Gli stessi id senza chi è in esubero di ruolo (`exceedsRoleQuota`, QA 19/11).
+ *
+ * Chi è in esubero resta in rosa ma non si schiera finché la rosa non torna in regola: non va
+ * nella formazione mandata al server (titolari, panchina e tribuna) né nel confronto con quella
+ * salvata. Il server lo toglie comunque in silenzio dalla tribuna (app già installate) e rifiuta
+ * la formazione se è titolare o nei primi 10 della panchina. Serve sia per gli id della rosa da
+ * dare a `orderedBenchFromRoster` sia per una panchina già fatta.
+ */
+export function withoutRoleQuotaExcess(
+  athleteIds: readonly string[],
+  roster: readonly Pick<LineupRosterPlayer, "athleteId" | "exceedsRoleQuota">[],
+): string[] {
+  const excess = new Set(roster.filter((row) => row.exceedsRoleQuota === true).map((row) => row.athleteId));
+  return athleteIds.filter((athleteId) => !excess.has(athleteId));
+}
 
 /**
  * Keep the saved bench order for players still on the bench; append newcomers at the end.

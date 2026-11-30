@@ -24,8 +24,8 @@ vuole dare risalto esplicito (invio manuale).
 | 3 | Notifica generica (`sistema.generico`) | `notifications/service.py:143-154` → `notifications/email_dispatch.py:25` | DISATTIVATA (routine) |
 | 4 | Invito nominativo a una lega | `leagues/named_invite_service.py:363-376` (`sistema.invito_lega`) | DISATTIVATA (routine) |
 | 5 | Esito di un invito nominativo (a chi ha invitato) | `leagues/named_invite_service.py:579-590` (`sistema.invito_lega_esito`) | DISATTIVATA (routine) |
-| 6 | Omologazione turno | `fantasy_turns/homologation_service.py:103-113` (`risultati.omologazione`) | DISATTIVATA (routine) |
-| 7 | Correzione di un turno già omologato | `fantasy_turns/homologation_service.py:215-225` (`risultati.correzione`) | DISATTIVATA (routine) |
+| 6 | Omologazione turno (solo leghe attive, mai per il turno iniziato prima della creazione della lega) | `fantasy_turns/homologation_service.py:136-151` (`risultati.omologazione`) | DISATTIVATA (routine) |
+| 7 | Correzione di un turno già omologato | `fantasy_turns/homologation_service.py:254-266` (`risultati.correzione`) | DISATTIVATA (routine) |
 | 8 | Esito busta di mercato (asta assegnata/persa) | `market/service.py:384-397` (`mercato.esito_busta`) | DISATTIVATA (routine) |
 | 9 | Apertura asta live | `market/live_service.py:1309-1319` (`mercato.asta_live_iniziata`) | DISATTIVATA (routine) |
 | 10 | Lotto aggiudicato in asta live | `market/live_service.py:1322-1334` (`mercato.asta_live_aggiudicato`) | DISATTIVATA (routine) |
@@ -33,7 +33,7 @@ vuole dare risalto esplicito (invio manuale).
 | 12 | Sorpasso in asta live | `market/live_service.py:1353-1365` (`mercato.asta_live_sorpassato`) | DISATTIVATA (routine) |
 | 13 | Stato di una proposta di scambio (proposta/accettata/rifiutata/controproposta) | `market/trade_service.py:596-610` (`mercato.scambio`) | DISATTIVATA (routine) |
 | 14 | Reminder scadenza formazione | `notifications/reminder_service.py:70-90` (`formazione.scadenza_turno`) | DISATTIVATA (routine) |
-| 15 | Gol/rigore segnato (giocatore in rosa) | `notifications/match_events.py:95-110` (`risultati.gol`, `risultati.assist`) | DISATTIVATA (routine) |
+| 15 | Gol/rigore segnato (giocatore in rosa); poi, se annullato, «Gol annullato» / «Assist annullato» (28/11) | `notifications/match_events.py:95-110` (`risultati.gol`, `risultati.assist`) e `notify_match_event_retracted` (`risultati.gol_annullato`, `risultati.assist_annullato`) | DISATTIVATA (routine) |
 | 16 | Espulsione / ammonizione | `notifications/match_events.py:111-135` (`risultati.espulsione`, `risultati.ammonizione`) | DISATTIVATA (routine) |
 | 17 | Sostituzione in campo | `notifications/match_events.py:149-156` (`risultati.sostituzione`) | DISATTIVATA (routine) |
 | 18 | Infortunio / squalifica (creazione disponibilità) | `notifications/match_events.py:171-178` (`risultati.infortunio`, `risultati.squalifica`) | DISATTIVATA (routine) |
@@ -41,8 +41,10 @@ vuole dare risalto esplicito (invio manuale).
 | 20 | Notifiche di prova (`/admin/notifications/test-samples`) | `notifications/admin_router.py:276-306` | Passa per lo stesso `create_notification` di #3–18 → segue lo stesso interruttore (DISATTIVATA di default). |
 | 21 | Segnalazioni/abusi, errori critici verso l'operatore | — nessun trigger esistente nel codice (nessun modulo di moderazione/alerting trovato in `backend/src`) | **MANTENERE** in linea di principio (categoria da preservare se/quando introdotta); nulla da disattivare oggi. |
 | 22 | Email operatore dal portale (nuova, Task 6c) | `notifications/operator_email_service.py` | **Nuova funzionalità**, non un trigger automatico: l'operatore sceglie di mandarla. Non passa dall'interruttore di routine (vedi sotto). |
+| 23 | «Formazioni ufficiali» (29/11): all'uscita delle formazioni di una partita, a chi ha calciatori delle due squadre in rosa | `notifications/match_events.py` (`notify_official_lineups`, `risultati.formazioni_ufficiali`) | DISATTIVATA (routine) |
+| 24 | «Infortunio» dalle probabili formazioni (29/11): un calciatore in rosa passa a infortunato in uno snapshot | `notifications/match_events.py` (`notify_predicted_injuries`, `risultati.infortunio` v3) | DISATTIVATA (routine) |
 
-Le voci #3–20 condividono tutte lo stesso punto di diramazione:
+Le voci #3–20 e #23–24 condividono tutte lo stesso punto di diramazione:
 `NotificationService.create_notification()` (`notifications/service.py:143`)
 chiama `_dispatch_email()` → `email_dispatch.dispatch_notification_email()`
 per qualunque categoria (`sistema`, `formazione`, `mercato`, `risultati`),
@@ -61,7 +63,7 @@ Un solo interruttore reversibile, non la cancellazione del codice:
   — `dispatch_notification_email()` esce subito se il flag è spento, prima
   del controllo di quiete e dell'enqueue su Celery. Una riga, stesso schema
   del kill switch del push.
-- **Effetto**: le voci #3–20 dell'audit restano **in-app e push** (se
+- **Effetto**: le voci #3–20 e #23–24 dell'audit restano **in-app e push** (se
   l'utente li ha attivi), ma non generano più email, a prescindere dal
   toggle di profilo `notifications_email` (che resta valutato per primo: se
   l'utente l'ha spento, non si arriva nemmeno al nuovo controllo).

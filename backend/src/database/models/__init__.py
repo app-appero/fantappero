@@ -1,6 +1,7 @@
 """ORM models — import all mapped classes for Alembic autogenerate."""
 
 from ai_assistant.models import AiInteraction
+from app_usage.models import UserAppUsage
 from auth.models.auth_session import AuthSession
 from auth.models.auth_token import AuthToken
 from auth.models.blocked_account import BlockedAccount
@@ -44,7 +45,8 @@ from market.live_models import (
     MarketLiveRaise,
     MarketLiveTurnOrderEntry,
 )
-from market.models import MarketBid, MarketSession, TradeProposal
+from market.models import MarketBid, MarketSession, TradeProposal, TradeReplacement
+from market.valuation_models import AthleteMarketValue
 from notifications.models import (
     Notification,
     NotificationBroadcast,
@@ -62,6 +64,7 @@ from sports_data.fixtures.models import (
     PlayerMatchStat,
 )
 from sports_data.listone.models import LeagueRoleOverride, RoleAssignment
+from sports_data.listone.update_models import ListoneUpdate
 from sports_data.predicted.models import (
     FotmobFixtureLink,
     PredictedLineupPlayer,
@@ -71,11 +74,19 @@ from sports_data.provider.models import ProviderSnapshot
 from sports_data.quality.models import SportsDataQualityIssue, SportsDataSyncRetry
 from sports_data.roster.models import Athlete, SquadMembership, Transfer
 from sports_data.scheduler.models import SportsPollRun
-from system_jobs.models import SystemJob
+from sports_data.season_stats.models import (
+    AthleteSeasonImportFetch,
+    AthleteSeasonStat,
+    ProviderCompetitionType,
+)
+from system_jobs.models import SystemJob, SystemJobRun
 
 __all__ = [
     "AiInteraction",
     "Athlete",
+    "AthleteMarketValue",
+    "AthleteSeasonImportFetch",
+    "AthleteSeasonStat",
     "AuthSession",
     "BlockedAccount",
     "TesterAllowlistEntry",
@@ -105,6 +116,7 @@ __all__ = [
     "LineupDraft",
     "LineupPlayer",
     "LineupSubmission",
+    "ListoneUpdate",
     "TacticalMove",
     "MarketBid",
     "MarketLiveLot",
@@ -126,6 +138,7 @@ __all__ = [
     "PlayerMatchRating",
     "PlayerMatchStat",
     "PrivacyAuditEvent",
+    "ProviderCompetitionType",
     "ProviderSnapshot",
     "PushDevice",
     "RoleAssignment",
@@ -141,11 +154,14 @@ __all__ = [
     "SubscriptionPayment",
     "SystemFlag",
     "SystemJob",
+    "SystemJobRun",
     "FeedbackAttachment",
     "FeedbackReport",
     "TradeProposal",
+    "TradeReplacement",
     "Transfer",
     "User",
+    "UserAppUsage",
     "UserEntitlement",
     "UserProfile",
 ]

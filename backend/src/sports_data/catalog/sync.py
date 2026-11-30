@@ -6,11 +6,13 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
+from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 import database.models  # noqa: F401 — register ORM mappers
+from app.text_folding import repair_provider_text
 from leagues.models.competition import Competition
 from observability.logging import get_logger
 from observability.metrics import Timer, get_metrics
@@ -49,6 +51,7 @@ class CatalogSyncCounters:
     clubs_skipped_national: int = 0
     memberships_created: int = 0
     memberships_unchanged: int = 0
+    memberships_removed: int = 0
     snapshots_stored: int = 0
     snapshots_deduped: int = 0
 
@@ -91,10 +94,14 @@ def upsert_competition(
     row = session.execute(
         select(Competition).where(Competition.provider_id == mapped.provider_id),
     ).scalar_one_or_none()
+    # Come i nomi dei calciatori: il fornitore li manda a volte con la codifica rovinata o con
+    # i riferimenti dell'HTML ("&amp;", "&apos;", QA 21/11). Si salvano riparati, e la
+    # prossima sincronizzazione ripara anche quelli già salvati.
+    name = repair_provider_text(mapped.name)
     if row is None:
         row = Competition(
             provider_id=mapped.provider_id,
-            name=mapped.name,
+            name=name,
             country=mapped.country,
         )
         session.add(row)
@@ -103,8 +110,8 @@ def upsert_competition(
         return row
 
     changed = False
-    if row.name != mapped.name:
-        row.name = mapped.name
+    if row.name != name:
+        row.name = name
         changed = True
     if row.country != mapped.country:
         row.country = mapped.country
@@ -176,10 +183,13 @@ def upsert_club(
     row = session.execute(
         select(Club).where(Club.provider_id == mapped.provider_id),
     ).scalar_one_or_none()
+    # Stessa riparazione dei nomi delle competizioni: "Brighton &amp; Hove Albion" si salva
+    # "Brighton & Hove Albion", una "&" vera resta com'è (QA 21/11).
+    name = repair_provider_text(mapped.name)
     if row is None:
         row = Club(
             provider_id=mapped.provider_id,
-            name=mapped.name,
+            name=name,
             code=mapped.code,
             country=mapped.country,
             logo_url=mapped.logo_url,
@@ -191,8 +201,8 @@ def upsert_club(
         return row
 
     changed = False
-    if row.name != mapped.name:
-        row.name = mapped.name
+    if row.name != name:
+        row.name = name
         changed = True
     if row.code != mapped.code:
         row.code = mapped.code
@@ -347,16 +357,44 @@ def sync_clubs_for_season(
         )
 
     result.competition_ids_by_provider[competition_provider_id] = competition.id
+    seen_club_ids: set[UUID] = set()
     for mapped in map_clubs(envelope):
         club = upsert_club(session, mapped, result.counters)
         if club is None:
             continue
+        seen_club_ids.add(club.id)
         ensure_season_club_membership(
             session,
             sport_season=sport_season,
             club=club,
             counters=result.counters,
         )
+    if seen_club_ids:
+        # Decisione 14 (18/11): il listone mostra solo i club dei campionati della
+        # lega. Le iscrizioni a una stagione venivano solo aggiunte, mai tolte: club
+        # retrocessi o associati per errore restavano nella stagione per sempre.
+        # Con una risposta non vuota la stagione diventa esattamente quella elencata
+        # dal fornitore (una risposta vuota non cancella nulla).
+        stale = session.execute(
+            delete(CompetitionSeasonClub)
+            .where(
+                CompetitionSeasonClub.sport_season_id == sport_season.id,
+                CompetitionSeasonClub.club_id.not_in(seen_club_ids),
+            )
+            .execution_options(synchronize_session=False)
+        )
+        removed = int(stale.rowcount or 0)
+        result.counters.memberships_removed += removed
+        if removed:
+            logger.info(
+                "catalog_stale_memberships_removed",
+                extra={
+                    "provider": PROVIDER_NAME,
+                    "competition_provider_id": competition_provider_id,
+                    "season_year": season_year,
+                    "removed": removed,
+                },
+            )
 
     logger.info(
         "catalog_clubs_synced",

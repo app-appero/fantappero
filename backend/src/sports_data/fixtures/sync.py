@@ -3,15 +3,16 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import Session
 
 import database.models  # noqa: F401 — register ORM mappers
+from app.text_folding import repair_provider_text
 from leagues.models.competition import Competition
 from observability.logging import get_logger
 from observability.metrics import Timer, get_metrics
@@ -23,7 +24,15 @@ from sports_data.fixtures.models import (
     OfficialLineupEntry,
     PlayerMatchStat,
 )
+from sports_data.normalization.disallowed import (
+    VAR_WINDOW_MINUTES,
+    goal_cancelled_by_var_of_player,
+    goal_disallowed_reason,
+    without_disallowed_goals,
+)
 from sports_data.normalization.events import normalize_scoring_events
+from sports_data.normalization.keys import same_goal_minute, total_minute
+from sports_data.normalization.types import ScoringEventKind
 from sports_data.provider.client import ApiFootballClient
 from sports_data.provider.constants import MVP_LEAGUE_IDS, PROVIDER_NAME
 from sports_data.provider.mapping import (
@@ -184,7 +193,9 @@ def _ensure_athlete(
     if row is not None:
         return row
     name = (canonical_name or f"athlete:{provider_id}").strip() or f"athlete:{provider_id}"
-    row = Athlete(provider_id=provider_id, canonical_name=name[:160])
+    # Stessa riparazione dei nomi della sincronizzazione delle rose: codifica rovinata
+    # (QA 20-21/11) e riferimenti dell'HTML come "&apos;" (QA 21/11).
+    row = Athlete(provider_id=provider_id, canonical_name=repair_provider_text(name)[:160])
     session.add(row)
     session.flush()
     counters.incr_entity("athletes", "created")
@@ -413,18 +424,254 @@ def retract_missing_events(
             continue
         if row.provider_event_key in seen_keys:
             continue
-        # Scoring-only keys (assist siblings / stats) are managed separately.
-        if "|goal" in row.provider_event_key or "|assist" in row.provider_event_key:
-            if row.provider_event_key.startswith("players|"):
-                continue
-        if row.provider_event_key.startswith("players|"):
-            continue
+        # Solo le righe di cronologia (``|primary``): gli eventi di punteggio derivati
+        # (gol, assist, rigori...) li ritira ``retract_missing_scoring_events``.
         if not row.provider_event_key.endswith("|primary"):
             continue
-        row.is_active = False
-        row.retracted_at = now
-        _touch_updated_at(row)
-        counters.incr_entity("events", "retracted")
+        _retract(row, now=now, counters=counters)
+
+
+def _retract(row: MatchEvent, *, now: datetime, counters: FixtureSyncCounters) -> None:
+    row.is_active = False
+    row.retracted_at = now
+    _touch_updated_at(row)
+    counters.incr_entity("events", "retracted")
+
+
+#: Gol e rigori segnati: gli eventi di punteggio che hanno una notifica «Gol di…» da annullare.
+_NOTIFIED_GOAL_KINDS = frozenset(
+    {ScoringEventKind.GOAL.value, ScoringEventKind.PENALTY_SCORED.value}
+)
+
+
+#: Righe che contano come «un gol» di un calciatore per il ripiego del Var per squadra.
+_GOAL_ROW_KINDS = frozenset({*_NOTIFIED_GOAL_KINDS, ScoringEventKind.OWN_GOAL.value})
+_GOAL_ROW_DETAILS = frozenset({"normal goal", "penalty", "own goal"})
+
+
+@dataclass(frozen=True)
+class FreshGoal:
+    """Un gol che il fornitore dà adesso: chi, con quale assist, a che minuto. Serve a
+    riconoscere un gol solo ricodificato dal fornitore (minuto o assist corretti, quindi chiave
+    nuova) da un gol davvero annullato. ``FreshGoal`` per i gol comparsi (o tornati attivi) in
+    questa sincronizzazione; i gol già attivi di prima passano dalla stessa classe."""
+
+    scorer_provider_id: int | None
+    assist_provider_id: int | None
+    minute: int | None
+    provider_event_key: str | None = None
+
+
+def _total_minute(elapsed: int | None, extra: int | None) -> int | None:
+    return total_minute(elapsed, extra)
+
+
+def _take_fresh_goal(row: MatchEvent, fresh_goals: list[FreshGoal]) -> FreshGoal | None:
+    """Toglie da ``fresh_goals`` e restituisce il gol nuovo, comparso in questo giro, che
+    prende il posto di ``row``: stesso marcatore, a non più di ``VAR_WINDOW_MINUTES`` di
+    distanza (minuto sconosciuto = vicino)."""
+    if row.athlete_provider_id is None:
+        return None
+    minute = _total_minute(row.minute_elapsed, row.minute_extra)
+    for index, fresh in enumerate(fresh_goals):
+        if fresh.scorer_provider_id != row.athlete_provider_id:
+            continue
+        if (
+            minute is not None
+            and fresh.minute is not None
+            and abs(fresh.minute - minute) > VAR_WINDOW_MINUTES
+        ):
+            continue
+        return fresh_goals.pop(index)
+    return None
+
+
+def _take_recoded_goal(row: MatchEvent, active_goals: list[FreshGoal]) -> FreshGoal | None:
+    """Toglie da ``active_goals`` e restituisce il gol GIÀ ATTIVO (comparso in un giro
+    precedente, e che il fornitore dà ancora adesso) che è lo stesso gol di ``row`` ricodificato:
+    stesso marcatore, a non più di ``GOAL_RECODE_WINDOW_MINUTES`` minuti totali.
+
+    È il caso del fornitore che per un giro dà sia la riga vecchia sia quella ricodificata
+    (assist o minuto corretti) e solo al giro dopo toglie la vecchia: il gol nuovo non è «nuovo»
+    in questo giro, ma il gol c'è ancora e non è annullato. Più cauta di ``_take_fresh_goal``
+    (stessa finestra stretta del «Gol di…» doppio, minuto sconosciuto = non è lo stesso gol):
+    qui il segnale è più debole, e una doppietta vera dello stesso giocatore a 3-5 minuti non
+    deve far sparire l'avviso di annullamento del primo gol."""
+    if row.athlete_provider_id is None:
+        return None
+    minute = _total_minute(row.minute_elapsed, row.minute_extra)
+    for index, active in enumerate(active_goals):
+        if active.scorer_provider_id == row.athlete_provider_id and same_goal_minute(
+            minute, active.minute
+        ):
+            return active_goals.pop(index)
+    return None
+
+
+def _notify_retracted_goal(
+    session: Session,
+    row: MatchEvent,
+    *,
+    fixture: Fixture,
+    raw_events: Sequence[Any],
+    fresh_goals: list[FreshGoal],
+    active_goals: list[FreshGoal],
+) -> None:
+    """«Gol annullato» / «Assist annullato» per un gol appena ritirato (mai bloccante).
+
+    Un gol solo ricodificato dal fornitore (c'è un gol sostituto: nuovo di questo giro o già
+    attivo) non è annullato, e non è annullato nemmeno il suo assist: se è cambiato
+    l'assistente, chi aveva il vecchio non riceve «Assist annullato» (il nuovo riceve il suo
+    «Assist di…» alla comparsa della riga nuova). Mai un sostituto per un gol che un Var del
+    fornitore annulla davvero (stesso calciatore): l'avviso parte anche se lo stesso giocatore
+    segna un altro gol subito dopo."""
+    try:
+        from notifications.match_events import notify_match_event_retracted
+
+        minute = _total_minute(row.minute_elapsed, row.minute_extra)
+        replacement = None
+        if not goal_cancelled_by_var_of_player(
+            raw_events, player_provider_id=row.athlete_provider_id, minute=minute
+        ):
+            replacement = _take_fresh_goal(row, fresh_goals) or _take_recoded_goal(
+                row, active_goals
+            )
+        reason = goal_disallowed_reason(
+            raw_events,
+            player_provider_id=row.athlete_provider_id,
+            club_provider_id=row.club_provider_id,
+            minute=minute,
+        )
+        notify_match_event_retracted(
+            session,
+            event=row,
+            fixture=fixture,
+            reason=reason,
+            goal_still_valid=replacement is not None,
+            assist_still_valid=replacement is not None,
+        )
+    except Exception:
+        logger.warning("retracted_goal_notification_failed", exc_info=True)
+
+
+def _goal_scorer_provider_ids(session: Session, fixture_id: UUID) -> frozenset[int]:
+    """Provider id dei calciatori che hanno (avuto) una riga gol in questa partita, attiva o
+    ritirata: righe di punteggio (gol, rigore segnato, autogol) e righe di cronologia «Goal»
+    con un gol vero (non il rigore sbagliato)."""
+    return frozenset(
+        session.scalars(
+            select(MatchEvent.athlete_provider_id)
+            .where(
+                MatchEvent.fixture_id == fixture_id,
+                MatchEvent.athlete_provider_id.is_not(None),
+                or_(
+                    MatchEvent.scoring_kind.in_(_GOAL_ROW_KINDS),
+                    and_(
+                        MatchEvent.event_type == "Goal",
+                        func.lower(MatchEvent.event_detail).in_(_GOAL_ROW_DETAILS),
+                    ),
+                ),
+            )
+            .distinct()
+        ).all()
+    )
+
+
+def _active_scoring_keys(session: Session, fixture_id: UUID) -> set[str]:
+    return set(
+        session.scalars(
+            select(MatchEvent.provider_event_key).where(
+                MatchEvent.fixture_id == fixture_id,
+                MatchEvent.is_active.is_(True),
+                MatchEvent.scoring_kind.is_not(None),
+                MatchEvent.provider_event_key.startswith("events|"),
+            )
+        ).all()
+    )
+
+
+def retract_missing_scoring_events(
+    session: Session,
+    *,
+    fixture_id: UUID,
+    seen_keys: set[str],
+    counters: FixtureSyncCounters,
+    include_penalty_outcomes: bool,
+    fixture: Fixture | None = None,
+    raw_events: Sequence[Any] = (),
+    fresh_goals: Sequence[FreshGoal] = (),
+) -> None:
+    """Ritira gli eventi di punteggio ricavati dagli eventi che l'ultima normalizzazione
+    non ha più prodotto (QA 28/11: gol annullato, l'assist restava a punteggio).
+
+    Tocca solo le chiavi ``events|…`` con ``scoring_kind``: quelle ``players|…`` (rigori
+    parati dedotti dalle statistiche) dipendono dal feed giocatori. L'esito di un rigore
+    sbagliato (``|outcome=saved`` / ``off_target``) dipende anche da quel feed, quindi si
+    ritira solo quando è arrivato (``include_penalty_outcomes``). Idempotente; un evento
+    che ricompare torna attivo con ``upsert_match_event``.
+
+    Con ``fixture`` ogni gol o rigore segnato ritirato manda «Gol annullato» (e «Assist
+    annullato») a chi aveva ricevuto l'originale (``notifications.match_events``).
+    ``raw_events`` (gli eventi del fornitore) dà il motivo del VAR, ``fresh_goals`` i gol
+    comparsi in questo stesso giro: un gol solo ricodificato dal fornitore non è annullato.
+    Non lo è nemmeno quando il gol sostituto era già attivo da un giro precedente (il fornitore
+    ha dato per un po' sia la riga vecchia sia quella ricodificata): ``_take_recoded_goal``.
+    """
+    rows = (
+        session.execute(
+            select(MatchEvent).where(
+                MatchEvent.fixture_id == fixture_id,
+                MatchEvent.is_active.is_(True),
+                MatchEvent.scoring_kind.is_not(None),
+                MatchEvent.provider_event_key.startswith("events|"),
+            ),
+        )
+        .scalars()
+        .all()
+    )
+    now = datetime.now(UTC)
+    fresh = list(fresh_goals)
+    # I gol già attivi di prima che il fornitore dà ancora (non quelli nuovi di questo giro, già
+    # in ``fresh``): possibili sostituti di un gol ricodificato apparso in un giro precedente.
+    fresh_keys = {goal.provider_event_key for goal in fresh}
+    active_goals = [
+        FreshGoal(
+            scorer_provider_id=row.athlete_provider_id,
+            assist_provider_id=row.related_athlete_provider_id,
+            minute=_total_minute(row.minute_elapsed, row.minute_extra),
+            provider_event_key=row.provider_event_key,
+        )
+        for row in rows
+        if row.provider_event_key in seen_keys
+        and row.provider_event_key not in fresh_keys
+        and row.scoring_kind in _NOTIFIED_GOAL_KINDS
+        and row.athlete_provider_id is not None
+    ]
+    for row in rows:
+        if row.provider_event_key in seen_keys:
+            continue
+        if "|outcome=" in row.provider_event_key and not include_penalty_outcomes:
+            continue
+        _retract(row, now=now, counters=counters)
+        if fixture is not None and row.scoring_kind in _NOTIFIED_GOAL_KINDS:
+            _notify_retracted_goal(
+                session,
+                row,
+                fixture=fixture,
+                raw_events=raw_events,
+                fresh_goals=fresh,
+                active_goals=active_goals,
+            )
+
+
+def _notify_official_lineups(session: Session, fixture: Fixture) -> None:
+    """«Formazioni ufficiali» a chi ha in rosa calciatori della partita (mai bloccante)."""
+    try:
+        from notifications.match_events import notify_official_lineups
+
+        notify_official_lineups(session, fixture=fixture)
+    except Exception:
+        logger.warning("official_lineups_notification_failed", exc_info=True)
 
 
 def upsert_official_lineup(
@@ -607,6 +854,14 @@ def sync_fixture_details(
     c = result.counters
     events_payload: dict[str, Any] | None = None
     players_payload: dict[str, Any] | None = None
+    # Chi ha (avuto) un gol in questa partita nelle righe già salvate, prima di scrivere altro: il
+    # Var che nomina uno di loro parla del suo gol, anche se non è più negli eventi, e non deve
+    # annullare il gol di un altro calciatore della squadra (Inter–Genoa, 29/11).
+    known_scorer_ids = (
+        _goal_scorer_provider_ids(session, fixture.id)
+        if events_envelope is not None
+        else frozenset()
+    )
 
     if events_envelope is not None:
         _maybe_store_snapshot(session, events_envelope, c, store_snapshots=store_snapshots)
@@ -615,8 +870,16 @@ def sync_fixture_details(
             "parameters": events_envelope.parameters,
         }
         seen: set[str] = set()
-        for mapped in map_match_events(
+        # Un gol annullato dal VAR che il fornitore lascia ancora negli eventi non resta
+        # attivo in cronologia: non va scritto, e se c'era già si ritira qui sotto.
+        timeline_envelope = replace(
             events_envelope,
+            response=without_disallowed_goals(
+                events_envelope.response, known_scorer_ids=known_scorer_ids
+            ),
+        )
+        for mapped in map_match_events(
+            timeline_envelope,
             fixture_provider_id=fixture.provider_id,
         ):
             seen.add(mapped.provider_event_key)
@@ -630,11 +893,16 @@ def sync_fixture_details(
 
     if lineups_envelope is not None:
         _maybe_store_snapshot(session, lineups_envelope, c, store_snapshots=store_snapshots)
+        lineups_created_before = c.lineups_created
         for mapped in map_official_lineups(
             lineups_envelope,
             fixture_provider_id=fixture.provider_id,
         ):
             upsert_official_lineup(session, fixture=fixture, mapped=mapped, counters=c)
+        # «Formazioni ufficiali»: solo alla comparsa di una formazione, non a ogni giro che la
+        # rilegge (e una correzione del fornitore, che non crea righe, non rimanda nulla).
+        if c.lineups_created > lineups_created_before:
+            _notify_official_lineups(session, fixture)
 
     if players_envelope is not None:
         _maybe_store_snapshot(session, players_envelope, c, store_snapshots=store_snapshots)
@@ -653,8 +921,25 @@ def sync_fixture_details(
             fixture_id=fixture.provider_id,
             events_payload=events_payload,
             players_payload=players_payload,
+            known_scorer_ids=known_scorer_ids,
         )
+        scoring_seen: set[str] = set()
+        active_before = _active_scoring_keys(session, fixture.id)
+        fresh_goals: list[FreshGoal] = []
         for event in normalized.events:
+            scoring_seen.add(event.provider_event_key)
+            if (
+                event.kind.value in _NOTIFIED_GOAL_KINDS
+                and event.provider_event_key not in active_before
+            ):
+                fresh_goals.append(
+                    FreshGoal(
+                        scorer_provider_id=event.player_id,
+                        assist_provider_id=event.related_player_id,
+                        minute=_total_minute(event.minute_elapsed, event.minute_extra),
+                        provider_event_key=event.provider_event_key,
+                    )
+                )
             upsert_normalized_scoring_event(
                 session,
                 fixture=fixture,
@@ -671,6 +956,19 @@ def sync_fixture_details(
                 sources=list(event.sources),
                 anomaly_codes=[code.value for code in event.anomaly_codes],
                 counters=c,
+            )
+        # Solo con gli eventi in mano, e non vuoti: una risposta vuota (errore o buco
+        # del fornitore) non deve cancellare i gol di una partita.
+        if events_envelope is not None and events_envelope.response:
+            retract_missing_scoring_events(
+                session,
+                fixture_id=fixture.id,
+                seen_keys=scoring_seen,
+                counters=c,
+                include_penalty_outcomes=players_payload is not None,
+                fixture=fixture,
+                raw_events=events_envelope.response,
+                fresh_goals=fresh_goals,
             )
     return result
 

@@ -49,6 +49,7 @@ import { getApiErrorMessage, useAuth } from "../auth/AuthContext";
 import { useMarketGate } from "../market/MarketGateContext";
 import { loadStoredSession } from "../auth/sessionStorage";
 import { useLiveAuctionPolling } from "../market/useLiveAuctionPolling";
+import { AthleteMarketTags } from "../market/AthleteValueTags";
 import { LiveAuctionTable } from "./auction-live/LiveAuctionTable";
 
 const SESSION_STATUS_LABEL: Record<string, string> = {
@@ -97,7 +98,7 @@ const NOMINATION_MODE_HINT: Record<MarketLiveNominationMode, string> = {
   manual:
     "L'amministratore (o il delegato) sceglie liberamente, in qualsiasi momento della sessione, quale calciatore mettere all'asta.",
   turn_based:
-    "A ogni chiamata tocca a un fantallenatore diverso: l'ordine di turno viene estratto a sorte all'avvio della sessione e si ripete ciclicamente finché la sessione è aperta. L'admin/delegato può comunque chiamare in ogni momento, ad esempio se un fantallenatore non è disponibile.",
+    "A ogni chiamata tocca a un fantallenatore diverso: l'ordine di turno viene estratto a sorte all'avvio della sessione e si ripete ciclicamente finché la sessione è aperta. L'admin/delegato può comunque chiamare in ogni momento, ad esempio se un fantallenatore non è disponibile: la sua chiamata usa il turno di chi era di turno.",
   sequential:
     "Prepari tu l'elenco esatto e ordinato dei calciatori: verranno chiamati automaticamente uno dopo l'altro, nell'ordine scelto qui sotto.",
   alphabetical_by_role:
@@ -141,7 +142,8 @@ const DEMO_TABLE_LOT: LiveLot = {
 export function AuctionLivePage() {
   const { isDemoMode, activeLeagueId, can, user } = useAuth();
   const canManageSession = can(["market:manage"]);
-  const { marketOpen } = useMarketGate();
+  // Asta a rilanci solo a mercato attivo: interruttore acceso e lega al completo (20/11).
+  const { marketActive: marketOpen } = useMarketGate();
 
   const [entries, setEntries] = useState<LeagueListoneEntry[]>([]);
   const [members, setMembers] = useState<Array<{ userId: string; displayName: string }>>([]);
@@ -713,6 +715,15 @@ export function AuctionLivePage() {
                       />
                     </div>
                   ) : null}
+                  {isOperator &&
+                  currentSession.nominationMode === "turn_based" &&
+                  currentTurnTeamId !== null &&
+                  currentTurnTeamId !== (myTeam?.id ?? null) ? (
+                    <p className="fa-field__hint" data-testid="auction-live-operator-turn-hint">
+                      Chiami al posto di {currentTurnTeamName ?? "chi è di turno"}: la chiamata
+                      usa il suo turno e poi tocca al successivo.
+                    </p>
+                  ) : null}
                   <Button
                     variant="primary"
                     disabled={actionBusy || !marketOpen || (needsExplicitAthlete && !manualAthleteId)}
@@ -753,6 +764,13 @@ export function AuctionLivePage() {
                     </h3>
                   </CardHeader>
                   <CardBody>
+                    {/* Valore e media del lotto (1.3): solo mostrati, il rilancio non parte dal Valore. */}
+                    <AthleteMarketTags
+                      className="fa-auction-live-lot__value"
+                      marketValue={currentLot.marketValue}
+                      seasonAverage={currentLot.seasonAverage}
+                      testId="auction-live-lot-value"
+                    />
                     <div className="fa-auction-live-lot__summary">
                       <p>
                         Prezzo attuale: <strong>{currentLot.currentAmountCredits}</strong> crediti
@@ -850,6 +868,7 @@ export function AuctionLivePage() {
                         <AthleteName athleteId={lot.athleteId}>{lot.athleteName}</AthleteName>:{" "}
                         {LOT_STATUS_LABEL[lot.status]}
                         {lot.status === "sold" ? ` (${lot.currentLeaderTeamName} · ${lot.currentAmountCredits} crediti)` : null}
+                        <AthleteMarketTags marketValue={lot.marketValue} seasonAverage={lot.seasonAverage} />
                       </li>
                     ))}
                   </ul>

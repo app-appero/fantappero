@@ -4,6 +4,7 @@ import type { H2HPlayerScore, H2HSideLineup } from "@fantappero/contracts";
 import {
   BENCH_ACTIVE_SIZE,
   MAX_AUTOMATIC_SUBSTITUTIONS,
+  autoSubstitutionNote,
   cleanDisplayName,
   computeCountdown,
   fantasyBadgesFromBonusMalus,
@@ -13,6 +14,7 @@ import {
   playerVoteState,
   playerAvatarUrl,
   movesBadgeValue,
+  sideModuleLabel,
 } from "@fantappero/contracts";
 import { theme } from "@fantappero/ui/theme";
 import { useEffect, useRef, useState, type ReactElement } from "react";
@@ -32,6 +34,7 @@ const TONE_ROW_BG: Record<ProbableTone, string> = {
   bench: "rgba(250,204,21,0.14)",
   expelled: "rgba(239,68,68,0.14)",
   unavailable: "rgba(156,163,175,0.14)",
+  doubt: "rgba(234,88,12,0.14)",
 };
 
 function probableRowStyle(tone: ProbableTone) {
@@ -103,6 +106,7 @@ export function MatchupPlayerRow({
   const vote = playerVoteState(player);
   const countdown = vote.kind === "pending" ? kickoffCountdown(player, now) : null;
   const badges = [...fantasyBadgesFromBonusMalus(player.bonusMalus ?? []), ...substitutionBadges(player)];
+  const subNote = autoSubstitutionNote(player);
   const tone = probableTone(player);
   return (
     <View
@@ -138,6 +142,11 @@ export function MatchupPlayerRow({
             {player.realTeamName ?? "Squadra reale non associata"}
           </Text>
         )}
+        {subNote ? (
+          <Text style={styles.subNote} testID={`${testIDPrefix}-sub-${player.athleteId}`}>
+            {subNote}
+          </Text>
+        ) : null}
         {countdown ? (
           <Text style={styles.countdown} testID={`${testIDPrefix}-countdown-${player.athleteId}`}>
             {countdown}
@@ -232,6 +241,7 @@ function VersusCell({ player, dim, now }: { player: H2HPlayerScore | undefined; 
   const vote = playerVoteState(player);
   const countdown = vote.kind === "pending" ? kickoffCountdown(player, now) : null;
   const badges = [...fantasyBadgesFromBonusMalus(player.bonusMalus ?? []), ...substitutionBadges(player)];
+  const subNote = autoSubstitutionNote(player);
   const tone = probableTone(player);
   return (
     <View
@@ -264,6 +274,11 @@ function VersusCell({ player, dim, now }: { player: H2HPlayerScore | undefined; 
         <View style={styles.badgeLine}>
           <EventBadges badges={badges} size={11} />
         </View>
+      ) : null}
+      {subNote ? (
+        <Text style={styles.subNote} testID={`matchup-versus-sub-${player.athleteId}`}>
+          {subNote}
+        </Text>
       ) : null}
       {vote.label ? (
         <Text
@@ -307,7 +322,7 @@ function TeamHead({ side }: { side: H2HSideLineup }) {
         <Text style={styles.headTitle} numberOfLines={1}>
           {side.teamName ?? side.displayName}
         </Text>
-        <Text style={styles.headModule}>{side.module ?? ""}</Text>
+        <Text style={styles.headModule}>{sideModuleLabel(side) ?? ""}</Text>
         <SideMovesBadge side={side} />
       </View>
       <Text style={styles.headScore}>{formatFantasyPoints(side.totalScore)}</Text>
@@ -405,6 +420,8 @@ const styles = lazyStyles(() =>
     name: { color: colors.foreground, fontWeight: "700", fontSize: typography.fontSize.md },
     nameCompact: { color: colors.foreground, fontWeight: "700", fontSize: typography.fontSize.sm, flexShrink: 1 },
     team: { color: colors.foregroundMuted, fontSize: typography.fontSize.xs },
+    // Sostituzione automatica a turno concluso: «Entrato per …» / «Uscito (S.V.) · entra …».
+    subNote: { color: colors.accent, fontSize: 11, fontWeight: "700" },
     countdown: { color: colors.foregroundMuted, fontSize: 11, fontWeight: "700" },
     vote: {
       color: colors.foreground,

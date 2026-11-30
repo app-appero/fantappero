@@ -81,6 +81,122 @@ describe("AthleteCardView", () => {
     expect(html).toContain("Gol");
     expect(html).toContain("Assist");
   });
+
+  // Corsa QA del 29/11: la scheda mostrava 7,9 mentre il dato è 7,88 (una sola cifra decimale).
+  it("«Media voto» e «Media fantacalcio» hanno due decimali e la virgola: 7,88 e non 7,9", () => {
+    const html = renderToStaticMarkup(
+      createElement(AthleteCardView, {
+        card: {
+          ...CARD,
+          seasonStats: { matches: 8, goals: 3, assists: 2, averageRating: 7.88, fantasyAverage: 8.1 },
+        },
+      }),
+    );
+    expect(html).toContain("<dt>Media voto</dt><dd>7,88</dd>");
+    expect(html).toContain("<dt>Media fantacalcio</dt><dd>8,10</dd>");
+    expect(html).not.toContain("<dd>7,9</dd>");
+  });
+
+  it("senza nessun voto: «Media voto —» con la frase «Nessun voto ancora»; «Media fantacalcio —»", () => {
+    const html = renderToStaticMarkup(
+      createElement(AthleteCardView, {
+        card: {
+          ...CARD,
+          seasonStats: { matches: 0, goals: 0, assists: 0, averageRating: null, fantasyAverage: null },
+        },
+      }),
+    );
+    expect(html).toContain(
+      '<dt>Media voto</dt><dd>—</dd><dd class="fa-athlete-card__fact-note">Nessun voto ancora</dd>',
+    );
+    expect(html).toContain("<dt>Media fantacalcio</dt><dd>—</dd>");
+  });
+
+  describe("senza voti di quest'anno (Rosario 29/11, 1.5)", () => {
+    const NO_VOTES_STATS = { matches: 1, goals: 0, assists: 0, averageRating: null, fantasyAverage: null };
+
+    it("con la media della stagione scorsa: «Media 25/26», come nel listone", () => {
+      const html = renderToStaticMarkup(
+        createElement(AthleteCardView, {
+          card: {
+            ...CARD,
+            seasonStats: NO_VOTES_STATS,
+            seasonAverage: { value: 6.12, seasonYear: 2025, seasonLabel: "25/26", isCurrent: false },
+          },
+        }),
+      );
+      expect(html).toContain("<dt>Media 25/26</dt>");
+      expect(html).toContain("6,12</dd>");
+      expect(html).toContain("quest&#x27;anno non ha ancora voti");
+      expect(html).not.toContain("<dt>Media voto</dt>");
+      expect(html).not.toContain("Nessun voto ancora");
+    });
+
+    it("senza la media del listone usa l'ultima stagione della carriera con voti", () => {
+      const row = {
+        seasonYear: 2024,
+        seasonLabel: "24/25",
+        isCurrent: false,
+        source: "provider" as const,
+        clubId: null,
+        clubName: "Lazio",
+        competitionId: null,
+        competitionName: "Serie A",
+        appearances: 30,
+        minutes: 2500,
+        averageRating: 6.9,
+        votes: null,
+        fantasyAverage: null,
+        goals: 1,
+        assists: 1,
+        goalsConceded: null,
+        saves: null,
+        penaltiesSaved: null,
+        yellowCards: 0,
+        redCards: 0,
+        cleanSheets: null,
+      };
+      const html = renderToStaticMarkup(
+        createElement(AthleteCardView, {
+          card: { ...CARD, seasonStats: NO_VOTES_STATS, career: [row] },
+        }),
+      );
+      expect(html).toContain("<dt>Media 24/25</dt>");
+      expect(html).toContain("6,90</dd>");
+    });
+
+    it("con i voti di quest'anno la media della stagione scorsa non compare", () => {
+      const html = renderToStaticMarkup(
+        createElement(AthleteCardView, {
+          card: {
+            ...CARD,
+            seasonStats: { ...NO_VOTES_STATS, averageRating: 7.88 },
+            seasonAverage: { value: 6.12, seasonYear: 2025, seasonLabel: "25/26", isCurrent: false },
+          },
+        }),
+      );
+      expect(html).toContain("<dt>Media voto</dt><dd>7,88</dd>");
+      expect(html).not.toContain("Media 25/26");
+    });
+
+    it("senza partite della stagione ma con la media della scorsa: la riga c'è; senza nessun voto no", () => {
+      const withPrevious = renderToStaticMarkup(
+        createElement(AthleteCardView, {
+          card: {
+            ...CARD,
+            seasonStats: null,
+            seasonAverage: { value: 6.12, seasonYear: 2025, seasonLabel: "25/26", isCurrent: false },
+          },
+        }),
+      );
+      expect(withPrevious).toContain("<dt>Media 25/26</dt>");
+      expect(withPrevious).not.toContain("Partite giocate");
+      const nothing = renderToStaticMarkup(
+        createElement(AthleteCardView, { card: { ...CARD, seasonStats: null } }),
+      );
+      expect(nothing).not.toContain("Media");
+    });
+  });
 });
 
 describe("AthleteName", () => {

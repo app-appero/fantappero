@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from decimal import Decimal
 from uuid import UUID
 
@@ -34,7 +35,8 @@ from fantasy_turns.validators import (
     validate_turn_coverage_threshold,
 )
 from leagues.calendar_service import league_has_confirmed_calendar
-from leagues.market_open import read_market_open, read_market_open_map
+from leagues.capacity import members_label, pending_invites_label
+from leagues.market_open import read_market_open_map
 from leagues.models.competition import Competition
 from leagues.models.league import League
 from leagues.models.league_audit_event import LeagueAuditEvent
@@ -86,11 +88,28 @@ from leagues.validators import (
     validate_standard_roster,
     validate_total_credits,
 )
+from market.gate import market_status
 from observability.context import get_correlation_id
 from observability.logging import get_logger
 from observability.metrics import get_metrics
 
 logger = get_logger(__name__)
+
+_ADMIN_PANEL_SETUP_MESSAGE = "Configura il regolamento della lega prima dell'avvio."
+_ADMIN_PANEL_MESSAGES: dict[LeagueState, str] = {
+    LeagueState.ACTIVE: "La stagione è in corso.",
+    LeagueState.CONCLUDED: "La stagione è conclusa.",
+    LeagueState.ARCHIVED: "La lega è archiviata.",
+}
+# Stati da lega avviata in poi: la configurazione conta come salvata (Rosario 22/11).
+_CONFIGURED_BY_ACTIVATION_STATES = frozenset(
+    (LeagueState.ACTIVE, LeagueState.CONCLUDED, LeagueState.ARCHIVED)
+)
+
+
+def admin_panel_message(state: LeagueState) -> str:
+    """Messaggio del pannello amministrazione coerente con lo stato lega."""
+    return _ADMIN_PANEL_MESSAGES.get(state, _ADMIN_PANEL_SETUP_MESSAGE)
 
 
 class LeagueService:
@@ -299,10 +318,10 @@ class LeagueService:
         rules = self._resolve_rules_for_league(league)
         return LeagueAdminPanelResponse(
             league_id=str(league_access.league.id),
-            message="Configura il regolamento della lega prima dell'avvio.",
+            message=admin_panel_message(league.state),
             rules=self._to_rules_response(rules),
             lifecycle=self._to_lifecycle_response(league),
-            configuration_saved=self._configuration_saved(league.id),
+            configuration_saved=self._configuration_saved(league),
         )
 
     def transition_state(
@@ -446,6 +465,11 @@ class LeagueService:
             get_metrics().incr("league_rules_updated_total", labels={"result": "noop"})
             return self._to_rules_response(rules)
 
+        if participant_count != rules.participant_count:
+            self._assert_participant_count_fits_members(league.id, participant_count)
+        if total_credits != rules.total_credits:
+            self._realign_initial_credits(league.id, total_credits, actor_id=league_access.user.id)
+
         rules.preset_name = preset_name
         rules.participant_count = participant_count
         rules.roster_size = payload.roster.roster_size
@@ -484,8 +508,98 @@ class LeagueService:
         get_metrics().incr("league_rules_updated_total", labels={"result": "success"})
         return self._to_rules_response(rules)
 
+    def _assert_participant_count_fits_members(
+        self, league_id: UUID, participant_count: int
+    ) -> None:
+        """Partecipanti previsti mai sotto iscritti + inviti nominativi pendenti."""
+        from database.enums import NamedInviteStatus
+        from leagues.models.league_membership import LeagueMembership
+        from leagues.models.named_league_invite import NamedLeagueInvite
+
+        members = (
+            self._session.scalar(
+                select(func.count(LeagueMembership.id)).where(
+                    LeagueMembership.league_id == league_id
+                )
+            )
+            or 0
+        )
+        pending = (
+            self._session.scalar(
+                select(func.count(NamedLeagueInvite.id)).where(
+                    NamedLeagueInvite.league_id == league_id,
+                    NamedLeagueInvite.status == NamedInviteStatus.PENDING,
+                    NamedLeagueInvite.expires_at > datetime.now(UTC),
+                )
+            )
+            or 0
+        )
+        if participant_count < members + pending:
+            raise ValidationAuthError(
+                f"I partecipanti non possono essere meno di {members + pending}: "
+                f"ci sono già {members_label(members)} e {pending_invites_label(pending)}.",
+                code="participant_count_below_members",
+            )
+
+    def _realign_initial_credits(
+        self, league_id: UUID, total_credits: int, *, actor_id: UUID
+    ) -> None:
+        """Cambio dei crediti iniziali: si riallineano tutti i saldi finché nessuno ha speso.
+
+        Dopo il primo movimento diverso dall'allocazione iniziale (o da un riallineamento
+        precedente) il totale non si può più cambiare.
+        """
+        from database.enums import CreditLedgerReason
+        from fantasy_teams.ledger import apply_ledger_movement
+        from fantasy_teams.models import CreditAccount, CreditLedgerEntry, FantasyTeam
+
+        accounts = list(
+            self._session.scalars(
+                select(CreditAccount)
+                .join(FantasyTeam, FantasyTeam.id == CreditAccount.fantasy_team_id)
+                .where(FantasyTeam.league_id == league_id)
+                .with_for_update(of=CreditAccount)
+            ).all()
+        )
+        if not accounts:
+            return
+        account_ids = [account.id for account in accounts]
+        spent = self._session.scalar(
+            select(func.count(CreditLedgerEntry.id)).where(
+                CreditLedgerEntry.account_id.in_(account_ids),
+                ~(
+                    (CreditLedgerEntry.reason == CreditLedgerReason.INITIAL_ALLOCATION)
+                    | (
+                        (CreditLedgerEntry.reason == CreditLedgerReason.ADMIN_ADJUSTMENT)
+                        & CreditLedgerEntry.transaction_id.like("rules-total-credits:%")
+                    )
+                ),
+            )
+        )
+        if spent:
+            raise ValidationAuthError(
+                "I crediti iniziali non si possono più cambiare: in lega ci sono già "
+                "movimenti di crediti (acquisti o rettifiche).",
+                code="total_credits_locked",
+            )
+        for account in accounts:
+            delta = total_credits - account.balance
+            if delta == 0:
+                continue
+            apply_ledger_movement(
+                self._session,
+                account,
+                amount=delta,
+                reason=CreditLedgerReason.ADMIN_ADJUSTMENT,
+                transaction_id=f"rules-total-credits:{account.id}:{account.version}",
+                actor_id=actor_id,
+                note=f"Crediti iniziali portati a {total_credits}",
+            )
+
     def delete_league(self, league_access: LeagueAccess) -> None:
         """Hard-delete a draft/configuring league; audit row survives via ON DELETE SET NULL."""
+        from notifications.league_events import notify_league_deleted
+
         league = self._lock_league_for_lifecycle(league_access.league.id)
         try:
             validate_league_deletable(league.state)
@@ -507,6 +621,13 @@ class LeagueService:
                 correlation_id=get_correlation_id(),
                 details=details,
             ),
+        )
+        # Avviso «Lega eliminata» agli altri partecipanti, come per l'eliminazione da
+        # operatore (QA 19/11): va scritto prima di eliminare la lega, finché le iscrizioni
+        # si possono ancora leggere, e nella stessa transazione dell'eliminazione. Anche
+        # gli invitati in attesa lo ricevono e perdono la notifica «Nuovo invito» (QA 22/11).
+        notify_league_deleted(
+            self._session, league=league, deleted_by_user_id=league_access.user.id
         )
         self._session.flush()
         self._session.delete(league)
@@ -591,11 +712,19 @@ class LeagueService:
             ],
         )
 
-    def _configuration_saved(self, league_id: UUID) -> bool:
-        """True se l'admin ha salvato almeno una volta il regolamento."""
+    def _configuration_saved(self, league: League) -> bool:
+        """True se l'admin ha salvato almeno una volta il regolamento, o se la lega è avviata.
+
+        Una lega attivata (o conclusa, o archiviata) conta come configurata anche senza
+        un salvataggio esplicito del regolamento: avviata con le regole predefinite o da
+        altri percorsi, restava «Prima salva la configurazione…» con la tab Invitati
+        bloccata (Rosario 22/11).
+        """
+        if league.state in _CONFIGURED_BY_ACTIVATION_STATES:
+            return True
         count = self._session.scalar(
             select(func.count(LeagueAuditEvent.id)).where(
-                LeagueAuditEvent.league_id == league_id,
+                LeagueAuditEvent.league_id == league.id,
                 LeagueAuditEvent.action == LeagueAuditAction.LEAGUE_RULES_UPDATED,
             )
         )
@@ -691,13 +820,19 @@ class LeagueService:
 
     def _to_league_detail(self, league: League, *, viewer_role: str | None) -> LeagueDetailResponse:
         competitions = sorted(league.competitions, key=lambda row: row.name)
+        status = market_status(self._session, league.id)
         return LeagueDetailResponse(
             id=str(league.id),
             name=league.name,
             seasonYear=league.season_year,
             state=league.state.value,
             viewerRole=viewer_role,
-            marketOpen=read_market_open(self._session, league.id),
+            marketOpen=status.market_open,
+            memberCount=status.member_count,
+            participantCount=status.participant_count,
+            leagueFull=status.league_full,
+            marketBlockedReason=status.blocked_reason,
+            pendingInviteCount=status.pending_invite_count,
             competitions=[self._to_competition_summary(row) for row in competitions],
             rules=self._to_rules_response(league.rules) if league.rules is not None else None,
         )

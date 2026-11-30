@@ -18,12 +18,16 @@ import {
   fetchRosterOccupancy,
   fetchTeamPlayersForTrade,
 } from "../api/leagues";
-import { applyVoluntaryRelease, previewVoluntaryRelease } from "../api/market";
+import { applyVoluntaryRelease, previewTradeProposal, previewVoluntaryRelease } from "../api/market";
+import { tradeAfterNotice, tradeProposeConfirmCopy, type TradeAfterNotice } from "@fantappero/contracts";
+import { TradeShortfallConfirmSheet } from "../market/TradeShortfall";
+import { tradePreviewDraft } from "../market/tradeNoticeFlow";
 import { ScreenTabs } from "../components/ScreenTabs";
 import { UiStatePanel } from "../components/UiStatePanel";
 import { useScreenData } from "../hooks/useScreenData";
 import { PageContainer } from "../layout/PageContainer";
 import { marketUiStyles as styles } from "../market/marketUiStyles";
+import { useMarketGate } from "../market/useMarketGate";
 import { useMarketHistory } from "../market/useMarketHistory";
 import { useTradeFlow } from "../market/useTradeFlow";
 import { MARKET_HUB_TABS } from "../navigation/marketHubTabs";
@@ -31,7 +35,7 @@ import type { AppTabParamList } from "../navigation/types";
 import { getApiErrorMessage, useAuthSession } from "../session/DemoSessionContext";
 import { MarketHistorySection } from "./market/MarketHistorySection";
 import { MarketReleaseSection } from "./market/MarketReleaseSection";
-import { MarketTradeCreateForm } from "./market/MarketTradeCreateForm";
+import { MarketTradeCreateForm, type TradeAthleteMeta } from "./market/MarketTradeCreateForm";
 import { MarketTradeList } from "./market/MarketTradeList";
 
 const SHOW_VOLUNTARY_RELEASE = false;
@@ -49,6 +53,12 @@ export function MarketScreen() {
   const route = useRoute<RouteProp<AppTabParamList, "Market">>();
   const { can, accessToken, activeLeagueId } = useAuthSession();
   const canManageMarket = can(["market:manage"]);
+  // Decisione del 20/11: a lega non al completo gli scambi sono fermi (proporre, accettare,
+  // approvare); il banner dice perché invece di lasciar fallire le azioni.
+  // Decisione del 21/11: a turno in corso gli scambi sono fermi per tutti («Mercato fermo:
+  // turno in corso»).
+  const { leagueFull, roundInProgress, blockedNotice, closedTitle } = useMarketGate();
+  const tradesLocked = !leagueFull || roundInProgress;
   // Apertura da una notifica di scambio (vedi notificationDestination.ts).
   const highlightedProposalId = route.params?.scambio ?? null;
 
@@ -113,9 +123,15 @@ export function MarketScreen() {
   }, [listoneEntries]);
 
   const athleteMeta = useMemo(() => {
-    const map = new Map<string, { role: string | null; club: string | null }>();
+    const map = new Map<string, TradeAthleteMeta>();
     for (const entry of listoneEntries) {
-      map.set(entry.athleteId, { role: entry.effectiveRole ?? null, club: entry.clubName ?? null });
+      // Valore e media stagionale dal listone (1.3), accanto a ogni giocatore della proposta.
+      map.set(entry.athleteId, {
+        role: entry.effectiveRole ?? null,
+        club: entry.clubName ?? null,
+        marketValue: entry.marketValue,
+        seasonAverage: entry.seasonAverage,
+      });
     }
     for (const slot of team?.slots ?? []) {
       if (slot.athleteId && !map.has(slot.athleteId)) {
@@ -140,7 +156,10 @@ export function MarketScreen() {
   // MarketTradeList.tsx.
   const openStatuses = ["proposed", "pending_approval"];
   const pendingForMe = trade.proposals.filter(
-    (row) => row.recipientTeamId === team?.id && row.status === "proposed",
+    (row) => row.recipientTeamId === team?.id && row.status === "proposed" && !row.awaitingCredits,
+  ).length;
+  const awaitingCreditsForMe = trade.proposals.filter(
+    (row) => row.recipientTeamId === team?.id && row.status === "proposed" && row.awaitingCredits === true,
   ).length;
   // Stesse 4 statistiche del web (Crediti residui / Da gestire / Inviate in
   // corso / Scambi conclusi), per non mostrare numeri diversi tra le piattaforme.
@@ -306,6 +325,41 @@ export function MarketScreen() {
     setExpiresAt("");
   }
 
+  // 1.5: chi propone uno scambio che lo lascerebbe sotto la misura della rosa lo vede prima di
+  // inviarlo («Dopo lo scambio avrai 34/35»). Il server dice come resterebbe la rosa: anche i
+  // crediti dopo lo scambio (se non bastano per il sostituto) e i ruoli che resterebbero sotto
+  // quota con la rosa alla misura (corsa Mercato del 25/11).
+  const [proposeConfirm, setProposeConfirm] = useState<{
+    notice: TradeAfterNotice;
+    submit: () => void;
+  } | null>(null);
+  const proposeCopy = tradeProposeConfirmCopy("propose");
+
+  async function withShortfallCheck(submit: () => void) {
+    const draft = tradePreviewDraft({
+      recipientTeamId,
+      offeredAthleteIds,
+      requestedAthleteIds,
+      direction: creditsDirection,
+      amount: creditsAmount,
+    });
+    if (!draft || !accessToken || !activeLeagueId) {
+      submit();
+      return;
+    }
+    try {
+      const preview = await previewTradeProposal(accessToken, activeLeagueId, draft);
+      const notice = tradeAfterNotice(preview.proposerRosterAfter, "propose");
+      if (notice) {
+        setProposeConfirm({ notice, submit });
+        return;
+      }
+    } catch {
+      // Anteprima non disponibile: l'invio vero controlla comunque tutto.
+    }
+    submit();
+  }
+
   function handleCreateProposal() {
     // La scadenza è facoltativa (come sul web): senza, la proposta resta valida
     // finché non viene decisa o annullata — non blocca più l'invio.
@@ -321,19 +375,24 @@ export function MarketScreen() {
       expiresIso = parsed.toISOString();
     }
     const credits = Number(creditsAmount) || 0;
-    void trade
-      .createProposal({
-        recipientTeamId,
-        offeredAthleteIds,
-        requestedAthleteIds,
-        offeredCredits: creditsDirection === "offer" ? credits : 0,
-        requestedCredits: creditsDirection === "request" ? credits : 0,
-        expiresAt: expiresIso,
-      })
-      .then(() => {
-        resetTradeForm();
-        setShowForm(false);
+    const body = {
+      recipientTeamId,
+      offeredAthleteIds,
+      requestedAthleteIds,
+      offeredCredits: creditsDirection === "offer" ? credits : 0,
+      requestedCredits: creditsDirection === "request" ? credits : 0,
+      expiresAt: expiresIso,
+    };
+    void withShortfallCheck(() => {
+      void trade.createProposal(body).then((sent) => {
+        // Con un errore del server (es. turno in corso) il form resta aperto, con quanto
+        // compilato e il messaggio sopra «Invia proposta», come sul web (QA 20-21/11).
+        if (sent) {
+          resetTradeForm();
+          setShowForm(false);
+        }
       });
+    });
   }
 
   useEffect(() => {
@@ -353,6 +412,14 @@ export function MarketScreen() {
         onSelect={(id) => navigation.navigate(id as keyof AppTabParamList)}
         testID="market-hub-tabs"
       />
+      {blockedNotice ? (
+        <UiStatePanel
+          state="empty"
+          title={closedTitle}
+          message={blockedNotice}
+          testID={roundInProgress ? "market-round-in-progress" : "market-not-full"}
+        />
+      ) : null}
       {loading ? (
         <UiStatePanel
           state="loading"
@@ -423,6 +490,9 @@ export function MarketScreen() {
               <View style={styles.statTile}>
                 <Text style={styles.heroLabel}>Da gestire</Text>
                 <Text style={styles.heroValue}>{pendingForMe}</Text>
+                {awaitingCreditsForMe > 0 ? (
+                  <Text style={styles.heroLabel}>{`+ ${awaitingCreditsForMe} in attesa di crediti`}</Text>
+                ) : null}
               </View>
             </View>
             {canManageMarket ? (
@@ -445,7 +515,8 @@ export function MarketScreen() {
             </View>
           </View>
           <Pressable
-            style={styles.bigButton}
+            style={[styles.bigButton, tradesLocked && styles.disabled]}
+            disabled={tradesLocked}
             onPress={() => setShowForm((value) => !value)}
             testID="market-trade-new-toggle"
           >
@@ -454,7 +525,7 @@ export function MarketScreen() {
         </View>
       ) : null}
 
-      {!loading && !loadError && activeLeagueId && showForm ? (
+      {!loading && !loadError && activeLeagueId && showForm && !tradesLocked ? (
         <MarketTradeCreateForm
           recipientOptions={recipientOptions}
           recipientTeamId={recipientTeamId}
@@ -492,12 +563,26 @@ export function MarketScreen() {
           ownedSlots={ownedSlots}
           canManageMarket={canManageMarket}
           athleteMeta={athleteMeta}
+          locked={tradesLocked}
         />
       ) : null}
 
       {SHOW_MARKET_HISTORY && activeLeagueId ? (
         <MarketHistorySection history={history} teams={teams} />
       ) : null}
+      <TradeShortfallConfirmSheet
+        visible={proposeConfirm !== null}
+        title={proposeCopy.title}
+        notices={proposeConfirm ? [proposeConfirm.notice] : []}
+        confirmLabel={proposeCopy.label}
+        onCancel={() => setProposeConfirm(null)}
+        onConfirm={() => {
+          const pendingSubmit = proposeConfirm?.submit;
+          setProposeConfirm(null);
+          pendingSubmit?.();
+        }}
+        testID="market-trade-propose-shortfall"
+      />
     </PageContainer>
   );
 }

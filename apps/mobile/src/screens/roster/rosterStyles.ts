@@ -2,6 +2,7 @@ import { DISPLAY_FONT } from "../../theme/fonts";
 import { lazyStyles } from "../../theme/lazyStyles";
 import { theme } from "@fantappero/ui/theme";
 import { StyleSheet } from "react-native";
+import { PENDING_BADGE_COLORS } from "./pendingBadge";
 
 const { colors, spacing, typography, radius } = theme;
 
@@ -163,6 +164,20 @@ export const rosterStyles = lazyStyles(() => StyleSheet.create({
     gap: spacing.xs,
     marginTop: spacing.xs,
     marginBottom: spacing.sm,
+  },
+  /** «Solo disponibili» e «Ordina per media» affiancate, a capo su schermi stretti. */
+  listoneToggles: {
+    flex: 1,
+    flexDirection: "row",
+    flexWrap: "wrap",
+    alignItems: "center",
+    columnGap: spacing.md,
+  },
+  listoneToggle: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.xs,
+    minHeight: 44,
   },
   freeBox: {
     width: 18,
@@ -376,10 +391,35 @@ export const rosterStyles = lazyStyles(() => StyleSheet.create({
     fontSize: typography.fontSize.xs,
     color: colors.foregroundMuted,
   },
+  // Badge come sul web: il solo testo ambra si leggeva a 3,3:1 nel tema chiaro (QA 19-20/11).
   playerPendingBadge: {
+    alignSelf: "flex-start",
+    marginTop: 2,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 1,
+    borderRadius: radius.pill,
+    overflow: "hidden",
+    backgroundColor: PENDING_BADGE_COLORS.background,
+    color: PENDING_BADGE_COLORS.text,
     fontSize: typography.fontSize.xs,
     fontWeight: typography.fontWeight.semibold,
-    color: colors.warning,
+  },
+  // Badge «In esubero» e il «?» delle Domande frequenti accanto (1.4): l'area di
+  // tocco di 44px non allunga la scheda (margini negativi), il cerchio resta di 22px.
+  playerPendingRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    alignSelf: "flex-start",
+    maxWidth: "100%",
+    marginVertical: -10,
+  },
+  playerPendingBadgeInRow: {
+    alignSelf: "center",
+    flexShrink: 1,
+    marginTop: 0,
+  },
+  playerPendingHelp: {
+    marginLeft: -4,
   },
   rowActionBadge: {
     width: 28,
@@ -459,6 +499,38 @@ export const rosterStyles = lazyStyles(() => StyleSheet.create({
     fontSize: typography.fontSize.sm,
     color: colors.danger,
     marginTop: spacing.sm,
+  },
+  // Quota ruolo: avviso in cima al listone e motivo sotto la riga. Testo nel colore principale
+  // (contrasto pieno in entrambi i temi), l'ambra solo sul bordo.
+  quotaNotice: {
+    marginBottom: spacing.sm,
+    paddingVertical: spacing.sm,
+    paddingHorizontal: spacing.md,
+    borderLeftWidth: 3,
+    borderLeftColor: colors.warning,
+    borderRadius: radius.md,
+    // Ambra al 12% sul fondo: il testo principale resta oltre 4,5:1.
+    backgroundColor: `${colors.warning}1F`,
+  },
+  quotaNoticeText: {
+    fontSize: typography.fontSize.sm,
+    color: colors.foreground,
+    fontWeight: typography.fontWeight.semibold,
+  },
+  quotaRowNotice: {
+    marginTop: -2,
+    marginBottom: spacing.xs,
+    paddingHorizontal: spacing.md,
+    fontSize: typography.fontSize.sm,
+    color: colors.foreground,
+  },
+  /** «Valore 58: hai solo 40 crediti» sotto la riga del listone (1.3). */
+  valueCapNotice: {
+    marginTop: 2,
+    marginBottom: spacing.xs,
+    paddingHorizontal: spacing.md,
+    fontSize: 12,
+    color: colors.warning,
   },
   heroCard: {
     gap: spacing.sm,
@@ -581,6 +653,8 @@ export const rosterStyles = lazyStyles(() => StyleSheet.create({
   moveSign: { width: 38, height: 38, borderRadius: 19, alignItems: "center", justifyContent: "center" },
   moveSignLabel: { fontSize: 22, fontFamily: DISPLAY_FONT },
   moveTitle: { color: colors.foreground, fontWeight: "600" },
+  // Candidato scelto per un nome ambiguo dell'import Excel.
+  candidateRowSelected: { borderColor: colors.brand, borderWidth: 2 },
   moveDate: { color: colors.foregroundMuted, fontSize: 12 },
   moveValue: { fontSize: 22, fontFamily: DISPLAY_FONT },
   blockTitle: { color: colors.foreground, fontSize: 24, lineHeight: 26, fontFamily: DISPLAY_FONT, textTransform: "uppercase", marginTop: spacing.sm, marginBottom: spacing.xs },
@@ -604,8 +678,6 @@ export const rosterStyles = lazyStyles(() => StyleSheet.create({
   heroAvatarLabel: { color: colors.onBrand, fontSize: 19, fontFamily: DISPLAY_FONT },
   heroSub: { color: colors.foregroundMuted, fontSize: 13 },
   heroActions: { flexDirection: "row", flexWrap: "wrap", gap: spacing.xs },
-  heroBar: { height: 6, borderRadius: 999, backgroundColor: colors.border, overflow: "hidden" },
-  heroBarFill: { height: 6, backgroundColor: colors.brand },
   heroFoot: { flexDirection: "row", justifyContent: "space-between" },
   heroFootLabel: { color: colors.foregroundMuted, fontSize: 12 },
   heroSlotsNeed: { color: colors.accent },

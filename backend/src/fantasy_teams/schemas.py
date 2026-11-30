@@ -4,14 +4,16 @@ from __future__ import annotations
 
 from pydantic import Field
 
+from app.text_validation import AthleteNameStr, NoNulStr, NoSurrogateStr
 from auth.schemas import ApiModel
+from market.valuation_schemas import AthleteCareerRowResponse, AthleteSeasonAverageResponse
 
 
 class FantasyRosterSlotResponse(ApiModel):
     id: str
     slot_index: int = Field(alias="slotIndex")
     athlete_id: str | None = Field(default=None, alias="athleteId")
-    athlete_name: str | None = Field(default=None, alias="athleteName")
+    athlete_name: AthleteNameStr | None = Field(default=None, alias="athleteName")
     photo_url: str | None = Field(default=None, alias="photoUrl")
     club_name: str | None = Field(default=None, alias="clubName")
     role: str | None = None
@@ -39,6 +41,14 @@ class RosterCompositionIssueResponse(ApiModel):
     message: str
 
 
+class RosterUnderQuotaRoleResponse(ApiModel):
+    """Un ruolo sotto la quota della lega: quanti calciatori ci sono e quanti ne prevede (1.5)."""
+
+    role: str
+    count: int
+    quota: int
+
+
 class RosterCompositionResponse(ApiModel):
     status: str
     filled_slots: int = Field(alias="filledSlots")
@@ -48,6 +58,12 @@ class RosterCompositionResponse(ApiModel):
     limits: RosterCompositionLimitsResponse
     counts: RosterCompositionCountsResponse
     issues: list[RosterCompositionIssueResponse] = Field(default_factory=list)
+    #: 1.5: ruoli sotto la quota della lega (es. 9 Centrocampisti su 11), anche a rosa alla
+    #: misura. Solo un avviso in Rosa: non cambia formazione, esubero né sostituti. Campo in più,
+    #: le app già installate lo ignorano.
+    under_quota_roles: list[RosterUnderQuotaRoleResponse] = Field(
+        default_factory=list, alias="underQuotaRoles"
+    )
 
 
 class FantasyTeamResponse(ApiModel):
@@ -83,15 +99,15 @@ class EnsureFantasyTeamsResponse(ApiModel):
 
 
 class AssignRosterSlotRequest(ApiModel):
-    athlete_id: str = Field(alias="athleteId", min_length=1)
-    purchase_credits: int = Field(alias="purchaseCredits", ge=0)
+    athlete_id: NoNulStr = Field(alias="athleteId", min_length=1)
+    purchase_credits: int = Field(alias="purchaseCredits", ge=0, le=2_147_483_647)
 
 
 class RosterOccupancyEntryResponse(ApiModel):
     athlete_id: str = Field(alias="athleteId")
     fantasy_team_id: str = Field(alias="fantasyTeamId")
     team_name: str = Field(alias="teamName")
-    athlete_name: str | None = Field(default=None, alias="athleteName")
+    athlete_name: AthleteNameStr | None = Field(default=None, alias="athleteName")
     slot_index: int = Field(alias="slotIndex")
     purchase_credits: int | None = Field(default=None, alias="purchaseCredits")
 
@@ -100,7 +116,7 @@ class TeamRosterPlayerResponse(ApiModel):
     """Giocatore in rosa di una squadra, per UI scambi (EP08-05)."""
 
     athlete_id: str = Field(alias="athleteId")
-    athlete_name: str = Field(alias="athleteName")
+    athlete_name: AthleteNameStr = Field(alias="athleteName")
     slot_index: int = Field(alias="slotIndex")
     purchase_credits: int | None = Field(default=None, alias="purchaseCredits")
     exceeds_role_quota: bool = Field(default=False, alias="exceedsRoleQuota")
@@ -134,8 +150,8 @@ class CreditLedgerListResponse(ApiModel):
 class AdminCreditMovementRequest(ApiModel):
     fantasy_team_id: str = Field(alias="fantasyTeamId", min_length=1)
     amount: int = Field(ge=-10_000_000, le=10_000_000)
-    transaction_id: str = Field(alias="transactionId", min_length=1, max_length=128)
-    note: str | None = Field(default=None, max_length=255)
+    transaction_id: NoNulStr = Field(alias="transactionId", min_length=1, max_length=128)
+    note: NoNulStr | None = Field(default=None, max_length=255)
 
 
 class RosterImportIssueResponse(ApiModel):
@@ -147,7 +163,11 @@ class RosterImportIssueResponse(ApiModel):
 class RosterImportAthleteCandidateResponse(ApiModel):
     athlete_id: str = Field(alias="athleteId")
     provider_id: int = Field(alias="providerId")
-    canonical_name: str = Field(alias="canonicalName")
+    canonical_name: AthleteNameStr = Field(alias="canonicalName")
+    # Per scegliere fra omonimi: ruolo nella lega (P/D/C/A), squadra e campionato.
+    role: str | None = None
+    club_name: str | None = Field(default=None, alias="clubName")
+    competition_name: str | None = Field(default=None, alias="competitionName")
 
 
 class RosterImportRowResponse(ApiModel):
@@ -160,7 +180,7 @@ class RosterImportRowResponse(ApiModel):
     fantasy_team_id: str | None = Field(default=None, alias="fantasyTeamId")
     fantasy_team_name: str | None = Field(default=None, alias="fantasyTeamName")
     athlete_id: str | None = Field(default=None, alias="athleteId")
-    athlete_name: str | None = Field(default=None, alias="athleteName")
+    athlete_name: AthleteNameStr | None = Field(default=None, alias="athleteName")
     slot_index: int | None = Field(default=None, alias="slotIndex")
     issues: list[RosterImportIssueResponse] = Field(default_factory=list)
     candidates: list[RosterImportAthleteCandidateResponse] = Field(default_factory=list)
@@ -173,7 +193,11 @@ class RosterImportPreviewResponse(ApiModel):
     original_filename: str | None = Field(default=None, alias="originalFilename")
     can_confirm: bool = Field(alias="canConfirm")
     row_count: int = Field(alias="rowCount")
+    # Righe con errori bloccanti: i nomi ambigui non ci sono, sono avvisi da risolvere.
     error_count: int = Field(alias="errorCount")
+    # Righe con un nome di più calciatori ancora senza scelta: bloccano la conferma
+    # finché non si sceglie il candidato (`resolutions`), ma non sono errori.
+    ambiguous_count: int = Field(default=0, alias="ambiguousCount")
     warning_count: int = Field(alias="warningCount")
     rows: list[RosterImportRowResponse] = Field(default_factory=list)
     confirmed_at: str | None = Field(default=None, alias="confirmedAt")
@@ -184,7 +208,7 @@ class RosterImportPreviewResponse(ApiModel):
 
 class RosterImportResolutionItem(ApiModel):
     row_number: int = Field(alias="rowNumber", ge=2)
-    athlete_id: str = Field(alias="athleteId", min_length=1)
+    athlete_id: NoNulStr = Field(alias="athleteId", min_length=1)
 
 
 class RosterImportConfirmRequest(ApiModel):
@@ -192,7 +216,9 @@ class RosterImportConfirmRequest(ApiModel):
 
 
 class RosterImportTextPreviewRequest(ApiModel):
-    csv_text: str = Field(alias="csvText", min_length=1, max_length=512_000)
+    # Il NUL nelle righe è già un errore di riga dell'anteprima; il surrogato
+    # isolato invece faceva fallire l'encode con un 500 (QA 18/11).
+    csv_text: NoSurrogateStr = Field(alias="csvText", min_length=1, max_length=512_000)
 
 
 class RosterImportConfirmResponse(ApiModel):
@@ -208,7 +234,7 @@ class RosterOwnershipIntervalResponse(ApiModel):
     id: str
     fantasy_team_id: str = Field(alias="fantasyTeamId")
     athlete_id: str = Field(alias="athleteId")
-    athlete_name: str | None = Field(default=None, alias="athleteName")
+    athlete_name: AthleteNameStr | None = Field(default=None, alias="athleteName")
     slot_index: int = Field(alias="slotIndex")
     purchase_credits: int = Field(alias="purchaseCredits")
     acquired_at: str = Field(alias="acquiredAt")
@@ -225,7 +251,7 @@ class RosterOwnershipHistoryResponse(ApiModel):
 class RosterAsOfSlotResponse(ApiModel):
     slot_index: int = Field(alias="slotIndex")
     athlete_id: str = Field(alias="athleteId")
-    athlete_name: str | None = Field(default=None, alias="athleteName")
+    athlete_name: AthleteNameStr | None = Field(default=None, alias="athleteName")
     purchase_credits: int = Field(alias="purchaseCredits")
     acquired_at: str = Field(alias="acquiredAt")
     role: str | None = None
@@ -239,7 +265,7 @@ class RosterAsOfResponse(ApiModel):
 
 
 class CreateRosterTurnSnapshotRequest(ApiModel):
-    round_number: int = Field(alias="roundNumber", ge=1)
+    round_number: int = Field(alias="roundNumber", ge=1, le=2_147_483_647)
 
 
 class RosterTurnSnapshotSummaryResponse(ApiModel):
@@ -256,7 +282,7 @@ class RosterTurnSnapshotEntryResponse(ApiModel):
     team_name: str = Field(alias="teamName")
     slot_index: int = Field(alias="slotIndex")
     athlete_id: str = Field(alias="athleteId")
-    athlete_name: str | None = Field(default=None, alias="athleteName")
+    athlete_name: AthleteNameStr | None = Field(default=None, alias="athleteName")
     purchase_credits: int = Field(alias="purchaseCredits")
     role: str | None = None
     #: Collocazione nella formazione di quel turno: "starter" | "bench" | "tribuna";
@@ -319,9 +345,9 @@ class AthleteCardResponse(ApiModel):
 
     athlete_id: str = Field(alias="athleteId")
     provider_id: int = Field(alias="providerId")
-    canonical_name: str = Field(alias="canonicalName")
-    first_name: str | None = Field(default=None, alias="firstName")
-    last_name: str | None = Field(default=None, alias="lastName")
+    canonical_name: AthleteNameStr = Field(alias="canonicalName")
+    first_name: AthleteNameStr | None = Field(default=None, alias="firstName")
+    last_name: AthleteNameStr | None = Field(default=None, alias="lastName")
     nationality: str | None = None
     birth_date: str | None = Field(default=None, alias="birthDate")
     age: int | None = None
@@ -339,3 +365,11 @@ class AthleteCardResponse(ApiModel):
     transfers: list[AthleteCardTransferResponse] = Field(default_factory=list)
     season_stats: AthleteCardSeasonStatsResponse | None = Field(default=None, alias="seasonStats")
     live: AthleteCardLiveResponse | None = None
+    #: Valore di mercato in crediti di questa lega (budget della lega, almeno 1); ``None`` se il
+    #: calciatore non è nel listone della stagione. Prezzo consigliato, non un minimo (1.3).
+    market_value: int | None = Field(default=None, alias="marketValue")
+    #: Media stagionale (in corso se ha almeno un voto, altrimenti la scorsa, es. «25/26»).
+    season_average: AthleteSeasonAverageResponse | None = Field(default=None, alias="seasonAverage")
+    #: Storico (1.3): le due stagioni passate e quella in corso, dalla più recente; una riga per
+    #: club + competizione. Porte inviolate solo dove note (portieri, stagione in corso).
+    career: list[AthleteCareerRowResponse] = Field(default_factory=list)

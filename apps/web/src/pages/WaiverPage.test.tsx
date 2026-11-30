@@ -25,6 +25,7 @@ vi.mock("../api/leagues", () => ({
   refreshLeagueListone: vi.fn(),
   fetchMyCredits: vi.fn(),
   fetchMyFantasyTeam: vi.fn(),
+  fetchRosterOccupancy: vi.fn().mockResolvedValue([]),
 }));
 
 vi.mock("../api/market", () => ({
@@ -82,6 +83,12 @@ describe("WaiverPage — layout demo (EP08-03)", () => {
     const html = renderRoute("/svincoli?persona=member&stato=success");
     expect(html).not.toContain('data-testid="wireframe-region-waiver-admin"');
     expect(html).toContain('data-testid="wireframe-region-waiver-bid"');
+  });
+
+  it("il link delle notifiche «/svincolati» apre la stessa pagina (QA 19-20/11)", () => {
+    const html = renderRoute("/svincolati?persona=member&stato=success");
+    expect(html).toContain('data-testid="wireframe-region-waiver-bid"');
+    expect(html).not.toContain('data-testid="wireframe-region-auction-bid"');
   });
 
   it("permessi insufficienti mostra lo stato forbidden", () => {

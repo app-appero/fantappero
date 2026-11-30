@@ -33,16 +33,29 @@ export function notificationKind(item: Pick<NotificationItem, "title" | "categor
   if (title.startsWith("infortunio") || title.includes("infortunato")) return { group: "giocatori", glyph: "🩹" };
   if (title.includes("squalific")) return { group: "giocatori", glyph: "⛔" };
   if (title.startsWith("esce ")) return { group: "giocatori", glyph: "🔁" };
+  // «Formazioni ufficiali: Inter–Genoa» (release 1.5): riguarda i calciatori della rosa, non un turno.
+  if (title.startsWith("formazioni ufficiali")) return { group: "giocatori", glyph: "📋" };
   if (title.includes("scambio") || title.includes("controproposta")) {
     return { group: "scambi", glyph: title.includes("proposta") || title.includes("propone") ? "⇄" : "✓" };
   }
   if (title.includes("sorpassato")) return { group: "asta", glyph: "🔨" };
-  if (title.includes("busta") || title.includes("lotto") || title.includes("asta") || title.includes("rosa al completo")) {
+  // Esiti del mercato svincolati (offerte a buste chiuse come l'asta).
+  if (title.includes("svincolat")) return { group: "asta", glyph: "🔨" };
+  // «Spareggio aperto» e «Spareggio annullato» vengono dalle buste dell'asta (QA 22→23/11).
+  if (
+    title.includes("busta") ||
+    title.includes("lotto") ||
+    title.includes("asta") ||
+    title.includes("rosa al completo") ||
+    title.includes("spareggio")
+  ) {
     return { group: "asta", glyph: "🔨" };
   }
   if (title.includes("formazione")) return { group: "formazione", glyph: "⏰" };
   if (title.includes("omologat")) return { group: "turni", glyph: "🏁" };
   if (title.includes("invito")) return { group: "sistema", glyph: "✉" };
+  // Nuova versione dell'app annunciata dall'operatore (release 1.4).
+  if (title.startsWith("è disponibile") && title.includes("dell'app")) return { group: "sistema", glyph: "📲" };
   if (item.category === "risultati") return { group: "turni", glyph: "🏁" };
   if (item.category === "mercato") return { group: "scambi", glyph: "⇄" };
   if (item.category === "formazione") return { group: "formazione", glyph: "⏰" };

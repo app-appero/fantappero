@@ -8,6 +8,7 @@ from uuid import UUID
 
 from pydantic import Field
 
+from app.text_validation import AthleteNameStr
 from auth.schemas import ApiModel
 
 FantasyModuleLiteral = Literal[
@@ -36,7 +37,7 @@ class ModuleCountsResponse(ApiModel):
 
 class LineupRosterPlayerResponse(ApiModel):
     athlete_id: str = Field(alias="athleteId")
-    athlete_name: str = Field(alias="athleteName")
+    athlete_name: AthleteNameStr = Field(alias="athleteName")
     role: str | None = None
     slot_index: int = Field(alias="slotIndex")
     locked: bool = False
@@ -66,6 +67,9 @@ class LineupRosterPlayerResponse(ApiModel):
         default=None,
         alias="probableAbsence",
     )
+    # 1.5: assenza «in dubbio» (Doubtful, Questionable, Day to day…): può giocare ed è
+    # selezionabile. Campo nuovo e opzionale: ``probableHint`` resta "unavailable" per l'app 1.4.
+    probable_doubt: bool = Field(default=False, alias="probableDoubt")
     selection_blocked: bool = Field(default=False, alias="selectionBlocked")
     # EP08-10: scambio accettato col ruolo già al completo — resta in rosa ma
     # non è schierabile finché l'allenatore non libera uno slot per quel ruolo.
@@ -74,7 +78,7 @@ class LineupRosterPlayerResponse(ApiModel):
 
 class LineupPlayerResponse(ApiModel):
     athlete_id: str = Field(alias="athleteId")
-    athlete_name: str = Field(alias="athleteName")
+    athlete_name: AthleteNameStr = Field(alias="athleteName")
     role: str
     slot_kind: str = Field(alias="slotKind")
     sort_order: int = Field(alias="sortOrder")
@@ -185,16 +189,21 @@ class LineupLockCountdownResponse(ApiModel):
     server_now: datetime = Field(alias="serverNow")
 
 
+# Una rosa ha al più 35 calciatori: liste più lunghe sono richieste anomale, da respingere
+# prima di prendere qualunque blocco sul database.
+MAX_LINEUP_IDS = 40
+
+
 class SaveLineupRequest(ApiModel):
     module: FantasyModuleLiteral
-    starter_athlete_ids: list[UUID] = Field(alias="starterAthleteIds")
-    bench_athlete_ids: list[UUID] = Field(alias="benchAthleteIds")
+    starter_athlete_ids: list[UUID] = Field(alias="starterAthleteIds", max_length=MAX_LINEUP_IDS)
+    bench_athlete_ids: list[UUID] = Field(alias="benchAthleteIds", max_length=MAX_LINEUP_IDS)
 
 
 class SaveLineupDraftRequest(ApiModel):
     module: FantasyModuleLiteral
-    starter_athlete_ids: list[str] = Field(alias="starterAthleteIds")
-    bench_athlete_ids: list[str] = Field(alias="benchAthleteIds")
+    starter_athlete_ids: list[str] = Field(alias="starterAthleteIds", max_length=MAX_LINEUP_IDS)
+    bench_athlete_ids: list[str] = Field(alias="benchAthleteIds", max_length=MAX_LINEUP_IDS)
 
 
 class ApplyBestLineupRequest(ApiModel):

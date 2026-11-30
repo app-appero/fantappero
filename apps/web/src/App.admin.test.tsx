@@ -1,4 +1,4 @@
-import type { SessionUser } from "@fantappero/contracts";
+import type { LeagueSummary, SessionUser } from "@fantappero/contracts";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -41,6 +41,11 @@ vi.mock("./api/admin", () => ({
     fetchAdminListoneRefreshProgressMock(...args),
   fetchActiveAdminListoneRefresh: (...args: unknown[]) =>
     fetchActiveAdminListoneRefreshMock(...args),
+  restoreAdminListoneRoles: vi.fn(),
+  fetchActiveAdminSeasonHistory: vi.fn().mockResolvedValue(null),
+  fetchAdminSeasonHistoryProgress: vi.fn(),
+  importAdminSeasonHistory: vi.fn(),
+  refreshAdminMarketValues: vi.fn(),
   promoteOperator: vi.fn(),
   revokeOperator: vi.fn(),
   impersonateUser: vi.fn(),
@@ -53,6 +58,16 @@ vi.mock("./api/admin", () => ({
   addBlocked: vi.fn(),
   removeBlocked: vi.fn(),
   deleteUser: vi.fn(),
+  fetchAppVersionConfig: vi.fn().mockResolvedValue({ android: null }),
+  saveAppVersionConfig: vi.fn(),
+  fetchAppVersionUsers: vi.fn().mockResolvedValue({
+    generatedAt: "2026-11-23T11:00:00Z",
+    announced: null,
+    totalUsers: 2,
+    appUsers: 1,
+    upToDateUsers: 0,
+    groups: [],
+  }),
 }));
 
 import { ToastProvider } from "@fantappero/ui";
@@ -86,9 +101,10 @@ async function flushAsync(rounds = 6): Promise<void> {
 async function renderAppAt(
   path: string,
   user: SessionUser,
+  leagues: LeagueSummary[] = [],
 ): Promise<{ html: string; unmount: () => void }> {
   fetchMeMock.mockResolvedValue(user);
-  fetchMyLeaguesMock.mockResolvedValue([]);
+  fetchMyLeaguesMock.mockResolvedValue(leagues);
   saveStoredSession({ accessToken: "access-token", refreshToken: "refresh-token", user });
 
   const container = document.createElement("div");
@@ -172,6 +188,25 @@ describe("Admin panel identity gate (EP11-04a)", () => {
     listoneResult.unmount();
   });
 
+  it("«Aggiorna listone» solo per l'operatore: l'amministratore di lega non lo vede (Rosario 22/11)", async () => {
+    // Il listone vale per tutte le leghe della stagione: amministrare una lega non basta.
+    const leagueAdmin = await renderAppAt("/admin/listone", MEMBER, [
+      { id: "league-1", name: "Lega Test", role: "league_admin", state: "active", marketOpen: true },
+    ]);
+    expect(fetchMyLeaguesMock).toHaveBeenCalled();
+    expect(leagueAdmin.html).toContain('data-testid="route-forbidden"');
+    expect(leagueAdmin.html).not.toContain('data-testid="admin-listone-refresh"');
+    expect(leagueAdmin.html).not.toContain("Aggiorna listone");
+    expect(startAdminListoneRefreshMock).not.toHaveBeenCalled();
+    leagueAdmin.unmount();
+
+    fetchAdminListoneMock.mockResolvedValue([]);
+    const operator = await renderAppAt("/admin/listone", OPERATOR);
+    expect(operator.html).toContain('data-testid="admin-listone-refresh"');
+    expect(operator.html).toContain("Aggiorna listone dal provider");
+    operator.unmount();
+  });
+
   it("allows an operator session into /admin with real overview data", async () => {
     fetchAdminOverviewMock.mockResolvedValue({
       operatorId: OPERATOR.id,
@@ -186,7 +221,27 @@ describe("Admin panel identity gate (EP11-04a)", () => {
     expect(html).toContain('data-surface="admin"');
     expect(html).toContain('data-testid="admin-dashboard-success"');
     expect(html).not.toContain('data-testid="route-forbidden"');
+    // Riepilogo 1.4: niente schede che ripetono il menù né modulo della versione dell'app.
+    expect(html).not.toContain('data-testid="admin-appversion"');
+    expect(html).toContain('data-testid="admin-watch-unavailable"');
+    expect(html).toContain(">Riepilogo<");
+    expect(html).toContain(">Versione app<");
     unmount();
+  });
+
+  it("«Versione app» è una pagina a sé, solo per l'operatore (Riepilogo 1.4)", async () => {
+    const member = await renderAppAt("/admin/versione-app", MEMBER);
+    expect(member.html).toContain('data-testid="route-forbidden"');
+    expect(member.html).not.toContain('data-testid="admin-appversion"');
+    member.unmount();
+
+    const operator = await renderAppAt("/admin/versione-app", OPERATOR);
+    expect(operator.html).toContain('data-testid="admin-appversion-page"');
+    expect(operator.html).toContain('data-testid="admin-appversion"');
+    expect(operator.html).toContain("Nessuna versione impostata");
+    // Release 1.4: sotto il modulo, chi ha quale versione.
+    expect(operator.html).toContain('data-testid="admin-appversion-users"');
+    operator.unmount();
   });
 
   it("smoke: operator reaches /admin/utenti with real user data", async () => {
@@ -232,6 +287,57 @@ describe("Admin panel identity gate (EP11-04a)", () => {
     const { html, unmount } = await renderAppAt("/admin/leghe", OPERATOR);
     expect(html).toContain('data-testid="admin-leagues-list"');
     expect(html).toContain("Lega Globale");
+    // Lo stato si legge in italiano, non come codice dell'API.
+    // La classe col codice dello stato serve solo al colore del bollino (design 1.3).
+    expect(html).toContain(
+      '<span class="fa-admin-leagues__state fa-admin-leagues__state--active">Attiva</span>',
+    );
+    expect(html).not.toContain(">active<");
+    unmount();
+  });
+
+  it("/admin/leghe sfoglia tutte le pagine dell'API, non solo le prime 20 leghe", async () => {
+    const leaguesPage = (page: number) => ({
+      items: Array.from({ length: page < 5 ? 20 : 5 }, (_, index) => ({
+        id: `league-${page}-${index}`,
+        name: `Lega ${(page - 1) * 20 + index + 1}`,
+        state: "configuring",
+        ownerDisplayName: "Proprietario",
+        createdAt: "2026-01-01T00:00:00Z",
+      })),
+      page,
+      pageSize: 20,
+      total: 85,
+      totalPages: 5,
+    });
+    fetchAdminLeaguesMock.mockImplementation((_token: string, options: { page?: number }) =>
+      Promise.resolve(leaguesPage(options.page ?? 1)),
+    );
+
+    const { html, unmount } = await renderAppAt("/admin/leghe", OPERATOR);
+    expect(html).toContain('data-testid="admin-leagues-pager"');
+    expect(html).toContain("Pagina 1 di 5 · 85 leghe");
+    expect(fetchAdminLeaguesMock).toHaveBeenLastCalledWith("access-token", {
+      query: undefined,
+      page: 1,
+    });
+
+    const prev = document.querySelector<HTMLButtonElement>('[data-testid="admin-leagues-prev-page"]');
+    expect(prev?.disabled).toBe(true);
+    await act(async () => {
+      document.querySelector<HTMLButtonElement>('[data-testid="admin-leagues-next-page"]')?.click();
+    });
+    await flushAsync();
+    expect(fetchAdminLeaguesMock).toHaveBeenLastCalledWith("access-token", {
+      query: undefined,
+      page: 2,
+    });
+    const list = document.querySelector('[data-testid="admin-leagues-list"]');
+    expect(list?.textContent).toContain("Lega 21");
+    expect(list?.textContent).not.toContain("Lega 20");
+    expect(document.querySelector('[data-testid="admin-leagues-pager"]')?.textContent).toContain(
+      "Pagina 2 di 5",
+    );
     unmount();
   });
 

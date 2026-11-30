@@ -586,7 +586,7 @@ def test_market_notifications_carry_league_name_and_link() -> None:
         },
     )
     assert content.body.startswith("«Lega Amici» ·")
-    assert content.deep_link == "/mercato?lega=abc-123"
+    assert content.deep_link == "/asta?lega=abc-123"
     scambio = render_notification(
         "mercato.scambio",
         2,
@@ -685,6 +685,68 @@ def test_cancel_and_expiry_notify_the_other_coach(
     assert any("è scaduta" in title for title in titles_b)
     assert any("è scaduta" in title for title in titles_a)
     assert db_session.get(TradeProposal, UUID(expiring_id)).status.value == "expired"
+
+
+def test_job_closes_and_notifies_proposals_whose_players_left_the_roster(
+    client: TestClient, db_session: Session, competition_ids: list[str]
+) -> None:
+    """Proposta senza scadenza: il calciatore offerto viene svincolato, il job la chiude."""
+    import random
+
+    from market.trade_service import TradeService
+
+    admin_token, _ = _register_and_login(client, "stale17.admin@example.com")
+    a_token, a_id = _register_and_login(client, "stale17.a@example.com")
+    b_token, b_id = _register_and_login(client, "stale17.b@example.com")
+    league_id = _create_league(client, admin_token, competition_ids, "Lega Decadute")
+    _add_member(db_session, league_id, a_id)
+    _add_member(db_session, league_id, b_id)
+    offered = _seed_athlete(db_session, random.randint(100_000_000, 2_000_000_000), "Decade")
+    team_a = client.get(f"/leagues/{league_id}/rosa", headers=_hdr(a_token)).json()["id"]
+    team_b = client.get(f"/leagues/{league_id}/rosa", headers=_hdr(b_token)).json()["id"]
+    _assign_priced(client, league_id, admin_token, team_a, 0, offered, 1)
+    created = client.post(
+        f"/leagues/{league_id}/mercato/scambi/proposte",
+        headers=_hdr(a_token),
+        json={
+            "recipientTeamId": team_b,
+            "offeredAthleteIds": [str(offered.id)],
+            "requestedCredits": 1,
+        },
+    )
+    assert created.status_code == 201, created.json()
+    proposal_id = UUID(created.json()["id"])
+    released = client.delete(
+        f"/leagues/{league_id}/amministrazione/squadre/{team_a}/slot/0", headers=_hdr(admin_token)
+    )
+    assert released.status_code in (200, 204), released.text
+
+    assert TradeService(db_session).expire_overdue_proposals() >= 1
+    db_session.expire_all()
+    assert db_session.get(TradeProposal, proposal_id).status.value == "expired"
+    titles_b = [
+        row.title
+        for row in db_session.scalars(
+            select(Notification).where(Notification.user_id == b_id)
+        ).all()
+    ]
+    assert any("non è più valida" in title for title in titles_b)
+    assert not any("è scaduta" in title for title in titles_b)
+    listed = client.get(f"/leagues/{league_id}/mercato/scambi/proposte", headers=_hdr(b_token))
+    assert listed.status_code == 200, listed.text
+    rows = listed.json()["proposals"]
+    row = next(item for item in rows if item["id"] == str(proposal_id))
+    assert row["status"] == "expired" and row["noLongerValid"] is True
+    # Una seconda passata non ri-notifica.
+    TradeService(db_session).expire_overdue_proposals()
+    db_session.expire_all()
+    again = [
+        row.title
+        for row in db_session.scalars(
+            select(Notification).where(Notification.user_id == b_id)
+        ).all()
+    ]
+    assert len(again) == len(titles_b)
 
 
 def test_small_validation_fixes() -> None:
@@ -1325,9 +1387,9 @@ def test_league_event_notifications_reach_the_right_people(
         member_user_id=member_id,
     )
     notify_league_activated(db_session, league=league)
-    # Turno lontano (oltre 10 giorni): niente avviso; turno vicino: avviso a tutti.
-    far = datetime.now(UTC) + timedelta(days=60)
-    soon = datetime.now(UTC) + timedelta(days=3)
+    # "Turno aperto" arriva un giorno prima del blocco: a 3 giorni niente, a 20 ore sì.
+    far = datetime.now(UTC) + timedelta(days=3)
+    soon = datetime.now(UTC) + timedelta(hours=20)
     notify_turn_opened(db_session, league_id=league.id, round_id=uuid4(), number=9, cutoff_at=far)
     notify_turn_opened(db_session, league_id=league.id, round_id=uuid4(), number=10, cutoff_at=soon)
     db_session.commit()
@@ -1346,3 +1408,264 @@ def test_league_event_notifications_reach_the_right_people(
         assert "La lega è partita" in titles(user_id)
         assert "Turno 10 aperto" in titles(user_id)
         assert "Turno 9 aperto" not in titles(user_id)
+
+
+def test_roster_release_refund_follows_league_percent_for_coaches_only(
+    client: TestClient, db_session: Session, competition_ids: list[str]
+) -> None:
+    admin_token, _ = _register_and_login(client, "refund.admin@example.com")
+    member_token, member_id = _register_and_login(client, "refund.member@example.com")
+    league_id = _create_league(client, admin_token, competition_ids, "Lega Rimborso Percentuale")
+    _add_member(db_session, league_id, member_id)
+    first = _seed_athlete(db_session, 9871, "Rimborso Uno")
+    second = _seed_athlete(db_session, 9872, "Rimborso Due")
+    third = _seed_athlete(db_session, 9873, "Rimborso Tre")
+    team_id = client.get(f"/leagues/{league_id}/rosa", headers=_hdr(member_token)).json()["id"]
+
+    def balance() -> int:
+        return client.get(f"/leagues/{league_id}/crediti", headers=_hdr(member_token)).json()[
+            "balance"
+        ]
+
+    def set_percent(value: int) -> None:
+        rules = client.get(f"/leagues/{league_id}/amministrazione", headers=_hdr(admin_token))
+        assert rules.status_code == 200
+        body = rules.json()["rules"]
+        body["voluntaryReleaseRefundPercent"] = value
+        saved = client.put(
+            f"/leagues/{league_id}/amministrazione/regolamento",
+            headers=_hdr(admin_token),
+            json=body,
+        )
+        assert saved.status_code == 200, saved.json()
+
+    set_percent(50)
+    start = balance()
+    # L'allenatore acquista a 25 e poi svincola dalla propria rosa: torna il 50%, per difetto.
+    put = client.put(
+        f"/leagues/{league_id}/amministrazione/squadre/{team_id}/slot/0",
+        headers=_hdr(member_token),
+        json={"athleteId": str(first.id), "purchaseCredits": 25},
+    )
+    assert put.status_code == 200, put.json()
+    assert balance() == start - 25
+    released = client.delete(
+        f"/leagues/{league_id}/amministrazione/squadre/{team_id}/slot/0",
+        headers=_hdr(member_token),
+    )
+    assert released.status_code == 200, released.json()
+    assert balance() == start - 25 + 12  # floor(25 * 50 / 100)
+
+    # Sostituire uno slot occupato rimborsa il vecchio calciatore con la stessa regola.
+    set_percent(40)
+    before = balance()
+    assert (
+        client.put(
+            f"/leagues/{league_id}/amministrazione/squadre/{team_id}/slot/1",
+            headers=_hdr(member_token),
+            json={"athleteId": str(second.id), "purchaseCredits": 10},
+        ).status_code
+        == 200
+    )
+    assert (
+        client.put(
+            f"/leagues/{league_id}/amministrazione/squadre/{team_id}/slot/1",
+            headers=_hdr(member_token),
+            json={"athleteId": str(third.id), "purchaseCredits": 10},
+        ).status_code
+        == 200
+    )
+    assert balance() == before - 10 + 4 - 10  # acquisto, rimborso 40% di 10, nuovo acquisto
+
+    # L'amministratore che corregge la rosa restituisce l'intero prezzo.
+    before_admin = balance()
+    assert (
+        client.delete(
+            f"/leagues/{league_id}/amministrazione/squadre/{team_id}/slot/1",
+            headers=_hdr(admin_token),
+        ).status_code
+        == 200
+    )
+    assert balance() == before_admin + 10
+
+
+def test_trade_with_credits_only_is_rejected(
+    client: TestClient, db_session: Session, competition_ids: list[str]
+) -> None:
+    admin_token, _ = _register_and_login(client, "credonly.admin@example.com")
+    a_token, a_id = _register_and_login(client, "credonly.a@example.com")
+    b_token, b_id = _register_and_login(client, "credonly.b@example.com")
+    league_id = _create_league(client, admin_token, competition_ids, "Lega Scambi Solo Crediti")
+    _add_member(db_session, league_id, a_id)
+    _add_member(db_session, league_id, b_id)
+    player = _seed_athlete(db_session, 9881, "Scambio Con Giocatore")
+    team_a = client.get(f"/leagues/{league_id}/rosa", headers=_hdr(a_token)).json()["id"]
+    team_b = client.get(f"/leagues/{league_id}/rosa", headers=_hdr(b_token)).json()["id"]
+    _assign_priced(client, league_id, admin_token, team_a, 0, player, 5)
+
+    url = f"/leagues/{league_id}/mercato/scambi/proposte"
+    only_credits = client.post(
+        url,
+        headers=_hdr(a_token),
+        json={
+            "recipientTeamId": team_b,
+            "offeredAthleteIds": [],
+            "requestedAthleteIds": [],
+            "offeredCredits": 3,
+            "requestedCredits": 2,
+            "expiresAt": _future_iso(),
+        },
+    )
+    assert only_credits.status_code == 400, only_credits.json()
+    assert only_credits.json()["code"] == "trade_credits_only"
+
+    with_player = client.post(
+        url,
+        headers=_hdr(a_token),
+        json={
+            "recipientTeamId": team_b,
+            "offeredAthleteIds": [str(player.id)],
+            "requestedAthleteIds": [],
+            "offeredCredits": 0,
+            "requestedCredits": 2,
+            "expiresAt": _future_iso(),
+        },
+    )
+    assert with_player.status_code == 201, with_player.json()
+
+
+def test_nan_json_and_nul_bytes_are_validation_errors_not_500(
+    client: TestClient, db_session: Session, competition_ids: list[str]
+) -> None:
+    nan = client.post(
+        "/auth/login",
+        content='{"email": NaN, "password": "x"}',
+        headers={"Content-Type": "application/json"},
+    )
+    assert nan.status_code == 422
+    assert nan.json()["code"] == "validation_error"
+    huge = client.post(
+        "/auth/login",
+        content='{"email": 1e400, "password": "x"}',
+        headers={"Content-Type": "application/json"},
+    )
+    assert huge.status_code == 422
+
+    admin_token, _ = _register_and_login(client, "nul.admin@example.com")
+    league_id = _create_league(client, admin_token, competition_ids, "Lega Byte Nul")
+    team_id = client.get(f"/leagues/{league_id}/rosa", headers=_hdr(admin_token)).json()["id"]
+    for field in ("transactionId", "note"):
+        body = {"fantasyTeamId": team_id, "amount": 1, "transactionId": "ok-1", "note": "x"}
+        body[field] = "a\x00b"
+        response = client.post(
+            f"/leagues/{league_id}/amministrazione/crediti/movimenti",
+            headers=_hdr(admin_token),
+            json=body,
+        )
+        assert response.status_code == 422, (field, response.text)
+    bad_league = client.post(
+        "/leagues",
+        headers=_hdr(admin_token),
+        json={"name": "Lega\x00Nome", "seasonYear": 2026, "competitionIds": competition_ids},
+    )
+    assert bad_league.status_code == 422
+    bad_register = client.post(
+        "/auth/register",
+        json={"email": "nul.reg@example.com", "password": "Password123!", "displayName": "A\x00B"},
+    )
+    assert bad_register.status_code == 422
+
+
+def test_stale_proposed_trade_reads_as_expired_and_frees_the_limit(
+    client: TestClient, db_session: Session, competition_ids: list[str]
+) -> None:
+    admin_token, _ = _register_and_login(client, "stale.admin@example.com")
+    a_token, a_id = _register_and_login(client, "stale.a@example.com")
+    b_token, b_id = _register_and_login(client, "stale.b@example.com")
+    league_id = _create_league(client, admin_token, competition_ids, "Lega Proposte Obsolete")
+    _add_member(db_session, league_id, a_id)
+    _add_member(db_session, league_id, b_id)
+    mine = _seed_athlete(db_session, 9891, "Obsoleto Mio")
+    theirs = _seed_athlete(db_session, 9892, "Obsoleto Loro")
+    team_a = client.get(f"/leagues/{league_id}/rosa", headers=_hdr(a_token)).json()["id"]
+    team_b = client.get(f"/leagues/{league_id}/rosa", headers=_hdr(b_token)).json()["id"]
+    _assign_priced(client, league_id, admin_token, team_a, 0, mine, 3)
+    _assign_priced(client, league_id, admin_token, team_b, 0, theirs, 3)
+
+    created = client.post(
+        f"/leagues/{league_id}/mercato/scambi/proposte",
+        headers=_hdr(a_token),
+        json={
+            "recipientTeamId": team_b,
+            "offeredAthleteIds": [str(mine.id)],
+            "requestedAthleteIds": [str(theirs.id)],
+            "expiresAt": _future_iso(),
+        },
+    )
+    assert created.status_code == 201, created.json()
+    proposal_id = created.json()["id"]
+    assert created.json()["status"] == "proposed"
+
+    # Il calciatore richiesto lascia la rosa: la proposta non è più eseguibile.
+    released = client.delete(
+        f"/leagues/{league_id}/amministrazione/squadre/{team_b}/slot/0",
+        headers=_hdr(admin_token),
+    )
+    assert released.status_code == 200
+    detail = client.get(
+        f"/leagues/{league_id}/mercato/scambi/proposte/{proposal_id}", headers=_hdr(b_token)
+    )
+    assert detail.status_code == 200
+    assert detail.json()["status"] == "expired"
+
+
+def test_long_display_name_nan_threshold_and_nickname_release(
+    client: TestClient, db_session: Session, competition_ids: list[str]
+) -> None:
+    too_long = client.post(
+        "/auth/register",
+        json={
+            "email": "longname@example.com",
+            "password": "Password123!",
+            "displayName": "N" * 81,
+        },
+    )
+    assert too_long.status_code == 422
+
+    admin_token, _ = _register_and_login(client, "nan.admin@example.com")
+    league_id = _create_league(client, admin_token, competition_ids, "Lega Soglia NaN")
+    rules = client.get(f"/leagues/{league_id}/amministrazione", headers=_hdr(admin_token))
+    body = rules.json()["rules"]
+    nan_put = client.put(
+        f"/leagues/{league_id}/amministrazione/regolamento",
+        headers={**_hdr(admin_token), "Content-Type": "application/json"},
+        content=json_with_nan(body),
+    )
+    assert nan_put.status_code == 422, nan_put.text
+
+
+def json_with_nan(body: dict) -> str:
+    import json
+
+    payload = json.dumps({**body, "turnCoverageThreshold": 0.5})
+    return payload.replace('"turnCoverageThreshold": 0.5', '"turnCoverageThreshold": NaN')
+
+
+def test_nickname_is_free_again_after_account_deletion(client: TestClient) -> None:
+    first_token, _ = _register_and_login(client, "nick.first@example.com")
+    second_token, _ = _register_and_login(client, "nick.second@example.com")
+    nick = f"Nick{uuid4().hex[:8]}"
+    assert (
+        client.patch("/profile/me", headers=_hdr(first_token), json={"nickname": nick}).status_code
+        == 200
+    )
+    taken = client.patch("/profile/me", headers=_hdr(second_token), json={"nickname": nick})
+    assert taken.status_code == 400
+    deleted = client.post(
+        "/profile/me/delete",
+        headers=_hdr(first_token),
+        json={"confirmPhrase": "ELIMINA", "password": "Password123!"},
+    )
+    assert deleted.status_code == 200
+    free = client.patch("/profile/me", headers=_hdr(second_token), json={"nickname": nick})
+    assert free.status_code == 200, free.text

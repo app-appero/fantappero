@@ -1,10 +1,11 @@
-import type { PaginatedAdminLeagues } from "@fantappero/contracts";
-import { Breadcrumb, Input, PageContainer, UiStatePanel } from "@fantappero/ui";
+import type { LeagueState, PaginatedAdminLeagues } from "@fantappero/contracts";
+import { Breadcrumb, Button, Input, PageContainer, UiStatePanel } from "@fantappero/ui";
 import { useCallback, useEffect, useState } from "react";
-import { fetchAdminLeagues } from "../api/admin";
+import { deleteAdminLeague, fetchAdminLeagues } from "../api/admin";
 import { ApiError } from "../api/client";
 import { getApiErrorMessage } from "../auth/AuthContext";
 import { loadStoredSession } from "../auth/sessionStorage";
+import { leagueStateLabel } from "../leagues/leagueLabels";
 
 export function AdminLeaguesPage() {
   const [query, setQuery] = useState("");
@@ -50,6 +51,33 @@ export function AdminLeaguesPage() {
     }
   }, [debouncedQuery, page]);
 
+  const [pendingDelete, setPendingDelete] = useState<{ id: string; name: string } | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [actionMessage, setActionMessage] = useState<string | null>(null);
+
+  const confirmDelete = useCallback(async () => {
+    if (!pendingDelete) {
+      return;
+    }
+    const session = loadStoredSession();
+    if (!session?.accessToken) {
+      setActionMessage("Sessione non disponibile. Accedi di nuovo.");
+      return;
+    }
+    setDeleting(true);
+    setActionMessage(null);
+    try {
+      await deleteAdminLeague(session.accessToken, pendingDelete.id);
+      setActionMessage(`Lega "${pendingDelete.name}" eliminata. Gli allenatori sono stati avvisati.`);
+      setPendingDelete(null);
+      await load();
+    } catch (deleteError) {
+      setActionMessage(getApiErrorMessage(deleteError, "Impossibile eliminare la lega."));
+    } finally {
+      setDeleting(false);
+    }
+  }, [pendingDelete, load]);
+
   useEffect(() => {
     void load();
   }, [load]);
@@ -67,6 +95,26 @@ export function AdminLeaguesPage() {
         value={query}
         onChange={(event) => setQuery(event.target.value)}
       />
+
+      {actionMessage ? (
+        <p role="status" data-testid="admin-leagues-action-message">
+          {actionMessage}
+        </p>
+      ) : null}
+      {pendingDelete ? (
+        <div role="alertdialog" aria-label="Conferma eliminazione lega" data-testid="admin-leagues-confirm">
+          <p>
+            Eliminare definitivamente la lega &quot;{pendingDelete.name}&quot;? Gli allenatori
+            riceveranno una notifica. L&apos;azione non è reversibile.
+          </p>
+          <Button variant="danger" size="sm" disabled={deleting} onClick={() => void confirmDelete()}>
+            {deleting ? "Eliminazione…" : "Conferma eliminazione"}
+          </Button>{" "}
+          <Button variant="secondary" size="sm" disabled={deleting} onClick={() => setPendingDelete(null)}>
+            Annulla
+          </Button>
+        </div>
+      ) : null}
 
       {loading ? (
         <UiStatePanel
@@ -97,11 +145,49 @@ export function AdminLeaguesPage() {
           {result.items.map((league) => (
             <li key={league.id} className="fa-admin-leagues__item">
               <strong className="fa-admin-leagues__name">{league.name}</strong>
-              <span className="fa-admin-leagues__state">{league.state}</span>
+              <span className={`fa-admin-leagues__state fa-admin-leagues__state--${league.state}`}>
+                {leagueStateLabel(league.state as LeagueState)}
+              </span>
               <span className="fa-admin-leagues__owner">Admin: {league.ownerDisplayName ?? "—"}</span>
+              <Button
+                variant="danger"
+                size="sm"
+                onClick={() => {
+                  setActionMessage(null);
+                  setPendingDelete({ id: league.id, name: league.name });
+                }}
+              >
+                Elimina
+              </Button>
             </li>
           ))}
         </ul>
+      ) : null}
+      {/* L'API restituisce 20 leghe per pagina: senza pager si vedevano solo le prime. */}
+      {!loading && !error && result && result.totalPages > 1 ? (
+        <div className="fa-feedback-admin__pager" data-testid="admin-leagues-pager">
+          <Button
+            type="button"
+            variant="secondary"
+            disabled={page <= 1}
+            onClick={() => setPage((value) => Math.max(1, value - 1))}
+            data-testid="admin-leagues-prev-page"
+          >
+            Precedente
+          </Button>
+          <span>
+            Pagina {result.page} di {result.totalPages} · {result.total} leghe
+          </span>
+          <Button
+            type="button"
+            variant="secondary"
+            disabled={page >= result.totalPages}
+            onClick={() => setPage((value) => Math.min(result.totalPages, value + 1))}
+            data-testid="admin-leagues-next-page"
+          >
+            Successiva
+          </Button>
+        </div>
       ) : null}
     </PageContainer>
   );

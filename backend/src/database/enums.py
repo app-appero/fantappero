@@ -115,6 +115,7 @@ class LeagueAuditAction(str, enum.Enum):
     FANTASY_TURN_GENERATED = "fantasy_turn_generated"
     FANTASY_TURN_OPENED = "fantasy_turn_opened"
     FANTASY_TURN_FIXTURE_EXCLUDED = "fantasy_turn_fixture_excluded"
+    FANTASY_TURN_FIXTURE_REINCLUDED = "fantasy_turn_fixture_reincluded"
     FANTASY_TURN_CUTOFF_RECALCULATED = "fantasy_turn_cutoff_recalculated"
     FANTASY_LINEUP_SAVED = "fantasy_lineup_saved"
     FANTASY_LINEUP_COPIED = "fantasy_lineup_copied"
@@ -139,6 +140,8 @@ class LeagueAuditAction(str, enum.Enum):
     MARKET_TRADE_COUNTERED = "market_trade_countered"
     MARKET_TRADE_APPROVED = "market_trade_approved"
     MARKET_TRADE_REJECTED_BY_ADMIN = "market_trade_rejected_by_admin"
+    #: Sostituto comprato dopo uno scambio che ha lasciato la rosa sotto la misura (1.5).
+    MARKET_TRADE_REPLACEMENT_PURCHASED = "market_trade_replacement_purchased"
     MARKET_LIVE_SESSION_CREATED = "market_live_session_created"
     MARKET_LIVE_SESSION_STARTED = "market_live_session_started"
     MARKET_LIVE_LOT_NOMINATED = "market_live_lot_nominated"
@@ -155,6 +158,8 @@ class LeagueAuditAction(str, enum.Enum):
     PLATFORM_OPERATOR_REVOKED = "platform_operator_revoked"
     ROSTER_TRANSFER_REVIEWED = "roster_transfer_reviewed"
     USER_IMPERSONATION_STARTED = "user_impersonation_started"
+    #: Job lanciato a mano dal pannello operatore («Esegui», «Esegui tutti», Turni, 1.5).
+    SYSTEM_JOB_RUN_MANUAL = "system_job_run_manual"
 
 
 class FantasyTurnStatus(str, enum.Enum):
@@ -312,6 +317,18 @@ class MarketSessionStatus(str, enum.Enum):
     OPEN = "open"
     CLOSED = "closed"
     RESOLVED = "resolved"
+
+
+class TradeReplacementStatus(str, enum.Enum):
+    """Diritto al sostituto dopo uno scambio sbilanciato (1.5, decisione del 25/11).
+
+    ``pending``: da scegliere; ``chosen``: calciatore preso; ``cancelled``: la rosa è tornata
+    alla misura in altro modo (scambio 1 per 2, assegnazione dell'admin) e il diritto decade.
+    """
+
+    PENDING = "pending"
+    CHOSEN = "chosen"
+    CANCELLED = "cancelled"
 
 
 class TradeStatus(str, enum.Enum):

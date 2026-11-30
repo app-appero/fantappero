@@ -1,5 +1,12 @@
 import type { FantasyCoachDirectoryItem, LeagueMember } from "@fantappero/contracts";
-import { Button, Input, Modal, Select, UiStatePanel } from "@fantappero/ui";
+import {
+  avatarInitials,
+  memberRemovedMessage,
+  missingMembersLabel,
+  pendingInvitesLabel,
+  removeMemberConfirmation,
+} from "@fantappero/contracts";
+import { AvatarWithFallback, Button, Input, Modal, Select, UiStatePanel } from "@fantappero/ui";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   assignRandomAiRoster,
@@ -43,12 +50,28 @@ const DEMO_MEMBERS: LeagueMember[] = [
   },
 ];
 
+type LoadMembersOptions = {
+  /** Non azzera il messaggio di esito: il ricaricamento segue un'azione appena riuscita. */
+  keepSuccess?: boolean;
+};
+
 type LeagueMembersPanelProps = {
   leagueId: string | null;
   isDemoMode: boolean;
   search: string;
   /** Capienza regolamento (`participantCount`). */
   participantCount?: number | null;
+  /**
+   * Minimo ammesso per «Partecipanti» (`participantMin`): sotto questa soglia
+   * il server rifiuta il salvataggio, quindi non si suggerisce di scendere lì.
+   * `null` = nessun limite noto, come prima.
+   */
+  participantMin?: number | null;
+  /**
+   * Inviti nominativi in attesa (`pendingInviteCount` del server): tengono un posto, si
+   * mostrano accanto agli iscritti (Rosario, 20/11). Non contano come iscritti.
+   */
+  pendingInviteCount?: number;
   /** Incrementato dal parent per ricaricare gli iscritti dopo un invito. */
   reloadToken?: number;
   /** Conteggio iscritti dopo ogni load, per la directory. */
@@ -64,6 +87,8 @@ export function LeagueMembersPanel({
   isDemoMode,
   search,
   participantCount = null,
+  participantMin = null,
+  pendingInviteCount = 0,
   reloadToken = 0,
   onMembersLoaded,
   onMembersChanged,
@@ -82,6 +107,8 @@ export function LeagueMembersPanel({
   );
   const [success, setSuccess] = useState<string | null>(null);
   const [workingId, setWorkingId] = useState<string | null>(null);
+  // «Rimuovi» chiede prima «Sei sicuro?» (1.5): finestra aperta se c'è un partecipante da confermare.
+  const [removeTarget, setRemoveTarget] = useState<LeagueMember | null>(null);
   // Sostituzione fantallenatore: finestra a due passi (chi togliere, chi mettere).
   const [replaceOpen, setReplaceOpen] = useState(false);
   const [replaceFromId, setReplaceFromId] = useState("");
@@ -92,9 +119,16 @@ export function LeagueMembersPanel({
   const [candidatesLoading, setCandidatesLoading] = useState(false);
   const onMembersLoadedRef = useRef(onMembersLoaded);
   onMembersLoadedRef.current = onMembersLoaded;
+  // Dopo un'azione riuscita il pannello avvisa il genitore (`onMembersChanged`), che cambia
+  // `reloadToken` e fa ricaricare gli iscritti: quel ricaricamento non deve cancellare il
+  // messaggio di esito appena mostrato (QA 28/11, N3). Un ricaricamento chiesto da fuori
+  // (una nuova iscrizione dalla directory, un invito) lo azzera come prima.
+  const keepSuccessOnReloadRef = useRef(false);
 
-  const loadMembers = useCallback(async () => {
-    setSuccess(null);
+  const loadMembers = useCallback(async ({ keepSuccess = false }: LoadMembersOptions = {}) => {
+    if (!keepSuccess) {
+      setSuccess(null);
+    }
     if (isDemoMode) {
       setLoading(demoState === "loading");
       setError(
@@ -133,8 +167,26 @@ export function LeagueMembersPanel({
   }, [demoState, isDemoMode, leagueId]);
 
   useEffect(() => {
-    void loadMembers();
+    const keepSuccess = keepSuccessOnReloadRef.current;
+    keepSuccessOnReloadRef.current = false;
+    void loadMembers({ keepSuccess });
   }, [loadMembers, reloadToken]);
+
+  // Il consenso a tenere il messaggio vale per il solo ricaricamento che segue l'azione: se il
+  // genitore non ha cambiato `reloadToken`, a fine rendering cade e non resta addosso a un
+  // ricaricamento successivo chiesto da fuori. Va dichiarato dopo l'effetto che lo legge.
+  useEffect(() => {
+    keepSuccessOnReloadRef.current = false;
+  });
+
+  /** Avvisa il genitore di un cambio riuscito, chiedendo che il ricaricamento tenga l'esito. */
+  function notifyMembersChanged() {
+    if (!onMembersChanged) {
+      return;
+    }
+    keepSuccessOnReloadRef.current = true;
+    onMembersChanged();
+  }
 
   // Amministratori: passare il controllo, condividerlo (co-admin) o toglierlo a un co-admin.
   const [adminOpen, setAdminOpen] = useState(false);
@@ -156,8 +208,8 @@ export function LeagueMembersPanel({
     try {
       setSuccess(await action());
       setAdminOpen(false);
-      await loadMembers();
-      onMembersChanged?.();
+      await loadMembers({ keepSuccess: true });
+      notifyMembersChanged();
     } catch (adminFailure) {
       setAdminError(getApiErrorMessage(adminFailure, "Impossibile modificare gli amministratori."));
     } finally {
@@ -196,6 +248,11 @@ export function LeagueMembersPanel({
     });
   }
 
+  /** Previsti e iscritti rimasti dopo «Rimuovi»: servono a dire se i previsti cambiano davvero. */
+  function removalCounts(remaining: number) {
+    return { participantCount, participantMin, remaining };
+  }
+
   async function onRemove(target: LeagueMember) {
     setError(null);
     setSuccess(null);
@@ -203,7 +260,7 @@ export function LeagueMembersPanel({
       const next = members.filter((member) => member.userId !== target.userId);
       setMembers(next);
       onMembersLoadedRef.current?.(next.length);
-      setSuccess(`${target.displayName} è stato rimosso dalla lega.`);
+      setSuccess(memberRemovedMessage(target.displayName, removalCounts(next.length)));
       onMembersChanged?.();
       return;
     }
@@ -218,10 +275,8 @@ export function LeagueMembersPanel({
       const next = members.filter((member) => member.userId !== removed.userId);
       setMembers(next);
       onMembersLoadedRef.current?.(next.length);
-      setSuccess(
-        `${removed.displayName} è stato rimosso dalla lega. Il numero partecipanti previsti è stato allineato agli iscritti.`,
-      );
-      onMembersChanged?.();
+      setSuccess(memberRemovedMessage(removed.displayName, removalCounts(next.length)));
+      notifyMembersChanged();
     } catch (removeError) {
       setError(getApiErrorMessage(removeError, "Impossibile rimuovere il partecipante."));
     } finally {
@@ -287,8 +342,8 @@ export function LeagueMembersPanel({
         `${joined.displayName} è subentrato a ${from.displayName}: squadra, rosa e punti restano invariati.`,
       );
       setReplaceOpen(false);
-      await loadMembers();
-      onMembersChanged?.();
+      await loadMembers({ keepSuccess: true });
+      notifyMembersChanged();
     } catch (replaceFailure) {
       setReplaceError(
         getApiErrorMessage(replaceFailure, "Impossibile sostituire il fantallenatore."),
@@ -297,6 +352,10 @@ export function LeagueMembersPanel({
       setWorkingId(null);
     }
   }
+
+  // Il server rifiuta «Partecipanti» sotto il minimo (invalid_participant_count):
+  // abbassarlo agli iscritti si suggerisce solo se arrivano almeno al minimo.
+  const canLowerToMembers = participantMin == null || members.length >= participantMin;
 
   async function onAssignRandomRoster(target: LeagueMember) {
     setError(null);
@@ -334,6 +393,10 @@ export function LeagueMembersPanel({
       setWorkingId(null);
     }
   }
+
+  const removeConfirmation = removeTarget
+    ? removeMemberConfirmation(removeTarget.displayName, removalCounts(members.length - 1))
+    : null;
 
   return (
     <section
@@ -376,6 +439,11 @@ export function LeagueMembersPanel({
           Iscritti: <strong>{members.length}</strong>
           {" / "}
           Previsti: <strong>{participantCount}</strong>
+          {pendingInviteCount > 0 ? (
+            <span data-testid="league-members-pending-invites">
+              {` · ${pendingInvitesLabel(pendingInviteCount)}`}
+            </span>
+          ) : null}
         </p>
       ) : null}
       {!loading &&
@@ -387,7 +455,9 @@ export function LeagueMembersPanel({
           title="Numero partecipanti non allineato"
           message={
             members.length < participantCount
-              ? `Servono ancora ${participantCount - members.length} iscritti, oppure abbassa «Partecipanti» nel regolamento a ${members.length} e salva.`
+              ? canLowerToMembers
+                ? `${missingMembersLabel(participantCount - members.length)}, oppure abbassa «Partecipanti» nel regolamento a ${members.length} e salva.`
+                : `${missingMembersLabel(participantCount - members.length)}.`
               : `Ci sono più iscritti del previsto: alza «Partecipanti» a ${members.length} e salva, oppure rimuovi i membri in eccesso.`
           }
           testId="league-members-mismatch"
@@ -438,11 +508,8 @@ export function LeagueMembersPanel({
             const identity = (
               <>
                 <span className="fa-member-list__avatar" aria-hidden="true">
-                  {avatarSrc ? (
-                    <img src={avatarSrc} alt="" />
-                  ) : (
-                    member.displayName.charAt(0).toUpperCase()
-                  )}
+                  {/* Se la foto non si carica (es. 404) restano le iniziali, non un'immagine rotta. */}
+                  <AvatarWithFallback src={avatarSrc} fallback={avatarInitials(member.displayName)} />
                 </span>
                 <span className="fa-member-list__text">
                   <strong>{member.displayName}</strong>
@@ -493,7 +560,8 @@ export function LeagueMembersPanel({
                     size="sm"
                     loading={workingId === `remove-${member.userId}`}
                     disabled={workingId !== null}
-                    onClick={() => void onRemove(member)}
+                    onClick={() => setRemoveTarget(member)}
+                    data-testid={`league-member-remove-${member.userId}`}
                   >
                     Rimuovi
                   </Button>
@@ -512,6 +580,39 @@ export function LeagueMembersPanel({
           testId="league-members-success"
         />
       ) : null}
+      <Modal
+        open={removeTarget !== null}
+        onClose={() => setRemoveTarget(null)}
+        title={removeConfirmation?.title ?? "Sei sicuro?"}
+        footer={
+          <>
+            <Button
+              type="button"
+              variant="ghost"
+              onClick={() => setRemoveTarget(null)}
+              data-testid="league-members-remove-cancel"
+            >
+              {removeConfirmation?.cancelLabel ?? "Annulla"}
+            </Button>
+            <Button
+              type="button"
+              variant="danger"
+              onClick={() => {
+                const target = removeTarget;
+                setRemoveTarget(null);
+                if (target) {
+                  void onRemove(target);
+                }
+              }}
+              data-testid="league-members-remove-confirm"
+            >
+              {removeConfirmation?.confirmLabel ?? "Rimuovi"}
+            </Button>
+          </>
+        }
+      >
+        <p data-testid="league-members-remove-dialog">{removeConfirmation?.message}</p>
+      </Modal>
       <Modal
         open={adminOpen}
         onClose={() => setAdminOpen(false)}
@@ -637,7 +738,7 @@ export function LeagueMembersPanel({
           />
           <h3>2. Chi vuoi mettere</h3>
           <Input
-            label="Cerca per nome o email"
+            label="Cerca per nome o nickname"
             name="replace-coach-query"
             value={replaceQuery}
             onChange={(event) => setReplaceQuery(event.target.value)}

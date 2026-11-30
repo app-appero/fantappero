@@ -2,10 +2,16 @@ import type { NotificationItem } from "@fantappero/contracts";
 import { useOptionalToast } from "@fantappero/ui";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
 import { createPortal } from "react-dom";
+import { useOptionalAuth } from "../auth/AuthContext";
 import { notifyReceivedInvitesChanged } from "../layout/receivedInviteEvents";
 import { useNavigate } from "../router/simpleRouter";
 import { IconBell } from "../navigation/NavIcons";
-import { resolveNotificationDestination } from "./notificationDestination";
+import {
+  notificationLeagueToActivate,
+  notificationPathForSession,
+  resolveNotificationDestination,
+  resolveNotificationExternalLink,
+} from "./notificationDestination";
 import { useNotificationCenter } from "./useNotificationCenter";
 
 const CATEGORY_LABELS: Record<NotificationItem["category"], string> = {
@@ -33,6 +39,8 @@ export function NotificationCenter() {
   const containerRef = useRef<HTMLDivElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const navigate = useNavigate();
+  // `null` fuori da AuthProvider (test della sola campanella): si naviga e basta.
+  const auth = useOptionalAuth();
   // `null` fuori da un ToastProvider (es. test di pagine isolate): il popup
   // in basso a destra resta solo un'aggiunta facoltativa alla campanella.
   const toast = useOptionalToast();
@@ -103,8 +111,19 @@ export function NotificationCenter() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
-  function openNotification(item: NotificationItem) {
+  // Pagina della notifica per questo utente: se la sua lega non c'è più (eliminata o lasciata) la
+  // Home, non la stessa pagina nella lega attiva (Rosario 29/11). Non nella modalità demo né
+  // mentre le leghe si stanno ancora caricando; fuori da AuthProvider si naviga e basta.
+  function destinationFor(item: NotificationItem): string | null {
     const destination = resolveNotificationDestination(item);
+    if (!destination || !auth || auth.isDemoMode || auth.loading) {
+      return destination;
+    }
+    return notificationPathForSession(destination, { leagues: auth.leagues });
+  }
+
+  function openNotification(item: NotificationItem) {
+    const destination = destinationFor(item);
     if (!item.read) {
       void markRead(item.id);
     }
@@ -112,6 +131,19 @@ export function NotificationCenter() {
     if (destination) {
       if (destination === "/inviti" || destination.startsWith("/inviti?")) {
         notifyReceivedInvitesChanged();
+      }
+      // La notifica apre la sua lega anche quando l'indirizzo ha già lo stesso `?lega=`, che
+      // AuthProvider non riapplica (es. dopo un cambio lega dal selettore). Come per `?lega=`,
+      // non nella modalità demo.
+      const leagueId =
+        auth && !auth.isDemoMode
+          ? notificationLeagueToActivate(destination, {
+              activeLeagueId: auth.activeLeagueId,
+              leagues: auth.leagues,
+            })
+          : null;
+      if (leagueId) {
+        auth?.setActiveLeagueId(leagueId);
       }
       navigate(destination);
     }
@@ -185,7 +217,8 @@ export function NotificationCenter() {
           ) : (
             <ul className="fa-notification-center__list">
               {items.map((item) => {
-                const destination = resolveNotificationDestination(item);
+                const destination = destinationFor(item);
+                const external = resolveNotificationExternalLink(item);
                 const className = `fa-notification-center__item${item.read ? "" : " fa-notification-center__item--unread"}`;
                 const content = (
                   <>
@@ -194,6 +227,11 @@ export function NotificationCenter() {
                     </span>
                     <span className="fa-notification-center__item-title">{item.title}</span>
                     <span className="fa-notification-center__item-body">{item.body}</span>
+                    {external ? (
+                      <span className="fa-notification-center__item-link">
+                        Scarica l'aggiornamento ↗
+                      </span>
+                    ) : null}
                     <span className="fa-notification-center__item-time">
                       {formatTimestamp(item.createdAt)}
                     </span>
@@ -201,7 +239,23 @@ export function NotificationCenter() {
                 );
                 return (
                   <li key={item.id}>
-                    {destination ? (
+                    {external ? (
+                      // Nuova versione dell'app (1.4): il link di download, in una nuova scheda.
+                      <a
+                        href={external}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className={className}
+                        onClick={() => {
+                          if (!item.read) {
+                            void markRead(item.id);
+                          }
+                        }}
+                        data-testid={`notification-item-${item.id}`}
+                      >
+                        {content}
+                      </a>
+                    ) : destination ? (
                       <a
                         href={destination}
                         className={className}

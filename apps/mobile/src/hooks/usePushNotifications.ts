@@ -4,25 +4,33 @@ import Constants, { ExecutionEnvironment } from "expo-constants";
 import * as Device from "expo-device";
 import type * as NotificationsModule from "expo-notifications";
 import { useEffect, useRef } from "react";
-import { Platform } from "react-native";
+import { Linking, Platform } from "react-native";
 import { registerPushDevice } from "../api/notifications";
 import { openAdminScreen } from "../navigation/adminEntry";
-import { resolveNotificationRoute } from "../navigation/notificationDestination";
+import { planNotificationOpen } from "../navigation/notificationDestination";
 import type { RootStackParamList } from "../navigation/types";
+import { useAuthSession } from "../session/DemoSessionContext";
+import { pushNotificationsAvailable } from "./pushSupport";
 
 type Notifications = typeof NotificationsModule;
 
 /**
  * `expo-notifications` richiede un modulo nativo che Expo Go non ha: importarlo
  * a livello di file manderebbe in crash tutta l'app. Lo carichiamo solo in una
- * build vera (APK/dev client); in Expo Go le push restano semplicemente spente.
+ * build vera (APK/dev client); in Expo Go e nel browser le push restano
+ * semplicemente spente (vedi `pushNotificationsAvailable`).
  */
 let cached: Notifications | null | undefined;
 function loadNotifications(): Notifications | null {
   if (cached !== undefined) {
     return cached;
   }
-  if (Constants.executionEnvironment === ExecutionEnvironment.StoreClient) {
+  if (
+    !pushNotificationsAvailable(
+      Platform.OS,
+      Constants.executionEnvironment === ExecutionEnvironment.StoreClient,
+    )
+  ) {
     cached = null;
     return cached;
   }
@@ -44,6 +52,16 @@ function loadNotifications(): Notifications | null {
   return cached;
 }
 
+/**
+ * Ricordati per tutta la vita del processo, non del componente: al cambio tema
+ * la navigazione si rimonta (App.tsx) e con dei `useRef` l'hook ripartirebbe da
+ * zero, riaprendo la notifica che ha aperto l'app, richiedendo di nuovo il
+ * permesso a chi l'ha appena negato e registrando di nuovo il token.
+ */
+let registeredForToken: string | null = null;
+let lastHandledResponseId: string | null = null;
+let permissionAsked = false;
+
 function platformName(): PushDevicePlatform | null {
   if (Platform.OS === "ios") return "ios";
   if (Platform.OS === "android") return "android";
@@ -60,8 +78,11 @@ function platformName(): PushDevicePlatform | null {
  */
 export function usePushNotifications(accessToken: string | null | undefined): void {
   const navigation = useNavigation<NavigationProp<RootStackParamList>>();
-  const registeredForToken = useRef<string | null>(null);
-  const lastHandledResponseId = useRef<string | null>(null);
+  // Lega attiva e leghe di adesso, lette al tocco: l'ascoltatore resta registrato una volta
+  // sola (dipende solo dalla navigazione) e non va rifatto a ogni cambio di lega.
+  const { activeLeagueId, leagues, setActiveLeagueId } = useAuthSession();
+  const leagueSessionRef = useRef({ activeLeagueId, leagues, setActiveLeagueId });
+  leagueSessionRef.current = { activeLeagueId, leagues, setActiveLeagueId };
 
   useEffect(() => {
     const Notifications = loadNotifications();
@@ -69,14 +90,16 @@ export function usePushNotifications(accessToken: string | null | undefined): vo
     if (!accessToken || !Notifications || platform === null || !Device.isDevice) {
       return;
     }
-    if (registeredForToken.current === accessToken) {
+    if (registeredForToken === accessToken) {
       return;
     }
     let cancelled = false;
     (async () => {
       const current = await Notifications.getPermissionsAsync();
       let granted = current.granted;
-      if (!granted && current.canAskAgain) {
+      // Al massimo una richiesta per avvio dell'app: col cambio tema non si ripropone.
+      if (!granted && current.canAskAgain && !permissionAsked) {
+        permissionAsked = true;
         granted = (await Notifications.requestPermissionsAsync()).granted;
       }
       const projectId = Constants.expoConfig?.extra?.eas?.projectId as string | undefined;
@@ -89,7 +112,7 @@ export function usePushNotifications(accessToken: string | null | undefined): vo
           return;
         }
         await registerPushDevice(accessToken, { token, platform });
-        registeredForToken.current = accessToken;
+        registeredForToken = accessToken;
       } catch {
         // Offline o errore del provider push: si ritenta al prossimo avvio.
       }
@@ -109,20 +132,33 @@ export function usePushNotifications(accessToken: string | null | undefined): vo
         return;
       }
       const id = response.notification.request.identifier;
-      if (lastHandledResponseId.current === id) {
+      if (lastHandledResponseId === id) {
         return;
       }
-      lastHandledResponseId.current = id;
+      lastHandledResponseId = id;
       const content = response.notification.request.content;
       const deepLink = (content.data?.deepLink as string | null | undefined) ?? null;
-      const route = resolveNotificationRoute({ title: content.title ?? "", deepLink });
-      if (route?.kind === "matchup") {
+      const session = leagueSessionRef.current;
+      const plan = planNotificationOpen({ title: content.title ?? "", deepLink }, session);
+      if (!plan) {
+        return;
+      }
+      // Il deep link della push porta `?lega=`: prima quella lega (se ne fa parte), poi la
+      // schermata. Anche ad app riaperta da ferma: questa shell si monta a leghe già caricate.
+      if (plan.switchToLeagueId) {
+        session.setActiveLeagueId(plan.switchToLeagueId);
+      }
+      const { route } = plan;
+      if (route.kind === "external") {
+        // «È disponibile la versione X dell'app» (1.4): il tocco apre il download.
+        void Linking.openURL(route.url).catch(() => undefined);
+      } else if (route.kind === "matchup") {
         (navigation as unknown as { navigate: (name: string, params: object) => void }).navigate("MatchupDetail", { slotId: route.slotId });
-      } else if (route?.kind === "stack") {
-        navigation.navigate(route.name as never);
-      } else if (route?.kind === "tab") {
+      } else if (route.kind === "stack") {
+        (navigation as unknown as { navigate: (name: string, params?: object) => void }).navigate(route.name, route.params);
+      } else if (route.kind === "tab") {
         navigation.navigate("MainTabs", { screen: route.screen, params: route.params });
-      } else if (route?.kind === "admin") {
+      } else if (route.kind === "admin") {
         openAdminScreen(route.screen);
         navigation.navigate("AdminPanel");
       }

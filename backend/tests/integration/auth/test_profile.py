@@ -111,6 +111,36 @@ def test_profile_nickname_is_unique_and_used_as_public_name(client: TestClient) 
     assert client.get("/auth/me", headers=first_headers).json()["displayName"] == "Luca Bianchi"
 
 
+def test_profile_nickname_rejects_cyrillic_lookalike_of_another_nickname(
+    client: TestClient,
+) -> None:
+    """QA 19/11: «qa07nick1119» con la «a» cirillica (U+0430) passava per un nickname diverso."""
+    owner = _register_and_login(client, "qa07.nick@example.com", "Qa Sette")
+    impostor = _register_and_login(client, "qa06.nick@example.com", "Qa Sei")
+    owner_headers = {"Authorization": f"Bearer {owner['access']}"}
+    impostor_headers = {"Authorization": f"Bearer {impostor['access']}"}
+
+    saved = client.patch("/profile/me", headers=owner_headers, json={"nickname": "qa07nick1119"})
+    assert saved.status_code == 200, saved.text
+
+    cyrillic = client.patch(
+        "/profile/me", headers=impostor_headers, json={"nickname": "q\u043007nick1119"}
+    )
+    assert cyrillic.status_code == 400, cyrillic.text
+    assert cyrillic.json()["code"] == "invalid_nickname"
+    greek = client.patch(
+        "/profile/me", headers=impostor_headers, json={"nickname": "qa07nick111\u03b9"}
+    )
+    assert greek.status_code == 400, greek.text
+    assert greek.json()["code"] == "invalid_nickname"
+    assert client.get("/profile/me", headers=impostor_headers).json()["nickname"] is None
+
+    # Le lettere latine accentate restano valide.
+    accented = client.patch("/profile/me", headers=impostor_headers, json={"nickname": "Niccolò"})
+    assert accented.status_code == 200, accented.text
+    assert accented.json()["nickname"] == "Niccolò"
+
+
 def test_profile_requires_authentication(client: TestClient) -> None:
     response = client.get("/profile/me")
     assert response.status_code == 401
@@ -165,6 +195,24 @@ def test_profile_avatar_upload_and_remove(client: TestClient, tmp_path, monkeypa
     removed = client.delete("/profile/me/avatar", headers=headers)
     assert removed.status_code == 200
     assert removed.json()["avatarUrl"] is None
+
+    # Decisione 13 (18/11): un file che inizia come JPEG ma non è un'immagine
+    # viene rifiutato, e gli avatar si servono con `nosniff`.
+    fake = client.post(
+        "/profile/me/avatar",
+        headers=headers,
+        files={
+            "file": (
+                "avatar.jpg",
+                BytesIO(b"\xff\xd8\xff\xe0<html><script>alert(1)</script></html>"),
+                "image/jpeg",
+            )
+        },
+    )
+    assert fake.status_code == 400
+    assert fake.json()["code"] == "invalid_avatar_format"
+    served = client.get(f"/media/avatars/{session['user_id']}.png")
+    assert served.headers.get("x-content-type-options") == "nosniff"
 
 
 def test_profile_policy_consent(client: TestClient, monkeypatch) -> None:
@@ -235,3 +283,40 @@ def test_profile_quiet_hours_set_reject_invalid_and_clear(client: TestClient) ->
     assert cleared.status_code == 200
     assert cleared.json()["quietHoursStartHour"] is None
     assert cleared.json()["quietHoursEndHour"] is None
+
+
+def test_profile_rejected_update_saves_nothing(client: TestClient) -> None:
+    """A18i: una PATCH rifiutata con 400 non deve salvare nessuno dei campi inviati."""
+    session = _register_and_login(client, "rejected.update@example.com", "Rifiuto Totale")
+    headers = {"Authorization": f"Bearer {session['access']}"}
+
+    cleared = client.patch(
+        "/profile/me",
+        headers=headers,
+        json={"quietHoursStartHour": None, "quietHoursEndHour": None},
+    )
+    assert cleared.status_code == 200
+    named = client.patch("/profile/me", headers=headers, json={"nickname": "Rifiuto"})
+    assert named.status_code == 200
+
+    # Solo l'inizio del silenzio: la coppia si controlla dopo aver già scritto il campo.
+    half_hours = client.patch("/profile/me", headers=headers, json={"quietHoursStartHour": 21})
+    assert half_hours.status_code == 400
+    assert half_hours.json()["code"] == "incomplete_quiet_hours"
+
+    # Il nome è valido e viene scritto prima che il nickname sia rifiutato.
+    bad_nickname = client.patch(
+        "/profile/me",
+        headers=headers,
+        json={"displayName": "x", "nickname": "<x>"},
+    )
+    assert bad_nickname.status_code == 400
+    assert bad_nickname.json()["code"] == "invalid_nickname"
+
+    profile = client.get("/profile/me", headers=headers)
+    assert profile.status_code == 200
+    body = profile.json()
+    assert body["quietHoursStartHour"] is None
+    assert body["quietHoursEndHour"] is None
+    assert body["displayName"] == "Rifiuto Totale"
+    assert body["nickname"] == "Rifiuto"

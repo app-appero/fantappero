@@ -1,19 +1,32 @@
-import { playerAvatarUrl } from "@fantappero/contracts";
+import {
+  NO_LISTONE_PLACE_FILTERS,
+  filterListoneEntries,
+  hasListonePlaceFilters,
+  listonePlayerCountLabel,
+  listoneQuotaNotice,
+  normalizeListonePlaceFilters,
+  playerAvatarUrl,
+  roleQuotaBlockReason,
+  rosterRoleQuota,
+  sortBySeasonAverageDesc,
+} from "@fantappero/contracts";
 import type {
   FantasyRole,
   FantasyTeam,
   FantasyTeamSummary,
   LeagueListoneEntry,
+  ListonePlaceFilters,
 } from "@fantappero/contracts";
 import { HScroll } from "../../components/HScroll";
 import { PlayerPhotoRing } from "../../components/PlayerPhotoRing";
-import { useEffect, useState } from "react";
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { useEffect, useMemo, useState } from "react";
+import { AccessibilityInfo, Pressable, ScrollView, Text, View } from "react-native";
 import { AppTextInput as TextInput } from "../../components/AppTextInput";
 import { AthleteName } from "../../athletes/AthleteCard";
 import { UiStatePanel } from "../../components/UiStatePanel";
+import { ListoneFilterBar } from "./ListoneFilterBar";
+import { foldSearchText } from "./listoneFilter";
 import {
-  filterListone,
   LISTONE_PAGE_SIZE,
   ROLE_LABEL,
   ROLE_TABS,
@@ -22,40 +35,101 @@ import {
   type RoleTab,
 } from "./rosterHelpers";
 import { SwipeHint, SwipeRow } from "./SwipeRow";
+import { listoneSwipeDecision, roleTabLabel } from "./listoneSwipe";
 import { rosterStyles as styles } from "./rosterStyles";
+import { AthleteMarketTags } from "../../market/AthleteMarketTags";
+import {
+  DEFAULT_LISTONE_VIEW_TOGGLES,
+  SORT_BY_AVERAGE_LABEL,
+  orderListoneRows,
+  resetListoneViewToggles,
+  type ListoneViewToggles,
+} from "../../market/athleteValue";
+import { manualAddMinimum, priceCaption, pricePrefill, suggestedDraft } from "../../market/pricePrefill";
+import { useSuggestedDraft } from "../../market/useSuggestedDraft";
+
+/** Prezzo dell'aggiunta manuale senza Valore: come oggi, 1 credito. */
+const DEFAULT_MANUAL_PRICE = "1";
+
+type AssignAthleteHandler = (
+  athleteId: string,
+  purchaseCredits: number,
+) => void | string | null | Promise<void | string | null>;
 
 function ListoneAssignRow({
   entry,
   owner,
-  canAssign,
+  emptySlotsCount,
+  quotaReason,
   canRelease,
   adminBusy,
   onReleaseAthlete,
   onAssignAthlete,
   nudge = false,
+  remainingCredits,
+  minimumPrice,
 }: {
   entry: LeagueListoneEntry;
   owner: AthleteOwnership | undefined;
-  canAssign: boolean;
+  emptySlotsCount: number;
+  /** Ruolo al completo: il motivo (stesso testo del sito), `null` se il ruolo ha posto. */
+  quotaReason: string | null;
   canRelease: boolean;
   adminBusy: boolean;
   nudge?: boolean;
   onReleaseAthlete: (athleteId: string) => void | Promise<void>;
-  onAssignAthlete: (athleteId: string, purchaseCredits: number) => void | Promise<void>;
+  /** Se restituisce un testo (assegnazione rifiutata), la riga lo mostra sotto di sé. */
+  onAssignAthlete: AssignAthleteHandler;
+  /** Crediti rimasti della squadra a cui si assegna (`null` se non ancora noti). */
+  remainingCredits: number | null;
+  /** Partecipante 1, amministratore 0. */
+  minimumPrice: number;
 }) {
-  const [draft, setDraft] = useState("1");
+  // Il prezzo parte dal Valore (o dai crediti rimasti se il Valore li supera); senza Valore da 1.
+  const prefill = pricePrefill({ marketValue: entry.marketValue, remainingCredits, minimum: minimumPrice });
+  const [draft, setDraft] = useSuggestedDraft(suggestedDraft(prefill, DEFAULT_MANUAL_PRICE));
   const parsed = Number.parseInt(draft, 10);
-  const isValid = Number.isFinite(parsed) && parsed >= 1;
+  const isValid = Number.isFinite(parsed) && parsed >= minimumPrice;
   const roleColors = roleBadgeColors(entry.effectiveRole);
+  // Motivo di un'assegnazione bloccata o rifiutata, mostrato qui sotto e non solo in cima alla scheda.
+  const [rowNotice, setRowNotice] = useState<string | null>(null);
+  useEffect(() => {
+    if (!quotaReason) {
+      setRowNotice(null);
+    }
+  }, [quotaReason]);
+  const showRowNotice = (message: string) => {
+    setRowNotice(message);
+    AccessibilityInfo.announceForAccessibility(message);
+  };
 
-  const assignDisabled = adminBusy || !canAssign || !isValid;
+  const decision = listoneSwipeDecision({
+    owned: Boolean(owner),
+    canRelease,
+    busy: adminBusy,
+    emptySlotsCount,
+    priceValid: isValid,
+    quotaReason,
+  });
+  const canAssign = !owner && emptySlotsCount > 0 && !quotaReason;
+  const assign = async () => {
+    setRowNotice(null);
+    const refusal = await onAssignAthlete(entry.athleteId, parsed);
+    if (typeof refusal === "string" && refusal) {
+      showRowNotice(refusal);
+    }
+  };
+  const blockedReason = decision.blockedReason;
   return (
+    <View>
     <SwipeRow
-      onSwipeRight={!owner && !assignDisabled ? () => void onAssignAthlete(entry.athleteId, parsed) : undefined}
-      onSwipeLeft={owner && canRelease && !adminBusy ? () => void onReleaseAthlete(entry.athleteId) : undefined}
+      onSwipeRight={decision.assign ? () => void assign() : undefined}
+      onSwipeLeft={decision.release ? () => void onReleaseAthlete(entry.athleteId) : undefined}
+      onBlockedSwipeRight={blockedReason ? () => showRowNotice(blockedReason) : undefined}
       rightLabel="Assegna"
       leftLabel="Rimuovi"
-      nudge={nudge ? (owner ? "left" : "right") : undefined}
+      blockedRightLabel="Pieno"
+      nudge={nudge && (owner || decision.assign) ? (owner ? "left" : "right") : undefined}
       testID={owner ? `roster-admin-release-${entry.athleteId}` : `roster-admin-assign-${entry.athleteId}`}
     >
       <View style={[styles.playerCard, { marginBottom: 0 }, owner ? { opacity: 0.7 } : null]}>
@@ -73,17 +147,24 @@ function ListoneAssignRow({
           <Text style={styles.playerClub} numberOfLines={1}>
             {entry.clubName ?? "—"}
           </Text>
-          <View
-            style={[
-              styles.statusChip,
-              { alignSelf: "flex-start", marginTop: 4, backgroundColor: owner ? "rgba(255,255,255,0.1)" : "rgba(52,211,153,0.2)" },
-            ]}
-            accessibilityLabel={owner ? `In rosa: ${owner.teamName}` : "Libero"}
-          >
-            <Text style={[styles.statusChipLabel, { color: owner ? "#B9C3E6" : "#6EE7B7" }]} numberOfLines={1}>
-              {owner ? `In rosa · ${owner.teamName}` : "Libero"}
-            </Text>
-          </View>
+          <AthleteMarketTags
+            fields={entry}
+            style={{ marginTop: 4 }}
+            testID={`roster-admin-listone-tags-${entry.athleteId}`}
+            leading={
+              <View
+                style={[
+                  styles.statusChip,
+                  { maxWidth: "100%", backgroundColor: owner ? "rgba(255,255,255,0.1)" : "rgba(52,211,153,0.2)" },
+                ]}
+                accessibilityLabel={owner ? `In rosa: ${owner.teamName}` : "Libero"}
+              >
+                <Text style={[styles.statusChipLabel, { color: owner ? "#B9C3E6" : "#6EE7B7" }]} numberOfLines={1}>
+                  {owner ? `In rosa · ${owner.teamName}` : "Libero"}
+                </Text>
+              </View>
+            }
+          />
         </View>
         {!owner ? (
           <View style={{ alignItems: "center", gap: 2 }}>
@@ -96,11 +177,29 @@ function ListoneAssignRow({
               accessibilityLabel={`Prezzo acquisto ${entry.canonicalName}`}
               testID={`roster-admin-listone-price-${entry.athleteId}`}
             />
-            <Text style={styles.playerPriceLabel}>crediti</Text>
+            <Text style={styles.playerPriceLabel} testID={`roster-admin-listone-price-caption-${entry.athleteId}`}>
+              {priceCaption(draft, prefill)}
+            </Text>
           </View>
         ) : null}
       </View>
     </SwipeRow>
+    {canAssign && prefill?.note ? (
+      <Text style={styles.valueCapNotice} testID={`roster-admin-value-cap-${entry.athleteId}`}>
+        {prefill.note}
+      </Text>
+    ) : null}
+    {rowNotice ? (
+      <Text
+        style={styles.quotaRowNotice}
+        accessibilityLiveRegion="polite"
+        accessibilityRole="alert"
+        testID={`roster-admin-assign-notice-${entry.athleteId}`}
+      >
+        {rowNotice}
+      </Text>
+    ) : null}
+    </View>
   );
 }
 
@@ -110,28 +209,41 @@ function ListoneTable({
   ownership,
   canReleaseAthlete,
   emptySlotsCount,
+  quotaReasonByRole,
   adminBusy,
   listoneQuery,
   onlyFree,
+  placeKey,
+  sortByAverage,
+  remainingCredits,
+  minimumPrice,
   onReleaseAthlete,
   onAssignAthlete,
 }: {
   tabValue: RoleTab;
-  rows: LeagueListoneEntry[];
+  rows: readonly LeagueListoneEntry[];
   ownership: Map<string, AthleteOwnership>;
   canReleaseAthlete: (ownerTeamId: string) => boolean;
   emptySlotsCount: number;
+  quotaReasonByRole: Record<FantasyRole, string | null>;
   adminBusy: boolean;
   listoneQuery: string;
   onlyFree: boolean;
+  /** Campionato e squadra scelti: cambiandoli si torna a pagina 1, come con testo e ruolo. */
+  placeKey: string;
+  /** «Ordina per media»: cambiando l'ordine si torna a pagina 1. */
+  sortByAverage: boolean;
+  remainingCredits: number | null;
+  minimumPrice: number;
   onReleaseAthlete: (athleteId: string) => void | Promise<void>;
-  onAssignAthlete: (athleteId: string, purchaseCredits: number) => void | Promise<void>;
+  /** Se restituisce un testo (assegnazione rifiutata), la riga lo mostra sotto di sé. */
+  onAssignAthlete: AssignAthleteHandler;
 }) {
   const [page, setPage] = useState(0);
   const availabilityKey = listoneQuery.trim() ? "search" : onlyFree ? "free" : "all";
   useEffect(() => {
     setPage(0);
-  }, [listoneQuery, tabValue, availabilityKey]);
+  }, [listoneQuery, tabValue, availabilityKey, placeKey, sortByAverage]);
   const pageCount = Math.max(1, Math.ceil(rows.length / LISTONE_PAGE_SIZE));
   const safePage = Math.min(page, pageCount - 1);
   const pagedRows = rows.slice(
@@ -145,19 +257,21 @@ function ListoneTable({
       <View style={styles.playerTable}>
       {pagedRows.map((entry, index) => {
         const owner = ownership.get(entry.athleteId);
-        const canAssign = !owner && emptySlotsCount > 0;
         const canRelease = owner ? canReleaseAthlete(owner.teamId) : false;
         return (
           <ListoneAssignRow
             key={entry.athleteId}
             entry={entry}
             owner={owner}
-            canAssign={canAssign}
+            emptySlotsCount={emptySlotsCount}
+            quotaReason={quotaReasonByRole[entry.effectiveRole] ?? null}
             canRelease={canRelease}
             adminBusy={adminBusy}
             nudge={index === 0 && safePage === 0}
             onReleaseAthlete={onReleaseAthlete}
             onAssignAthlete={onAssignAthlete}
+            remainingCredits={remainingCredits}
+            minimumPrice={minimumPrice}
           />
         );
       })}
@@ -191,6 +305,7 @@ export function RosterAdminManualCard({
   isAdmin,
   leagueTeams,
   targetTeam,
+  ownTeamId = null,
   emptySlotsCount,
   listone,
   listoneQuery,
@@ -203,10 +318,18 @@ export function RosterAdminManualCard({
   onSelectTargetTeam,
   adminMessage,
   adminError,
+  remainingCredits = null,
 }: {
   isAdmin: boolean;
   leagueTeams: FantasyTeamSummary[];
   targetTeam: FantasyTeam | null;
+  /** Squadra di chi guarda: se l'admin assegna a un'altra, gli avvisi di quota la nominano. */
+  ownTeamId?: string | null;
+  /**
+   * Crediti rimasti della squadra a cui si assegna: il prezzo che parte dal Valore non li
+   * supera (Rosario, 21/11). `null` se non ancora noti.
+   */
+  remainingCredits?: number | null;
   emptySlotsCount: number;
   listone: LeagueListoneEntry[];
   listoneQuery: string;
@@ -215,14 +338,51 @@ export function RosterAdminManualCard({
   canReleaseAthlete: (ownerTeamId: string) => boolean;
   adminBusy: boolean;
   onReleaseAthlete: (athleteId: string) => void | Promise<void>;
-  onAssignAthlete: (athleteId: string, purchaseCredits: number) => void | Promise<void>;
+  /** Se restituisce un testo (assegnazione rifiutata), la riga lo mostra sotto di sé. */
+  onAssignAthlete: AssignAthleteHandler;
   onSelectTargetTeam?: (teamId: string) => void;
   adminMessage: string | null;
   adminError: string | null;
 }) {
   const [roleTab, setRoleTab] = useState<RoleTab>("all");
-  const [onlyFree, setOnlyFree] = useState(false);
+  // «Solo disponibili» e «Ordina per media» (1.3, accanto).
+  const [toggles, setToggles] = useState<ListoneViewToggles>(DEFAULT_LISTONE_VIEW_TOGGLES);
+  const { onlyFree, sortByAverage } = toggles;
+  const minimumPrice = manualAddMinimum(isAdmin);
+  const [chosenPlace, setChosenPlace] = useState<ListonePlaceFilters>(NO_LISTONE_PLACE_FILTERS);
+  // Un listone ricaricato può non avere più il campionato o la squadra scelti: si torna a «tutti».
+  const place = useMemo(() => normalizeListonePlaceFilters(listone, chosenPlace), [listone, chosenPlace]);
+  const placeKey = `${place.competitionId ?? ""}|${place.clubId ?? ""}`;
+  const placeActive = hasListonePlaceFilters(place);
   const ownedAthleteIds = new Set(ownership.keys());
+  // Stessa logica del sito (`@fantappero/contracts`), con la ricerca senza accenti dell'app.
+  const filteredRows = filterListoneEntries(
+    listone,
+    {
+      role: roleTab,
+      query: listoneQuery,
+      onlyFree,
+      competitionId: place.competitionId,
+      clubId: place.clubId,
+    },
+    { fold: foldSearchText, ownedAthleteIds },
+  );
+  // «Ordina per media»: prima la stagione in corso, poi la scorsa, ognuna dalla media più alta;
+  // chi non l'ha in fondo (contracts, come il sito; Rosario 23/11).
+  const rows = orderListoneRows(filteredRows, sortByAverage, sortBySeasonAverageDesc);
+  // Quota per ruolo della squadra a cui si assegna: stessa regola del server (contracts).
+  const quota = useMemo(() => rosterRoleQuota(targetTeam), [targetTeam]);
+  const quotaContext = {
+    emptySlotsCount,
+    teamName: isAdmin && targetTeam && targetTeam.id !== ownTeamId ? targetTeam.name : null,
+  };
+  const quotaReasonByRole: Record<FantasyRole, string | null> = {
+    P: roleQuotaBlockReason(quota, "P", quotaContext),
+    D: roleQuotaBlockReason(quota, "D", quotaContext),
+    C: roleQuotaBlockReason(quota, "C", quotaContext),
+    A: roleQuotaBlockReason(quota, "A", quotaContext),
+  };
+  const quotaNotice = listoneQuotaNotice(quota, roleTab, quotaContext);
 
   return (
     <View style={{ gap: 12 }} testID="roster-admin-manual">
@@ -304,19 +464,49 @@ export function RosterAdminManualCard({
                 autoCorrect={false}
                 testID="roster-admin-listone-search"
               />
-              <Pressable
-                style={styles.freeToggle}
-                onPress={() => setOnlyFree((current) => !current)}
-                accessibilityRole="checkbox"
-                accessibilityState={{ checked: onlyFree }}
-                testID="roster-listone-only-free"
-              >
-                <View style={[styles.freeBox, onlyFree && styles.freeBoxOn]}>
-                  {onlyFree ? <Text style={styles.freeMark}>✓</Text> : null}
+              <ListoneFilterBar
+                listone={listone}
+                place={place}
+                onChange={setChosenPlace}
+                onResetAll={() => {
+                  // «Azzera filtri»: ruolo su «Tutti» e «Ordina per media» spenta;
+                  // «Solo disponibili» resta com'è (Rosario, 22/11).
+                  setRoleTab("all");
+                  setToggles(resetListoneViewToggles);
+                }}
+              />
+              <View style={styles.freeToggle}>
+                <View style={styles.listoneToggles}>
+                  {/* Le due caselle affiancate; il conto va a capo a destra se non c'è posto. */}
+                  <Pressable
+                    style={styles.listoneToggle}
+                    onPress={() => setToggles((current) => ({ ...current, onlyFree: !current.onlyFree }))}
+                    accessibilityRole="checkbox"
+                    accessibilityState={{ checked: onlyFree }}
+                    testID="roster-listone-only-free"
+                  >
+                    <View style={[styles.freeBox, onlyFree && styles.freeBoxOn]}>
+                      {onlyFree ? <Text style={styles.freeMark}>✓</Text> : null}
+                    </View>
+                    <Text style={styles.freeLabel}>Solo disponibili</Text>
+                  </Pressable>
+                  <Pressable
+                    style={styles.listoneToggle}
+                    onPress={() => setToggles((current) => ({ ...current, sortByAverage: !current.sortByAverage }))}
+                    accessibilityRole="checkbox"
+                    accessibilityState={{ checked: sortByAverage }}
+                    testID="roster-listone-sort-average"
+                  >
+                    <View style={[styles.freeBox, sortByAverage && styles.freeBoxOn]}>
+                      {sortByAverage ? <Text style={styles.freeMark}>✓</Text> : null}
+                    </View>
+                    <Text style={styles.freeLabel}>{SORT_BY_AVERAGE_LABEL}</Text>
+                  </Pressable>
+                  <Text style={[styles.meta, { marginLeft: "auto" }]} testID="roster-listone-count">
+                    {listonePlayerCountLabel(rows.length)}
+                  </Text>
                 </View>
-                <Text style={styles.freeLabel}>Solo disponibili</Text>
-                <Text style={[styles.meta, { marginLeft: "auto" }]}>{listone.length} calciatori</Text>
-              </Pressable>
+              </View>
               <HScroll accessibilityRole="tablist">
                 {ROLE_TABS.map((tab) => {
                   const selected = tab.value === roleTab;
@@ -330,23 +520,23 @@ export function RosterAdminManualCard({
                       onPress={() => setRoleTab(tab.value)}
                     >
                       <Text style={[styles.pillLabel, selected && styles.pillLabelActive]}>
-                        {tab.label}
+                        {tab.value === "all" ? tab.label : roleTabLabel(tab.label, quota?.roles[tab.value])}
                       </Text>
                     </Pressable>
                   );
                 })}
               </HScroll>
+              {quotaNotice ? (
+                <View style={[styles.quotaNotice, { marginTop: 8 }]} testID="roster-admin-quota-notice">
+                  <Text style={styles.quotaNoticeText} accessibilityLiveRegion="polite">
+                    {quotaNotice}
+                  </Text>
+                </View>
+              ) : null}
               {ROLE_TABS.map((tab) => {
                 if (tab.value !== roleTab) {
                   return null;
                 }
-                const rows = filterListone(
-                  listone,
-                  tab.value,
-                  listoneQuery,
-                  onlyFree,
-                  ownedAthleteIds,
-                );
                 if (rows.length === 0) {
                   return (
                     <UiStatePanel
@@ -356,11 +546,13 @@ export function RosterAdminManualCard({
                       message={
                         listoneQuery.trim()
                           ? "Nessun risultato per la ricerca corrente."
-                          : onlyFree
-                            ? "Nessun calciatore libero."
-                            : tab.value === "all"
-                              ? "Il listone è vuoto."
-                              : `Nessun ${ROLE_LABEL[tab.value as FantasyRole].toLowerCase()} nel listone.`
+                          : placeActive
+                            ? "Nessun calciatore con i filtri scelti."
+                            : onlyFree
+                              ? "Nessun calciatore libero."
+                              : tab.value === "all"
+                                ? "Il listone è vuoto."
+                                : `Nessun ${ROLE_LABEL[tab.value as FantasyRole].toLowerCase()} nel listone.`
                       }
                       testID={`roster-admin-listone-empty-${tab.value}`}
                     />
@@ -374,9 +566,14 @@ export function RosterAdminManualCard({
                     ownership={ownership}
                     canReleaseAthlete={canReleaseAthlete}
                     emptySlotsCount={emptySlotsCount}
+                    quotaReasonByRole={quotaReasonByRole}
                     adminBusy={adminBusy}
                     listoneQuery={listoneQuery}
                     onlyFree={onlyFree}
+                    placeKey={placeKey}
+                    sortByAverage={sortByAverage}
+                    remainingCredits={remainingCredits}
+                    minimumPrice={minimumPrice}
                     onReleaseAthlete={onReleaseAthlete}
                     onAssignAthlete={onAssignAthlete}
                   />

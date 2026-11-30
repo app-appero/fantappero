@@ -1,5 +1,5 @@
 import type { LeagueStanding } from "@fantappero/contracts";
-import { formatFantasyPoints } from "@fantappero/contracts";
+import { avatarInitials, formatFantasyPoints, standingRecordShort } from "@fantappero/contracts";
 import {
   Breadcrumb,
   Button,
@@ -90,6 +90,9 @@ function toTableRows(
       managerNickname: row.managerNickname ?? null,
       managerAvatarUrl: resolveAvatarUrl(row.managerAvatarUrl ?? null),
       played: row.played,
+      won: row.won,
+      drawn: row.drawn,
+      lost: row.lost,
       points: row.points,
       goalsFor: row.fantasyGoalsFor,
       goalsAgainst: row.fantasyGoalsAgainst,
@@ -99,16 +102,6 @@ function toTableRows(
       highlightLabel: undefined,
     };
   });
-}
-
-function initialsOf(name: string): string {
-  return name
-    .split(/\s+/)
-    .filter(Boolean)
-    .map((part) => part.charAt(0))
-    .slice(0, 2)
-    .join("")
-    .toUpperCase();
 }
 
 /** Primi tre in evidenza: 2° · 1° · 3° su desktop, in colonna su mobile. */
@@ -126,7 +119,7 @@ function StandingsPodium({ rows }: { rows: StandingsRow[] }) {
         >
           <span className="fa-podium__rank">{row.position}°</span>
           <span className="fa-podium__avatar" aria-hidden="true">
-            {initialsOf(row.teamName)}
+            {avatarInitials(row.teamName)}
           </span>
           <span className="fa-podium__name">
             {row.teamName}
@@ -135,7 +128,7 @@ function StandingsPodium({ rows }: { rows: StandingsRow[] }) {
             ) : null}
           </span>
           <span className="fa-podium__meta">
-            {row.played} gare · GF:GS {row.goalsFor}:{row.goalsAgainst}
+            {standingRecordShort(row)} · GF:GS {row.goalsFor}:{row.goalsAgainst}
           </span>
           <strong className="fa-podium__points">
             {row.points}
@@ -163,6 +156,9 @@ function StandingsTableBlock({
         positionLabel="Pos."
         teamLabel="Allenatore"
         playedLabel="G"
+        wonLabel="V"
+        drawnLabel="N"
+        lostLabel="P"
         pointsLabel="Pt"
         goalsLabel="Gol fatti"
         goalsAgainstLabel="Gol subiti"

@@ -11,7 +11,8 @@ import type {
   RosterTurnSnapshotDetail,
   RosterTurnSnapshotSummary,
 } from "@fantappero/contracts";
-import { useNavigation, type NavigationProp } from "@react-navigation/core";
+import { roleQuotaErrorMessage, rosterRoleQuota, teamUnderQuotaNotice } from "@fantappero/contracts";
+import { useNavigation, useRoute, type NavigationProp, type RouteProp } from "@react-navigation/core";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import {
@@ -46,13 +47,18 @@ import { useScreenData } from "../hooks/useScreenData";
 import { PageContainer } from "../layout/PageContainer";
 import { MARKET_HUB_TABS } from "../navigation/marketHubTabs";
 import type { AppTabParamList } from "../navigation/types";
+import { useTradeReplacement } from "../market/TradeReplacementContext";
+import { RosterQuotaNotice, RosterShortfallBanner } from "../market/TradeShortfall";
+import { wantsReplacementSheet } from "../market/tradeReplacementPrompt";
 import { MarketGateBar } from "../market/MarketGateBar";
+import { manualAddMinimum } from "../market/pricePrefill";
 import { useMarketGate } from "../market/useMarketGate";
 import { getApiErrorMessage, useAuthSession } from "../session/DemoSessionContext";
 import { RosterAdminManualCard } from "./roster/RosterAdminManualCard";
 import { RosterAdminToolsPanel } from "./roster/RosterAdminToolsPanel";
 import { RosterCreditsPanel } from "./roster/RosterCreditsPanel";
 import { RosterCsvImportCard } from "./roster/RosterCsvImportCard";
+import { csvResolutionPayload, toggleCsvResolution } from "./roster/csvImportResolutions";
 import { RosterEmptyState } from "./roster/RosterEmptyState";
 import { RosterFilledSummary } from "./roster/RosterFilledSummary";
 import {
@@ -74,7 +80,11 @@ export function RosterScreen() {
   const isAdmin = can(["league:admin"]);
   const canView = can(["roster:view"]);
   const canEdit = can(["roster:edit"]);
-  const { marketOpen } = useMarketGate();
+  const { marketActive, roundInProgress } = useMarketGate();
+  // Decisione del 20/11: il partecipante si inserisce calciatori solo a lega al completo e a
+  // interruttore acceso; l'amministratore prepara le rose in anticipo (assegna, rettifica,
+  // svincola, importa) e si ferma solo a turno in corso (21/11: «Mercato fermo: turno in corso»).
+  const rosterLocked = roundInProgress || (!isAdmin && !marketActive);
 
   const [team, setTeam] = useState<FantasyTeam | null>(null);
   const [credits, setCredits] = useState<CreditAccount | null>(null);
@@ -105,6 +115,8 @@ export function RosterScreen() {
   const [adminError, setAdminError] = useState<string | null>(null);
   const [ledgerPage, setLedgerPage] = useState(0);
   const [csvPreview, setCsvPreview] = useState<RosterImportPreview | null>(null);
+  // Calciatore scelto per ogni nome ambiguo dell'anteprima (QA 19-20/11).
+  const [csvResolutions, setCsvResolutions] = useState<Record<number, string>>({});
   const [csvBusy, setCsvBusy] = useState(false);
   const [csvMessage, setCsvMessage] = useState<string | null>(null);
   const [csvError, setCsvError] = useState<string | null>(null);
@@ -305,6 +317,30 @@ export function RosterScreen() {
   );
 
   const { refreshing, onRefresh } = useScreenData(loadRoster);
+
+  // 1.5: sostituto dopo uno scambio sbilanciato. Il riquadro resta finché la rosa non torna alla
+  // misura; il link della notifica (`?sostituto=1`) apre la scelta; dopo l'acquisto si rilegge.
+  const replacement = useTradeReplacement();
+  const underQuotaNotice = teamUnderQuotaNotice(team);
+  const route = useRoute<RouteProp<AppTabParamList, "Roster">>();
+  const openFromNotification = wantsReplacementSheet(route.params);
+  // Dipende da `refresh` (stabile), non dal contesto intero: ogni lettura dei sostituti cambia il
+  // contesto e rifaceva partire la richiesta (anomalia del 24/11, foglio aperto due volte).
+  const refreshReplacement = replacement.refresh;
+  useEffect(() => {
+    if (!openFromNotification) {
+      return;
+    }
+    navigation.setParams({ sostituto: undefined } as never);
+    void refreshReplacement({ openIfPending: true });
+  }, [navigation, openFromNotification, refreshReplacement]);
+  const lastPurchaseCount = useRef(replacement.purchaseCount);
+  useEffect(() => {
+    if (lastPurchaseCount.current !== replacement.purchaseCount) {
+      lastPurchaseCount.current = replacement.purchaseCount;
+      void loadRoster();
+    }
+  }, [loadRoster, replacement.purchaseCount]);
 
   useEffect(() => {
     if (!canEdit || isAdmin || !team) {
@@ -550,6 +586,7 @@ export function RosterScreen() {
     setCsvError(null);
     setCsvMessage(null);
     setCsvPreview(null);
+    setCsvResolutions({});
     if (!activeLeagueId || !accessToken) {
       setCsvError("Sessione o lega non disponibile.");
       return;
@@ -599,6 +636,7 @@ export function RosterScreen() {
     setCsvError(null);
     setCsvMessage(null);
     setCsvPreview(null);
+    setCsvResolutions({});
     if (!activeLeagueId || !accessToken) {
       setCsvError("Sessione o lega non disponibile.");
       return;
@@ -648,12 +686,14 @@ export function RosterScreen() {
         accessToken,
         activeLeagueId,
         csvPreview.importId,
-        { resolutions: [] },
+        // Il calciatore scelto per ogni nome ambiguo (prima l'app mandava sempre []).
+        { resolutions: csvResolutionPayload(csvResolutions) },
       );
       setCsvMessage(
         `Import completato: ${result.assignedCount} assegnazioni su ${result.teamsTouched} squadre.`,
       );
       setCsvPreview(null);
+      setCsvResolutions({});
       await loadRoster({ silent: true });
       await loadEditContext(adminTeamId || undefined);
     } catch (error) {
@@ -692,26 +732,29 @@ export function RosterScreen() {
     })();
   };
 
-  const onAssignAthlete = async (athleteId: string, creditsInput: number) => {
+  /** Assegna dal listone; in caso di rifiuto restituisce il motivo, che la riga mostra sotto di sé. */
+  const onAssignAthlete = async (athleteId: string, creditsInput: number): Promise<string | null> => {
     setAdminMessage(null);
     setAdminError(null);
+    const refuse = (message: string) => {
+      setAdminError(message);
+      return message;
+    };
     if (!activeLeagueId || !accessToken || !targetTeamId || !targetTeam) {
-      setAdminError("Sessione o squadra non disponibile.");
-      return;
+      return refuse("Sessione o squadra non disponibile.");
     }
     const emptySlot = emptySlots[0];
     if (!emptySlot) {
-      setAdminError("Nessuno slot libero sulla squadra selezionata.");
-      return;
+      return refuse("Nessuno slot libero sulla squadra selezionata.");
     }
     if (ownership.has(athleteId)) {
-      setAdminError("Il calciatore appartiene già a una squadra di questa lega.");
-      return;
+      return refuse("Il calciatore appartiene già a una squadra di questa lega.");
     }
     const credits = creditsInput;
-    if (!Number.isFinite(credits) || credits < 1) {
-      setAdminError("Inserisci crediti acquisto validi (minimo 1).");
-      return;
+    // Partecipante almeno 1 credito, amministratore anche 0 (come il backend).
+    const minimum = manualAddMinimum(isAdmin);
+    if (!Number.isFinite(credits) || credits < minimum) {
+      return refuse(`Inserisci crediti acquisto validi (minimo ${minimum}).`);
     }
     const athlete = listone.find((entry) => entry.athleteId === athleteId);
     const previousTeam = targetTeam;
@@ -730,10 +773,16 @@ export function RosterScreen() {
       applyTeamUpdate(updated);
       await refreshViewedCredits();
       setAdminMessage(`Assegnato a slot ${emptySlot.slotIndex + 1}.`);
+      return null;
     } catch (error) {
       applyTeamUpdate(previousTeam);
-      setAdminError(getApiErrorMessage(error, "Impossibile assegnare il calciatore."));
       void loadRoster({ silent: true });
+      // Quota del ruolo superata: stesso testo dell'avviso del listone (contracts).
+      const teamName = isAdmin && previousTeam.id !== team?.id ? previousTeam.name : null;
+      return refuse(
+        roleQuotaErrorMessage(error, athlete?.effectiveRole, rosterRoleQuota(previousTeam), { teamName }) ??
+          getApiErrorMessage(error, "Impossibile assegnare il calciatore."),
+      );
     } finally {
       setAdminBusy(false);
     }
@@ -897,6 +946,12 @@ export function RosterScreen() {
       />
       <MarketGateBar />
       {activeLeague ? null : <Text style={styles.meta}>Seleziona una lega dal selettore in alto.</Text>}
+      {replacement.banner ? (
+        <RosterShortfallBanner banner={replacement.banner} onChoose={replacement.open} />
+      ) : underQuotaNotice ? (
+        // Corsa Mercato del 25/11: rosa alla misura ma un ruolo sotto quota (solo un avviso).
+        <RosterQuotaNotice text={underQuotaNotice} />
+      ) : null}
 
       {!loading && canView && !loadError ? (
         <RosterSectionTabs pageSection={pageSection} onSelect={setPageSection} showListone={canEdit} />
@@ -1005,6 +1060,10 @@ export function RosterScreen() {
             onPickExcel={onPickExcel}
             onPickBulkExcel={onPickBulkExcel}
             csvPreview={csvPreview}
+            csvResolutions={csvResolutions}
+            onCsvResolutionPress={(rowNumber, athleteId) =>
+              setCsvResolutions((current) => toggleCsvResolution(current, rowNumber, athleteId))
+            }
             onConfirmCsvImport={onConfirmCsvImport}
             csvMessage={csvMessage}
             csvError={csvError}
@@ -1013,7 +1072,6 @@ export function RosterScreen() {
           <RosterAdminToolsPanel
             ensuring={ensuring}
             randomAiBusy={randomAiBusy}
-            marketOpen={marketOpen}
             onEnsureTeams={onEnsureTeams}
             leagueTeams={leagueTeams}
             adminOrViewedTeam={adminTeam ?? viewedTeam}
@@ -1035,7 +1093,7 @@ export function RosterScreen() {
           viewedTeam={viewedTeam}
           filledByRole={filledByRole}
           canEdit={canEdit}
-          adminBusy={adminBusy || !marketOpen}
+          adminBusy={adminBusy || rosterLocked}
           onReleaseAthlete={onReleaseAthlete}
           onUpdatePurchaseCredits={onUpdatePurchaseCredits}
         />
@@ -1046,18 +1104,20 @@ export function RosterScreen() {
           isAdmin={isAdmin}
           leagueTeams={leagueTeams}
           targetTeam={targetTeam}
+          ownTeamId={team?.id ?? null}
           emptySlotsCount={emptySlots.length}
           listone={listone}
           listoneQuery={listoneQuery}
           onListoneQueryChange={setListoneQuery}
           ownership={ownership}
           canReleaseAthlete={canReleaseAthlete}
-          adminBusy={adminBusy || !marketOpen}
+          adminBusy={adminBusy || rosterLocked}
           onReleaseAthlete={onReleaseAthlete}
           onAssignAthlete={onAssignAthlete}
           onSelectTargetTeam={onSelectAdminTeam}
           adminMessage={adminMessage}
           adminError={adminError}
+          remainingCredits={credits && targetTeam && credits.fantasyTeamId === targetTeam.id ? credits.balance : null}
         />
       ) : null}
     </PageContainer>

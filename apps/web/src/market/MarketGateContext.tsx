@@ -1,4 +1,15 @@
-import { isMarketOpen } from "@fantappero/contracts";
+import {
+  isMarketActive,
+  isMarketOpen,
+  marketBlockedNotice,
+  marketClosedTitle,
+  marketNotFullNotice,
+  marketRoundInProgress,
+  marketStatusBadge,
+  marketSwitchLocked,
+  type MarketGate,
+  type MarketStatusBadge,
+} from "@fantappero/contracts";
 import {
   createContext,
   useCallback,
@@ -12,9 +23,39 @@ import {
 import { fetchMarketGate, setMarketGate } from "../api/market";
 import { getApiErrorMessage, useAuth } from "../auth/AuthContext";
 import { loadStoredSession } from "../auth/sessionStorage";
+import { useLocation } from "../router/simpleRouter";
 
 export type MarketGateContextValue = {
+  /** Interruttore dell'amministratore. */
   marketOpen: boolean;
+  /**
+   * Interruttore acceso e lega al completo (decisione del 20/11): rosa, aste e scambi del
+   * partecipante. Le operazioni dell'amministratore sulle rose non dipendono né da questo
+   * né dall'interruttore: si fermano solo a turno in corso.
+   */
+  marketActive: boolean;
+  /** `false` finché non sono occupati tutti i posti della lega. */
+  leagueFull: boolean;
+  /**
+   * «Il mercato si apre quando la lega è al completo (5/8).», con «· 1 invito in attesa» se ci
+   * sono inviti nominativi in attesa; `null` a lega al completo.
+   */
+  notFullNotice: string | null;
+  /** Inviti nominativi in attesa: tengono un posto, ma la lega è al completo solo con gli iscritti. */
+  pendingInviteCount: number;
+  /**
+   * Turno in corso (dal primo blocco all'omologazione): rosa, aste e scambi fermi per tutti,
+   * amministratore compreso (decisione di Rosario del 21/11).
+   */
+  roundInProgress: boolean;
+  /** Stato del riquadro: «Mercato aperto», «Mercato chiuso», «Mercato fermo: turno in corso». */
+  statusBadge: MarketStatusBadge;
+  /** Motivo sempre visibile del mercato fermo (lega incompleta o turno in corso), altrimenti `null`. */
+  blockedNotice: string | null;
+  /** Titolo degli avvisi di mercato fermo: «Mercato chiuso» o «Mercato fermo: turno in corso». */
+  closedTitle: string;
+  /** A lega incompleta l'interruttore spento non si accende (spegnerlo resta possibile). */
+  switchLocked: boolean;
   canManage: boolean;
   toggling: boolean;
   error: string | null;
@@ -30,10 +71,47 @@ export function marketGateHint(marketOpen: boolean): string {
   return marketOpen ? OPEN_HINT : CLOSED_HINT;
 }
 
-export function MarketGateProvider({ children }: { children: ReactNode }) {
+/** Stato demo «lega non al completo» (`?mercato=incompleto`): 5 iscritti su 8. */
+const DEMO_NOT_FULL_GATE: MarketGate = {
+  marketOpen: false,
+  memberCount: 5,
+  participantCount: 8,
+  leagueFull: false,
+  marketBlockedReason: "league_not_full",
+};
+
+/** Stato demo «turno in corso» (`?mercato=turno`): lega al completo, interruttore acceso. */
+const DEMO_ROUND_GATE: MarketGate = {
+  marketOpen: true,
+  memberCount: 8,
+  participantCount: 8,
+  leagueFull: true,
+  marketBlockedReason: "round_in_progress",
+};
+
+function demoGateFromSearch(search: string): MarketGate | null {
+  const value = new URLSearchParams(search).get("mercato");
+  if (value === "incompleto") {
+    return DEMO_NOT_FULL_GATE;
+  }
+  return value === "turno" ? DEMO_ROUND_GATE : null;
+}
+
+export function MarketGateProvider({
+  children,
+  reloadToken = 0,
+}: {
+  children: ReactNode;
+  /** Cambia quando gli iscritti cambiano (es. Amministrazione lega): rilegge lo stato. */
+  reloadToken?: number;
+}) {
   const { isDemoMode, activeLeagueId, activeLeague, can, patchLeague } = useAuth();
+  const { search } = useLocation();
   const canManage = can(["market:manage"]);
-  const [marketOpen, setMarketOpen] = useState(() => isMarketOpen(activeLeague));
+  const demoGate = isDemoMode ? demoGateFromSearch(search) : null;
+  const [gate, setGate] = useState<MarketGate>(
+    () => demoGate ?? { marketOpen: isMarketOpen(activeLeague) },
+  );
   const [toggling, setToggling] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -43,7 +121,7 @@ export function MarketGateProvider({ children }: { children: ReactNode }) {
       return;
     }
     lastLeagueIdRef.current = activeLeagueId;
-    setMarketOpen(isMarketOpen(activeLeague));
+    setGate({ marketOpen: isMarketOpen(activeLeague) });
   }, [activeLeague, activeLeagueId]);
 
   useEffect(() => {
@@ -56,12 +134,12 @@ export function MarketGateProvider({ children }: { children: ReactNode }) {
     }
     let cancelled = false;
     void fetchMarketGate(stored.accessToken, activeLeagueId)
-      .then((gate) => {
+      .then((next) => {
         if (cancelled) {
           return;
         }
-        setMarketOpen(gate.marketOpen);
-        patchLeague(activeLeagueId, { marketOpen: gate.marketOpen });
+        setGate(next);
+        patchLeague(activeLeagueId, { marketOpen: next.marketOpen });
       })
       .catch(() => {
         // Keep the last known value from the league summary.
@@ -69,7 +147,7 @@ export function MarketGateProvider({ children }: { children: ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, [activeLeagueId, isDemoMode, patchLeague]);
+  }, [activeLeagueId, isDemoMode, patchLeague, reloadToken]);
 
   const setOpen = useCallback(
     async (open: boolean) => {
@@ -77,7 +155,7 @@ export function MarketGateProvider({ children }: { children: ReactNode }) {
         return;
       }
       if (isDemoMode) {
-        setMarketOpen(open);
+        setGate((current) => ({ ...current, marketOpen: open }));
         if (activeLeagueId) {
           patchLeague(activeLeagueId, { marketOpen: open });
         }
@@ -94,9 +172,9 @@ export function MarketGateProvider({ children }: { children: ReactNode }) {
       setToggling(true);
       setError(null);
       try {
-        const gate = await setMarketGate(stored.accessToken, activeLeagueId, { open });
-        setMarketOpen(gate.marketOpen);
-        patchLeague(activeLeagueId, { marketOpen: gate.marketOpen });
+        const next = await setMarketGate(stored.accessToken, activeLeagueId, { open });
+        setGate(next);
+        patchLeague(activeLeagueId, { marketOpen: next.marketOpen });
       } catch (cause) {
         setError(getApiErrorMessage(cause, "Impossibile aggiornare lo stato del mercato."));
       } finally {
@@ -107,8 +185,23 @@ export function MarketGateProvider({ children }: { children: ReactNode }) {
   );
 
   const value = useMemo<MarketGateContextValue>(
-    () => ({ marketOpen, canManage, toggling, error, setOpen }),
-    [canManage, error, marketOpen, setOpen, toggling],
+    () => ({
+      marketOpen: gate.marketOpen,
+      marketActive: isMarketActive(gate),
+      leagueFull: gate.leagueFull !== false,
+      notFullNotice: marketNotFullNotice(gate),
+      pendingInviteCount: gate.pendingInviteCount ?? 0,
+      roundInProgress: marketRoundInProgress(gate),
+      statusBadge: marketStatusBadge(gate),
+      blockedNotice: marketBlockedNotice(gate),
+      closedTitle: marketClosedTitle(gate),
+      switchLocked: marketSwitchLocked(gate),
+      canManage,
+      toggling,
+      error,
+      setOpen,
+    }),
+    [canManage, error, gate, setOpen, toggling],
   );
 
   return <MarketGateContext.Provider value={value}>{children}</MarketGateContext.Provider>;
@@ -119,6 +212,15 @@ export function useMarketGate(): MarketGateContextValue {
   if (!context) {
     return {
       marketOpen: true,
+      marketActive: true,
+      leagueFull: true,
+      notFullNotice: null,
+      pendingInviteCount: 0,
+      roundInProgress: false,
+      statusBadge: "open",
+      blockedNotice: null,
+      closedTitle: "Mercato chiuso",
+      switchLocked: false,
       canManage: false,
       toggling: false,
       error: null,

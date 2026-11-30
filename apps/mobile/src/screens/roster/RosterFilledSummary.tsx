@@ -1,8 +1,9 @@
-import { playerAvatarUrl } from "@fantappero/contracts";
+import { FAQ_HELP, playerAvatarUrl } from "@fantappero/contracts";
 import type { FantasyRole, FantasyTeam } from "@fantappero/contracts";
 import { useEffect, useState } from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { AppTextInput as TextInput } from "../../components/AppTextInput";
+import { FaqHelpButton } from "../../components/FaqHelpButton";
 import { PlayerPhotoRing } from "../../components/PlayerPhotoRing";
 import {
   compositionStatusLabel,
@@ -12,6 +13,8 @@ import {
   roleBadgeColors,
 } from "./rosterHelpers";
 import { AthleteName } from "../../athletes/AthleteCard";
+import { filterRosterSlots } from "./listoneFilter";
+import { PENDING_BADGE_LABEL } from "./pendingBadge";
 import { SwipeHint, SwipeRow } from "./SwipeRow";
 import { rosterStyles as styles } from "./rosterStyles";
 
@@ -174,9 +177,17 @@ function RosterRoleSection({
                         {slot.clubName ?? "—"} · slot {slot.slotIndex + 1}
                       </Text>
                       {slot.exceedsRoleQuota ? (
-                        <Text style={styles.playerPendingBadge} numberOfLines={1}>
-                          In attesa (fuori rosa)
-                        </Text>
+                        // Il «?» apre «Ho un giocatore in esubero: cosa faccio?» (FAQ 1.4).
+                        <View style={styles.playerPendingRow}>
+                          <Text style={[styles.playerPendingBadge, styles.playerPendingBadgeInRow]} numberOfLines={1}>
+                            {PENDING_BADGE_LABEL}
+                          </Text>
+                          <FaqHelpButton
+                            faqId={FAQ_HELP.surplus}
+                            style={styles.playerPendingHelp}
+                            testID={`roster-pending-help-${slot.athleteId ?? slot.slotIndex}`}
+                          />
+                        </View>
                       ) : null}
                     </View>
                     <View style={styles.playerPrice}>
@@ -259,13 +270,6 @@ export function RosterFilledSummary({
 
   const [query, setQuery] = useState("");
   const [roleFilter, setRoleFilter] = useState<"all" | FantasyRole>("all");
-  const needle = query.trim().toLocaleLowerCase("it-IT");
-  const filterSlots = (slots: RosterSlot[]) =>
-    needle
-      ? slots.filter((slot) =>
-          `${slot.athleteName ?? ""} ${slot.clubName ?? ""}`.toLocaleLowerCase("it-IT").includes(needle),
-        )
-      : slots;
   const counts = viewedTeam.composition?.counts;
   const filledSlotsList = viewedTeam.slots.filter((slot) => slot.athleteId);
   const totalValue = filledSlotsList.reduce((sum, slot) => sum + (slot.purchaseCredits ?? 0), 0);
@@ -352,7 +356,8 @@ export function RosterFilledSummary({
       </ScrollView>
       <View testID="roster-filled-table" style={styles.roleTables}>
         {ROLE_SECTION_ORDER.filter((role) => roleFilter === "all" || roleFilter === role).map((role) => {
-          const slots = filterSlots(filledByRole[role]);
+          // Ricerca senza accenti né maiuscole, come il listone (QA 19/11).
+          const slots = filterRosterSlots(filledByRole[role], query);
           const limit = roleLimit(role);
           return (
             <RosterRoleSection

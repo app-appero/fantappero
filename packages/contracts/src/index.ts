@@ -68,6 +68,7 @@ export type {
   RosterCompositionIssue,
   RosterCompositionLimits,
   RosterCompositionStatus,
+  RosterUnderQuotaRole,
   AssignRosterSlotRequest,
   RosterOccupancyEntry,
   TeamRosterPlayer,
@@ -103,6 +104,8 @@ export type {
   CalendarWindow,
   LeagueCalendarMatchup,
   LeagueCalendarPlan,
+  LeagueCalendarRosterCheck,
+  CalendarRosterTeamIssues,
   LeagueCalendarRound,
   LeagueCalendarStatus,
   H2HCalendar,
@@ -121,6 +124,8 @@ export type {
   LeagueLifecyclePhase,
   LeagueLifecyclePhaseKey,
   LeagueLifecycleStep,
+  LeagueNextStep,
+  LeagueNextStepTarget,
   AthleteCard,
   AthleteCardAssignment,
   AthleteCardLive,
@@ -153,6 +158,7 @@ export type {
 } from "./leagues.js";
 
 export {
+  CALENDAR_ROSTERS_INVALID_CODE,
   LEAGUE_LIFECYCLE_ACTION_HINT_LABEL,
   LEAGUE_LIFECYCLE_PHASES,
   LEAGUE_SETUP_BLOCKER_ORDER,
@@ -160,10 +166,173 @@ export {
   LEAGUE_STATE_DOT_EMOJI,
   SNAPSHOT_SECTIONS,
   groupSnapshotByTeam,
+  canConfirmRosterImport,
   describeLeagueLifecycleStep,
+  describeRosterImportCandidate,
+  leagueHomeNextStep,
   leagueLifecyclePhaseIndex,
+  missingMembersLabel,
   orderLeagueSetupBlockers,
+  rosterImportAmbiguousCount,
+  rosterImportAmbiguousRows,
 } from "./leagues.js";
+
+// Release 1.5, allineamento app ↔ sito: conferme, calendario, listone operatore, job, directory.
+export {
+  CALENDAR_ACTION_COPY,
+  CALENDAR_CANCEL_LABEL,
+  CALENDAR_CHECKING_TEXT,
+  CALENDAR_CONFIRMED_MESSAGE,
+  CALENDAR_ISSUES_HEADING,
+  CALENDAR_PANEL_INTRO,
+  calendarBlockedNote,
+  calendarErrorNeedsParticipants,
+  calendarForceNote,
+  calendarGeneratedMessage,
+  calendarIssueText,
+  calendarProceedLabel,
+  calendarRosterIssuesFromPayload,
+  joinTeamNames,
+} from "./calendarAction.js";
+export type {
+  CalendarAction,
+  CalendarActionCopy,
+  CalendarActionModalState,
+} from "./calendarAction.js";
+
+export {
+  CONFIRM_CANCEL_LABEL,
+  CONFIRM_TITLE,
+  DEFAULT_PARTICIPANT_MIN,
+  broadcastConfirmation,
+  memberRemovedMessage,
+  operatorEmailConfirmation,
+  participantCountAfterRemoval,
+  removeMemberConfirmation,
+  usersLabel,
+} from "./confirmations.js";
+export type { BroadcastConfirmInput, ConfirmCopy, RemovalCounts } from "./confirmations.js";
+
+export {
+  COACH_RESET_FILTERS_LABEL,
+  COACH_TYPE_FILTER_LABEL,
+  COACH_TYPE_OPTIONS,
+  NO_COACH_FILTERS,
+  hasCoachFilters,
+} from "./coachDirectoryFilters.js";
+export type { CoachDirectoryFilters, CoachTypeFilter } from "./coachDirectoryFilters.js";
+
+export {
+  JOBS_INTRO,
+  formatJobIntervalBound,
+  formatTimeUntil,
+  jobIntervalUnitLabel,
+  jobsSummaryTiles,
+  nextJobToRun,
+  splitJobInterval,
+} from "./jobsSummary.js";
+export type { JobIntervalUnit, JobsSummaryTile } from "./jobsSummary.js";
+export {
+  JOBS_POLL_MS,
+  PROVIDER_QUOTA_NOTE,
+  RUN_ALL_LABEL,
+  RUN_JOB_LABEL,
+  TURNI_BATCH_OPERATIONS,
+  TURNI_BATCH_POLL_MS,
+  isTurniBatchFinished,
+  jobLastRunLabel,
+  jobRunConfirmation,
+  jobRunOutcome,
+  jobsRunAllConfirmation,
+  jobsRunAllSummary,
+  jobsRunAllTone,
+  runnableJobs,
+  turniBatchConfirmation,
+  turniBatchOperationOutcome,
+  turniBatchOperationStatusLabel,
+  turniBatchSummary,
+  turniBatchTone,
+} from "./operatorRuns.js";
+export type { RunOutcomeLine, RunTone, TurniBatchOperationInfo } from "./operatorRuns.js";
+
+export {
+  DEFAULT_RESTORE_BEFORE,
+  LISTONE_REFRESH_BUTTON_LABEL,
+  LISTONE_REFRESH_CANCEL_LABEL,
+  LISTONE_REFRESH_OPTIONS,
+  LISTONE_REFRESH_QUESTION,
+  LISTONE_REFRESH_ROLES_WARNING,
+  LISTONE_REFRESH_TITLE,
+  LISTONE_RESTORE_APPLY_LABEL,
+  LISTONE_RESTORE_BEFORE_LABEL,
+  LISTONE_RESTORE_CONFIRM_NO_LABEL,
+  LISTONE_RESTORE_CONFIRM_YES_LABEL,
+  LISTONE_RESTORE_INTRO,
+  LISTONE_RESTORE_INVALID_INPUT,
+  LISTONE_RESTORE_PREVIEW_LABEL,
+  LISTONE_RESTORE_TITLE,
+  LISTONE_ROLES_KEPT_MESSAGE,
+  LISTONE_ROLE_PREVIEW_CANCEL_LABEL,
+  LISTONE_ROLE_PREVIEW_CONFIRM_LABEL,
+  LISTONE_ROLE_PREVIEW_ERROR_FALLBACK,
+  LISTONE_ROLE_PREVIEW_ERROR_TITLE,
+  LISTONE_ROLE_PREVIEW_INTRO,
+  LISTONE_ROLE_PREVIEW_TITLE,
+  formatRomeLocal,
+  listoneRefreshStartLabel,
+  listoneRefreshSummary,
+  listoneRestoreConfirmText,
+  listoneRestoreDoneMessage,
+  listoneRestoreEmptyMessage,
+  listoneRestoreSummary,
+  listoneRoleChangesLabel,
+  listoneRoleChangesParts,
+  listoneRoleChangesSummary,
+  listoneRolesAppliedMessage,
+  romeLocalToIso,
+} from "./listoneRoles.js";
+export type { ListoneRefreshMode } from "./listoneRoles.js";
+
+export {
+  CUSTOM_RAISE_LABEL,
+  customRaiseAmount,
+  customRaisePlaceholder,
+  raiseButtonLabel,
+  raiseTargetAmount,
+} from "./liveRaise.js";
+
+export {
+  LISTONE_FILTER_ALL_LABEL,
+  LISTONE_FILTER_LABEL,
+  LISTONE_RESET_FILTERS_LABEL,
+  NO_LISTONE_PLACE_FILTERS,
+  compareListoneNames,
+  filterListoneEntries,
+  hasListonePlaceFilters,
+  listoneClubOptions,
+  listoneCompetitionOptions,
+  listoneFilterChips,
+  listoneFilterVisibility,
+  listoneNameSortKey,
+  listoneOptionAccessibilityLabel,
+  listoneOptionLabel,
+  listonePlayerCountLabel,
+  normalizeListonePlaceFilters,
+  removeListoneFilter,
+  selectListoneClub,
+  selectListoneCompetition,
+} from "./listoneFilters.js";
+export type {
+  ListoneFilterChip,
+  ListoneFilterEntry,
+  ListoneFilterKind,
+  ListoneFilterOption,
+  ListoneFilterOptions,
+  ListoneFilters,
+  ListoneFilterVisibility,
+  ListonePlaceFilters,
+  ListoneRoleFilter,
+} from "./listoneFilters.js";
 
 export {
   FANTASY_TURN_STATUS_LABEL,
@@ -180,6 +349,10 @@ export {
   reconcileFixtureKickoffLock,
   resolveDefaultEuropeanTurn,
   resolveTurnDisplayStates,
+  exclusionProgressMessage,
+  exclusionResultTone,
+  isSkippedTurn,
+  turnHasStarted,
 } from "./fantasyTurns.js";
 export type {
   EnsureFantasyTurnsResponse,
@@ -210,9 +383,14 @@ export type {
   KickoffLockState,
   RoundCalculationResult,
   TurnDisplayState,
+  TurnDisplayInput,
+  FantasyTurnExclusionKind,
 } from "./fantasyTurns.js";
 
 export type {
+  BenchActiveRoleRepair,
+  BenchRepairBlock,
+  ClearedLineup,
   CopyLineupResult,
   FantasyModule,
   AiLineupRun,
@@ -243,11 +421,28 @@ export type {
 } from "./fantasyLineups.js";
 export {
   APPROVED_MODULES,
+  LOCK_COUNTDOWN_IDLE_LABEL,
+  lockCountdownIdleLabel,
   BENCH_ACTIVE_ROLE_QUOTA,
   BENCH_ACTIVE_SIZE,
+  LINEUP_ATHLETE_LEFT_ROSTER_CODE,
+  ROSTER_NOT_VALIDATED_CODE,
   MAX_AUTOMATIC_SUBSTITUTIONS,
+  CLEAR_LINEUP_CANCEL_LABEL,
+  CLEAR_LINEUP_CONFIRM_BODY,
+  CLEAR_LINEUP_CONFIRM_LABEL,
+  CLEAR_LINEUP_CONFIRM_POINTS,
+  CLEAR_LINEUP_CONFIRM_TITLE,
+  CLEAR_LINEUP_DESCRIPTION,
+  CLEAR_LINEUP_TITLE,
   benchActiveShortfall,
+  benchAfterStarterPick,
+  benchQuotaSwapIds,
+  clearLineupKeepingLocked,
+  clearLineupSuccessMessage,
+  formationLineupBench,
   orderBenchForActiveRoles,
+  restoreBenchActiveRoles,
   MAX_TACTICAL_MOVES,
   approvedModuleCatalog,
   blockingLineupSaveIssue,
@@ -263,6 +458,7 @@ export {
   isAthleteKickoffLocked,
   isLineupModificationAllowed,
   isTacticalWindowActive,
+  keepStartersForModule,
   lineupSignature,
   moduleCounts,
   moveBenchItem,
@@ -272,9 +468,27 @@ export {
   remainingRosterForBench,
   remainingTacticalMoves,
   resolveAutomaticSubstitutions,
+  rosterBlockNotice,
+  rosterDepartureNotices,
+  savedStarterSlotIds,
   slotsFromLineupIds,
   starterTemplate,
+  withoutRoleQuotaExcess,
 } from "./fantasyLineups.js";
+
+export { blockedModuleCodes } from "./moduleLocks.js";
+
+export { countWithNoun, missingCount, missingStartersLabel, pendingInvitesA11yLabel } from "./plural.js";
+
+export {
+  STANDING_RECORD_LABEL,
+  STANDING_RECORD_MISSING,
+  standingRecordA11yLabel,
+  standingRecordCount,
+  standingRecordShort,
+  standingRecordValue,
+} from "./standingRecord.js";
+export type { StandingRecordInput } from "./standingRecord.js";
 
 export {
   H2H_GOALS_LABEL,
@@ -284,9 +498,15 @@ export {
   formatFantasyGoals,
   formatFantasyPoints,
   playerVoteState,
+  showsProbableHalo,
   cleanDisplayName,
   PROVISIONAL_LIVE_SCORE,
   h2hResultAriaLabel,
+  autoSubstitutionNote,
+  emptyLineupMessage,
+  enteredFromBench,
+  isMatchupRoundConcluded,
+  sideModuleLabel,
 } from "./h2hScore.js";
 export type { H2HResultDisplay, H2HResultStatus } from "./h2hScore.js";
 
@@ -306,6 +526,7 @@ export type {
   MarketBid,
   MarketBidList,
   MarketBidStatus,
+  MarketBlockedReason,
   MarketGate,
   MarketHistoryCategory,
   MarketHistoryEntry,
@@ -334,6 +555,65 @@ export type {
   TradeProposalList,
   TradeStatus,
 } from "./market.js";
+export {
+  isMarketActive,
+  leagueNotFullMessage,
+  leagueOccupancyLabel,
+  marketNotFullNotice,
+  marketSwitchLocked,
+  pendingInvitesLabel,
+  MARKET_ROUND_IN_PROGRESS_LABEL,
+  MARKET_ROUND_IN_PROGRESS_NOTICE,
+  MARKET_STATUS_BADGE_LABEL,
+  marketBlockedNotice,
+  marketClosedTitle,
+  marketRoundInProgress,
+  marketStatusBadge,
+} from "./marketGate.js";
+export type { MarketGateState, MarketStatusBadge } from "./marketGate.js";
+
+export {
+  APP_VERSION_CONFIRM_CANCEL_LABEL,
+  EMPTY_APP_VERSION_FORM,
+  appUpdateBannerText,
+  appVersionFormFrom,
+  appVersionSaveConfirmation,
+  appVersionSavedMessage,
+  appVersionUpdateFrom,
+  displayAppVersionName,
+  isHttpsDownloadUrl,
+  isNewerAppVersion,
+  validateAppVersionForm,
+} from "./appVersion.js";
+export type {
+  AndroidAppVersion,
+  AndroidAppVersionUpdate,
+  AppVersionFormErrors,
+  AppVersionFormFields,
+  AppVersionInfo,
+  AppVersionSaveConfirmation,
+  AppVersionSaveResult,
+} from "./appVersion.js";
+
+export {
+  appUsageGroupHint,
+  appUsageGroupLabel,
+  appUsageGroupTitle,
+  appUsageSummaryLine,
+  appUsageUserName,
+  appUsageUserSeen,
+  buildOperatorWatchItems,
+  formatLeaguesByState,
+  formatRomeDayMonth,
+  formatRomeDaysAgo,
+  formatRomeWhen,
+  listoneUpdateSummary,
+} from "./operatorSummary.js";
+export type {
+  OperatorWatchItem,
+  OperatorWatchTarget,
+  OperatorWatchTone,
+} from "./operatorSummary.js";
 
 export {
   LIVE_SEAT_CALL_COLOR,
@@ -393,11 +673,41 @@ export type {
   AdminLeague,
   AdminLeagueTurnStatus,
   AdminListoneEntry,
+  AdminListoneProviderRoleEntry,
+  AdminListoneProviderRolesCounts,
+  AdminListoneProviderRolesRequest,
+  AdminListoneProviderRolesResult,
   AdminListoneRefreshCounters,
   AdminListoneRefreshJob,
   AdminListoneRefreshProgress,
   AdminListoneRefreshResult,
+  AdminListoneRoleRestoreCounts,
+  AdminListoneRoleRestoreEntry,
+  AdminListoneRoleRestoreRequest,
+  AdminListoneRoleRestoreResult,
+  AdminMarketValuesRefreshRequest,
+  AdminMarketValuesRefreshResult,
+  AdminSeasonHistoryEstimate,
+  AdminSeasonHistoryImportRequest,
+  AdminSeasonHistoryImportResponse,
+  AdminSeasonHistoryJob,
+  AdminSeasonHistoryProgress,
+  AdminSeasonHistoryResult,
+  AdminSeasonHistorySeasonEstimate,
+  AdminSeasonHistoryStopReason,
   AdminOverview,
+  AdminCurrentRounds,
+  AdminListoneUpdate,
+  AdminListoneUpdateKind,
+  AdminNextLineupLock,
+  AdminAppUsage,
+  AdminAppUsageGroup,
+  AdminAppUsageGroupKind,
+  AdminAppUsageSummary,
+  AdminAppUsageUser,
+  AdminWatch,
+  AdminWatchJob,
+  AdminWatchJobFailure,
   AdminResultRecoveryJob,
   AdminResultRecoveryProgress,
   AdminResultRecoveryResult,
@@ -407,7 +717,13 @@ export type {
   AdminSeasonImportResult,
   AdminTurniSyncResult,
   SystemJob,
+  SystemJobLastRun,
+  SystemJobRunAllResult,
+  SystemJobRunResult,
   SystemJobUpdate,
+  TurniBatch,
+  TurniBatchOperation,
+  TurniBatchOperationStatus,
   AdminBlockedAccount,
   AdminBlocklist,
   AdminDeleteUserResult,
@@ -562,8 +878,33 @@ export {
 } from "./privacyNotice.js";
 export type { PrivacyNoticeSection } from "./privacyNotice.js";
 
-export { probableToneOf } from "./probableTone.js";
-export type { ProbableTone } from "./probableTone.js";
+export {
+  FAQ_GROUPS,
+  FAQ_HELP,
+  FAQ_HELP_ALL_LABEL,
+  FAQ_HELP_CLOSE_LABEL,
+  FAQ_INTRO,
+  FAQ_PATH,
+  FAQ_QUESTION_PARAM,
+  FAQ_TITLE,
+  faqHelpItem,
+  faqHelpLabel,
+  faqItems,
+  faqQuestionHref,
+  findFaqItem,
+  toggleFaqItem,
+} from "./faq.js";
+export type { FaqGroup, FaqHelpId, FaqItem } from "./faq.js";
+
+export {
+  DOUBT_LABEL,
+  NO_INFO_LABEL,
+  PITCH_HALO_LEGEND,
+  isProbableDoubt,
+  pitchHaloOf,
+  probableToneOf,
+} from "./probableTone.js";
+export type { PitchHalo, ProbableRow, ProbableTone } from "./probableTone.js";
 
 export {
   KNOWN_CLUB_KEYS,
@@ -591,3 +932,150 @@ export {
   movesBadgeValue,
 } from "./movesBadge.js";
 export type { MovesBadgeTone } from "./movesBadge.js";
+export { avatarInitial, avatarInitials, avatarLetters, firstGrapheme, leadingGraphemes } from "./initials.js";
+export type { AvatarInitialsOptions } from "./initials.js";
+
+export {
+  ROLE_QUOTA_EXCEEDED_CODE,
+  ROLE_QUOTA_PLURAL,
+  ROSTER_QUOTA_ROLES,
+  fullRoleQuotas,
+  fullRolesSummary,
+  isRoleQuotaFull,
+  listoneQuotaNotice,
+  roleQuotaBlockReason,
+  roleQuotaBlockedLabel,
+  roleQuotaCountLabel,
+  roleQuotaErrorMessage,
+  roleQuotaFullMessage,
+  rosterRoleQuota,
+} from "./rosterQuota.js";
+export type { ListoneQuotaContext, RoleQuotaMessageOptions, RoleQuotaStat, RoleQuotaTeam, RosterRoleQuota } from "./rosterQuota.js";
+
+export type {
+  AthleteAverageView,
+  AthleteCareerRow,
+  AthleteCareerSource,
+  AthleteMarketFields,
+  AthleteSeasonAverage,
+} from "./athleteValue.js";
+export {
+  athleteAverageView,
+  compareBySeasonAverageDesc,
+  NO_VOTES_YET,
+  seasonLabel,
+  sortBySeasonAverageDesc,
+} from "./athleteValue.js";
+
+export type {
+  AdminMarketValueDetail,
+  AdminMarketValueLeagueCredits,
+  AdminMarketValueSeasonDetail,
+  AdminMarketValueSeasonRow,
+  AdminMarketValueStatus,
+  MarketValueRowKind,
+  MarketValueSeasonSlot,
+} from "./marketValueDetail.js";
+export {
+  formatPercentileOrdinal,
+  formatValueNumber,
+  formatWeightPercent,
+  marketValueBaseSentence,
+  marketValueBudgetSentence,
+  marketValueCreditsForBudget,
+  marketValueCurveSentence,
+  marketValueExcludedText,
+  marketValueIndexSentence,
+  marketValueRolePlural,
+  marketValueRowKindLabel,
+  marketValueSeasonName,
+  marketValueSeasonSentence,
+  marketValueSourceLabel,
+  marketValueStatusText,
+} from "./marketValueDetail.js";
+
+export type {
+  ReplacementBanner,
+  ReplacementCreditRow,
+  TradeMissingRole,
+  TradePreview,
+  TradePreviewRequest,
+  TradeReplacementCandidate,
+  TradeReplacementCandidateList,
+  TradeReplacementCandidateQuery,
+  TradeReplacementOrder,
+  TradeReplacementPending,
+  TradeReplacementPurchase,
+  TradeReplacementPurchaseRequest,
+  TradeReplacementStatus,
+  TradeAfterNotice,
+  TradeReplacementCost,
+  TradeRosterAfter,
+  TradeShortfallAudience,
+  TradeShortfallWarning,
+} from "./tradeReplacement.js";
+export {
+  approveTradeNotices,
+  creditsAfterReplacement,
+  creditsLabel,
+  hasPendingReplacement,
+  missingAfterPurchase,
+  missingRolesLabel,
+  missingRolesTotal,
+  myRosterAfter,
+  REPLACEMENT_AUTO_LINEUP_NOTE,
+  REPLACEMENT_CANCEL_LABEL,
+  REPLACEMENT_CONFIRM_LABEL,
+  REPLACEMENT_EMPTY_LIST,
+  REPLACEMENT_LATER_LABEL,
+  REPLACEMENT_LATER_NOTE,
+  REPLACEMENT_ORDER_OPTIONS,
+  REPLACEMENT_SEARCH_PLACEHOLDER,
+  REPLACEMENT_SHEET_TITLE,
+  REPLACEMENT_TOO_EXPENSIVE,
+  replacementBanner,
+  replacementChips,
+  replacementConfirmNote,
+  replacementConfirmTitle,
+  replacementCreditRows,
+  replacementDoneBanner,
+  replacementIntro,
+  replacementPromptStorageKey,
+  replacementPurchasedMessage,
+  replacementRoles,
+  replacementTakeLabel,
+  replacementUnaffordableNotice,
+  roleCountLabel,
+  roleSingularLabel,
+  ROSTER_UNDER_QUOTA_HINT,
+  rosterUnderQuotaNotice,
+  shortRostersAfter,
+  shouldAutoOpenReplacement,
+  teamUnderQuotaNotice,
+  TRADE_SHORTFALL_ACCEPT_LABEL,
+  TRADE_SHORTFALL_APPROVE_LABEL,
+  TRADE_SHORTFALL_APPROVE_TITLE,
+  TRADE_SHORTFALL_CANCEL_LABEL,
+  TRADE_SHORTFALL_COUNTER_LABEL,
+  TRADE_SHORTFALL_COUNTER_TITLE,
+  TRADE_SHORTFALL_PROPOSE_LABEL,
+  TRADE_SHORTFALL_PROPOSE_TITLE,
+  tradeAfterNotice,
+  tradeAfterNoticeKey,
+  tradeCreditsWarning,
+  tradeProposeConfirmCopy,
+  tradeQuotaNote,
+  tradeShortfallWarning,
+  underQuotaAfterPurchase,
+  underQuotaAfterReplacements,
+  underQuotaLabel,
+} from "./tradeReplacement.js";
+
+export {
+  absenceChipLabel,
+  absenceKindLabel,
+  absenceLine,
+  doubtNoteText,
+  italianAbsenceText,
+} from "./providerAbsence.js";
+export { italianVarEventText } from "./providerEventText.js";

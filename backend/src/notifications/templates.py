@@ -11,9 +11,11 @@ template used to exercise the platform end-to-end.
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 from zoneinfo import ZoneInfo
+
+from notifications.absence_text import italian_absence_text
 
 NotificationParams = dict[str, object]
 
@@ -109,12 +111,12 @@ def _render_sistema_invito_lega_esito(params: NotificationParams) -> Notificatio
         return NotificationContent(
             title="Invito accettato",
             body=f"{coach_name} ha accettato l'invito a «{league_name}».",
-            deep_link="/fantallenatori",
+            deep_link=_league_link("/fantallenatori", params),
         )
     return NotificationContent(
         title="Invito rifiutato",
         body=f"{coach_name} ha rifiutato l'invito a «{league_name}».",
-        deep_link="/fantallenatori",
+        deep_link=_league_link("/fantallenatori", params),
     )
 
 
@@ -124,11 +126,12 @@ def _render_formazione_scadenza_turno(params: NotificationParams) -> Notificatio
     cutoff_local = params.get("cutoff_local")
     return NotificationContent(
         title="Scadenza formazione in arrivo",
-        body=(
+        body=_league_body(
             f"Il turno {round_number} chiude alle {cutoff_local}. "
-            "Salva la formazione prima del fischio d'inizio."
+            "Salva la formazione prima del fischio d'inizio.",
+            params,
         ),
-        deep_link="/formazione",
+        deep_link=_league_link("/formazione", params),
     )
 
 
@@ -145,16 +148,79 @@ def _render_formazione_blocco_imminente(params: NotificationParams) -> Notificat
     pronoun = "il suo" if player_count == 1 else "il loro"
     return NotificationContent(
         title="Blocco formazione in arrivo",
-        body=(
+        body=_league_body(
             f"Tra poco {verb} {subject} della tua formazione: "
-            f"{pronoun} turno inizia alle {kickoff_local}."
+            f"{pronoun} turno inizia alle {kickoff_local}.",
+            params,
         ),
-        deep_link="/formazione",
+        deep_link=_league_link("/formazione", params),
     )
+
+
+@register_template("formazione.scadenza_turno", 2)
+def _render_formazione_scadenza_turno_v2(params: NotificationParams) -> NotificationContent:
+    """Promemoria del turno con l'orario del primo blocco reale (QA 20-21/11).
+
+    ``lock_local`` è il primo calcio d'inizio del turno meno il margine di blocco della lega
+    (decisione del 16/11): la v1 diceva l'orario del calcio d'inizio, un quarto d'ora dopo
+    il blocco vero.
+    """
+    round_number = params.get("round_number")
+    lock_local = params.get("lock_local")
+    return NotificationContent(
+        title="Scadenza formazione in arrivo",
+        body=_league_body(
+            f"Turno {round_number}: la formazione si blocca alle {lock_local}. "
+            "Salvala prima del blocco.",
+            params,
+        ),
+        deep_link=_league_link("/formazione", params),
+    )
+
+
+@register_template("formazione.blocco_imminente", 2)
+def _render_formazione_blocco_imminente_v2(params: NotificationParams) -> NotificationContent:
+    """Prossimo blocco progressivo, con l'orario del blocco vero (QA 20-21/11).
+
+    Il conteggio è sui calciatori della rosa, non della formazione: il blocco vale per ogni
+    calciatore della rosa (chi è bloccato non si schiera più né si sposta), e l'avviso serve
+    anche a chi non l'ha ancora schierato. ``lock_local`` è il calcio d'inizio meno il margine
+    di lega, ``kickoff_time`` l'ora della partita.
+    """
+    lock_local = params.get("lock_local")
+    kickoff_time = params.get("kickoff_time")
+    player_count = int(params.get("player_count") or 1)
+    single = player_count == 1
+    subject = "1 calciatore" if single else f"{player_count} calciatori"
+    verb = "si blocca" if single else "si bloccano"
+    owner = "sua" if single else "loro"
+    if not kickoff_time or str(lock_local).endswith(f" {kickoff_time}"):
+        detail = f", al calcio d'inizio della {owner} partita."
+    else:
+        detail = f": la {owner} partita inizia alle {kickoff_time}."
+    return NotificationContent(
+        title="Blocco formazione in arrivo",
+        body=_league_body(f"{subject} della tua rosa {verb} alle {lock_local}{detail}", params),
+        deep_link=_league_link("/formazione", params),
+    )
+
+
+# Percorsi web delle due sotto-schede di Asta: «/mercato» apre invece la scheda Scambi.
+_AUCTION_PATH = "/asta"
+_LIVE_AUCTION_PATH = "/asta-live"
+# Mercato svincolati: la pagina web e la schermata dell'app che lo mostrano.
+_WAIVER_PATH = "/svincolati"
 
 
 @register_template("mercato.esito_busta", 1)
 def _render_mercato_esito_busta(params: NotificationParams) -> NotificationContent:
+    """Esito di un'offerta a buste chiuse: asta iniziale oppure mercato svincolati.
+
+    ``session_kind`` dice da quale sessione arriva l'offerta. Le notifiche salvate prima
+    di questo parametro non lo hanno e restano quelle dell'asta a buste.
+    """
+    if params.get("session_kind") == "waiver":
+        return _render_esito_svincolati(params)
     athlete_name = params.get("athlete_name", "un giocatore")
     if params.get("outcome") == "tiebreak":
         return NotificationContent(
@@ -163,25 +229,110 @@ def _render_mercato_esito_busta(params: NotificationParams) -> NotificationConte
                 f"Parità su {athlete_name}: sei ammesso allo spareggio, hai 24 ore per rilanciare.",
                 params,
             ),
-            deep_link=_league_link("/mercato", params),
+            deep_link=_league_link(_AUCTION_PATH, params),
         )
     if params.get("outcome") == "assigned":
         amount = params.get("amount_credits")
         return NotificationContent(
             title="Busta aggiudicata",
             body=_league_body(f"Hai aggiudicato {athlete_name} per {amount} crediti.", params),
-            deep_link=_league_link("/mercato", params),
+            deep_link=_league_link(_AUCTION_PATH, params),
         )
-    reason = (
-        "non è stato possibile assegnarlo (crediti insufficienti o rosa non valida)"
-        if params.get("not_assignable")
-        else "offerta inferiore"
-    )
+    if params.get("tiebreak_cancelled"):
+        return NotificationContent(
+            title="Spareggio annullato",
+            body=_league_body(
+                f"Lo spareggio su {athlete_name} è annullato: il calciatore non è più disponibile.",
+                params,
+            ),
+            deep_link=_league_link(_AUCTION_PATH, params),
+        )
+    if params.get("lost_on_tie"):
+        # Spareggio finito di nuovo in parità: vince l'offerta inviata per prima.
+        reason = "a parità d'importo nello spareggio vince l'offerta inviata per prima"
+    elif params.get("not_assignable"):
+        reason = "non è stato possibile assegnarlo (crediti insufficienti o rosa non valida)"
+    else:
+        reason = "offerta inferiore"
     return NotificationContent(
         title="Busta non aggiudicata",
         body=_league_body(f"Non hai aggiudicato {athlete_name}: {reason}.", params),
-        deep_link=_league_link("/mercato", params),
+        deep_link=_league_link(_AUCTION_PATH, params),
     )
+
+
+def _render_esito_svincolati(params: NotificationParams) -> NotificationContent:
+    """Esito di un'offerta del mercato svincolati: stessi casi dell'asta a buste, con titoli
+    e testi propri e il link alla pagina degli svincolati (non all'asta)."""
+    athlete_name = params.get("athlete_name", "un giocatore")
+    if params.get("outcome") == "tiebreak":
+        return NotificationContent(
+            title="Spareggio svincolati aperto",
+            body=_league_body(
+                f"Parità su {athlete_name} negli svincolati: sei ammesso allo spareggio, "
+                "hai 24 ore per rilanciare.",
+                params,
+            ),
+            deep_link=_league_link(_WAIVER_PATH, params),
+        )
+    if params.get("outcome") == "assigned":
+        amount = params.get("amount_credits")
+        return NotificationContent(
+            title="Svincolato aggiudicato",
+            body=_league_body(
+                f"Hai aggiudicato {athlete_name} dagli svincolati per {amount} crediti.", params
+            ),
+            deep_link=_league_link(_WAIVER_PATH, params),
+        )
+    if params.get("tiebreak_cancelled"):
+        return NotificationContent(
+            title="Spareggio svincolati annullato",
+            body=_league_body(
+                f"Lo spareggio degli svincolati su {athlete_name} è annullato: "
+                "il calciatore non è più disponibile.",
+                params,
+            ),
+            deep_link=_league_link(_WAIVER_PATH, params),
+        )
+    if params.get("lost_on_tie"):
+        reason = "a parità d'importo nello spareggio vince l'offerta inviata per prima"
+    elif params.get("not_assignable"):
+        reason = (
+            "non è stato possibile assegnarlo (crediti insufficienti, giocatore da svincolare "
+            "non più in rosa o rosa non valida)"
+        )
+    else:
+        reason = "offerta inferiore"
+    return NotificationContent(
+        title="Svincolato perso",
+        body=_league_body(
+            f"Non hai aggiudicato {athlete_name} dagli svincolati: {reason}.", params
+        ),
+        deep_link=_league_link(_WAIVER_PATH, params),
+    )
+
+
+@register_template("mercato.esito_busta", 2)
+def _render_mercato_esito_busta_v2(params: NotificationParams) -> NotificationContent:
+    """Come la v1, più il rimborso di chi esce dalla rosa per uno svincolato vinto (24/11).
+
+    Chi lascia il posto è rimborsato come uno svincolo volontario (KI-23):
+    ``release_refund_credits`` e ``released_athlete_name`` arrivano solo con un rimborso
+    maggiore di 0 e aggiungono «+12 crediti di rimborso per Rossi.» a «Svincolato
+    aggiudicato». Senza rimborso, e per ogni altro esito o per l'asta a buste, il testo è
+    quello della v1. Push ed email usano titolo e testo salvati con la notifica.
+    """
+    content = _render_mercato_esito_busta(params)
+    refund = params.get("release_refund_credits")
+    if (
+        params.get("session_kind") != "waiver"
+        or params.get("outcome") != "assigned"
+        or not isinstance(refund, int)
+        or refund <= 0
+    ):
+        return content
+    released = params.get("released_athlete_name") or "il calciatore svincolato"
+    return replace(content, body=f"{content.body} +{refund} crediti di rimborso per {released}.")
 
 
 @register_template("mercato.asta_live_aggiudicato", 1)
@@ -191,7 +342,7 @@ def _render_mercato_asta_live_aggiudicato(params: NotificationParams) -> Notific
     return NotificationContent(
         title="Lotto aggiudicato",
         body=_league_body(f"Hai aggiudicato {athlete_name} per {amount} crediti.", params),
-        deep_link=_league_link("/mercato", params),
+        deep_link=_league_link(_LIVE_AUCTION_PATH, params),
     )
 
 
@@ -204,7 +355,7 @@ def _render_mercato_asta_live_sorpassato(params: NotificationParams) -> Notifica
     return NotificationContent(
         title="Sei stato sorpassato",
         body=_league_body(f"Un altro fantallenatore ha rilanciato su {athlete_name}.", params),
-        deep_link=_league_link("/mercato", params),
+        deep_link=_league_link(_LIVE_AUCTION_PATH, params),
     )
 
 
@@ -218,7 +369,41 @@ def _render_mercato_asta_live_scambio_richiesto(params: NotificationParams) -> N
             "scegli chi scambiare.",
             params,
         ),
-        deep_link=_league_link("/mercato", params),
+        deep_link=_league_link(_LIVE_AUCTION_PATH, params),
+    )
+
+
+@register_template("mercato.asta_live_perso", 1)
+def _render_mercato_asta_live_perso(params: NotificationParams) -> NotificationContent:
+    """Il capofila non ha potuto prendere il calciatore alla chiusura del lotto: il calciatore
+    è andato all'offerta successiva valida (``reassigned``) oppure il lotto è passato.
+
+    Con la rosa al completo il motivo può essere anche lo scambio rifiutato
+    (``swap_declined``) o non scelto prima della fine della sessione (``session_ended``)."""
+    athlete_name = params.get("athlete_name", "un giocatore")
+    reason = params.get("reason")
+    if reason == "assignment_failed":
+        title = "Lotto perso: rosa al completo"
+        cause = f"Alla chiusura non c'era posto nella tua rosa per {athlete_name}"
+    elif reason == "swap_declined":
+        title = "Lotto perso: rosa al completo"
+        cause = f"Hai rinunciato allo scambio per {athlete_name} con la rosa al completo"
+    elif reason == "session_ended":
+        title = "Lotto perso: rosa al completo"
+        cause = f"L'asta è terminata prima che scegliessi chi scambiare con {athlete_name}"
+    else:
+        title = "Lotto perso: crediti insufficienti"
+        amount = params.get("amount_credits")
+        cause = f"Alla chiusura non avevi più i crediti per {athlete_name} ({amount} crediti)"
+    outcome = (
+        "il calciatore va all'offerta successiva."
+        if params.get("reassigned")
+        else "nessun'altra offerta valida, il calciatore resta svincolato."
+    )
+    return NotificationContent(
+        title=title,
+        body=_league_body(f"{cause}: {outcome}", params),
+        deep_link=_league_link(_LIVE_AUCTION_PATH, params),
     )
 
 
@@ -229,7 +414,7 @@ def _render_mercato_asta_live_iniziata(params: NotificationParams) -> Notificati
         body=_league_body(
             "La sessione d'asta a rilanci è aperta: raggiungi la lega per partecipare.", params
         ),
-        deep_link=_league_link("/mercato", params),
+        deep_link=_league_link(_LIVE_AUCTION_PATH, params),
     )
 
 
@@ -271,8 +456,31 @@ def _render_risultati_omologazione(params: NotificationParams) -> NotificationCo
     round_number = params.get("round_number")
     return NotificationContent(
         title="Turno omologato",
-        body=f"Il turno {round_number} è stato omologato: il risultato è definitivo.",
-        deep_link="/classifica",
+        body=_league_body(
+            f"Il turno {round_number} è stato omologato: il risultato è definitivo.", params
+        ),
+        deep_link=_league_link("/classifica", params),
+    )
+
+
+@register_template("risultati.omologazione", 2)
+def _render_risultati_omologazione_v2(params: NotificationParams) -> NotificationContent:
+    """Come la v1, più il turno iniziato prima della creazione della lega (24/11).
+
+    Quel turno non ha scontri diretti: «il risultato è definitivo» e il link alla classifica
+    non dicevano nulla.
+    """
+    if not params.get("before_league_creation"):
+        return _render_risultati_omologazione(params)
+    round_number = params.get("round_number")
+    return NotificationContent(
+        title="Turno concluso",
+        body=_league_body(
+            f"Il turno {round_number} è concluso. La lega è nata a turno già iniziato: "
+            "nessuno scontro diretto, la classifica non cambia.",
+            params,
+        ),
+        deep_link=_league_link("/turni", params),
     )
 
 
@@ -281,11 +489,12 @@ def _render_risultati_correzione(params: NotificationParams) -> NotificationCont
     round_number = params.get("round_number")
     return NotificationContent(
         title="Correzione al turno omologato",
-        body=(
+        body=_league_body(
             f"Il turno {round_number} è stato riaperto per una correzione: "
-            "il punteggio sarà ricalcolato."
+            "il punteggio sarà ricalcolato.",
+            params,
         ),
-        deep_link="/classifica",
+        deep_link=_league_link("/classifica", params),
     )
 
 
@@ -296,7 +505,7 @@ def _live_content(title_fmt: str, body_fmt: str, params: NotificationParams) -> 
     return NotificationContent(
         title=title_fmt,
         body=body_fmt.format(player=player, suffix=suffix),
-        deep_link="/turni",
+        deep_link=_league_link("/turni", params),
     )
 
 
@@ -353,9 +562,18 @@ def _live_content_v2(
         _match_line(params) and f"{_match_line(params)}{detail}" or detail.lstrip(" ·"),
         _team_note(params),
     )
+    return NotificationContent(
+        title=title, body=body, deep_link=_resolved_deep_link(params, deep_link)
+    )
+
+
+def _resolved_deep_link(params: NotificationParams, fallback: str) -> str:
+    """Il link già risolto dal produttore (scontro H2H del destinatario) o ``fallback``,
+    sempre con ``?lega=`` per chi è in più leghe."""
     resolved = params.get("deep_link")
-    final_deep_link = str(resolved) if isinstance(resolved, str) and resolved else deep_link
-    return NotificationContent(title=title, body=body, deep_link=final_deep_link)
+    return _league_link(
+        str(resolved) if isinstance(resolved, str) and resolved else fallback, params
+    )
 
 
 def _player(params: NotificationParams) -> str:
@@ -372,6 +590,45 @@ def _render_risultati_assist(params: NotificationParams) -> NotificationContent:
     scorer = params.get("scorer")
     detail = f" · assist per il gol di {scorer}" if scorer else " · assist"
     return _live_content_v2(f"Assist di {_player(params)}", detail, params)
+
+
+def _retracted_content(title: str, subject: str, params: NotificationParams) -> NotificationContent:
+    """«Gol annullato» / «Assist annullato»: dice cosa è stato tolto, il motivo solo se noto
+    (``reason``, già in italiano) e a quale squadra. Stesso tipo e stesso link delle notifiche
+    di partita (schermata «Partita» dello scontro): niente campi nuovi per l'app già installata."""
+    reason = params.get("reason")
+    team = params.get("team_name")
+    body = (
+        f"{subject} è stato annullato"
+        + (f" ({reason})" if reason else "")
+        + ". Il bonus è stato tolto"
+        + (f" a {team}" if team else "")
+        + "."
+    )
+    return NotificationContent(
+        title=title, body=body, deep_link=_resolved_deep_link(params, "/turni")
+    )
+
+
+def _with_club(subject: str, params: NotificationParams) -> str:
+    club = params.get("club_name")
+    return f"{subject} ({club})" if club else subject
+
+
+@register_template("risultati.gol_annullato", 1)
+def _render_risultati_gol_annullato(params: NotificationParams) -> NotificationContent:
+    return _retracted_content(
+        "Gol annullato", _with_club(f"Il gol di {_player(params)}", params), params
+    )
+
+
+@register_template("risultati.assist_annullato", 1)
+def _render_risultati_assist_annullato(params: NotificationParams) -> NotificationContent:
+    scorer = params.get("scorer")
+    subject = _with_club(f"L'assist di {_player(params)}", params)
+    return _retracted_content(
+        "Assist annullato", f"{subject} sul gol di {scorer}" if scorer else subject, params
+    )
 
 
 @register_template("risultati.ammonizione", 1)
@@ -414,6 +671,89 @@ def _render_risultati_squalifica_v2(params: NotificationParams) -> NotificationC
     )
 
 
+#: Stati che non dicono quando torna: dopo la traduzione non si scrive «Ritorno previsto: Fuori».
+_NO_RETURN_INFO = frozenset(
+    {
+        "dubbio",
+        "fuori",
+        "assente",
+        "infortunato",
+        "indisponibile",
+        "squalificato",
+        "espulso",
+        "malattia",
+        "motivi personali",
+        "rientro non noto",
+    }
+)
+
+
+def _return_sentence(params: NotificationParams) -> str:
+    """«Ritorno previsto: metà dicembre 2026.» dal testo del fornitore (``absence_label``),
+    tradotto come sul sito e nell'app. Vuoto se il fornitore non dice nulla sul rientro."""
+    text = italian_absence_text(
+        params["absence_label"] if isinstance(params.get("absence_label"), str) else None
+    )
+    if text is None or text.lower() in _NO_RETURN_INFO:
+        return ""
+    if text[:1].isupper() and text[1:2].islower():
+        text = text[0].lower() + text[1:]
+    return f"Ritorno previsto: {text}."
+
+
+@register_template("risultati.infortunio", 3)
+def _render_risultati_infortunio_v3(params: NotificationParams) -> NotificationContent:
+    """Infortunio di un calciatore in rosa saputo dalle probabili formazioni, anche in
+    settimana (29/11): «A. Neri (Inter) è infortunato. Ritorno previsto: metà dicembre 2026.
+    Controlla la formazione del tuo Rossi FC.» La v2 (disponibilità del fornitore) resta com'era."""
+    club = params.get("club_name")
+    team = params.get("team_name")
+    sentences = [
+        f"{_player(params)}{f' ({club})' if club else ''} è infortunato.",
+        _return_sentence(params),
+        f"Controlla la formazione del tuo {team}." if team else "Controlla la formazione.",
+    ]
+    return NotificationContent(
+        title=f"Infortunio per {_player(params)}",
+        body=" ".join(sentence for sentence in sentences if sentence),
+        deep_link=_resolved_deep_link(params, "/formazione"),
+    )
+
+
+#: Quanti nomi per gruppo nel testo delle formazioni ufficiali, poi «e altri N».
+_LINEUP_NAMES_PER_GROUP = 5
+
+
+def _lineup_group(one: str, many: str, names: object) -> str:
+    """«titolari A, B, C» (al massimo 5 nomi, poi «e altri N»); vuoto se non ci sono nomi."""
+    if not isinstance(names, list) or not names:
+        return ""
+    shown = ", ".join(str(name) for name in names[:_LINEUP_NAMES_PER_GROUP])
+    hidden = len(names) - _LINEUP_NAMES_PER_GROUP
+    if hidden > 0:
+        shown += " e un altro" if hidden == 1 else f" e altri {hidden}"
+    return f"{one if len(names) == 1 else many} {shown}"
+
+
+@register_template("risultati.formazioni_ufficiali", 1)
+def _render_risultati_formazioni_ufficiali(params: NotificationParams) -> NotificationContent:
+    """«Formazioni ufficiali: Inter–Genoa» · «Nel tuo Rossi FC: titolari A, B · panchina C ·
+    non convocato D.» Solo i calciatori del destinatario, i gruppi vuoti non si scrivono."""
+    match = params.get("fixture_label")
+    team = params.get("team_name")
+    groups = _join(
+        _lineup_group("titolare", "titolari", params.get("starters")),
+        _lineup_group("panchina", "panchina", params.get("bench")),
+        _lineup_group("non convocato", "non convocati", params.get("absent")),
+    )
+    lead = f"Nel tuo {team}" if team else "Nella tua squadra"
+    return NotificationContent(
+        title=f"Formazioni ufficiali: {match}" if match else "Formazioni ufficiali",
+        body=f"{lead}: {groups}." if groups else "Sono uscite le formazioni ufficiali.",
+        deep_link=_resolved_deep_link(params, "/turni"),
+    )
+
+
 def _credits(value: object) -> str:
     return f"{value} cr." if value else ""
 
@@ -433,6 +773,9 @@ _TRADE_V2_TITLES: dict[str, str] = {
     "admin_review": "Scambio tra {team} e {second_team} da approvare",
     "cancelled": "{team} ha annullato la proposta di scambio",
     "expired": "La proposta di scambio con {team} è scaduta",
+    "no_longer_valid": (
+        "La proposta di scambio con {team} non è più valida: un calciatore non è più in rosa"
+    ),
     "executed": "Scambio con {team} approvato",
     "rejected_by_admin": "Scambio con {team} rifiutato dall'amministratore",
 }
@@ -443,7 +786,10 @@ def _render_mercato_scambio_v2(params: NotificationParams) -> NotificationConten
     status = str(params.get("status"))
     team = str(params.get("other_team", "Un altro fantallenatore"))
     second_team = str(params.get("second_team", "un altro fantallenatore"))
-    title = _TRADE_V2_TITLES.get(status, "Aggiornamento scambio").format(
+    title_key = (
+        "no_longer_valid" if status == "expired" and params.get("no_longer_valid") else status
+    )
+    title = _TRADE_V2_TITLES.get(title_key, "Aggiornamento scambio").format(
         team=team, second_team=second_team
     )
     gives = _join(_names(params.get("offered")), _credits(params.get("offered_credits")), sep=" + ")
@@ -475,6 +821,30 @@ def _render_mercato_scambio_v2(params: NotificationParams) -> NotificationConten
     )
 
 
+@register_template("mercato.sostituto_scambio", 1)
+def _render_mercato_sostituto_scambio(params: NotificationParams) -> NotificationContent:
+    """Uno scambio diventato effettivo ha lasciato la rosa sotto la misura (1.5, 25/11).
+
+    La squadra deve scegliere il sostituto dagli svincolati, al suo Valore: il link apre la
+    scelta (``?sostituto=1``) nella lega dello scambio.
+    """
+    team = params.get("other_team")
+    missing = str(params.get("missing_label") or "un calciatore")
+    many = int(params.get("count") or 1) > 1
+    done = f"Scambio con {team} fatto" if team else "Scambio fatto"
+    pick = (
+        "Sceglili dagli svincolati, al loro Valore, per schierare la formazione."
+        if many
+        else "Sceglilo dagli svincolati, al suo Valore, per schierare la formazione."
+    )
+    verb = "ti mancano" if many else "ti manca"
+    return NotificationContent(
+        title="Scegli il sostituto dopo lo scambio",
+        body=_league_body(f"{done}: {verb} {missing}. {pick}", params),
+        deep_link=_league_link("/rosa?sostituto=1", params),
+    )
+
+
 @register_template("lega.nuovo_membro", 1)
 def _render_lega_nuovo_membro(params: NotificationParams) -> NotificationContent:
     """Un partecipante è entrato nella lega: arriva ai proprietari."""
@@ -485,6 +855,18 @@ def _render_lega_nuovo_membro(params: NotificationParams) -> NotificationContent
     )
 
 
+@register_template("lega.al_completo", 1)
+def _render_lega_al_completo(params: NotificationParams) -> NotificationContent:
+    """Tutti i posti sono occupati: arriva agli amministratori, che aprono il mercato (20/11)."""
+    return NotificationContent(
+        title="La lega è al completo: puoi aprire il mercato",
+        body=_league_body(
+            "Tutti i posti sono occupati. Apri il mercato da Amministrazione lega.", params
+        ),
+        deep_link=_league_link("/lega/amministrazione", params),
+    )
+
+
 @register_template("lega.attivata", 1)
 def _render_lega_attivata(params: NotificationParams) -> NotificationContent:
     """La lega è partita: arriva a tutti i partecipanti."""
@@ -492,6 +874,26 @@ def _render_lega_attivata(params: NotificationParams) -> NotificationContent:
         title="La lega è partita",
         body=_league_body("La stagione è iniziata: controlla la rosa e la formazione.", params),
         deep_link=_league_link("/", params),
+    )
+
+
+@register_template("lega.eliminata", 1)
+def _render_lega_eliminata(params: NotificationParams) -> NotificationContent:
+    """La lega è stata eliminata da un operatore o dal suo amministratore."""
+    name = params.get("league_name")
+    # «by_league_admin» c'è solo quando l'ha eliminata l'amministratore della lega (QA 19/11);
+    # senza il parametro (eliminazione da operatore) il testo resta «dall'amministrazione».
+    by = (
+        "dall'amministratore della lega"
+        if params.get("by_league_admin")
+        else "dall'amministrazione"
+    )
+    return NotificationContent(
+        title="Lega eliminata",
+        body=f"La lega {name} è stata eliminata {by}."
+        if name
+        else f"Una tua lega è stata eliminata {by}.",
+        deep_link="/",
     )
 
 
@@ -555,4 +957,32 @@ def _render_sistema_feedback_stato(params: NotificationParams) -> NotificationCo
         title=title,
         body=f"«{excerpt}»" if excerpt else "",
         deep_link="/feedback",
+    )
+
+
+def _display_version_name(version_name: str) -> str:
+    """Come l'avviso nell'app (``displayAppVersionName``): «1.4.0» → «1.4», «1.4.1» resta."""
+    parts = version_name.strip().split(".")
+    while len(parts) > 2 and parts[-1] == "0":
+        parts.pop()
+    return ".".join(parts)
+
+
+@register_template("sistema.versione_app", 1)
+def _render_sistema_versione_app(params: NotificationParams) -> NotificationContent:
+    """Nuova versione dell'app annunciata dall'operatore (release 1.4, Rosario 23/11).
+
+    Il link è quello di download dell'APK (https): l'app 1.4 lo apre al tocco, il sito lo
+    mostra nell'elenco.
+    """
+    name = _display_version_name(str(params.get("version_name") or ""))
+    message = str(params.get("message") or "").strip()
+    hint = "Apri la notifica per scaricare l'aggiornamento."
+    link = params.get("download_url")
+    return NotificationContent(
+        title=f"È disponibile la versione {name} dell'app"
+        if name
+        else "È disponibile una nuova versione dell'app",
+        body=f"{message} {hint}" if message else hint,
+        deep_link=str(link) if link else None,
     )

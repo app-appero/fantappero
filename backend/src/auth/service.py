@@ -51,6 +51,9 @@ GENERIC_FORGOT_MESSAGE = (
     "Se l'indirizzo email è registrato, riceverai un messaggio con le istruzioni."
 )
 GENERIC_RESEND_MESSAGE = GENERIC_REGISTER_MESSAGE
+# Senza verifica email (dev e pilota) nessun messaggio arriva: si può accedere subito. Stesso testo
+# per account nuovi ed esistenti, così la risposta non rivela se l'indirizzo era già registrato.
+REGISTER_MESSAGE_NO_VERIFICATION = "Registrazione completata: ora puoi accedere."
 
 
 class AuthService:
@@ -80,7 +83,7 @@ class AuthService:
                 code="email_registration_disabled",
             )
         normalized_email = validate_email(email)
-        validated_password = validate_password(password)
+        validated_password = validate_password(password, email=normalized_email)
         validated_name = validate_display_name(display_name)
         self._assert_not_blocked(normalized_email)
 
@@ -92,13 +95,18 @@ class AuthService:
                 window_seconds=3600,
             )
 
+        done_message = (
+            GENERIC_REGISTER_MESSAGE
+            if self._settings.auth_email_verification_required
+            else REGISTER_MESSAGE_NO_VERIFICATION
+        )
         existing = self._session.scalar(select(User).where(User.email == normalized_email))
         if existing is not None:
             if not existing.email_verified:
                 self._issue_email_verification(existing)
                 self._session.commit()
             get_metrics().incr("auth_register_total", labels={"result": "existing"})
-            return MessageResponse(message=GENERIC_REGISTER_MESSAGE)
+            return MessageResponse(message=done_message)
 
         user = User(
             email=normalized_email,
@@ -108,14 +116,18 @@ class AuthService:
         )
         self._session.add(user)
         self._session.flush()
-        self._session.add(UserProfile(user_id=user.id, display_name=validated_name))
+        user.profile = UserProfile(user_id=user.id, display_name=validated_name)
+        # Il modulo di registrazione dice «Registrandoti accetti l'informativa privacy»: come
+        # per Google, si salvano subito versione e data. Solo per l'account appena creato:
+        # su un indirizzo già registrato chi compila il modulo potrebbe non esserne il titolare.
+        self._record_policy_acceptance(user)
         if self._settings.auth_email_verification_required:
             self._issue_email_verification(user)
         else:
             user.email_verified_at = utc_now()
         self._session.commit()
         get_metrics().incr("auth_register_total", labels={"result": "success"})
-        return MessageResponse(message=GENERIC_REGISTER_MESSAGE)
+        return MessageResponse(message=done_message)
 
     def login(
         self,
@@ -161,7 +173,16 @@ class AuthService:
             user.email_verified_at = utc_now()
             self._session.flush()
 
-        self._assert_tester_allowed(user.email, user.platform_role)
+        # Solo ora, a password verificata, si può dire a un non tester a che punto è la sua
+        # richiesta (come per Google): prima lo stato tester non deve trapelare.
+        self._assert_tester_allowed_with_request(
+            user.email,
+            user.profile.display_name if user.profile is not None else None,
+            user.platform_role,
+        )
+        # «Accedendo accetti l'informativa privacy» vale anche per email e password, come per
+        # Google: stesso punto, dopo il controllo tester e prima di aprire la sessione.
+        self._record_policy_acceptance(user)
         tokens = self._create_session(user)
         self._session.commit()
         if self._rate_limiter is not None:
@@ -250,31 +271,55 @@ class AuthService:
     def _assert_tester_allowed_google(
         self, identity: google_oauth.GoogleIdentity, platform_role: PlatformRole | None
     ) -> None:
-        """Come `_assert_tester_allowed`, ma per chi accede con Google a un non tester.
+        """Accesso con Google: Google separa già nome e cognome, il modulo li precompila così."""
+        self._assert_tester_allowed_with_request(
+            identity.email,
+            identity.name,
+            platform_role,
+            first_name=identity.given_name,
+            last_name=identity.family_name,
+        )
 
-        Invece del solo rifiuto, dice a che punto è la richiesta di accesso: `none` con il
-        gettone per inviarla, `pending` (in valutazione) o `rejected` (già valutata).
+    def _assert_tester_allowed_with_request(
+        self,
+        email: str,
+        display_name: str | None,
+        platform_role: PlatformRole | None,
+        *,
+        first_name: str | None = None,
+        last_name: str | None = None,
+    ) -> None:
+        """Come `_assert_tester_allowed`, ma a un non tester dice a che punto è la richiesta.
+
+        Invece del solo rifiuto: `none` con il gettone per inviarla, `pending` (in valutazione)
+        o `rejected` (già valutata). Google ed email e password danno lo stesso contenuto
+        dell'errore, così i client lo gestiscono allo stesso modo. Va chiamato solo a identità
+        accertata (token Google verificato o password corretta): prima lo stato tester non deve
+        trapelare.
         """
         try:
-            self._assert_tester_allowed(identity.email, platform_role)
+            self._assert_tester_allowed(email, platform_role)
         except TesterOnlyError as exc:
             requests = TesterRequestService(self._session)
-            existing = requests.status_for(identity.email)
+            existing = requests.status_for(email)
             # Richiesta già accolta ma l'indirizzo non è più tra i tester (tolto a mano): si può
             # chiedere di nuovo, come per chi non ha mai chiesto.
             if existing is not None and existing.status == "approved":
                 existing = None
             extra: dict[str, object] = {
                 "requestStatus": existing.status if existing else "none",
-                # Per mostrare a quale account Google si riferisce la richiesta e precompilare il nome.
-                "requestEmail": identity.email,
-                "requestName": identity.name,
+                # Account della richiesta e nome da precompilare.
+                "requestEmail": email,
+                "requestName": display_name,
+                # Nome e cognome separati, se noti (Google li fornisce, l'email no).
+                "requestFirstName": first_name,
+                "requestLastName": last_name,
             }
             if existing is None:
                 extra["requestToken"] = make_request_token(
                     secret=self._settings.resolved_jwt_secret(),
-                    email=identity.email,
-                    name=identity.name,
+                    email=email,
+                    name=display_name,
                 )
             else:
                 extra["requestSubmittedAt"] = existing.created_at.isoformat()
@@ -287,7 +332,7 @@ class AuthService:
         request_token: str,
         first_name: str,
         last_name: str,
-        phone: str,
+        phone: str | None,
         motivation: str | None,
         consent: bool,
         client_ip: str,
@@ -347,9 +392,12 @@ class AuthService:
             raise
 
     def _record_policy_acceptance(self, user: User) -> None:
-        """L'accesso con Google vale come accettazione dell'informativa mostrata sotto il tasto.
+        """L'accesso vale come accettazione dell'informativa mostrata sotto il tasto.
 
-        Salva versione e data se l'utente non ha già accettato la versione corrente.
+        Vale per Google, per email e password e per la registrazione con email (le schermate
+        di accesso lo dicono per tutti). Salva versione e data se l'utente non ha già accettato
+        la versione corrente. Il rinnovo della sessione non la registra (né per Google né per
+        l'email): serve un nuovo accesso.
         """
         current = self._settings.profile_policy_version
         profile = user.profile
@@ -366,10 +414,24 @@ class AuthService:
         session_row = self._session.scalar(
             select(AuthSession).where(AuthSession.token_hash == token_hash)
         )
-        if session_row is None or session_row.revoked_at is not None:
-            raise InvalidCredentialsError()
+        expired = InvalidCredentialsError("La sessione è scaduta: accedi di nuovo.")
+        if session_row is None:
+            raise expired
+        if session_row.revoked_at is not None:
+            # Rinnovo già usato e ripresentato: possibile furto, si chiude tutta la catena.
+            family = session_row.family_id or session_row.id
+            now = utc_now()
+            for row in self._session.scalars(
+                select(AuthSession).where(
+                    AuthSession.family_id == family, AuthSession.revoked_at.is_(None)
+                )
+            ):
+                row.revoked_at = now
+            self._session.commit()
+            get_metrics().incr("auth_refresh_reuse_total")
+            raise expired
         if session_row.expires_at <= utc_now():
-            raise InvalidCredentialsError()
+            raise expired
 
         user = self._session.get(User, session_row.user_id)
         if user is None or user.deleted_at is not None or user.user_type == UserType.AI:
@@ -378,7 +440,7 @@ class AuthService:
         self._assert_tester_allowed(user.email, user.platform_role)
 
         session_row.revoked_at = utc_now()
-        tokens = self._create_session(user)
+        tokens = self._create_session(user, family_id=session_row.family_id or session_row.id)
         self._session.commit()
         return tokens
 
@@ -457,8 +519,9 @@ class AuthService:
         return MessageResponse(message=GENERIC_FORGOT_MESSAGE)
 
     def reset_password(self, *, token: str, new_password: str) -> MessageResponse:
-        validated_password = validate_password(new_password)
+        validate_password(new_password)
         auth_token, user = self._resolve_auth_token(token, AuthTokenType.PASSWORD_RESET)
+        validated_password = validate_password(new_password, email=user.email)
         user.password_hash = hash_password(validated_password)
         auth_token.used_at = utc_now()
         self._revoke_all_sessions(user.id)
@@ -478,7 +541,7 @@ class AuthService:
             return None
         return user
 
-    def _create_session(self, user: User) -> AuthTokensResponse:
+    def _create_session(self, user: User, *, family_id: UUID | None = None) -> AuthTokensResponse:
         refresh_raw = generate_opaque_token()
         refresh_hash = hash_opaque_token(refresh_raw)
         expires_at = utc_now() + timedelta(days=self._settings.jwt_refresh_token_expire_days)
@@ -488,11 +551,14 @@ class AuthService:
             expires_at=expires_at,
         )
         self._session.add(refresh_row)
+        self._session.flush()
+        refresh_row.family_id = family_id or refresh_row.id
 
         access_token, expires_in = create_access_token(
             user_id=user.id,
             secret=self._settings.resolved_jwt_secret(),
             expire_minutes=self._settings.jwt_access_token_expire_minutes,
+            session_id=refresh_row.id,
         )
         return AuthTokensResponse(
             accessToken=access_token,

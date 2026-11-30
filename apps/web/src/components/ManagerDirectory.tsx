@@ -1,10 +1,11 @@
-import { Badge, Button, Input, Select, UiStatePanel } from "@fantappero/ui";
-import { useCallback, useEffect, useState } from "react";
+import { AvatarWithFallback, Badge, Button, Input, Modal, Select, UiStatePanel } from "@fantappero/ui";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { CoachPlacement, FantasyCoachProfile } from "@fantappero/contracts";
-import { formatFantasyPoints } from "@fantappero/contracts";
+import { avatarInitials, formatFantasyPoints } from "@fantappero/contracts";
 import {
   createNamedLeagueInvite,
   fetchManagerDirectory,
+  revokeNamedLeagueInvite,
   type FantasyCoachDirectoryItem,
   type PaginatedFantasyCoachDirectory,
   type UserType,
@@ -189,14 +190,17 @@ function CoachAvatar({
   avatarUrl: string | null;
   className: string;
 }) {
-  const src = resolveAvatarUrl(avatarUrl);
-  if (src) {
-    return <img src={src} alt="" className={className} />;
-  }
+  // Se la foto non si carica (es. 404) restano le iniziali, non un'immagine rotta.
   return (
-    <span className={className} aria-hidden>
-      {name.charAt(0)}
-    </span>
+    <AvatarWithFallback
+      src={resolveAvatarUrl(avatarUrl)}
+      className={className}
+      fallback={
+        <span className={className} aria-hidden>
+          {avatarInitials(name)}
+        </span>
+      }
+    />
   );
 }
 
@@ -214,6 +218,8 @@ type ManagerDirectoryProps = {
   reloadToken?: number;
   /** Ricarica iscritti e prerequisiti dopo un ingresso in lega o a capienza piena. */
   onMembershipChanged?: () => void;
+  /** Invito nominativo inviato o annullato: cambiano gli inviti in attesa accanto al conto. */
+  onInvitesChanged?: () => void;
 };
 
 function inviteErrorMessage(error: unknown): string {
@@ -225,6 +231,37 @@ function inviteErrorMessage(error: unknown): string {
     if (error.code === "league_full") return "La lega ha raggiunto la capienza massima.";
   }
   return getApiErrorMessage(error, "Impossibile inviare l'invito nominativo.");
+}
+
+/** Errori dell'invito che dicono che la riga mostrata non è aggiornata: va ricaricata. */
+function inviteErrorMeansStaleRow(error: unknown): boolean {
+  return (
+    error instanceof ApiError &&
+    (error.code === "named_invite_already_pending" ||
+      error.code === "already_member" ||
+      error.code === "recipient_unavailable")
+  );
+}
+
+function revokeErrorMessage(error: unknown): string {
+  if (error instanceof ApiError) {
+    if (error.status === 403) return "Non hai i permessi per annullare gli inviti di questa lega.";
+    if (error.code === "named_invite_not_pending") {
+      return "L'invito non è più annullabile: il fantallenatore ha già risposto o è scaduto.";
+    }
+    if (error.code === "named_invite_not_found") return "Invito non trovato.";
+  }
+  return getApiErrorMessage(error, "Impossibile annullare l'invito.");
+}
+
+/** «Annulla invito» solo su un invito ancora pendente di cui si conosce l'id (in demo basta lo stato). */
+function canRevokeInvite(manager: FantasyCoachDirectoryItem, isDemoMode: boolean): boolean {
+  return (
+    manager.namedInviteStatus === "pending" &&
+    manager.isSelf !== true &&
+    manager.inLeague !== true &&
+    (isDemoMode || Boolean(manager.namedInviteId))
+  );
 }
 
 function userTypeLabel(userType: UserType): string {
@@ -257,11 +294,14 @@ export function CoachProfilePanel({
           <h3 id="coach-profile-title" className="fa-coach-profile__title">
             {profile.nickname?.trim() || profile.displayName}
           </h3>
-          <p className="fa-coach-profile__email" data-testid="coach-profile-email">
-            {profile.email}
-          </p>
           {profile.nickname ? (
             <p className="fa-manager-directory__nickname">{profile.displayName}</p>
+          ) : null}
+          {/* Arriva solo all'admin della lega e all'operatore: per gli altri è null. */}
+          {profile.email ? (
+            <p className="fa-coach-profile__email" data-testid="coach-profile-email">
+              {profile.email}
+            </p>
           ) : null}
           <div className="fa-coach-profile__meta">
             <Badge variant={profile.userType === "ai" ? "accent" : "neutral"}>
@@ -348,6 +388,7 @@ export function ManagerDirectory({
   participantCount = null,
   reloadToken = 0,
   onMembershipChanged,
+  onInvitesChanged,
 }: ManagerDirectoryProps) {
   const demoState = new URLSearchParams(search).get("directory");
   const [query, setQuery] = useState("");
@@ -374,8 +415,11 @@ export function ManagerDirectory({
     return null;
   });
   const [inviteError, setInviteError] = useState<string | null>(null);
+  const [revokeError, setRevokeError] = useState<string | null>(null);
   const [workingId, setWorkingId] = useState<string | null>(null);
-  const [success, setSuccess] = useState<string | null>(null);
+  const [success, setSuccess] = useState<{ title: string; message: string } | null>(null);
+  // Invito di cui si chiede conferma dell'annullamento (finestra aperta se valorizzato).
+  const [revokeTarget, setRevokeTarget] = useState<FantasyCoachDirectoryItem | null>(null);
   const [capacityReached, setCapacityReached] = useState(isDemoMode && demoState === "capacity");
   const membersFull =
     memberCount != null && participantCount != null && memberCount >= participantCount;
@@ -389,9 +433,15 @@ export function ManagerDirectory({
     return () => window.clearTimeout(timer);
   }, [query]);
 
-  const load = useCallback(async () => {
-    setSuccess(null);
-    setInviteError(null);
+  // `keepMessages`: il ricaricamento fatto ripartire dalla pagina (`reloadToken`, dopo un ingresso in
+  // lega) non deve cancellare il messaggio appena mostrato («… è entrato automaticamente», «Il
+  // fantallenatore è già nella lega»).
+  const load = useCallback(async ({ keepMessages = false }: { keepMessages?: boolean } = {}) => {
+    if (!keepMessages) {
+      setSuccess(null);
+      setInviteError(null);
+      setRevokeError(null);
+    }
     if (isDemoMode) {
       setLoading(demoState === "loading");
       setCapacityReached(demoState === "capacity");
@@ -462,9 +512,12 @@ export function ManagerDirectory({
     }
   }, [availableFilter, debouncedQuery, demoState, isDemoMode, leagueId, page, reloadToken, userType]);
 
+  const reloadTokenRef = useRef(reloadToken);
   useEffect(() => {
-    void load();
-  }, [load]);
+    const reloadedByPage = reloadTokenRef.current !== reloadToken;
+    reloadTokenRef.current = reloadToken;
+    void load({ keepMessages: reloadedByPage });
+  }, [load, reloadToken]);
 
   function profileHref(manager: FantasyCoachDirectoryItem): string {
     const params = new URLSearchParams(search);
@@ -475,6 +528,7 @@ export function ManagerDirectory({
 
   async function onInvite(manager: FantasyCoachDirectoryItem) {
     setInviteError(null);
+    setRevokeError(null);
     setSuccess(null);
     if (manager.isSelf || manager.inLeague || manager.emailVerified === false) {
       return;
@@ -495,7 +549,10 @@ export function ManagerDirectory({
       return;
     }
     if (isDemoMode) {
-      setSuccess(`Invito inviato a ${manager.displayName} (demo).`);
+      setSuccess({
+        title: "Invito inviato",
+        message: `Invito inviato a ${manager.displayName} (demo).`,
+      });
       setResult((current) =>
         current
           ? {
@@ -516,18 +573,19 @@ export function ManagerDirectory({
     setWorkingId(manager.userId);
     try {
       const created = await createNamedLeagueInvite(session.accessToken, leagueId, manager.userId);
-      setSuccess(
-        created.autoAccepted
+      setSuccess({
+        title: "Invito inviato",
+        message: created.autoAccepted
           ? `${manager.displayName} è entrato automaticamente nella lega.`
           : `Invito inviato a ${manager.displayName}.`,
-      );
+      });
       setResult((current) =>
         current
           ? {
               ...current,
               items: current.items.map((row) =>
                 row.userId === manager.userId
-                  ? { ...row, namedInviteStatus: created.status }
+                  ? { ...row, namedInviteStatus: created.status, namedInviteId: created.id }
                   : row,
               ),
             }
@@ -535,6 +593,8 @@ export function ManagerDirectory({
       );
       if (created.autoAccepted) {
         onMembershipChanged?.();
+      } else {
+        onInvitesChanged?.();
       }
     } catch (error) {
       if (error instanceof ApiError && error.code === "league_full") {
@@ -542,7 +602,81 @@ export function ManagerDirectory({
         onMembershipChanged?.();
         return;
       }
+      if (inviteErrorMeansStaleRow(error)) {
+        // La riga era vecchia (es. invito già inviato da un'altra scheda o da un altro
+        // admin): si ricarica dal server, così non offre più «Invita». `load` azzera i
+        // messaggi, quindi l'errore si mostra dopo. Anche gli inviti in attesa accanto al
+        // conto e il banner del mercato sono vecchi: si rileggono (QA notturna 23→24/11). Lo sono
+        // anche gli iscritti («Iscritti: 2 / Previsti: 4», «Serve ancora…»): il fantallenatore può
+        // essere entrato nel frattempo, e l'avviso del mercato diceva già 3/4 (QA 30/11).
+        await load();
+        onInvitesChanged?.();
+        onMembershipChanged?.();
+      }
       setInviteError(inviteErrorMessage(error));
+    } finally {
+      setWorkingId(null);
+    }
+  }
+
+  async function onConfirmRevoke() {
+    const manager = revokeTarget;
+    if (!manager) {
+      return;
+    }
+    setInviteError(null);
+    setRevokeError(null);
+    setSuccess(null);
+    const revokedMessage = `L'invito a ${manager.displayName} è stato annullato: puoi invitarlo di nuovo.`;
+    if (isDemoMode) {
+      setRevokeTarget(null);
+      setResult((current) =>
+        current
+          ? {
+              ...current,
+              items: current.items.map((row) =>
+                row.userId === manager.userId
+                  ? { ...row, namedInviteStatus: "revoked", namedInviteId: null }
+                  : row,
+              ),
+            }
+          : current,
+      );
+      setSuccess({ title: "Invito annullato", message: `${revokedMessage} (demo)` });
+      return;
+    }
+    const session = loadStoredSession();
+    if (!session?.accessToken) {
+      setRevokeTarget(null);
+      setRevokeError("Sessione non disponibile. Accedi di nuovo.");
+      return;
+    }
+    if (!leagueId || !manager.namedInviteId) {
+      setRevokeTarget(null);
+      return;
+    }
+    setWorkingId(`revoke-${manager.userId}`);
+    try {
+      await revokeNamedLeagueInvite(session.accessToken, leagueId, manager.namedInviteId);
+      setRevokeTarget(null);
+      // Ricarica dal server: la riga torna su «Invita» e il posto prenotato si libera.
+      await load();
+      onInvitesChanged?.();
+      setSuccess({ title: "Invito annullato", message: revokedMessage });
+    } catch (error) {
+      setRevokeTarget(null);
+      if (
+        error instanceof ApiError &&
+        (error.code === "named_invite_not_pending" || error.code === "named_invite_not_found")
+      ) {
+        // Il fantallenatore ha già risposto (o l'invito è scaduto): riallinea la riga e il
+        // conto degli inviti in attesa (QA notturna 23→24/11). Se ha accettato è entrato in lega:
+        // si rileggono anche gli iscritti (QA 30/11).
+        await load();
+        onInvitesChanged?.();
+        onMembershipChanged?.();
+      }
+      setRevokeError(revokeErrorMessage(error));
     } finally {
       setWorkingId(null);
     }
@@ -563,7 +697,7 @@ export function ManagerDirectory({
       <div className="fa-manager-directory__panel">
       <div className="fa-manager-directory__filters">
         <Input
-          label="Cerca per nome, nickname o email"
+          label="Cerca per nome o nickname"
           name="manager-query"
           value={query}
           onChange={(event) => setQuery(event.target.value)}
@@ -617,8 +751,8 @@ export function ManagerDirectory({
       {success ? (
         <UiStatePanel
           state="success"
-          title="Invito inviato"
-          message={success}
+          title={success.title}
+          message={success.message}
           testId="manager-directory-success"
         />
       ) : null}
@@ -636,6 +770,14 @@ export function ManagerDirectory({
           title="Invito non riuscito"
           message={inviteError}
           testId="manager-directory-invite-error"
+        />
+      ) : null}
+      {revokeError ? (
+        <UiStatePanel
+          state="error"
+          title="Annullamento non riuscito"
+          message={revokeError}
+          testId="manager-directory-revoke-error"
         />
       ) : null}
       {loading ? (
@@ -681,6 +823,30 @@ export function ManagerDirectory({
               const unverified = manager.emailVerified === false;
               const inviteBlocked =
                 isSelf || inLeague || unverified || unavailable || alreadyInvited || leagueFull;
+              const revocable = Boolean(leagueId) && canRevokeInvite(manager, isDemoMode);
+              const inviteButton = (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={inviteBlocked ? "secondary" : "primary"}
+                  disabled={inviteBlocked}
+                  loading={workingId === manager.userId}
+                  onClick={() => void onInvite(manager)}
+                  data-testid={`manager-invite-${manager.userId}`}
+                >
+                  {isSelf
+                    ? "Sei tu"
+                    : inLeague
+                      ? "Già in lega"
+                      : unverified
+                        ? "Non verificato"
+                        : unavailable
+                          ? "Indisponibile"
+                          : alreadyInvited
+                            ? "Già invitato"
+                            : "Invita"}
+                </Button>
+              );
               return (
                 <li key={manager.userId} className="fa-manager-directory__item">
                   <CoachAvatar
@@ -691,7 +857,11 @@ export function ManagerDirectory({
                   <Link
                     to={profileHref(manager)}
                     className="fa-manager-directory__identity"
-                    aria-label={`Apri il profilo di ${manager.displayName}`}
+                    aria-label={
+                      manager.email
+                        ? `Apri il profilo di ${manager.displayName} (${manager.email})`
+                        : `Apri il profilo di ${manager.displayName}`
+                    }
                     data-testid={`manager-open-${manager.userId}`}
                   >
                     <span className="fa-manager-directory__name">
@@ -699,6 +869,15 @@ export function ManagerDirectory({
                     </span>
                     {manager.nickname ? (
                       <span className="fa-manager-directory__nickname">{manager.displayName}</span>
+                    ) : null}
+                    {/* Solo per l'admin della lega e l'operatore: distingue gli omonimi. */}
+                    {manager.email ? (
+                      <span
+                        className="fa-manager-directory__email"
+                        data-testid={`manager-email-${manager.userId}`}
+                      >
+                        {manager.email}
+                      </span>
                     ) : null}
                     <span className="fa-manager-directory__badges">
                       <Badge variant={manager.userType === "ai" ? "accent" : "neutral"}>
@@ -718,28 +897,26 @@ export function ManagerDirectory({
                       {manager.historySummary}
                     </span>
                   </Link>
-                  {leagueId ? (
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant={inviteBlocked ? "secondary" : "primary"}
-                      disabled={inviteBlocked}
-                      loading={workingId === manager.userId}
-                      onClick={() => void onInvite(manager)}
-                      data-testid={`manager-invite-${manager.userId}`}
-                    >
-                      {isSelf
-                        ? "Sei tu"
-                        : inLeague
-                          ? "Già in lega"
-                          : unverified
-                            ? "Non verificato"
-                            : unavailable
-                              ? "Indisponibile"
-                              : alreadyInvited
-                                ? "Già invitato"
-                                : "Invita"}
-                    </Button>
+                  {revocable ? (
+                    <div className="fa-manager-directory__actions">
+                      {inviteButton}
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        disabled={workingId !== null}
+                        loading={workingId === `revoke-${manager.userId}`}
+                        onClick={() => {
+                          setRevokeError(null);
+                          setRevokeTarget(manager);
+                        }}
+                        data-testid={`manager-revoke-${manager.userId}`}
+                      >
+                        Annulla invito
+                      </Button>
+                    </div>
+                  ) : leagueId ? (
+                    inviteButton
                   ) : (
                     <span className="fa-manager-directory__status">
                       {unavailable ? "Non disponibile" : "Disponibile"}
@@ -774,6 +951,38 @@ export function ManagerDirectory({
           ) : null}
         </>
       ) : null}
+      <Modal
+        open={revokeTarget !== null}
+        onClose={() => setRevokeTarget(null)}
+        title="Annullare l'invito?"
+        footer={
+          <>
+            <Button
+              type="button"
+              variant="ghost"
+              onClick={() => setRevokeTarget(null)}
+              data-testid="manager-revoke-cancel"
+            >
+              Indietro
+            </Button>
+            <Button
+              type="button"
+              variant="danger"
+              loading={revokeTarget !== null && workingId === `revoke-${revokeTarget.userId}`}
+              onClick={() => void onConfirmRevoke()}
+              data-testid="manager-revoke-confirm"
+            >
+              Annulla invito
+            </Button>
+          </>
+        }
+      >
+        <p data-testid="manager-revoke-dialog">
+          {revokeTarget
+            ? `${revokeTarget.displayName} non vedrà più l'invito tra quelli ricevuti. Potrai invitarlo di nuovo quando vuoi.`
+            : null}
+        </p>
+      </Modal>
     </section>
   );
 }

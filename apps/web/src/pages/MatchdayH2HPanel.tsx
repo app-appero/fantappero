@@ -28,13 +28,15 @@ type Props = {
   onRetry: () => void;
 };
 
+// Ora italiana a prescindere dal fuso del browser (QA 24-25/11).
 const KICKOFF_FORMATTER = new Intl.DateTimeFormat("it-IT", {
   dateStyle: "short",
   timeStyle: "short",
+  timeZone: "Europe/Rome",
 });
 
 /** Riga temporale della card: quando il risultato è stato calcolato. */
-function computedAtLabel(computedAt: string | null | undefined): string {
+export function computedAtLabel(computedAt: string | null | undefined): string {
   if (!computedAt) {
     return "Risultato non ancora calcolato";
   }
@@ -76,6 +78,10 @@ function roundStatusHint(round: H2HCalendarRound): string {
   const hasResult = played.some((matchup) => matchup.result != null);
   if (hasResult) {
     return "Risultati provvisori / in attesa";
+  }
+  if (round.europeanTurnStatus === "skipped") {
+    // Decisione di Rosario del 21/11: non «Da disputare» né «Turno europeo: …».
+    return labelFantasyTurnStatus("skipped");
   }
   if (round.europeanTurnStatus) {
     return `Turno europeo: ${labelFantasyTurnStatus(round.europeanTurnStatus)}`;

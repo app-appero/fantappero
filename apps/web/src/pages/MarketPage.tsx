@@ -1,4 +1,5 @@
 import type {
+  AthleteMarketFields,
   FantasyTeam,
   FantasyTeamSummary,
   LeagueListoneEntry,
@@ -7,19 +8,33 @@ import type {
   MarketReleaseReason,
   RosterOccupancyEntry,
   TeamRosterPlayer,
+  TradeAfterNotice,
+  TradeProposal,
+} from "@fantappero/contracts";
+import {
+  approveTradeNotices,
+  myRosterAfter,
+  TRADE_SHORTFALL_ACCEPT_LABEL,
+  TRADE_SHORTFALL_APPROVE_LABEL,
+  TRADE_SHORTFALL_APPROVE_TITLE,
+  TRADE_SHORTFALL_CANCEL_LABEL,
+  tradeAfterNotice,
+  tradeAfterNoticeKey,
+  tradeProposeConfirmCopy,
 } from "@fantappero/contracts";
 import {
   Badge,
   Breadcrumb,
   Button,
   Input,
+  Modal,
   PageContainer,
   Select,
   UiStatePanel,
   WireframeSection,
 } from "@fantappero/ui";
 import { type FormEvent, useCallback, useEffect, useMemo, useState } from "react";
-import { applyVoluntaryRelease, previewVoluntaryRelease } from "../api/market";
+import { applyVoluntaryRelease, previewTradeProposal, previewVoluntaryRelease } from "../api/market";
 import {
   fetchFantasyTeams,
   fetchLeagueListone,
@@ -32,8 +47,18 @@ import { AthleteName } from "../athletes/AthleteCard";
 import { RoleGroupedAthletes } from "./RoleGroupedAthletes";
 import { getApiErrorMessage, useAuth } from "../auth/AuthContext";
 import { loadStoredSession } from "../auth/sessionStorage";
+import { useMarketGate } from "../market/MarketGateContext";
+import { AthleteMarketTags } from "../market/AthleteValueTags";
 import { useMarketHistory } from "../market/useMarketHistory";
+import {
+  TRADE_ACCEPT_CANCEL_LABEL,
+  TRADE_ACCEPT_CONFIRM_LABEL,
+  TRADE_ACCEPT_CONFIRM_TITLE,
+  tradeAcceptConfirmMessage,
+} from "../market/tradeAcceptConfirm";
 import { useTradeFlow } from "../market/useTradeFlow";
+import { useTradeReplacement } from "../market/TradeReplacementContext";
+import { TradeShortfallNotice } from "../market/TradeShortfallNotice";
 import { useLocation } from "../router/simpleRouter";
 import { parseWireframeStateFromSearch } from "../wireframes/useWireframeState";
 
@@ -173,6 +198,13 @@ function CreditsDirectionField({
 export function MarketPage() {
   const { isDemoMode, activeLeagueId, can } = useAuth();
   const canManageMarket = can(["market:manage"]);
+  // Decisione del 20/11: scambi (proposta, accettazione, approvazione) e svincoli del
+  // partecipante solo a lega al completo. Il banner con il motivo è nella barra del mercato.
+  // Decisione del 21/11: a turno in corso gli scambi sono fermi per tutti («Mercato fermo:
+  // turno in corso» nella barra del mercato).
+  const { leagueFull, marketActive, roundInProgress } = useMarketGate();
+  const tradesLocked = !leagueFull || roundInProgress;
+  const releaseLocked = roundInProgress || (!canManageMarket && !marketActive);
   const { search } = useLocation();
   const demoState = isDemoMode ? parseWireframeStateFromSearch(search) : null;
   // Notifica di scambio (?scambio=<id>): apre direttamente la proposta giusta
@@ -261,6 +293,15 @@ export function MarketPage() {
     return map;
   }, [listoneEntries]);
 
+  // Valore e media stagionale (1.3) dal listone, per le righe della proposta di scambio.
+  const marketFieldsById = useMemo(() => {
+    const map = new Map<string, AthleteMarketFields>();
+    for (const entry of listoneEntries) {
+      map.set(entry.athleteId, { marketValue: entry.marketValue, seasonAverage: entry.seasonAverage });
+    }
+    return map;
+  }, [listoneEntries]);
+
   const otherTeams = useMemo(() => teams.filter((row) => row.id !== team?.id), [teams, team]);
 
   const trade = useTradeFlow({
@@ -272,6 +313,8 @@ export function MarketPage() {
     onBalanceAffectingAction: () => void loadTeam(true),
   });
   const history = useMarketHistory({ leagueId: activeLeagueId, active: !isDemoMode });
+  // 1.5: dopo uno scambio che lascia la rosa corta si sceglie subito il sostituto.
+  const replacement = useTradeReplacement();
 
   const ownedSlots = useMemo(
     () => (team?.slots ?? []).filter((slot) => slot.athleteId !== null),
@@ -429,22 +472,80 @@ export function MarketPage() {
     setExpiresAt("");
   }
 
+  // 1.5: chi propone uno scambio che lo lascerebbe sotto la misura della rosa lo vede prima di
+  // inviarlo («Dopo lo scambio avrai 34/35»). Il server dice come resterebbe la rosa: anche i
+  // crediti dopo lo scambio (se non bastano per il sostituto) e i ruoli che resterebbero sotto
+  // quota con la rosa alla misura (corsa Mercato del 25/11). La controproposta ha titolo e pulsante
+  // suoi.
+  const [proposeConfirm, setProposeConfirm] = useState<{
+    notice: TradeAfterNotice;
+    kind: "propose" | "counter";
+    submit: () => void;
+  } | null>(null);
+  const proposeCopy = tradeProposeConfirmCopy(proposeConfirm?.kind ?? "propose");
+
+  async function withShortfallCheck(
+    draft: {
+      recipientTeamId: string;
+      offeredAthleteIds: string[];
+      requestedAthleteIds: string[];
+      offeredCredits: number;
+      requestedCredits: number;
+    },
+    kind: "propose" | "counter",
+    submit: () => void,
+  ) {
+    // Senza calciatori che si muovono la rosa resta com'è: niente da avvisare.
+    const movesPlayers = draft.offeredAthleteIds.length > 0 || draft.requestedAthleteIds.length > 0;
+    if (!movesPlayers || !activeLeagueId) {
+      submit();
+      return;
+    }
+    const stored = loadStoredSession();
+    if (!stored?.accessToken) {
+      submit();
+      return;
+    }
+    try {
+      const preview = await previewTradeProposal(stored.accessToken, activeLeagueId, draft);
+      const notice = tradeAfterNotice(preview.proposerRosterAfter, "propose");
+      if (notice) {
+        setProposeConfirm({ notice, kind, submit });
+        return;
+      }
+    } catch {
+      // Anteprima non disponibile: l'invio vero controlla comunque tutto.
+    }
+    submit();
+  }
+
   function handleCreateProposal(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (ownedSlots.length === 0 || !recipientTeamId || (hasExpiry && !expiresAt)) {
       return;
     }
     const credits = Number(creditsAmount) || 0;
-    void trade
-      .createProposal({
+    const body = {
+      recipientTeamId,
+      offeredAthleteIds,
+      requestedAthleteIds,
+      offeredCredits: creditsDirection === "offer" ? credits : 0,
+      requestedCredits: creditsDirection === "request" ? credits : 0,
+      expiresAt: hasExpiry && expiresAt ? new Date(expiresAt).toISOString() : null,
+    };
+    void withShortfallCheck(
+      {
         recipientTeamId,
         offeredAthleteIds,
         requestedAthleteIds,
-        offeredCredits: creditsDirection === "offer" ? credits : 0,
-        requestedCredits: creditsDirection === "request" ? credits : 0,
-        expiresAt: hasExpiry && expiresAt ? new Date(expiresAt).toISOString() : null,
-      })
-      .then(resetTradeForm);
+        offeredCredits: body.offeredCredits,
+        requestedCredits: body.requestedCredits,
+      },
+      "propose",
+      () => {
+        void trade.createProposal(body).then(resetTradeForm);
+      },
+    );
   }
 
   const [tradeTab, setTradeTab] = useState<"received" | "sent" | "open" | "all">("open");
@@ -455,6 +556,18 @@ export function MarketPage() {
   const [counterCreditsAmount, setCounterCreditsAmount] = useState("0");
   const [counterHasExpiry, setCounterHasExpiry] = useState(false);
   const [counterExpiresAt, setCounterExpiresAt] = useState("");
+  // «Accetta» esegue subito lo scambio (calciatori e crediti si spostano e non si torna
+  // indietro): la proposta da accettare passa prima da una conferma (QA 19/11).
+  // Rifiuta e Controproponi restano senza conferma.
+  const [acceptTarget, setAcceptTarget] = useState<TradeProposal | null>(null);
+  // 1.5: chi accetta uno scambio che lo lascia sotto la misura lo vede nella conferma (con i
+  // crediti che non bastano e i ruoli sotto quota). Solo i giocatori mancanti cambiano i pulsanti
+  // («Accetta e scegli»): la riga dei ruoli sotto quota è solo informativa.
+  const acceptNotice = acceptTarget ? tradeAfterNotice(myRosterAfter(acceptTarget, team?.id), "accept") : null;
+  const acceptShort = acceptNotice?.tone === "warning";
+  // L'amministratore che approva vede, con il nome della squadra, chi resta corta o sotto quota.
+  const [approveTarget, setApproveTarget] = useState<TradeProposal | null>(null);
+  const approveNotices = approveTarget ? approveTradeNotices(approveTarget) : [];
 
   // N15: il link di una notifica deve mostrare lo scambio anche se è già concluso, ma la
   // scheda predefinita è "In corso": passa a "Tutte" una volta sola, se serve.
@@ -498,15 +611,49 @@ export function MarketPage() {
       return;
     }
     const credits = Number(counterCreditsAmount) || 0;
-    void trade
-      .counterProposal(proposalId, {
+    const body = {
+      offeredAthleteIds: counterOfferedAthleteIds,
+      requestedAthleteIds: counterRequestedAthleteIds,
+      offeredCredits: counterCreditsDirection === "offer" ? credits : 0,
+      requestedCredits: counterCreditsDirection === "request" ? credits : 0,
+      expiresAt: counterHasExpiry && counterExpiresAt ? new Date(counterExpiresAt).toISOString() : null,
+    };
+    // La controproposta va a chi aveva proposto: lui diventa il destinatario.
+    const original = trade.proposals.find((row) => row.id === proposalId);
+    void withShortfallCheck(
+      {
+        recipientTeamId: original?.proposerTeamId ?? "",
         offeredAthleteIds: counterOfferedAthleteIds,
         requestedAthleteIds: counterRequestedAthleteIds,
-        offeredCredits: counterCreditsDirection === "offer" ? credits : 0,
-        requestedCredits: counterCreditsDirection === "request" ? credits : 0,
-        expiresAt: counterHasExpiry && counterExpiresAt ? new Date(counterExpiresAt).toISOString() : null,
-      })
-      .then(() => setCounteringProposalId(null));
+        offeredCredits: body.offeredCredits,
+        requestedCredits: body.requestedCredits,
+      },
+      "counter",
+      () => {
+        void trade.counterProposal(proposalId, body).then(() => setCounteringProposalId(null));
+      },
+    );
+  }
+
+  async function onConfirmAccept() {
+    const target = acceptTarget;
+    if (!target || trade.actionPendingId === target.id) {
+      return;
+    }
+    // L'esito (anche l'errore) si legge nella pagina: la conferma si chiude in entrambi i casi.
+    const shortAfter = acceptShort;
+    await trade.acceptProposal(target.id);
+    setAcceptTarget((current) => (current?.id === target.id ? null : current));
+    // Scambio eseguito e rosa rimasta corta: si apre subito «Scegli il sostituto». Con
+    // l'approvazione dell'admin non c'è ancora nulla da scegliere (arriva la notifica).
+    void replacement.refresh({ openIfPending: shortAfter });
+  }
+
+  async function onApprove(proposal: TradeProposal) {
+    await trade.approveProposal(proposal.id);
+    setApproveTarget((current) => (current?.id === proposal.id ? null : current));
+    // L'amministratore può essere una delle due parti: rilegge i suoi sostituti.
+    void replacement.refresh({ openIfPending: true });
   }
 
   function teamNameFor(teamId: string): string {
@@ -562,7 +709,13 @@ export function MarketPage() {
         : tradeTab === "sent"
           ? sentTrades
           : openTrades;
-  const pendingForMe = receivedTrades.filter((row) => row.status === "proposed").length;
+  // "Da gestire" = proposte che posso accettare ora; quelle in attesa di crediti si contano a parte.
+  const pendingForMe = receivedTrades.filter(
+    (row) => row.status === "proposed" && !row.awaitingCredits,
+  ).length;
+  const awaitingCreditsForMe = receivedTrades.filter(
+    (row) => row.status === "proposed" && row.awaitingCredits === true,
+  ).length;
 
   return (
     <PageContainer
@@ -657,7 +810,7 @@ export function MarketPage() {
                   </Button>
                   <Button
                     variant="primary"
-                    disabled={isDemoMode || !preview || applying}
+                    disabled={isDemoMode || !preview || applying || releaseLocked}
                     onClick={() => void handleApply()}
                   >
                     {applying ? "Conferma…" : "Conferma svincolo"}
@@ -711,6 +864,11 @@ export function MarketPage() {
             <div className="fa-trade-stat">
               <span>Da gestire</span>
               <strong>{pendingForMe}</strong>
+              {awaitingCreditsForMe > 0 ? (
+                <small data-testid="market-trade-stat-awaiting">
+                  + {awaitingCreditsForMe} in attesa di crediti
+                </small>
+              ) : null}
             </div>
             <div className="fa-trade-stat">
               <span>Inviate in corso</span>
@@ -749,7 +907,7 @@ export function MarketPage() {
                       <p>Nessun giocatore in rosa da offrire.</p>
                     ) : (
                       <RoleGroupedAthletes
-                        rows={ownedSlots.map((slot) => ({ athleteId: slot.athleteId as string, name: slot.athleteName ?? "Giocatore", role: slot.role ?? roleByAthleteId.get(slot.athleteId as string) ?? null, price: slot.purchaseCredits ?? null }))}
+                        rows={ownedSlots.map((slot) => ({ athleteId: slot.athleteId as string, name: slot.athleteName ?? "Giocatore", role: slot.role ?? roleByAthleteId.get(slot.athleteId as string) ?? null, price: slot.purchaseCredits ?? null, ...marketFieldsById.get(slot.athleteId as string) }))}
                         checked={offeredAthleteIds}
                         onToggle={(id) => setOfferedAthleteIds((prev) => toggleAthleteId(prev, id))}
                       />
@@ -817,7 +975,7 @@ export function MarketPage() {
                     !recipientRosterError &&
                     recipientPlayers.length > 0 ? (
                       <RoleGroupedAthletes
-                        rows={recipientPlayers.map((athlete) => ({ athleteId: athlete.athleteId, name: athlete.athleteName, role: roleByAthleteId.get(athlete.athleteId) ?? null, price: athlete.purchaseCredits ?? null }))}
+                        rows={recipientPlayers.map((athlete) => ({ athleteId: athlete.athleteId, name: athlete.athleteName, role: roleByAthleteId.get(athlete.athleteId) ?? null, price: athlete.purchaseCredits ?? null, ...marketFieldsById.get(athlete.athleteId) }))}
                         checked={requestedAthleteIds}
                         disabled={ownedSlots.length === 0}
                         onToggle={(id) => setRequestedAthleteIds((prev) => toggleAthleteId(prev, id))}
@@ -873,7 +1031,11 @@ export function MarketPage() {
                 />
               ) : null}
 
-              <Button type="submit" variant="primary" disabled={trade.creating || ownedSlots.length === 0}>
+              <Button
+                type="submit"
+                variant="primary"
+                disabled={trade.creating || ownedSlots.length === 0 || tradesLocked}
+              >
                 {trade.creating ? "Invio…" : "Proponi scambio"}
               </Button>
             </form>
@@ -964,7 +1126,9 @@ export function MarketPage() {
                       <p className="fa-trade-card__head">
                         {teamNameFor(proposal.proposerTeamId)} → {teamNameFor(proposal.recipientTeamId)}{" "}
                         <Badge variant={TRADE_STATUS_VARIANT[proposal.status] ?? "neutral"}>
-                          {TRADE_STATUS_LABEL[proposal.status] ?? proposal.status}
+                          {proposal.noLongerValid
+                            ? "Non più valida"
+                            : (TRADE_STATUS_LABEL[proposal.status] ?? proposal.status)}
                         </Badge>
                       </p>
                       <p className="fa-trade-card__side">
@@ -975,6 +1139,11 @@ export function MarketPage() {
                               <span key={athlete.id}>
                                 {index > 0 ? ", " : null}
                                 <AthleteName athleteId={athlete.id}>{athlete.name}</AthleteName>
+                                <AthleteMarketTags
+                                  className="fa-market-tags--inline"
+                                  marketValue={athlete.marketValue ?? marketFieldsById.get(athlete.id)?.marketValue}
+                                  seasonAverage={athlete.seasonAverage ?? marketFieldsById.get(athlete.id)?.seasonAverage}
+                                />
                               </span>
                             ))}
                         {proposal.offeredCredits > 0 ? ` + ${proposal.offeredCredits} crediti` : ""}
@@ -987,6 +1156,11 @@ export function MarketPage() {
                               <span key={athlete.id}>
                                 {index > 0 ? ", " : null}
                                 <AthleteName athleteId={athlete.id}>{athlete.name}</AthleteName>
+                                <AthleteMarketTags
+                                  className="fa-market-tags--inline"
+                                  marketValue={athlete.marketValue ?? marketFieldsById.get(athlete.id)?.marketValue}
+                                  seasonAverage={athlete.seasonAverage ?? marketFieldsById.get(athlete.id)?.seasonAverage}
+                                />
                               </span>
                             ))}
                         {proposal.requestedCredits > 0 ? ` + ${proposal.requestedCredits} crediti` : ""}
@@ -1013,8 +1187,9 @@ export function MarketPage() {
                           <Button
                             variant="primary"
                             size="sm"
-                            disabled={pending || proposal.awaitingCredits === true}
-                            onClick={() => void trade.acceptProposal(proposal.id)}
+                            disabled={pending || proposal.awaitingCredits === true || tradesLocked}
+                            onClick={() => setAcceptTarget(proposal)}
+                            data-testid={`market-trade-accept-${proposal.id}`}
                           >
                             {proposal.awaitingCredits ? "In attesa di crediti" : "Accetta"}
                           </Button>
@@ -1037,7 +1212,7 @@ export function MarketPage() {
                           <Button
                             variant="secondary"
                             size="sm"
-                            disabled={pending || ownedSlots.length === 0}
+                            disabled={pending || ownedSlots.length === 0 || tradesLocked}
                             onClick={() => startCounter(proposal.id)}
                           >
                             Controproponi
@@ -1050,8 +1225,15 @@ export function MarketPage() {
                           <Button
                             variant="primary"
                             size="sm"
-                            disabled={pending}
-                            onClick={() => void trade.approveProposal(proposal.id)}
+                            disabled={pending || tradesLocked}
+                            onClick={() => {
+                              if (approveTradeNotices(proposal).length > 0) {
+                                setApproveTarget(proposal);
+                              } else {
+                                void onApprove(proposal);
+                              }
+                            }}
+                            data-testid={`market-trade-approve-${proposal.id}`}
                           >
                             Approva
                           </Button>
@@ -1076,7 +1258,7 @@ export function MarketPage() {
                               <fieldset>
                                 <legend>Giocatori offerti nella controproposta</legend>
                                 <RoleGroupedAthletes
-                                  rows={ownedSlots.map((slot) => ({ athleteId: slot.athleteId as string, name: slot.athleteName ?? "Giocatore", role: slot.role ?? roleByAthleteId.get(slot.athleteId as string) ?? null, price: slot.purchaseCredits ?? null }))}
+                                  rows={ownedSlots.map((slot) => ({ athleteId: slot.athleteId as string, name: slot.athleteName ?? "Giocatore", role: slot.role ?? roleByAthleteId.get(slot.athleteId as string) ?? null, price: slot.purchaseCredits ?? null, ...marketFieldsById.get(slot.athleteId as string) }))}
                                   checked={counterOfferedAthleteIds}
                                   onToggle={(id) => setCounterOfferedAthleteIds((prev) => toggleAthleteId(prev, id))}
                                 />
@@ -1088,7 +1270,7 @@ export function MarketPage() {
                                 <RoleGroupedAthletes
                                   rows={occupancy
                                     .filter((entry) => entry.fantasyTeamId === proposal.proposerTeamId)
-                                    .map((entry) => ({ athleteId: entry.athleteId, name: entry.athleteName ?? athleteNameById.get(entry.athleteId) ?? "Giocatore", role: roleByAthleteId.get(entry.athleteId) ?? null, price: entry.purchaseCredits ?? null }))}
+                                    .map((entry) => ({ athleteId: entry.athleteId, name: entry.athleteName ?? athleteNameById.get(entry.athleteId) ?? "Giocatore", role: roleByAthleteId.get(entry.athleteId) ?? null, price: entry.purchaseCredits ?? null, ...marketFieldsById.get(entry.athleteId) }))}
                                   checked={counterRequestedAthleteIds}
                                   onToggle={(id) => setCounterRequestedAthleteIds((prev) => toggleAthleteId(prev, id))}
                                 />
@@ -1129,7 +1311,7 @@ export function MarketPage() {
                             <p>Nessuna scadenza: la controproposta resta valida finché non viene decisa o annullata.</p>
                           )}
                           <div className="fa-ds-showcase__row">
-                            <Button type="submit" variant="primary" disabled={pending}>
+                            <Button type="submit" variant="primary" disabled={pending || tradesLocked}>
                               Invia controproposta
                             </Button>
                             <Button
@@ -1235,6 +1417,111 @@ export function MarketPage() {
             ) : null}
           </WireframeSection>
         ) : null}
+
+        <Modal
+          open={acceptTarget !== null}
+          onClose={() => setAcceptTarget(null)}
+          title={TRADE_ACCEPT_CONFIRM_TITLE}
+          footer={
+            <>
+              <Button
+                type="button"
+                variant="ghost"
+                onClick={() => setAcceptTarget(null)}
+                data-testid="market-trade-accept-cancel"
+              >
+                {acceptShort ? TRADE_SHORTFALL_CANCEL_LABEL : TRADE_ACCEPT_CANCEL_LABEL}
+              </Button>
+              <Button
+                type="button"
+                variant="primary"
+                loading={acceptTarget !== null && trade.actionPendingId === acceptTarget.id}
+                onClick={() => void onConfirmAccept()}
+                data-testid="market-trade-accept-confirm"
+              >
+                {acceptShort ? TRADE_SHORTFALL_ACCEPT_LABEL : TRADE_ACCEPT_CONFIRM_LABEL}
+              </Button>
+            </>
+          }
+        >
+          <p data-testid="market-trade-accept-dialog">
+            {acceptTarget ? tradeAcceptConfirmMessage(acceptTarget, team?.id) : null}
+          </p>
+          {acceptNotice ? <TradeShortfallNotice notice={acceptNotice} /> : null}
+        </Modal>
+
+        <Modal
+          open={proposeConfirm !== null}
+          onClose={() => setProposeConfirm(null)}
+          title={proposeCopy.title}
+          footer={
+            <>
+              <Button
+                type="button"
+                variant="ghost"
+                onClick={() => setProposeConfirm(null)}
+                data-testid="market-trade-propose-cancel"
+              >
+                {TRADE_SHORTFALL_CANCEL_LABEL}
+              </Button>
+              <Button
+                type="button"
+                variant="primary"
+                onClick={() => {
+                  const pendingSubmit = proposeConfirm?.submit;
+                  setProposeConfirm(null);
+                  pendingSubmit?.();
+                }}
+                data-testid="market-trade-propose-confirm"
+              >
+                {proposeCopy.label}
+              </Button>
+            </>
+          }
+        >
+          {proposeConfirm ? (
+            <TradeShortfallNotice notice={proposeConfirm.notice} testId="market-trade-propose-warning" />
+          ) : null}
+        </Modal>
+
+        <Modal
+          open={approveTarget !== null}
+          onClose={() => setApproveTarget(null)}
+          title={TRADE_SHORTFALL_APPROVE_TITLE}
+          footer={
+            <>
+              <Button
+                type="button"
+                variant="ghost"
+                onClick={() => setApproveTarget(null)}
+                data-testid="market-trade-approve-cancel"
+              >
+                {TRADE_SHORTFALL_CANCEL_LABEL}
+              </Button>
+              <Button
+                type="button"
+                variant="primary"
+                loading={approveTarget !== null && trade.actionPendingId === approveTarget.id}
+                onClick={() => {
+                  if (approveTarget) {
+                    void onApprove(approveTarget);
+                  }
+                }}
+                data-testid="market-trade-approve-confirm"
+              >
+                {TRADE_SHORTFALL_APPROVE_LABEL}
+              </Button>
+            </>
+          }
+        >
+          {approveNotices.map((notice) => (
+            <TradeShortfallNotice
+              key={tradeAfterNoticeKey(notice)}
+              notice={notice}
+              testId="market-trade-approve-warning"
+            />
+          ))}
+        </Modal>
       </div>
     </PageContainer>
   );

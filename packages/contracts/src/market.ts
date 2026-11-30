@@ -1,6 +1,8 @@
 /** Market module contracts: auction/waiver sessions, releases, trades, history (EP08-01..08). */
 
+import type { AthleteMarketFields } from "./athleteValue.js";
 import type { FantasyRole } from "./leagues.js";
+import type { TradeRosterAfter } from "./tradeReplacement.js";
 
 export type MarketSessionKind = "initial_auction" | "waiver" | "live_auction";
 
@@ -44,7 +46,8 @@ export interface SubmitMarketBidRequest {
   releaseAthleteId?: string | null;
 }
 
-export interface MarketBid {
+/** Offerta di asta a buste o svincoli; `marketValue` e `seasonAverage` dal 1.3. */
+export interface MarketBid extends AthleteMarketFields {
   id: string;
   sessionId: string;
   fantasyTeamId: string;
@@ -120,7 +123,8 @@ export interface CounterTradeProposalRequest {
   expiresAt: string | null;
 }
 
-export interface TradeAthlete {
+/** Calciatore di una proposta di scambio; `marketValue` e `seasonAverage` dal 1.3. */
+export interface TradeAthlete extends AthleteMarketFields {
   id: string;
   name: string;
 }
@@ -140,6 +144,14 @@ export interface TradeProposal {
   counterOfId: string | null;
   /** I saldi non coprono i crediti della proposta: non si può accettare finché non bastano. */
   awaitingCredits?: boolean;
+  /** Decaduta perché un calciatore non è più nella rosa (non per data di scadenza). */
+  noLongerValid?: boolean;
+  /**
+   * 1.5: come resterebbero le due rose dopo lo scambio, solo per le proposte aperte (proposta o
+   * in attesa dell'admin). Assenti da un backend più vecchio.
+   */
+  proposerRosterAfter?: TradeRosterAfter | null;
+  recipientRosterAfter?: TradeRosterAfter | null;
 }
 
 export interface TradeProposalList {
@@ -165,8 +177,26 @@ export interface MarketHistoryList {
   totalPages: number;
 }
 
+/**
+ * Perché il mercato è fermo (decisione del 20/11): lega non al completo, interruttore
+ * dell'amministratore spento o turno in corso. `null` quando il mercato è attivo.
+ */
+export type MarketBlockedReason = "league_not_full" | "market_closed" | "round_in_progress";
+
 export interface MarketGate {
   marketOpen: boolean;
+  /** Iscritti alla lega. Il mercato si apre solo quando sono quanti i partecipanti previsti. */
+  memberCount?: number;
+  /** Partecipanti previsti dal regolamento (`null` senza regolamento). */
+  participantCount?: number | null;
+  /** `false` finché non sono occupati tutti i posti; assente da risposte più vecchie. */
+  leagueFull?: boolean;
+  marketBlockedReason?: MarketBlockedReason | null;
+  /**
+   * Inviti nominativi in attesa e non scaduti: tengono un posto (chi entra col codice non lo
+   * prende) ma non rendono la lega al completo. Si mostrano accanto al conto (Rosario, 20/11).
+   */
+  pendingInviteCount?: number;
 }
 
 export interface SetMarketGateRequest {
@@ -263,7 +293,8 @@ export interface PlaceRaiseRequest {
   amountCredits: number;
 }
 
-export interface LiveLot {
+/** Lotto dell'asta live; `marketValue` (solo mostrato) e `seasonAverage` dal 1.3. */
+export interface LiveLot extends AthleteMarketFields {
   id: string;
   sessionId: string;
   athleteId: string;

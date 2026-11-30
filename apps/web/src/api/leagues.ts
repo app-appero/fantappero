@@ -43,6 +43,8 @@ import type {
   LeagueAdminPanel,
   LeagueCalendar,
   LeagueCalendarPlan,
+  LeagueCalendarRosterCheck,
+  CalendarRosterTeamIssues,
   H2HCalendar,
   H2HMatchupDetail,
   LeagueDetail,
@@ -60,6 +62,7 @@ import type {
   TransitionLeagueStateRequest,
   UpdateLeagueRulesRequest,
 } from "@fantappero/contracts";
+import { CALENDAR_ROSTERS_INVALID_CODE, calendarRosterIssuesFromPayload } from "@fantappero/contracts";
 import { apiRequest, apiUpload, ApiError } from "./client";
 import { getWebEnv, resolveApiBaseUrl } from "../config/env";
 
@@ -284,24 +287,58 @@ export function fetchLeagueCalendarPlan(
   );
 }
 
+/** Rose da sistemare prima di generare o confermare il calendario (solo lettura). */
+export function fetchLeagueCalendarRosterCheck(
+  accessToken: string,
+  leagueId: string,
+): Promise<LeagueCalendarRosterCheck> {
+  return apiRequest<LeagueCalendarRosterCheck>(
+    `/leagues/${leagueId}/amministrazione/calendario/rose`,
+    { accessToken },
+  );
+}
+
+export type LeagueCalendarActionOptions = {
+  /**
+   * Salta solo il prerequisito sulle rose (`league_rosters_invalid`): l'amministratore ha visto
+   * l'avviso e ha scelto «Genera comunque» / «Conferma comunque».
+   */
+  force?: boolean;
+};
+
 export function generateLeagueCalendar(
   accessToken: string,
   leagueId: string,
+  options: LeagueCalendarActionOptions = {},
 ): Promise<LeagueCalendar> {
   return apiRequest<LeagueCalendar>(`/leagues/${leagueId}/amministrazione/calendario/genera`, {
     method: "POST",
     accessToken,
+    ...(options.force ? { body: { force: true } } : {}),
   });
 }
 
 export function confirmLeagueCalendar(
   accessToken: string,
   leagueId: string,
+  options: LeagueCalendarActionOptions = {},
 ): Promise<LeagueCalendar> {
   return apiRequest<LeagueCalendar>(`/leagues/${leagueId}/amministrazione/calendario/conferma`, {
     method: "POST",
     accessToken,
+    ...(options.force ? { body: { force: true } } : {}),
   });
+}
+
+/**
+ * Le squadre con la rosa non in regola dal corpo di un errore `league_rosters_invalid` di
+ * «Genera/Conferma calendario»; `null` per ogni altro errore.
+ */
+export function calendarRosterIssuesFromError(error: unknown): CalendarRosterTeamIssues[] | null {
+  if (!(error instanceof ApiError) || error.code !== CALENDAR_ROSTERS_INVALID_CODE) {
+    return null;
+  }
+  return calendarRosterIssuesFromPayload(error.payload);
 }
 
 export function fetchLeagueListone(
@@ -315,6 +352,11 @@ export function fetchLeagueListone(
   });
 }
 
+/**
+ * Solo per l'operatore (Rosario 22/11): il listone vale per tutte le leghe della stagione e
+ * all'amministratore di lega il server risponde 403 «Solo l'operatore può aggiornare il
+ * listone.». Nessuna pagina di lega lo usa: l'operatore aggiorna da /admin/listone.
+ */
 export function startLeagueListoneRefresh(
   accessToken: string,
   leagueId: string,
@@ -852,6 +894,22 @@ export function excludeFantasyTurnFixture(
 ): Promise<FantasyTurnExclusionResult> {
   return apiRequest<FantasyTurnExclusionResult>(
     `/leagues/${leagueId}/turni/${roundId}/escludi-fixture`,
+    {
+      method: "POST",
+      accessToken,
+      body,
+    },
+  );
+}
+
+export function reincludeFantasyTurnFixture(
+  accessToken: string,
+  leagueId: string,
+  roundId: string,
+  body: ExcludeFantasyTurnFixtureRequest,
+): Promise<FantasyTurnExclusionResult> {
+  return apiRequest<FantasyTurnExclusionResult>(
+    `/leagues/${leagueId}/turni/${roundId}/reincludi-fixture`,
     {
       method: "POST",
       accessToken,

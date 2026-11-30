@@ -18,6 +18,7 @@ from database.enums import CreditLedgerReason, RosterOwnershipSource
 from fantasy_teams.composition_service import (
     assign_allowing_role_quota_overflow,
     reconcile_roster_overflow,
+    resolve_effective_athlete_roles,
     sync_team_composition_status,
 )
 from fantasy_teams.ledger import apply_ledger_movement, find_account_for_team
@@ -25,7 +26,9 @@ from fantasy_teams.models import FantasyRosterSlot, FantasyTeam
 from fantasy_teams.ownership import sync_ownership_on_assign, sync_ownership_on_release
 from leagues.models.league import League
 from market.assignment import next_free_slot_or_overflow
-from market.models import TradeProposal
+from market.models import TradeProposal, TradeReplacement
+from market.trade_replacement import net_outgoing_roles, reconcile_trade_replacements
+from market.trade_validators import validate_trade_credits_available
 
 
 def _locked_slots_for_athletes(
@@ -39,6 +42,7 @@ def _locked_slots_for_athletes(
             FantasyRosterSlot.fantasy_team_id == team_id,
             FantasyRosterSlot.athlete_id.in_(athlete_ids),
         )
+        .order_by(FantasyRosterSlot.slot_index)
         .with_for_update()
     ).all()
     found_ids = {slot.athlete_id for slot in slots}
@@ -58,36 +62,43 @@ def execute_trade(
     proposer_team: FantasyTeam,
     recipient_team: FantasyTeam,
     actor_id: UUID | None,
-) -> None:
-    """Re-validate and atomically apply an accepted trade. Raises, never partially applies."""
+) -> dict[UUID, list[TradeReplacement]]:
+    """Re-validate and atomically apply an accepted trade. Raises, never partially applies.
+
+    Ritorna, per squadra, i sostituti da scegliere creati dallo scambio (1.5): una squadra che
+    cede più giocatori di quanti ne riceve e resta sotto la misura della rosa deve sceglierne
+    subito uno per ogni posto vuoto (`market.trade_replacement`).
+    """
     offered_ids = [UUID(value) for value in proposal.offered_athlete_ids]
     requested_ids = [UUID(value) for value in proposal.requested_athlete_ids]
 
-    proposer_out_slots = _locked_slots_for_athletes(
-        session,
-        team_id=proposer_team.id,
-        athlete_ids=offered_ids,
-        side_label="offerti dal proponente",
-    )
-    recipient_out_slots = _locked_slots_for_athletes(
-        session,
-        team_id=recipient_team.id,
-        athlete_ids=requested_ids,
-        side_label="richiesti al destinatario",
-    )
+    # Ordine dei blocchi sempre uguale (per id squadra): due scambi che si incrociano
+    # sulle stesse due squadre non si bloccano a vicenda (deadlock).
+    accounts = {}
+    for team in sorted((proposer_team, recipient_team), key=lambda item: str(item.id)):
+        accounts[team.id] = find_account_for_team(session, team.id, for_update=True)
+    proposer_account = accounts[proposer_team.id]
+    recipient_account = accounts[recipient_team.id]
 
-    proposer_account = find_account_for_team(session, proposer_team.id, for_update=True)
-    recipient_account = find_account_for_team(session, recipient_team.id, for_update=True)
-    if proposer_account is None or proposer_account.balance < proposal.offered_credits:
-        raise ValidationAuthError(
-            "Il proponente non ha più crediti sufficienti per lo scambio.",
-            code="insufficient_credits",
+    slots_by_team: dict[UUID, list[FantasyRosterSlot]] = {}
+    sides = (
+        (proposer_team.id, offered_ids, "offerti dal proponente"),
+        (recipient_team.id, requested_ids, "richiesti al destinatario"),
+    )
+    for team_id, athlete_ids, side_label in sorted(sides, key=lambda item: str(item[0])):
+        slots_by_team[team_id] = _locked_slots_for_athletes(
+            session, team_id=team_id, athlete_ids=athlete_ids, side_label=side_label
         )
-    if recipient_account is None or recipient_account.balance < proposal.requested_credits:
-        raise ValidationAuthError(
-            "Il destinatario non ha più crediti sufficienti per lo scambio.",
-            code="insufficient_credits",
-        )
+    proposer_out_slots = slots_by_team[proposer_team.id]
+    recipient_out_slots = slots_by_team[recipient_team.id]
+
+    validate_trade_credits_available(
+        offered_credits=proposal.offered_credits,
+        proposer_balance=proposer_account.balance if proposer_account is not None else None,
+        requested_credits=proposal.requested_credits,
+        recipient_balance=recipient_account.balance if recipient_account is not None else None,
+    )
+    assert proposer_account is not None and recipient_account is not None
 
     # Everything below actually mutates state. It runs inside a savepoint so that a
     # mid-sequence failure (e.g. role quota on a later incoming player) rolls back
@@ -101,22 +112,37 @@ def execute_trade(
         if slot.athlete_id is not None
     }
 
+    # Ruoli di chi esce e di chi entra, letti prima di muovere nulla: servono a scegliere il
+    # ruolo del sostituto quando le quote non bastano a deciderlo (il «ceduto in più»).
+    trade_roles = {
+        athlete_id: item.role
+        for athlete_id, item in resolve_effective_athlete_roles(
+            session,
+            league_id=league.id,
+            athlete_ids=[*offered_ids, *requested_ids],
+            season_year=league.season_year,
+        ).items()
+    }
+
     with session.begin_nested():
-        # Release every outgoing player first, freeing slots for both sides.
-        for slot in proposer_out_slots:
-            slot.athlete_id = None
-            slot.purchase_credits = None
-            slot.exceeds_role_quota = False
-            sync_ownership_on_release(
-                session, fantasy_team_id=proposer_team.id, slot_index=slot.slot_index
-            )
-        for slot in recipient_out_slots:
-            slot.athlete_id = None
-            slot.purchase_credits = None
-            slot.exceeds_role_quota = False
-            sync_ownership_on_release(
-                session, fantasy_team_id=recipient_team.id, slot_index=slot.slot_index
-            )
+        # Release every outgoing player first, freeing slots for both sides. Chi esce lascia
+        # anche le formazioni dei turni non ancora iniziati (sync_ownership_on_release).
+        for team_id, out_slots in (
+            (proposer_team.id, proposer_out_slots),
+            (recipient_team.id, recipient_out_slots),
+        ):
+            for slot in out_slots:
+                released_athlete_id = slot.athlete_id
+                slot.athlete_id = None
+                slot.purchase_credits = None
+                slot.exceeds_role_quota = False
+                sync_ownership_on_release(
+                    session,
+                    fantasy_team_id=team_id,
+                    slot_index=slot.slot_index,
+                    athlete_id=released_athlete_id,
+                    actor_id=actor_id,
+                )
         session.flush()
 
         # Assign incoming players one at a time; each role-quota check sees the
@@ -125,12 +151,15 @@ def execute_trade(
             slot, overflow_capacity = next_free_slot_or_overflow(
                 session, team_id=proposer_team.id, league_id=league.id
             )
+            # Chi si scambia è già nella lega: vale il ruolo con cui lo conta la rosa che lo
+            # cede, anche se non è più nel listone di quest'anno (``require_listone=False``).
             _, exceeds_quota = assign_allowing_role_quota_overflow(
                 session,
                 league=league,
                 team=proposer_team,
                 athlete_id=athlete_id,
                 slot_index=slot.slot_index,
+                require_listone=False,
             )
             slot.athlete_id = athlete_id
             slot.purchase_credits = price_by_athlete.get(athlete_id, 0)
@@ -156,6 +185,7 @@ def execute_trade(
                 team=recipient_team,
                 athlete_id=athlete_id,
                 slot_index=slot.slot_index,
+                require_listone=False,
             )
             slot.athlete_id = athlete_id
             slot.purchase_credits = price_by_athlete.get(athlete_id, 0)
@@ -216,5 +246,26 @@ def execute_trade(
         session.flush()
         reconcile_roster_overflow(session, league=league, team=proposer_team)
         reconcile_roster_overflow(session, league=league, team=recipient_team)
+        # Chi cede più giocatori di quanti ne riceve e resta sotto la misura della rosa ha
+        # diritto a un sostituto per ogni posto vuoto (1.5, decisione del 25/11).
+        created: dict[UUID, list[TradeReplacement]] = {}
+        for team, outgoing, incoming in (
+            (proposer_team, offered_ids, requested_ids),
+            (recipient_team, requested_ids, offered_ids),
+        ):
+            created[team.id] = reconcile_trade_replacements(
+                session,
+                league=league,
+                team=team,
+                trade=proposal,
+                new_allowance=len(outgoing) - len(incoming),
+                preferred_roles=net_outgoing_roles(
+                    [trade_roles.get(athlete_id) for athlete_id in outgoing],
+                    [trade_roles.get(athlete_id) for athlete_id in incoming],
+                ),
+            )
+        # Lo stato salvato segue sempre la regola delle letture della rosa: una squadra
+        # rimasta a 34/35 è "incompleta", non "non valida" (`sync_team_composition_status`).
         sync_team_composition_status(session, proposer_team, league=league)
         sync_team_composition_status(session, recipient_team, league=league)
+    return created

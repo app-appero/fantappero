@@ -2,12 +2,15 @@ import { lazyStyles } from "../theme/lazyStyles";
 import { HScroll } from "../components/HScroll";
 import type {
   FantasyTurnDetail,
+  FantasyTurnExclusionKind,
   FantasyTurnSummary,
   H2HCalendar,
   PendingFixtureSummary,
 } from "@fantappero/contracts";
 import {
+  FAQ_HELP,
   TURN_DISPLAY_LABEL,
+  exclusionProgressMessage,
   isUnplayedFixtureStatus,
   mapFixtureMatchStatus,
   resolveDefaultEuropeanTurn,
@@ -28,6 +31,7 @@ import {
 } from "react-native";
 import {
   excludeFantasyTurnFixture,
+  reincludeFantasyTurnFixture,
   excludeUnplayedFantasyTurnFixtures,
   fetchFantasyTurn,
   fetchFantasyTurns,
@@ -42,11 +46,14 @@ import { PageContainer } from "../layout/PageContainer";
 import { usePullRefresh } from "../hooks/usePullRefresh";
 import { useLiveH2HPolling } from "../matchday/useLiveH2HPolling";
 import { useLiveTurnPolling } from "../matchday/useLiveTurnPolling";
+import { showsPageLockNote } from "../matchday/pageLockNote";
 import { useLockCountdown } from "../matchday/useLockCountdown";
+import { europeanTurnOptionLabel, turnSkipReason } from "../matchday/turnLabels";
 import type { RootStackParamList } from "../navigation/types";
 import { MatchdayH2HPanel } from "./matchday/MatchdayH2HPanel";
 import { getApiErrorMessage, useAuthSession } from "../session/DemoSessionContext";
 import { AvatarImage } from "../components/AvatarImage";
+import { FaqHelpButton } from "../components/FaqHelpButton";
 
 const { colors, spacing, typography, radius } = theme;
 
@@ -115,12 +122,21 @@ export function MatchdayScreen() {
   const [selected, setSelected] = useState<FantasyTurnDetail | null>(null);
 
   // Stato mostrato all'utente: posizione del turno rispetto ad adesso, non
-  // stato interno del ciclo di vita formazioni.
-  const turnDisplayStates = useMemo(() => resolveTurnDisplayStates(turns), [turns]);
+  // stato interno del ciclo di vita formazioni. L'orologio va avanti da solo: al
+  // primo blocco il turno passa da «Prossimo» a «In corso» (QA 20-21/11).
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(new Date()), 30_000);
+    return () => clearInterval(timer);
+  }, []);
+  const turnDisplayStates = useMemo(() => resolveTurnDisplayStates(turns, now), [turns, now]);
   const selectedDisplayState = useMemo(() => {
     const index = turns.findIndex((turn) => turn.id === selected?.id);
     return index >= 0 ? (turnDisplayStates[index] ?? "upcoming") : "upcoming";
   }, [turns, turnDisplayStates, selected?.id]);
+  const selectedSkipReason = selected ? turnSkipReason(selected, selectedDisplayState) : null;
+  // «Turno saltato»: accanto c'è il «?» che apre la risposta delle Domande frequenti (1.4).
+  const selectedSkipped = selectedDisplayState === "skipped";
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -220,13 +236,16 @@ export function MatchdayScreen() {
 
   async function excludeAndRecalculate(
     request: () => ReturnType<typeof excludeFantasyTurnFixture>,
+    kind: FantasyTurnExclusionKind = "exclude",
   ) {
     if (!accessToken || !activeLeagueId || !selected) {
       return;
     }
     setExcluding(true);
     setActionError(null);
-    setActionMessage("Esclusione in corso. Poi ricalcolo la giornata.");
+    // Senza calendario H2H non c'è nessuna giornata da ricalcolare: non la si annuncia.
+    // L'esito del server sostituisce poi questo testo.
+    setActionMessage(exclusionProgressMessage(kind, h2h !== null));
     try {
       const result = await request();
       setSelected(result.turn);
@@ -342,13 +361,16 @@ export function MatchdayScreen() {
             testID="matchday-empty"
           />
         ) : (
+          // Il «?» di un turno saltato sta solo accanto a «Stato: Turno saltato», non accanto al
+          // menù dei turni (Rosario, 23/11).
           <View style={styles.section} testID="matchday-turn-list">
             <OptionPicker
               label="Turno europeo"
               value={selected?.id ?? ""}
               options={turns.map((turn, index) => ({
                 value: turn.id,
-                label: `Turno ${turn.number} — ${TURN_DISPLAY_LABEL[turnDisplayStates[index] ?? "upcoming"]}`,
+                // Turno saltato: con il motivo, come sul sito (corsa M3, 22/11).
+                label: europeanTurnOptionLabel(turn, turnDisplayStates[index] ?? "upcoming", TURN_DISPLAY_LABEL),
               }))}
               onChange={(turnId) => {
                 if (!accessToken || !activeLeagueId) {
@@ -371,12 +393,28 @@ export function MatchdayScreen() {
         {selected ? (
           <View style={styles.section} testID="matchday-turn-detail">
             <Text style={styles.heading}>Turno {selected.number}</Text>
-            <Text style={styles.body}>Stato: {TURN_DISPLAY_LABEL[selectedDisplayState]}</Text>
+            {selectedSkipped ? (
+              <View style={styles.statusRow}>
+                <Text style={styles.body}>Stato: {TURN_DISPLAY_LABEL[selectedDisplayState]}</Text>
+                <FaqHelpButton faqId={FAQ_HELP.skippedTurn} testID="matchday-turn-skipped-help" />
+              </View>
+            ) : (
+              <Text style={styles.body}>Stato: {TURN_DISPLAY_LABEL[selectedDisplayState]}</Text>
+            )}
+            {selectedSkipReason ? (
+              <Text style={styles.skipReason} testID="matchday-turn-skip-reason">
+                {selectedSkipReason}
+              </Text>
+            ) : null}
             <Text style={styles.body}>Cutoff: {formatDateTime(selected.cutoffAt)}</Text>
-            {countdown && countdown.roundId === selected.id ? (
+            {/* «Prossimo blocco»: con il conto alla rovescia in corso c'è una sola riga, la fascia sotto
+                l'intestazione (LockCountdownBar), e qui non si ripete (Rosario, 28/11). Senza conto («Turno
+                non ancora aperto», «Turno saltato», «Formazione confermata»…) resta il testo di stato. */}
+            {countdown && showsPageLockNote(countdown, selected.id) ? (
               <LockCountdown
                 state={countdown.state}
                 nextLockAt={countdown.nextLockAt}
+                roundStatus={countdown.roundStatus}
                 onExpire={refetchCountdown}
               />
             ) : null}
@@ -418,14 +456,20 @@ export function MatchdayScreen() {
                   selected.fixtures.every((fixture) => !isUnplayedFixtureStatus(fixture.statusShort))
                 }
                 onPress={() =>
-                  void excludeAndRecalculate(() =>
-                    excludeUnplayedFantasyTurnFixtures(accessToken as string, activeLeagueId as string, selected.id),
+                  void excludeAndRecalculate(
+                    () =>
+                      excludeUnplayedFantasyTurnFixtures(accessToken as string, activeLeagueId as string, selected.id),
+                    "exclude_unplayed",
                   )
                 }
                 testID="matchday-exclude-unplayed"
               >
                 <Text style={styles.buttonLabel}>
-                  {excluding ? "Esclusione e ricalcolo in corso…" : "Escludi non disputate e rinviate"}
+                  {excluding
+                    ? h2h !== null
+                      ? "Esclusione e ricalcolo in corso…"
+                      : "Esclusione in corso…"
+                    : "Escludi non disputate e rinviate"}
                 </Text>
               </Pressable>
             ) : null}
@@ -528,6 +572,36 @@ export function MatchdayScreen() {
                 </View>
               );
             })}
+            {isAdmin && (selected.excludedFixtures ?? []).length > 0 ? (
+              <View testID="matchday-excluded-fixtures">
+                <Text style={styles.hint}>Partite escluse dal turno</Text>
+                {(selected.excludedFixtures ?? []).map((fixture) => (
+                  <View key={fixture.id}>
+                    <Text style={styles.hint}>
+                      {fixture.homeClubName} – {fixture.awayClubName} · {formatDateTime(fixture.kickoffAt)}
+                    </Text>
+                    {selected.modificationAllowed ? (
+                      <Pressable
+                        style={styles.ghostButton}
+                        disabled={busy || excluding}
+                        onPress={() =>
+                          void excludeAndRecalculate(
+                            () =>
+                              reincludeFantasyTurnFixture(accessToken as string, activeLeagueId as string, selected.id, {
+                                fixtureId: fixture.fixtureId,
+                              }),
+                            "reinclude",
+                          )
+                        }
+                        testID={`matchday-reinclude-${fixture.fixtureId}`}
+                      >
+                        <Text style={styles.ghostLabel}>Rimetti nel turno</Text>
+                      </Pressable>
+                    ) : null}
+                  </View>
+                ))}
+              </View>
+            ) : null}
             {fixtureFilter === "unplayed" &&
             selected.fixtures.every((fixture) => !isUnplayedFixtureStatus(fixture.statusShort)) ? (
               <Text style={styles.hint} testID="matchday-unplayed-empty">
@@ -582,6 +656,14 @@ const styles = lazyStyles(() => StyleSheet.create({
   section: {
     gap: spacing.sm,
   },
+  // «Stato: Turno saltato» e il «?» sulla stessa riga; il «?» va a capo con il testo grande.
+  statusRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    alignItems: "center",
+    columnGap: 2,
+    marginVertical: -spacing.sm,
+  },
   heading: {
     color: colors.foreground,
     fontSize: typography.fontSize.xl,
@@ -594,6 +676,18 @@ const styles = lazyStyles(() => StyleSheet.create({
   hint: {
     color: colors.foregroundMuted,
     fontSize: typography.fontSize.sm,
+  },
+  // Come `.fa-matchday-skip-reason` del sito: il motivo del turno saltato in un riquadro.
+  skipReason: {
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    borderWidth: 1,
+    borderLeftWidth: 4,
+    borderColor: colors.warning,
+    borderRadius: radius.md,
+    color: colors.foreground,
+    fontSize: typography.fontSize.md,
+    fontWeight: typography.fontWeight.semibold,
   },
   chip: {
     flexDirection: "row",

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from uuid import UUID
 
 from sqlalchemy import delete, exists, func, select
@@ -20,10 +20,12 @@ from database.enums import (
     FantasyTurnKind,
     FantasyTurnStatus,
     LeagueAuditAction,
+    LeagueCalendarStatus,
     LeagueMemberRole,
     LeagueState,
 )
 from fantasy_lineups.models import EffectiveLineup, LineupSubmission
+from fantasy_lineups.rules import DEFAULT_LINEUP_LOCK_MARGIN_MINUTES
 from fantasy_turns.coverage import (
     RosteredPlayer,
     clubs_playing_between,
@@ -77,6 +79,7 @@ from fantasy_turns.validators import validate_anchor_date, validate_turn_kind
 from leagues.models.competition import Competition
 from leagues.models.league import League
 from leagues.models.league_audit_event import LeagueAuditEvent
+from leagues.models.league_calendar import LeagueCalendar, LeagueCalendarRoundWindow
 from leagues.models.league_competition import LeagueCompetition
 from leagues.models.league_membership import LeagueMembership
 from leagues.models.league_rules import LeagueRules
@@ -108,8 +111,9 @@ def _exclusion_message(
     result_final: bool,
     homologated: bool,
     error: str | None,
+    subject: str | None = None,
 ) -> str:
-    subject = "Partita esclusa" if single else f"Escluse {excluded_count} partite"
+    subject = subject or ("Partita esclusa" if single else f"Escluse {excluded_count} partite")
     if error:
         return f"{subject}. Il ricalcolo non è riuscito: {error}"
     if homologated:
@@ -148,6 +152,15 @@ class FullSeasonMaterializeResult:
     upgraded: int
     opened: int
     removed: int
+
+
+@dataclass(frozen=True)
+class ThresholdReevaluationResult:
+    """Esito della rivalutazione dei turni futuri con la soglia partite attuale."""
+
+    skipped: int = 0
+    upgraded: int = 0
+    opened: int = 0
 
 
 def load_league_candidate_fixtures(session: Session, league: League) -> list[EligibleFixtureRef]:
@@ -190,12 +203,18 @@ def load_league_candidate_fixtures(session: Session, league: League) -> list[Eli
     return result
 
 
+def _is_homologated(fantasy_round: FantasyRound) -> bool:
+    return fantasy_round.homologation_status == FantasyRoundHomologationStatus.HOMOLOGATED
+
+
 class FantasyTurnService:
     def __init__(self, session: Session) -> None:
         self._session = session
         # Rose per lega: il backfill stagionale valuta molte finestre di
         # seguito e la rosa non cambia durante quel ciclo.
         self._rosters_cache: dict[UUID, dict[UUID, list[RosteredPlayer]]] = {}
+        # Margine di blocco per lega, per il primo blocco reale dei turni (`firstLockAt`).
+        self._lock_margins: dict[UUID, int] = {}
 
     def list_turns(self, league_access: LeagueAccess) -> list[FantasyTurnSummaryResponse]:
         now = datetime.now(UTC)
@@ -404,6 +423,9 @@ class FantasyTurnService:
         H2H confermato (EP13-P04). Con stagione già completa l'orizzonte breve
         resta il comportamento giusto: intercetta solo le nuove fixture
         pubblicate dal provider nella finestra prossima.
+
+        Con ``auto_open`` apre anche i turni già esistenti entro l'orizzonte
+        (``_auto_open_due_rounds``), non solo quelli appena creati.
         """
         locked = self._lock_league(league.id)
         ref = reference_date or datetime.now(UTC).date()
@@ -413,6 +435,16 @@ class FantasyTurnService:
                 "Impossibile generare turni: la lega non ha un owner.",
                 code="league_owner_missing",
             )
+
+        # La soglia partite può essere cambiata dopo la nascita dei turni:
+        # prima di creare/aggiornare, i turni futuri non ancora aperti
+        # vengono rivalutati con la soglia attuale.
+        reevaluated = self._reevaluate_future_rounds_threshold(
+            locked,
+            now=datetime.now(UTC),
+            actor_id=system_actor,
+            auto_open=auto_open,
+        )
 
         if self._season_calendar_needs_full_materialize(locked):
             full = self.materialize_full_season(
@@ -424,6 +456,11 @@ class FantasyTurnService:
                 locked.id,
                 now=datetime.now(UTC),
                 actor_id=system_actor,
+            )
+            opened_existing = (
+                self._auto_open_due_rounds(locked.id, now=datetime.now(UTC), actor_id=system_actor)
+                if auto_open
+                else 0
             )
             self._session.commit()
             get_metrics().incr("fantasy_turn_ensure_total", labels={"result": "full_season"})
@@ -440,14 +477,16 @@ class FantasyTurnService:
             return EnsureFantasyTurnsResponse(
                 leagueId=str(locked.id),
                 created=full.created,
-                opened=full.opened,
-                upgraded=full.upgraded,
+                opened=full.opened + reevaluated.opened + opened_existing,
+                upgraded=full.upgraded + reevaluated.upgraded,
                 duplicates=0,
                 waiting=0,
                 horizonDays=horizon_days,
             )
 
-        created = opened = upgraded = duplicates = waiting = 0
+        created = duplicates = waiting = 0
+        opened = reevaluated.opened
+        upgraded = reevaluated.upgraded
         for kind, anchor in upcoming_turn_specs(ref, horizon_days=horizon_days):
             result = self._materialize_window(
                 locked,
@@ -473,6 +512,10 @@ class FantasyTurnService:
             now=datetime.now(UTC),
             actor_id=system_actor,
         )
+        if auto_open:
+            opened += self._auto_open_due_rounds(
+                locked.id, now=datetime.now(UTC), actor_id=system_actor
+            )
         self._session.commit()
         get_metrics().incr("fantasy_turn_ensure_total", labels={"result": "ok"})
         logger.info(
@@ -926,6 +969,7 @@ class FantasyTurnService:
             stored=fantasy_round.status,
             now=now,
             cutoff_at=fantasy_round.cutoff_at,
+            homologated=_is_homologated(fantasy_round),
         )
         link = self._session.scalars(
             select(FantasyRoundFixture)
@@ -952,6 +996,25 @@ class FantasyTurnService:
                 resultFinal=False,
                 homologated=False,
                 message="La partita è già esclusa dal turno.",
+            )
+
+        # Il turno non può scendere sotto la soglia minima di partite della lega.
+        rules = self._load_rules(league_access.league.id)
+        min_required = rules.min_fixtures_per_round if rules is not None else 25
+        active_after = (
+            self._session.scalar(
+                select(func.count(FantasyRoundFixture.id)).where(
+                    FantasyRoundFixture.round_id == fantasy_round.id,
+                    FantasyRoundFixture.excluded_at.is_(None),
+                )
+            )
+            or 0
+        ) - 1
+        if active_after < min_required:
+            raise ValidationAuthError(
+                f"Non puoi escludere questa partita: il turno resterebbe con {active_after} "
+                f"partite, sotto il minimo di {min_required} della lega.",
+                code="turn_below_min_fixtures",
             )
 
         link.excluded_at = now
@@ -983,6 +1046,70 @@ class FantasyTurnService:
             single=True,
         )
 
+    def reinclude_fixture(
+        self,
+        league_access: LeagueAccess,
+        round_id: UUID,
+        payload: ExcludeFantasyTurnFixtureRequest,
+    ) -> FantasyTurnExclusionResponse:
+        """Rimette nel turno una partita esclusa in precedenza e ricalcola."""
+        fantasy_round = self._load_round(league_access.league.id, round_id, for_update=True)
+        now = datetime.now(UTC)
+        assert_modification_allowed(
+            stored=fantasy_round.status,
+            now=now,
+            cutoff_at=fantasy_round.cutoff_at,
+            homologated=_is_homologated(fantasy_round),
+        )
+        link = self._session.scalars(
+            select(FantasyRoundFixture)
+            .where(
+                FantasyRoundFixture.round_id == fantasy_round.id,
+                FantasyRoundFixture.fixture_id == payload.fixture_id,
+            )
+            .with_for_update()
+        ).first()
+        if link is None:
+            raise ValidationAuthError(
+                "Partita non presente nel turno.",
+                code="fixture_not_in_turn",
+            )
+        if link.excluded_at is None:
+            return FantasyTurnExclusionResponse(
+                turn=self._to_detail(fantasy_round, now=now),
+                excludedCount=0,
+                recalculated=False,
+                resultFinal=False,
+                homologated=False,
+                message="La partita è già nel turno.",
+            )
+        link.excluded_at = None
+        link.excluded_by_user_id = None
+        self._session.flush()
+        self._reconcile_cutoff(
+            fantasy_round,
+            now=now,
+            actor_id=league_access.user.id,
+            commit=False,
+        )
+        self._add_audit(
+            league_id=league_access.league.id,
+            actor_id=league_access.user.id,
+            action=LeagueAuditAction.FANTASY_TURN_FIXTURE_REINCLUDED,
+            details={
+                "roundId": str(fantasy_round.id),
+                "fixtureId": str(payload.fixture_id),
+            },
+        )
+        get_metrics().incr("fantasy_turn_fixture_reincluded_total", labels={"result": "success"})
+        return self._commit_exclusion_and_recalculate(
+            league_access,
+            round_id,
+            excluded_count=0,
+            single=True,
+            subject="Partita rimessa nel turno",
+        )
+
     def exclude_unplayed_fixtures(
         self,
         league_access: LeagueAccess,
@@ -995,6 +1122,7 @@ class FantasyTurnService:
             stored=fantasy_round.status,
             now=now,
             cutoff_at=fantasy_round.cutoff_at,
+            homologated=_is_homologated(fantasy_round),
         )
         links = list(
             self._session.scalars(
@@ -1066,25 +1194,38 @@ class FantasyTurnService:
         *,
         excluded_count: int,
         single: bool,
+        subject: str | None = None,
     ) -> FantasyTurnExclusionResponse:
-        """Persiste l'esclusione, poi ricalcola. Un ricalcolo fallito non la annulla."""
+        """Persiste l'esclusione, poi ricalcola. Un ricalcolo fallito non la annulla.
+
+        Senza calendario H2H non c'è nessuna giornata da ricalcolare: il ricalcolo non si tenta
+        e l'esito non ne parla (prima diceva «Il ricalcolo non è riuscito: Calendario di lega
+        non trovato.», QA 20-21/11).
+        """
         self._session.commit()
         recalculated = False
         result_final = False
         homologated = False
         error: str | None = None
-        try:
-            result = calculate_league_round(
-                self._session,
-                round_id=round_id,
-                league_id=league_access.league.id,
-                actor_id=league_access.user.id,
-                automatic=False,
+        has_calendar = (
+            self._session.scalar(
+                select(LeagueCalendar.id).where(LeagueCalendar.league_id == league_access.league.id)
             )
-            self._session.commit()
-            recalculated = True
-            result_final = result.result_final
-            homologated = result.homologated
+            is not None
+        )
+        try:
+            if has_calendar:
+                result = calculate_league_round(
+                    self._session,
+                    round_id=round_id,
+                    league_id=league_access.league.id,
+                    actor_id=league_access.user.id,
+                    automatic=False,
+                )
+                self._session.commit()
+                recalculated = True
+                result_final = result.result_final
+                homologated = result.homologated
         except ValidationAuthError as exc:
             self._session.rollback()
             error = exc.message
@@ -1105,6 +1246,7 @@ class FantasyTurnService:
             recalculated=recalculated,
             resultFinal=result_final,
             homologated=homologated,
+            recalculationSkipped=not has_calendar,
             message=_exclusion_message(
                 excluded_count=excluded_count,
                 single=single,
@@ -1112,6 +1254,7 @@ class FantasyTurnService:
                 result_final=result_final,
                 homologated=homologated,
                 error=error,
+                subject=subject,
             ),
         )
 
@@ -1204,6 +1347,11 @@ class FantasyTurnService:
         candidates = self._load_candidate_fixtures(league)
         already_linked = self._existing_fixture_ids(existing.id) if existing is not None else set()
         assigned = self._active_assigned_fixture_ids(league.id) - already_linked
+        if existing is not None:
+            # Una partita esclusa dall'admin resta agganciata al turno con
+            # `excluded_at`: non è rieleggibile per lo stesso turno (vincolo
+            # unico `(round_id, fixture_id)`).
+            assigned |= self._excluded_fixture_ids(existing.id)
         selected = select_eligible_from_candidates(
             candidates,
             window,
@@ -1374,6 +1522,142 @@ class FantasyTurnService:
             opened=did_open,
         )
 
+    def _reevaluate_future_rounds_threshold(
+        self,
+        league: League,
+        *,
+        now: datetime,
+        actor_id: UUID | None,
+        auto_open: bool,
+    ) -> ThresholdReevaluationResult:
+        """Rivaluta i turni futuri quando cambia ``min_fixtures_per_round``.
+
+        Regola "Soglia" (docs/api/fantasy_turns.md): se le partite sono meno
+        del minimo il turno è ``skipped`` con motivo visibile. Senza questo
+        passaggio la soglia valeva solo alla nascita del turno: alzarla
+        lasciava giocabili turni ormai sotto soglia, e riabbassarla non
+        recuperava quelli saltati fuori dall'orizzonte breve.
+
+        Perimetro volutamente stretto:
+        - sotto soglia → ``skipped`` solo se il turno è ``scheduled``, la sua
+          finestra non è ancora iniziata, non ha formazioni né omologazione e
+          non è una giornata di un calendario fantallenatori **confermato**.
+          Turni aperti, in corso, conclusi o già a calendario non si toccano;
+        - di nuovo in soglia → un turno ``skipped`` futuro che ha già
+          abbastanza partite agganciate torna ``scheduled`` con lo stesso
+          percorso di ``_materialize_window`` (cutoff, audit, auto-apertura).
+
+        Il turno non viene cancellato né rinumerato: resta visibile come
+        "Non disputato" e la numerazione non si sposta.
+        """
+        rules = self._load_rules(league.id)
+        min_required = rules.min_fixtures_per_round if rules is not None else 25
+        rounds = list(
+            self._session.scalars(
+                select(FantasyRound)
+                .where(
+                    FantasyRound.league_id == league.id,
+                    FantasyRound.status.in_(
+                        (FantasyTurnStatus.SCHEDULED, FantasyTurnStatus.SKIPPED)
+                    ),
+                    FantasyRound.window_start_at > now,
+                    FantasyRound.homologation_status == FantasyRoundHomologationStatus.PROVISIONAL,
+                    ~exists().where(LineupSubmission.round_id == FantasyRound.id),
+                    ~exists().where(EffectiveLineup.round_id == FantasyRound.id),
+                )
+                .order_by(FantasyRound.window_start_at.asc())
+                .with_for_update()
+            ).all()
+        )
+        if not rounds:
+            return ThresholdReevaluationResult()
+        active_counts: dict[UUID, int] = {
+            round_id: int(count)
+            for round_id, count in self._session.execute(
+                select(FantasyRoundFixture.round_id, func.count(FantasyRoundFixture.id))
+                .where(
+                    FantasyRoundFixture.round_id.in_([row.id for row in rounds]),
+                    FantasyRoundFixture.excluded_at.is_(None),
+                )
+                .group_by(FantasyRoundFixture.round_id)
+            ).all()
+        }
+        confirmed_windows = self._confirmed_calendar_windows(league.id)
+
+        skipped = upgraded = opened = 0
+        for fantasy_round in rounds:
+            count = active_counts.get(fantasy_round.id, 0)
+            threshold = evaluate_threshold(count, min_required)
+            if fantasy_round.status == FantasyTurnStatus.SCHEDULED:
+                if threshold.ok:
+                    continue
+                if (
+                    fantasy_round.window_start_at,
+                    fantasy_round.window_end_at,
+                ) in confirmed_windows:
+                    continue
+                fantasy_round.status = FantasyTurnStatus.SKIPPED
+                fantasy_round.skip_reason = threshold.skip_reason
+                fantasy_round.cutoff_at = None
+                self._add_audit(
+                    league_id=league.id,
+                    actor_id=actor_id,
+                    action=LeagueAuditAction.FANTASY_TURN_GENERATED,
+                    details={
+                        "roundId": str(fantasy_round.id),
+                        "number": fantasy_round.number,
+                        "status": FantasyTurnStatus.SKIPPED.value,
+                        "eligibleCount": threshold.eligible_count,
+                        "minRequired": threshold.min_required,
+                        "downgradedFromScheduled": True,
+                    },
+                )
+                get_metrics().incr("fantasy_turn_generated_total", labels={"result": "skipped"})
+                logger.info(
+                    "fantasy_turn_skipped",
+                    extra={
+                        "league_id": str(league.id),
+                        "round_number": fantasy_round.number,
+                        "eligible_count": threshold.eligible_count,
+                        "min_required": threshold.min_required,
+                    },
+                )
+                skipped += 1
+                continue
+            if not threshold.ok:
+                continue
+            result = self._materialize_window(
+                league,
+                kind=fantasy_round.kind,
+                anchor=fantasy_round.window_start_at.astimezone(DEFAULT_LEAGUE_TZ).date(),
+                actor_id=actor_id,
+                persist_skipped=False,
+                auto_open=auto_open,
+                raise_on_duplicate=False,
+            )
+            if result.outcome == "upgraded":
+                upgraded += 1
+            if result.opened:
+                opened += 1
+        if skipped:
+            self._session.flush()
+        return ThresholdReevaluationResult(skipped=skipped, upgraded=upgraded, opened=opened)
+
+    def _confirmed_calendar_windows(self, league_id: UUID) -> set[tuple[datetime, datetime]]:
+        """Finestre già usate come giornate da un calendario H2H confermato."""
+        rows = self._session.execute(
+            select(
+                LeagueCalendarRoundWindow.window_start_at,
+                LeagueCalendarRoundWindow.window_end_at,
+            )
+            .join(LeagueCalendar, LeagueCalendar.id == LeagueCalendarRoundWindow.calendar_id)
+            .where(
+                LeagueCalendar.league_id == league_id,
+                LeagueCalendar.status == LeagueCalendarStatus.CONFIRMED,
+            )
+        ).all()
+        return {(start, end) for start, end in rows}
+
     def _try_auto_open(
         self,
         fantasy_round: FantasyRound,
@@ -1388,6 +1672,14 @@ class FantasyTurnService:
             fantasy_round.cutoff_at
         ):
             return False
+        if trigger == "schedule" and fantasy_round.cutoff_at is not None:
+            # Il batch e "sincronizza" aprono solo i turni vicini: quelli lontani restano
+            # modificabili (esclusione di partite rinviate) e si apriranno a loro tempo.
+            from config.settings.loader import get_api_settings
+
+            horizon = timedelta(days=get_api_settings().fantasy_turns_horizon_days)
+            if ensure_utc(fantasy_round.cutoff_at) - ensure_utc(now) > horizon:
+                return False
         fantasy_round.status = FantasyTurnStatus.OPEN
         fantasy_round.opens_at = now
         self._add_audit(
@@ -1412,6 +1704,46 @@ class FantasyTurnService:
         get_metrics().incr("fantasy_turn_opened_total", labels={"result": "auto"})
         return True
 
+    def _auto_open_due_rounds(
+        self,
+        league_id: UUID,
+        *,
+        now: datetime,
+        actor_id: UUID | None,
+    ) -> int:
+        """Apre i turni già esistenti ``scheduled`` il cui blocco cade entro l'orizzonte.
+
+        Regola del 16/11: un turno si apre da solo quando mancano al massimo
+        ``fantasy_turns_horizon_days`` giorni (14) al calcio d'inizio, e «sincronizza»
+        (come il batch ``fantasy_turns.ensure_upcoming``) crea e aggiorna. Senza questo
+        passaggio si aprivano solo i turni appena creati: quelli nati prima, per esempio
+        dal task iniziale della lega (``auto_open=False``) o quando erano ancora lontani,
+        restavano chiusi fino all'omologazione del turno precedente (QA 19-20/11).
+        Va chiamato dopo ``_reconcile_existing_rounds``, con i blocchi già aggiornati.
+        """
+        from config.settings.loader import get_api_settings
+
+        horizon = timedelta(days=get_api_settings().fantasy_turns_horizon_days)
+        rounds = self._session.scalars(
+            select(FantasyRound)
+            .where(
+                FantasyRound.league_id == league_id,
+                FantasyRound.status == FantasyTurnStatus.SCHEDULED,
+                FantasyRound.cutoff_at.is_not(None),
+                FantasyRound.cutoff_at > now,
+                FantasyRound.cutoff_at <= now + horizon,
+            )
+            .order_by(FantasyRound.number.asc())
+            .with_for_update()
+        ).all()
+        opened = 0
+        for fantasy_round in rounds:
+            if self._try_auto_open(fantasy_round, now=now, actor_id=actor_id):
+                opened += 1
+        if opened:
+            self._session.flush()
+        return opened
+
     def try_open_next_round(
         self,
         *,
@@ -1428,7 +1760,15 @@ class FantasyTurnService:
         è già passato; un turno già aperto, saltato o inesistente è un no-op
         silenzioso (non è un errore: capita per l'ultimo turno di stagione, o
         se il successivo non è ancora stato materializzato).
+
+        Come il giro automatico, apre solo nelle leghe attive. Dal 24/11 si omologa anche il
+        turno iniziato prima della creazione della lega, e la lega può non essere ancora attiva
+        (per esempio senza calendario): senza questa guardia il turno dopo si apriva con
+        l'avviso «Schiera la formazione» in una lega che non può ancora giocare.
         """
+        league = self._session.get(League, league_id)
+        if league is None or league.state != LeagueState.ACTIVE:
+            return False
         next_round = self._session.scalars(
             select(FantasyRound)
             .where(
@@ -1917,6 +2257,16 @@ class FantasyTurnService:
             ).all()
         )
 
+    def _excluded_fixture_ids(self, round_id: UUID) -> set[UUID]:
+        return set(
+            self._session.scalars(
+                select(FantasyRoundFixture.fixture_id).where(
+                    FantasyRoundFixture.round_id == round_id,
+                    FantasyRoundFixture.excluded_at.is_not(None),
+                )
+            ).all()
+        )
+
     def _link_new_fixtures(
         self,
         round_id: UUID,
@@ -2085,6 +2435,18 @@ class FantasyTurnService:
             select(LeagueRules).where(LeagueRules.league_id == league_id)
         ).first()
 
+    def _lock_margin_minutes(self, league_id: UUID) -> int:
+        """Margine di blocco della lega (letto una volta per lega: l'elenco ha molti turni)."""
+        cached = self._lock_margins.get(league_id)
+        if cached is not None:
+            return cached
+        margin = self._session.scalar(
+            select(LeagueRules.lineup_lock_margin_minutes).where(LeagueRules.league_id == league_id)
+        )
+        value = margin if margin is not None else DEFAULT_LINEUP_LOCK_MARGIN_MINUTES
+        self._lock_margins[league_id] = value
+        return value
+
     def _load_round(
         self,
         league_id: UUID,
@@ -2188,10 +2550,12 @@ class FantasyTurnService:
                 FantasyRoundFixture.excluded_at.is_(None),
             )
         ).all()
+        homologated = _is_homologated(fantasy_round)
         effective = derive_effective_status(
             fantasy_round.status,
             now=now,
             cutoff_at=fantasy_round.cutoff_at,
+            homologated=homologated,
         )
         return FantasyTurnSummaryResponse(
             id=str(fantasy_round.id),
@@ -2203,6 +2567,12 @@ class FantasyTurnService:
             opensAt=fantasy_round.opens_at,
             closesAt=fantasy_round.closes_at,
             cutoffAt=fantasy_round.cutoff_at,
+            firstLockAt=(
+                fantasy_round.cutoff_at
+                - timedelta(minutes=self._lock_margin_minutes(fantasy_round.league_id))
+                if fantasy_round.cutoff_at is not None
+                else None
+            ),
             status=fantasy_round.status.value,
             effectiveStatus=effective.value,
             skipReason=fantasy_round.skip_reason,
@@ -2212,8 +2582,10 @@ class FantasyTurnService:
                 stored=fantasy_round.status,
                 now=now,
                 cutoff_at=fantasy_round.cutoff_at,
+                homologated=homologated,
             ),
             matchStatus=aggregate_turn_status(list(fixture_states)),
+            homologationStatus=fantasy_round.homologation_status.value,
         )
 
     def _to_detail(
@@ -2222,6 +2594,9 @@ class FantasyTurnService:
         summary = self._to_summary(fantasy_round, now=now)
         links = self._load_round_fixtures(fantasy_round.id)
         fixtures = [self._to_fixture_response(link) for link in links if link.excluded_at is None]
+        excluded = [
+            self._to_fixture_response(link) for link in links if link.excluded_at is not None
+        ]
         return FantasyTurnDetailResponse(
             id=summary.id,
             leagueId=summary.league_id,
@@ -2232,6 +2607,7 @@ class FantasyTurnService:
             opensAt=summary.opens_at,
             closesAt=summary.closes_at,
             cutoffAt=summary.cutoff_at,
+            firstLockAt=summary.first_lock_at,
             status=summary.status,
             effectiveStatus=summary.effective_status,
             skipReason=summary.skip_reason,
@@ -2239,8 +2615,9 @@ class FantasyTurnService:
             generatedAt=summary.generated_at,
             modificationAllowed=summary.modification_allowed,
             matchStatus=summary.match_status,
-            homologationStatus=fantasy_round.homologation_status.value,
+            homologationStatus=summary.homologation_status,
             fixtures=fixtures,
+            excludedFixtures=excluded,
         )
 
     @staticmethod

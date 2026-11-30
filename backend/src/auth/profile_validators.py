@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import io
 import re
 from zoneinfo import ZoneInfo, available_timezones
 
@@ -26,6 +27,15 @@ def validate_quiet_hour(hour: int) -> int:
     return hour
 
 
+def validate_quiet_hours_pair(start: int | None, end: int | None) -> None:
+    """Le ore di silenzio hanno senso solo con inizio e fine insieme."""
+    if (start is None) != (end is None):
+        raise ValidationAuthError(
+            "Imposta sia l'ora di inizio sia quella di fine del silenzio, oppure nessuna.",
+            code="incomplete_quiet_hours",
+        )
+
+
 def validate_profile_display_name(display_name: str) -> str:
     cleaned = display_name.strip()
     if not cleaned:
@@ -35,21 +45,30 @@ def validate_profile_display_name(display_name: str) -> str:
             "Il nome visualizzato è troppo lungo.",
             code="invalid_display_name",
         )
-    return cleaned
+    from auth.validators import ensure_visible_display_name
+
+    return ensure_visible_display_name(cleaned)
 
 
-_NICKNAME_PATTERN = re.compile(r"^[\w .\-]{2,30}$", re.UNICODE)
+# Solo alfabeto latino, accentate comprese (Latin-1 senza × e ÷): con `\w` e re.UNICODE
+# passavano anche cirillico e greco, e «qa07nick» scritto con la «a» cirillica (U+0430)
+# si spacciava per il «qa07nick» di un altro (QA 19/11). NFKC non trasforma il cirillico.
+_NICKNAME_PATTERN = re.compile(r"^[0-9A-Za-zÀ-ÖØ-öø-ÿ_ .\-]{2,30}$")
 
 
 def validate_profile_nickname(nickname: str) -> str | None:
     """Stringa vuota = nessun nickname (si torna al nome visualizzato)."""
-    cleaned = " ".join(nickname.split())
+    import unicodedata
+
+    # NFKC: le lettere "a larghezza piena" (ＡＤＭＩＮ) diventano quelle normali, niente sosia;
+    # gli accenti scritti come carattere combinante si ricompongono (o + U+0300 diventa ò).
+    cleaned = " ".join(unicodedata.normalize("NFKC", nickname).split())
     if not cleaned:
         return None
-    if not _NICKNAME_PATTERN.match(cleaned):
+    if not _NICKNAME_PATTERN.match(cleaned) or not any(char.isalnum() for char in cleaned):
         raise ValidationAuthError(
-            "Il nickname deve avere 2-30 caratteri: lettere, numeri, spazi, punto, "
-            "trattino o underscore.",
+            "Il nickname deve avere 2-30 caratteri: lettere latine (anche accentate), "
+            "numeri, spazi, punto, trattino o underscore.",
             code="invalid_nickname",
         )
     return cleaned
@@ -131,3 +150,51 @@ def validate_avatar_upload(*, data: bytes, max_bytes: int) -> tuple[str, str]:
         "image/webp": "webp",
     }[content_type]
     return content_type, extension
+
+
+# Oltre questa dimensione l'avatar non serve e la decodifica costa troppo.
+_AVATAR_MAX_PIXELS = 25_000_000
+_AVATAR_PIL_FORMAT = {"image/jpeg": "JPEG", "image/png": "PNG", "image/webp": "WEBP"}
+
+
+def reencode_avatar(data: bytes, content_type: str) -> bytes:
+    """Decodifica l'immagine per intero e la risalva (decisione 13, 18/11).
+
+    I primi byte da soli non bastano: un file che inizia come JPEG ma contiene
+    altro (per esempio HTML) passava. Risalvarla toglie anche dati in coda,
+    metadati e fotogrammi successivi al primo.
+    """
+    from PIL import Image, ImageOps, UnidentifiedImageError
+
+    invalid = ValidationAuthError(
+        "Il file non è un'immagine valida. Usa JPEG, PNG o WebP.",
+        code="invalid_avatar_format",
+    )
+    expected = _AVATAR_PIL_FORMAT[content_type]
+    try:
+        with Image.open(io.BytesIO(data)) as image:
+            if image.format != expected:
+                raise invalid
+            if image.width * image.height > _AVATAR_MAX_PIXELS:
+                raise ValidationAuthError(
+                    "L'immagine ha troppi pixel: usane una più piccola.",
+                    code="avatar_too_large",
+                )
+            image.load()
+            picture = ImageOps.exif_transpose(image)
+            output = io.BytesIO()
+            if expected == "JPEG":
+                if picture.mode not in ("RGB", "L"):
+                    picture = picture.convert("RGB")
+                picture.save(output, "JPEG", quality=90)
+            elif expected == "PNG":
+                picture.save(output, "PNG")
+            else:
+                if picture.mode not in ("RGB", "RGBA"):
+                    picture = picture.convert("RGBA")
+                picture.save(output, "WEBP", quality=90)
+    except ValidationAuthError:
+        raise
+    except (UnidentifiedImageError, Image.DecompressionBombError, OSError, SyntaxError, ValueError):
+        raise invalid from None
+    return output.getvalue()

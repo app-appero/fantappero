@@ -8,7 +8,15 @@ import type {
   PendingSwapDecision,
   RosterOccupancyEntry,
 } from "@fantappero/contracts";
-import { computeMinimumNextBid } from "@fantappero/contracts";
+import {
+  CUSTOM_RAISE_LABEL,
+  computeMinimumNextBid,
+  customRaiseAmount,
+  customRaisePlaceholder,
+  raiseButtonLabel,
+  raiseTargetAmount,
+} from "@fantappero/contracts";
+import { theme } from "@fantappero/ui/theme";
 import { useCallback, useMemo, useState } from "react";
 import { Modal, Pressable, ScrollView, Text, View } from "react-native";
 import { AthleteName } from "../athletes/AthleteCard";
@@ -47,7 +55,9 @@ import {
   LIVE_SESSION_STATUS_LABEL,
   NOMINATION_MODE_SHORT_LABEL,
 } from "../market/liveAuctionLabels";
+import { AthleteMarketTags } from "../market/AthleteMarketTags";
 import { marketUiStyles as styles } from "../market/marketUiStyles";
+import { liveRaiseOptions } from "../market/pricePrefill";
 import { useLiveAuctionPolling } from "../market/useLiveAuctionPolling";
 import { useMarketGate } from "../market/useMarketGate";
 import { getApiErrorMessage, useAuthSession } from "../session/DemoSessionContext";
@@ -62,7 +72,8 @@ import { LiveSessionConfigForm } from "./auction-live/LiveSessionConfigForm";
 export function AuctionLiveScreen() {
   const { can, accessToken, activeLeagueId, user } = useAuthSession();
   const canManageSession = can(["market:manage"]);
-  const { marketOpen } = useMarketGate();
+  // Asta a rilanci solo a mercato attivo: interruttore acceso e lega al completo (20/11).
+  const { marketActive: marketOpen } = useMarketGate();
 
   const [entries, setEntries] = useState<LeagueListoneEntry[]>([]);
   const [members, setMembers] = useState<Array<{ userId: string; displayName: string }>>([]);
@@ -302,6 +313,7 @@ export function AuctionLiveScreen() {
 
   const [raiseBusy, setRaiseBusy] = useState(false);
   const [raiseError, setRaiseError] = useState<string | null>(null);
+  const [customBid, setCustomBid] = useState("");
 
   const minimumNextBid = currentLot
     ? computeMinimumNextBid(
@@ -497,6 +509,14 @@ export function AuctionLiveScreen() {
                   />
                 </View>
               ) : null}
+              {isOperator &&
+              currentSession.nominationMode === "turn_based" &&
+              currentTurnTeamId !== null &&
+              currentTurnTeamId !== (myTeam?.id ?? null) ? (
+                <Text style={[styles.fieldLabel, { flexBasis: "100%" }]} testID="auction-live-operator-turn-hint">
+                  Chiami al posto di {currentTurnTeamName ?? "chi è di turno"}: la chiamata usa il suo turno e poi tocca al successivo.
+                </Text>
+              ) : null}
               <Pressable
                 style={[styles.button, (actionBusy || !marketOpen || (needsExplicitAthlete && !manualAthleteId)) && styles.disabled]}
                 disabled={actionBusy || !marketOpen || (needsExplicitAthlete && !manualAthleteId)}
@@ -536,6 +556,8 @@ export function AuctionLiveScreen() {
               <AthleteName athleteId={currentLot.athleteId} style={styles.sectionTitle} numberOfLines={2}>
                 {currentLot.athleteName}
               </AthleteName>
+              {/* Valore e media solo mostrati: i rilanci partono dal prezzo del lotto (21/11). */}
+              <AthleteMarketTags fields={currentLot} testID="auction-live-current-lot-tags" />
               <Text style={styles.meta}>
                 Prezzo attuale: {currentLot.currentAmountCredits} crediti
                 {currentLot.currentLeaderTeamName ? ` · in testa: ${currentLot.currentLeaderTeamName}` : " · nessun rilancio"}
@@ -547,8 +569,7 @@ export function AuctionLiveScreen() {
               </View>
               {minimumNextBid !== null ? (
                 <View style={styles.quickRow} testID="auction-live-quick-raises">
-                  {[1, 5, 10].map((step) => {
-                    const amount = Math.max(minimumNextBid, currentLot.currentAmountCredits + step);
+                  {liveRaiseOptions(currentLot, minimumNextBid).quick.map(({ step, amount }) => {
                     return (
                       <Pressable
                         key={step}
@@ -565,14 +586,37 @@ export function AuctionLiveScreen() {
                 </View>
               ) : null}
 
+              {/* «Offerta personalizzata» come sul sito (1.5): scrivi tu l'importo del rilancio. */}
+              <Text style={styles.fieldLabel}>{CUSTOM_RAISE_LABEL}</Text>
+              <TextInput
+                style={styles.input}
+                value={customBid}
+                onChangeText={setCustomBid}
+                keyboardType="number-pad"
+                placeholder={customRaisePlaceholder(minimumNextBid)}
+                placeholderTextColor={theme.colors.foregroundMuted}
+                editable={!raiseBusy && marketOpen}
+                accessibilityLabel={CUSTOM_RAISE_LABEL}
+                testID="auction-live-custom-bid"
+              />
+
               <View style={styles.lotActions} testID="auction-live-lot-actions">
                 <Pressable
                   style={[styles.button, (raiseBusy || minimumNextBid === null || !marketOpen) && styles.disabled]}
                   disabled={raiseBusy || minimumNextBid === null || !marketOpen}
-                  onPress={() => minimumNextBid !== null && handleRaise(minimumNextBid)}
+                  onPress={() => {
+                    const amount = raiseTargetAmount(customBid, minimumNextBid);
+                    if (amount === null) {
+                      return;
+                    }
+                    handleRaise(amount);
+                    if (customRaiseAmount(customBid) !== null) {
+                      setCustomBid("");
+                    }
+                  }}
                   testID="auction-live-raise-min"
                 >
-                  <Text style={styles.buttonLabel}>Rilancia a {minimumNextBid ?? "—"}</Text>
+                  <Text style={styles.buttonLabel}>{raiseButtonLabel(customBid, minimumNextBid)}</Text>
                 </Pressable>
                 {isOperator ? (
                   <>
@@ -614,6 +658,7 @@ export function AuctionLiveScreen() {
                     : {LIVE_LOT_STATUS_LABEL[lot.status]}
                     {lot.status === "sold" ? ` (${lot.currentLeaderTeamName} · ${lot.currentAmountCredits} crediti)` : ""}
                   </Text>
+                  <AthleteMarketTags fields={lot} style={{ flexBasis: "100%" }} testID={`auction-live-history-tags-${lot.id}`} />
                 </View>
               ))}
             </View>

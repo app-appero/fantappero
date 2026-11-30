@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import type { LineupRole, LineupRosterPlayer } from "./fantasyLineups.ts";
 import {
   APPROVED_MODULES,
+  lockCountdownIdleLabel,
   copyPreviousLineup,
   blockingLineupSaveIssue,
   evaluateBenchOrderLock,
@@ -9,6 +11,9 @@ import {
   evaluateLineup,
   orderBenchForActiveRoles,
   benchActiveShortfall,
+  benchQuotaSwapIds,
+  formationLineupBench,
+  restoreBenchActiveRoles,
   evaluateProgressiveLock,
   evaluateTacticalMove,
   isApprovedModule,
@@ -17,6 +22,7 @@ import {
   isAthleteKickoffLocked,
   isLineupModificationAllowed,
   isTacticalWindowActive,
+  keepStartersForModule,
   MAX_AUTOMATIC_SUBSTITUTIONS,
   MAX_TACTICAL_MOVES,
   moduleCounts,
@@ -26,9 +32,13 @@ import {
   preserveLockedStarters,
   remainingRosterForBench,
   remainingTacticalMoves,
+  rosterBlockNotice,
+  rosterDepartureNotices,
+  savedStarterSlotIds,
   resolveAutomaticSubstitutions,
   slotsFromLineupIds,
   starterTemplate,
+  withoutRoleQuotaExcess,
 } from "./fantasyLineups.ts";
 
 function ids(prefix: string, count: number): string[] {
@@ -806,5 +816,266 @@ describe("fantasyLineups rules", () => {
       });
       assert.equal(plan, null);
     });
+  });
+
+  describe("keepStartersForModule", () => {
+    const ids = (prefix: string, count: number) => Array.from({ length: count }, (_, i) => `${prefix}${i + 1}`);
+    const P = ids("P", 3);
+    const D = ids("D", 8);
+    const C = ids("C", 8);
+    const A = ids("A", 6);
+    const rosterIds = [...P, ...D, ...C, ...A];
+    const roster = (overrides: Record<string, Partial<LineupRosterPlayer>> = {}): LineupRosterPlayer[] =>
+      rosterIds.map((athleteId, slotIndex) => ({
+        athleteId,
+        athleteName: athleteId,
+        role: athleteId[0] as LineupRole,
+        slotIndex,
+        locked: false,
+        ...overrides[athleteId],
+      }));
+    // 4-3-3 completo, poi panchina attiva 1P·3D·3C·3A e tribuna.
+    const starters433 = [P[0], ...D.slice(0, 4), ...C.slice(0, 3), ...A.slice(0, 3)] as string[];
+    const bench = [P[1], D[4], D[5], D[6], C[3], C[4], C[5], A[3], A[4], A[5], P[2], D[7], C[6], C[7]] as string[];
+
+    it("4-3-3 → 4-4-2: tiene 4 D e 3 C, lascia vuoto il quarto C e tiene 2 dei 3 A", () => {
+      const plan = keepStartersForModule({
+        module: "4-4-2",
+        currentStarters: starters433,
+        benchIds: bench,
+        roster: roster(),
+      });
+      // Template 4-4-2: [P, D, D, D, D, C, C, C, C, A, A].
+      assert.deepEqual(plan.starterIds, ["P1", "D1", "D2", "D3", "D4", "C1", "C2", "C3", "", "A1", "A2"]);
+      assert.equal(starterTemplate("4-4-2")[8], "C");
+      // Il terzo attaccante torna in panchina, in coda: l'ordine di chi c'era già resta.
+      assert.deepEqual(plan.benchIds, [...bench, "A3"]);
+    });
+
+    it("riserva prima i bloccati (anche con l'anticipo del blocco), poi i titolari nel loro ordine", () => {
+      const now = "2026-11-22T13:50:00.000Z";
+      const rows = roster({
+        D3: { locked: true },
+        // Partita alle 14:00: bloccato solo con un anticipo di almeno 10 minuti.
+        D4: { kickoffAt: "2026-11-22T14:00:00.000Z" },
+      });
+      const withMargin = keepStartersForModule({
+        module: "3-4-3",
+        currentStarters: starters433,
+        benchIds: bench,
+        roster: rows,
+        now,
+        lockMarginMinutes: 15,
+      });
+      // Template 3-4-3: [P, D, D, D, C, C, C, C, A, A, A]. D3 e D4 bloccati passano davanti a D1 e D2.
+      assert.deepEqual(withMargin.starterIds, ["P1", "D3", "D4", "D1", "C1", "C2", "C3", "", "A1", "A2", "A3"]);
+      assert.deepEqual(withMargin.benchIds, [...bench, "D2"]);
+
+      const withoutMargin = keepStartersForModule({
+        module: "3-4-3",
+        currentStarters: starters433,
+        benchIds: bench,
+        roster: rows,
+        now,
+      });
+      assert.deepEqual(withoutMargin.starterIds.slice(1, 4), ["D3", "D1", "D2"]);
+      assert.deepEqual(withoutMargin.benchIds, [...bench, "D4"]);
+    });
+
+    it("non duplica nessuno, nemmeno se la lista dei titolari ripete un calciatore", () => {
+      const plan = keepStartersForModule({
+        module: "4-4-2",
+        currentStarters: ["D2", "P1", "D1", "D1", "D2", "D3", "D4", "C1", "C2", "C3", "A1", "A1", "A2"],
+        benchIds: bench,
+        roster: roster({ D2: { locked: true } }),
+      });
+      const placed = plan.starterIds.filter(Boolean);
+      assert.equal(new Set(placed).size, placed.length);
+      assert.equal(new Set(plan.benchIds).size, plan.benchIds.length);
+      assert.ok(placed.every((athleteId) => !plan.benchIds.includes(athleteId)));
+      // Ognuno è in campo o in panchina, una volta sola.
+      assert.deepEqual([...placed, ...plan.benchIds].sort(), [...rosterIds].sort());
+      assert.deepEqual(plan.starterIds, ["P1", "D2", "D1", "D3", "D4", "C1", "C2", "C3", "", "A1", "A2"]);
+    });
+
+    it("chi è in esubero di ruolo non entra nella panchina della formazione (QA 19/11)", () => {
+      // A6 in esubero: web e app lo mettevano in coda alla panchina e il server rifiutava tutto.
+      const plan = keepStartersForModule({
+        module: "4-4-2",
+        currentStarters: starters433,
+        benchIds: bench,
+        roster: roster({ A6: { exceedsRoleQuota: true } }),
+      });
+      assert.deepEqual(plan.benchIds, [...bench.filter((athleteId) => athleteId !== "A6"), "A3"]);
+    });
+
+    it("un bloccato senza posto nel nuovo modulo non prende lo slot di un altro ruolo", () => {
+      // 4-5-1 ha un solo attaccante: A2 bloccato resta fuori, chi chiama deve rifiutare il modulo.
+      const plan = keepStartersForModule({
+        module: "4-5-1",
+        currentStarters: starters433,
+        benchIds: bench,
+        roster: roster({ A1: { locked: true }, A2: { locked: true } }),
+      });
+      assert.equal(plan.starterIds[10], "A1");
+      assert.ok(!plan.starterIds.includes("A2"));
+      assert.ok(!plan.starterIds.includes("A3"));
+    });
+  });
+});
+
+describe("formazione con chi non è più in rosa (QA 19/11)", () => {
+  it("rosterDepartureNotices prende solo gli avvisi «non è più nella tua rosa»", () => {
+    const notice = "N. Zortea non è più nella tua rosa: è stato tolto dalla formazione, scegli chi mettere al suo posto.";
+    assert.deepEqual(
+      rosterDepartureNotices([
+        { code: "lineup_athlete_left_roster", message: notice },
+        { code: "bench_incomplete", message: "Tutti i calciatori in rosa devono essere schierati: manca 1 in panchina." },
+      ]),
+      [notice],
+    );
+    assert.deepEqual(rosterDepartureNotices(undefined), []);
+  });
+
+  it("savedStarterSlotIds lascia vuoto il posto di chi è stato tolto, gli altri non scalano", () => {
+    const starters = ["P1", "D1", "D3", "D4", "C1", "C2", "C3", "A1", "A2", "A3"].map((athleteId, index) => ({
+      athleteId,
+      sortOrder: index < 2 ? index : index + 1,
+    }));
+    assert.deepEqual(savedStarterSlotIds(starters, 11), [
+      "P1", "D1", "", "D3", "D4", "C1", "C2", "C3", "A1", "A2", "A3",
+    ]);
+  });
+
+  it("savedStarterSlotIds con una formazione completa resta nell'ordine salvato", () => {
+    const ids = ["P1", "D1", "D2", "D3", "D4", "C1", "C2", "C3", "A1", "A2", "A3"];
+    assert.deepEqual(savedStarterSlotIds(ids.map((athleteId, sortOrder) => ({ athleteId, sortOrder })), 11), ids);
+    assert.deepEqual(savedStarterSlotIds([], 11), Array.from({ length: 11 }, () => ""));
+  });
+
+  it("savedStarterSlotIds mette nel primo posto libero un sortOrder fuori modulo o doppio", () => {
+    assert.deepEqual(
+      savedStarterSlotIds(
+        [
+          { athleteId: "P1", sortOrder: 0 },
+          { athleteId: "D1", sortOrder: 0 },
+          { athleteId: "D2", sortOrder: 20 },
+        ],
+        4,
+      ),
+      ["P1", "D1", "D2", ""],
+    );
+  });
+});
+
+describe("withoutRoleQuotaExcess (QA 19/11, qa-02)", () => {
+  const roster = [
+    { athleteId: "A1" },
+    { athleteId: "A2", exceedsRoleQuota: true },
+    { athleteId: "A3", exceedsRoleQuota: false },
+  ];
+
+  it("toglie chi è in esubero di ruolo e lascia gli altri nel loro ordine", () => {
+    assert.deepEqual(withoutRoleQuotaExcess(["A3", "A2", "A1"], roster), ["A3", "A1"]);
+    // Gli id della rosa per la panchina: con la rosa intera lui finiva in coda alla panchina.
+    assert.deepEqual(
+      orderedBenchFromRoster(withoutRoleQuotaExcess(["A1", "A2", "A3"], roster), ["A1"], ["A3"]),
+      ["A3"],
+    );
+  });
+
+  it("senza nessuno in esubero, o con chi non è in rosa, non cambia niente", () => {
+    assert.deepEqual(withoutRoleQuotaExcess(["A1", "A3", "X9"], roster), ["A1", "A3", "X9"]);
+    assert.deepEqual(withoutRoleQuotaExcess(["A1", "A2"], []), ["A1", "A2"]);
+    assert.deepEqual(withoutRoleQuotaExcess([], roster), []);
+  });
+});
+
+describe("panchina con un portiere al posto di un attaccante (Rosario, 20/11)", () => {
+  type Role = "P" | "D" | "C" | "A";
+  const players = (ids: readonly string[]) => ids.map((athleteId) => ({ athleteId, role: athleteId[0] as Role }));
+  const idsOf = (list: readonly { athleteId: string }[]) => list.map((player) => player.athleteId);
+  // 4-4-2: l'attaccante 8° in panchina è uscito dalla rosa, P3 (primo della tribuna) è salito al 10°.
+  const dirty = ["P2", "D5", "D6", "D7", "C5", "C6", "C7", "A3", "A4", "P3", "D8", "C8", "A5"];
+
+  it("restoreBenchActiveRoles fa salire il primo attaccante della tribuna al posto del portiere in più", () => {
+    assert.deepEqual(benchActiveShortfall(players(dirty)), { A: 1 });
+    const repair = restoreBenchActiveRoles(players(dirty));
+    assert.deepEqual(idsOf(repair.bench), ["P2", "D5", "D6", "D7", "C5", "C6", "C7", "A3", "A4", "A5", "P3", "D8", "C8"]);
+    assert.deepEqual(repair.missing, {});
+    assert.equal(repair.message, null);
+    // A differenza di orderBenchForActiveRoles (blocchi P→D→C→A) il resto non si muove.
+    const mixed = players(["D5", "P2", "D6", "D7", "C5", "C6", "C7", "A3", "D9", "P3", "A4", "A6"]);
+    assert.deepEqual(idsOf(restoreBenchActiveRoles(mixed).bench), [
+      "D5", "P2", "D6", "D7", "C5", "C6", "C7", "A3", "A4", "A6", "D9", "P3",
+    ]);
+  });
+
+  it("non sposta né scavalca chi ha la partita già iniziata, e dice quale ruolo manca", () => {
+    // P2 (1°) è bloccato: scende P3 dal 10° posto, l'attaccante prende il suo posto.
+    const repair = restoreBenchActiveRoles(players(dirty), { lockedAthleteIds: ["P2"] });
+    assert.deepEqual(idsOf(repair.bench), ["P2", "D5", "D6", "D7", "C5", "C6", "C7", "A3", "A4", "A5", "P3", "D8", "C8"]);
+    // P3 (10°) è bloccato: per far salire A5 bisognerebbe scavalcarlo.
+    const stuck = restoreBenchActiveRoles(players(dirty), { lockedAthleteIds: ["P3"] });
+    assert.deepEqual(idsOf(stuck.bench), dirty);
+    assert.deepEqual(stuck.moves, []);
+    assert.deepEqual(stuck.missing, { A: 1 });
+    assert.match(stuck.message ?? "", /mancano: 1 attaccante/);
+    assert.match(stuck.message ?? "", /gli attaccanti in tribuna c'è chi ha la partita già iniziata/);
+    const none = restoreBenchActiveRoles(players(dirty), { lockedAthleteIds: ["A5"] });
+    assert.match(none.message ?? "", /in tribuna non ci sono attaccanti schierabili/);
+  });
+
+  it("come sul server, chi di sicuro non prende il voto non alza la quota dei primi 10", () => {
+    assert.deepEqual(benchActiveShortfall(players(dirty), ["A5"]), {});
+    assert.equal(restoreBenchActiveRoles(players(dirty), { unfieldableAthleteIds: ["A5"] }).moves.length, 0);
+    assert.deepEqual(benchQuotaSwapIds(players(dirty), 9, ["A5"]), []);
+  });
+
+  it("benchQuotaSwapIds: «Cambia» sul portiere in più propone l'attaccante della tribuna", () => {
+    assert.deepEqual(benchQuotaSwapIds(players(dirty), 9), ["A5"]);
+    assert.deepEqual(benchQuotaSwapIds(players(dirty), 12), ["P2", "P3"]);
+    assert.deepEqual(benchQuotaSwapIds(players(dirty), 3), []);
+  });
+
+  it("formationLineupBench rispetta il posto scelto per chi è arrivato dopo e non prende il voto", () => {
+    const saved = dirty.slice(0, 12);
+    const placed = idsOf(restoreBenchActiveRoles(players(dirty)).bench);
+    const isBlocked = (athleteId: string) => athleteId === "A5";
+    assert.deepEqual(formationLineupBench({ orderedBench: placed, savedBench: saved, placedBench: placed, isBlocked }), placed);
+    // Senza un posto scelto va in coda, come prima.
+    assert.deepEqual(
+      formationLineupBench({ orderedBench: ["A5", ...saved], savedBench: saved, placedBench: saved, isBlocked }),
+      [...saved, "A5"],
+    );
+  });
+});
+
+describe("conto alla rovescia senza blocchi da contare", () => {
+  it("un turno di riferimento saltato si legge «Turno saltato» (Rosario, 21/11)", () => {
+    assert.equal(lockCountdownIdleLabel("turn_not_open", "skipped"), "Turno saltato");
+    assert.equal(lockCountdownIdleLabel("turn_not_open", "scheduled"), "Turno non ancora aperto");
+    assert.equal(lockCountdownIdleLabel("turn_not_open"), "Turno non ancora aperto");
+    assert.equal(lockCountdownIdleLabel("no_active_turn", "skipped"), "Nessun turno attivo");
+    assert.equal(lockCountdownIdleLabel("counting_down"), "");
+  });
+});
+
+describe("rosa che non può schierare (roster_not_validated, QA 25/11)", () => {
+  const BLOCK = "Rosa incompleta: 34 giocatori su 35. Completa la rosa (mercato o scambio) per schierare la formazione.";
+
+  it("prende il messaggio del server", () => {
+    assert.equal(
+      rosterBlockNotice([
+        { code: "roster_not_validated", message: BLOCK },
+        { code: "lineup_athlete_left_roster", message: "X non è più nella tua rosa." },
+      ]),
+      BLOCK,
+    );
+  });
+
+  it("senza quell'avviso non c'è nulla", () => {
+    assert.equal(rosterBlockNotice([{ code: "lineup_athlete_left_roster", message: "X" }]), null);
+    assert.equal(rosterBlockNotice(undefined), null);
   });
 });

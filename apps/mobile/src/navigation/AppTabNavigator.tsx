@@ -7,7 +7,10 @@ import { StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { theme } from "@fantappero/ui/theme";
 import { AppDrawer } from "../components/AppDrawer";
+import { AppUpdateBanner } from "../components/AppUpdateBanner";
+import { useAppUpdateBanner } from "../appVersion/useAppUpdateBanner";
 import { ImpersonationBanner } from "../components/ImpersonationBanner";
+import { TradeReplacementProvider } from "../market/TradeReplacementContext";
 import { openAdminScreen } from "./adminEntry";
 import { fetchPendingInviteCount } from "../api/managerInvites";
 import { subscribePendingInvitesChanged } from "./pendingInviteEvents";
@@ -30,7 +33,6 @@ import {
   MOBILE_NAV_GROUPS,
   type ResolvedMobileNavItem,
 } from "./navConfig";
-import { rememberLastScreen } from "../feedback/lastScreen";
 import type { AppTabParamList, RootStackParamList } from "./types";
 import { buildSceneBackgroundStyle } from "../theme/navigationTheme";
 
@@ -55,6 +57,7 @@ const STACK_ROUTE_MAP: Partial<Record<string, keyof RootStackParamList>> = {
   "received-invites": "ReceivedInvites",
   "manager-directory": "ManagerDirectory",
   feedback: "Feedback",
+  faq: "Faq",
 };
 
 const TAB_SCREEN_NAMES: (keyof AppTabParamList)[] = [
@@ -94,6 +97,7 @@ const NAV_ID_BY_ROUTE: Record<string, string> = {
   ReceivedInvites: "received-invites",
   ManagerDirectory: "manager-directory",
   Feedback: "feedback",
+  Faq: "faq",
 };
 
 function AppTabShell({
@@ -128,6 +132,8 @@ function AppTabShell({
     useUnreadNotifications(accessToken);
   // Registra il token push e naviga alla destinazione giusta al tap (EP09-05).
   usePushNotifications(accessToken);
+  // Avviso «È disponibile la versione X dell'app» (solo APK Android, pilota-1.2).
+  const appUpdate = useAppUpdateBanner(accessToken, user?.id);
   // Tornando da una schermata (es. dopo aver letto le notifiche) il badge si riallinea.
   useEffect(() => {
     return navigation.addListener("state", refreshUnreadNotifications);
@@ -173,13 +179,11 @@ function AppTabShell({
     if (nested && typeof nested.index === "number") {
       return nested.routes[nested.index]?.name;
     }
-    // Stato annidato non ancora idratato: la tab iniziale è "Matchday".
+    // Stato annidato non ancora idratato: la tab iniziale è "Matchday". Serve solo a
+    // evidenziare la voce del menu: la pagina di «Segnala un problema» si legge in App.tsx
+    // dall'intero albero di navigazione, senza valori di ripiego.
     return "Matchday";
   });
-  // «Segnala un problema» porta con sé l'ultima schermata vista prima di aprirla.
-  useEffect(() => {
-    rememberLastScreen(activeRouteName);
-  }, [activeRouteName]);
   const activeItemId = activeRouteName ? (NAV_ID_BY_ROUTE[activeRouteName] ?? null) : null;
 
   const expandedGroupIds = MOBILE_NAV_GROUPS.filter(
@@ -255,6 +259,9 @@ function AppTabShell({
         onBrandPress={() => navigation.navigate("LeagueHome")}
       />
       <LockCountdownBar />
+      {appUpdate.version ? (
+        <AppUpdateBanner version={appUpdate.version} onDismiss={appUpdate.dismiss} />
+      ) : null}
       <AppDrawer
         visible={drawerOpen}
         items={drawerItems}
@@ -276,7 +283,10 @@ function AppTabShell({
         }}
         onLogout={() => void handleLogout()}
       />
-      <View style={styles.content}>{children}</View>
+      {/* 1.5: sostituto dopo uno scambio sbilanciato, aperto da solo una volta per sessione. */}
+      <TradeReplacementProvider>
+        <View style={styles.content}>{children}</View>
+      </TradeReplacementProvider>
     </View>
   );
 }

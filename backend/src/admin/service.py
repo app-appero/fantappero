@@ -4,12 +4,16 @@ from __future__ import annotations
 
 import math
 import secrets
+from datetime import UTC, datetime
 from uuid import UUID
 
+from sqlalchemy import delete as sa_delete
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload
 
 from admin.exceptions import (
+    AdminLeagueBusyError,
+    AdminLeagueNotFoundError,
     AdminUserNotFoundError,
     CannotDeleteSelfError,
     CannotImpersonateSelfError,
@@ -53,6 +57,7 @@ from database.enums import (
 from leagues.models.league import League
 from leagues.models.league_audit_event import LeagueAuditEvent
 from leagues.models.league_membership import LeagueMembership
+from observability.context import get_correlation_id
 from observability.logging import get_logger
 
 PAGE_SIZE = 20
@@ -111,14 +116,27 @@ class AdminService:
         self._impersonation_store = impersonation_store
 
     def overview(self, operator: User) -> AdminOverviewResponse:
-        users_count = self._session.scalar(select(func.count(User.id))) or 0
+        # Come l'elenco utenti (`list_users`): gli account eliminati (anonimizzati) non contano.
+        active_users = User.deleted_at.is_(None)
+        users_count = self._session.scalar(select(func.count(User.id)).where(active_users)) or 0
         operators_count = (
             self._session.scalar(
-                select(func.count(User.id)).where(User.platform_role == PlatformRole.OPERATOR)
+                select(func.count(User.id)).where(
+                    active_users, User.platform_role == PlatformRole.OPERATOR
+                )
             )
             or 0
         )
         leagues_count = self._session.scalar(select(func.count(League.id))) or 0
+        from admin.overview_watch import build_watch, leagues_by_state
+
+        # Riepilogo 1.4: un guasto in «Da guardare» non deve togliere identità e numeri.
+        watch = None
+        try:
+            with self._session.begin_nested():
+                watch = build_watch(self._session, now=datetime.now(UTC))
+        except Exception:
+            _logger.exception("admin_overview_watch_failed")
         return AdminOverviewResponse(
             operatorId=str(operator.id),
             operatorDisplayName=operator.display_name,
@@ -126,6 +144,8 @@ class AdminService:
             usersCount=users_count,
             operatorsCount=operators_count,
             leaguesCount=leagues_count,
+            leaguesByState=leagues_by_state(self._session),
+            watch=watch,
         )
 
     def list_users(
@@ -478,6 +498,100 @@ class AdminService:
             },
         )
         return AdminImpersonationRevokeResponse(revokedCount=revoked)
+
+    def delete_league(self, *, actor: User, league_id: UUID) -> None:
+        """Eliminazione operatore: ammessa in ogni stato; avvisa i partecipanti.
+
+        Con ``lock_timeout`` breve: se un'altra transazione tiene la lega (o un suo figlio) la
+        richiesta risponde 409 ``admin_league_busy`` invece di restare appesa.
+        """
+        from sqlalchemy import text
+        from sqlalchemy.exc import OperationalError
+
+        for attempt in (1, 2):
+            try:
+                self._session.execute(text("SET LOCAL lock_timeout = '8s'"))
+                self._session.execute(text("SET LOCAL statement_timeout = '60s'"))
+                self._delete_league_locked(actor=actor, league_id=league_id)
+                return
+            except OperationalError as exc:
+                self._session.rollback()
+                _logger.warning(
+                    "admin_league_delete_busy",
+                    extra={
+                        "leagueId": str(league_id),
+                        "attempt": attempt,
+                        "dbError": str(exc.orig)[:800],
+                    },
+                )
+                if attempt == 1:
+                    self._terminate_orphan_transactions()
+                    continue
+                raise AdminLeagueBusyError() from exc
+
+    def _terminate_orphan_transactions(self) -> None:
+        """Chiude le connessioni rimaste "in transaction" da oltre 2 minuti (orfane)."""
+        from sqlalchemy import text
+
+        activity = self._session.execute(
+            text(
+                "SELECT pid, state, wait_event_type, wait_event, "
+                "extract(epoch FROM now() - xact_start)::int AS xact_age, "
+                "left(query, 160) FROM pg_stat_activity "
+                "WHERE datname = current_database() AND pid <> pg_backend_pid() "
+                "AND state <> 'idle' ORDER BY xact_start NULLS LAST LIMIT 12"
+            )
+        ).all()
+        _logger.warning(
+            "admin_db_activity", extra={"rows": [[str(value) for value in row] for row in activity]}
+        )
+        terminated = self._session.execute(
+            text(
+                "SELECT pid, pg_terminate_backend(pid) FROM pg_stat_activity "
+                "WHERE datname = current_database() AND pid <> pg_backend_pid() "
+                "AND state = 'idle in transaction' "
+                "AND state_change < now() - interval '2 minutes'"
+            )
+        ).all()
+        self._session.commit()
+        _logger.warning("admin_orphan_transactions_terminated", extra={"count": len(terminated)})
+
+    def _delete_league_locked(self, *, actor: User, league_id: UUID) -> None:
+        """Eliminazione operatore: ammessa in ogni stato; avvisa i partecipanti."""
+        from database.enums import LeagueAuditAction
+        from notifications.league_events import notify_league_deleted
+
+        league = self._session.scalars(
+            select(League).where(League.id == league_id).with_for_update()
+        ).first()
+        if league is None:
+            raise AdminLeagueNotFoundError()
+        details = {
+            "leagueId": str(league.id),
+            "name": league.name,
+            "state": league.state.value,
+            "seasonYear": league.season_year,
+            "deletedByOperator": True,
+        }
+        # Prima del DELETE: partecipanti e invitati in attesa (la loro notifica «Nuovo
+        # invito» si toglie, QA 22/11) si leggono finché la lega c'è.
+        notify_league_deleted(self._session, league=league)
+        self._session.add(
+            LeagueAuditEvent(
+                league_id=league.id,
+                actor_id=actor.id,
+                action=LeagueAuditAction.LEAGUE_DELETED,
+                correlation_id=get_correlation_id(),
+                details=details,
+            )
+        )
+        self._session.flush()
+        # DELETE diretto: i figli spariscono per ON DELETE CASCADE nel database, senza
+        # caricarli uno a uno nell'ORM (una lega attiva ne ha decine di migliaia).
+        self._session.expunge(league)
+        self._session.execute(sa_delete(League).where(League.id == league_id))
+        self._session.commit()
+        _logger.info("admin_league_deleted", extra=details)
 
     def list_leagues(
         self, *, query: str | None, page: int, page_size: int = PAGE_SIZE

@@ -24,8 +24,10 @@ EP07-05) in una **classifica per lega**, sempre ricalcolata dall'origine.
 - **Decisioni Beta** (FR-CLS-01 §Eccezioni, aperte nei requisiti):
   - punteggio 3 (vittoria) / 1 (pareggio) / 0 (sconfitta), lo standard
     calcistico;
-  - criteri di parità: punti → differenza reti fantasy → gol fantasy fatti →
-    nome squadra (spareggio finale stabile e deterministico).
+  - criteri di parità (decisione di Rosario del 29/11, al posto di «punti →
+    differenza reti → gol fatti → nome»): punti → più Fantapunti fatti →
+    differenza reti fantasy → gol fantasy fatti → nome squadra (spareggio finale
+    stabile e deterministico).
 
 ## Entità
 
@@ -49,10 +51,11 @@ reali compaiono al primo ricalcolo, che riparte sempre dagli slot di
 calendario. Le righe calcolate prima di EP13-P02, o gli slot storici privi di
 `home_score`/`away_score`, restano coerenti con `0`.
 
-**I criteri di parità non sono cambiati**: i Fantapunti sono informativi e non
-entrano nell'ordinamento, che resta punti → differenza reti fantasy → gol
-fantasy fatti → nome squadra. Usarli come spareggio sarebbe una decisione di
-prodotto ancora da prendere.
+**Dal 29/11 i Fantapunti fatti decidono subito dopo i punti** (decisione di
+Rosario, dopo il caso di QA-PREP-PARI in cui due squadre con gli stessi punti
+avevano 88,0 e 87,5 Fantapunti): l'ordinamento è punti → più Fantapunti fatti →
+differenza reti fantasy → gol fantasy fatti → nome squadra. Le posizioni già
+salvate si riallineano al prossimo ricalcolo della classifica.
 
 Vedi il glossario Punti / Gol fantasy in
 [`league_scoring.md`](./league_scoring.md).

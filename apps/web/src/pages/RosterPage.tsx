@@ -11,6 +11,7 @@ import type {
   RosterTurnSnapshotDetail,
   RosterTurnSnapshotSummary,
 } from "@fantappero/contracts";
+import { canConfirmRosterImport, roleQuotaErrorMessage, rosterRoleQuota, teamUnderQuotaNotice } from "@fantappero/contracts";
 import { Breadcrumb, Button, PageContainer, UiStatePanel } from "@fantappero/ui";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -42,6 +43,9 @@ import {
 import { getApiErrorMessage, useAuth } from "../auth/AuthContext";
 import { loadStoredSession } from "../auth/sessionStorage";
 import { useMarketGate } from "../market/MarketGateContext";
+import { useTradeReplacement } from "../market/TradeReplacementContext";
+import { RosterQuotaNotice, RosterShortfallBanner } from "../market/TradeShortfallNotice";
+import { manualPriceMinimum } from "../market/athleteValue";
 import { useLocation } from "../router/simpleRouter";
 import { parseWireframeStateFromSearch } from "../wireframes/useWireframeState";
 import { RosterAdminManualCard } from "./roster/RosterAdminManualCard";
@@ -92,7 +96,11 @@ export function RosterPage() {
   const isAdmin = can(["league:admin"]);
   const canView = can(["roster:view"]);
   const canEdit = can(["roster:edit"]);
-  const { marketOpen } = useMarketGate();
+  const { marketActive, roundInProgress } = useMarketGate();
+  // Decisione del 20/11: il partecipante si inserisce calciatori solo a lega al completo e a
+  // interruttore acceso; l'amministratore prepara le rose in anticipo (assegna, rettifica,
+  // svincola, importa) e si ferma solo a turno in corso (21/11: «Mercato fermo: turno in corso»).
+  const rosterLocked = roundInProgress || (!isAdmin && !marketActive);
 
   const [team, setTeam] = useState<FantasyTeam | null>(() =>
     initialDemoTeam(isDemoMode, demoState),
@@ -473,6 +481,20 @@ export function RosterPage() {
   useEffect(() => {
     void loadRoster();
   }, [loadRoster]);
+
+  // 1.5: sostituto dopo uno scambio sbilanciato. Il riquadro resta finché la rosa non torna alla
+  // misura; dopo l'acquisto (finestra aperta da qui o da sola) la rosa si rilegge.
+  const replacement = useTradeReplacement();
+  const underQuotaNotice = teamUnderQuotaNotice(team);
+  const replacementFilled = replacement.status?.filledSlots;
+  const lastReplacementFilled = useRef(replacementFilled);
+  useEffect(() => {
+    const previous = lastReplacementFilled.current;
+    lastReplacementFilled.current = replacementFilled;
+    if (previous !== undefined && replacementFilled !== undefined && previous !== replacementFilled) {
+      void loadRoster();
+    }
+  }, [loadRoster, replacementFilled]);
 
   useEffect(() => {
     void loadEditContext();
@@ -961,8 +983,9 @@ export function RosterPage() {
         adminTeamId,
       );
       setCsvPreview(preview);
+      // I nomi ambigui non sono errori: si sceglie il calciatore nell'anteprima.
       if (preview.errorCount > 0) {
-        setCsvError("Anteprima con errori: correggi il file o risolvi le ambiguità.");
+        setCsvError("Anteprima con errori: correggi il file.");
       }
     } catch (error) {
       setCsvError(getApiErrorMessage(error, "Impossibile elaborare il file Excel."));
@@ -1042,8 +1065,9 @@ export function RosterPage() {
     try {
       const preview = await previewBulkRosterImport(stored.accessToken, activeLeagueId, file);
       setCsvPreview(preview);
+      // I nomi ambigui non sono errori: si sceglie il calciatore nell'anteprima.
       if (preview.errorCount > 0) {
-        setCsvError("Anteprima con errori: correggi il file o risolvi le ambiguità.");
+        setCsvError("Anteprima con errori: correggi il file.");
       }
     } catch (error) {
       setCsvError(getApiErrorMessage(error, "Impossibile elaborare il file Excel."));
@@ -1077,10 +1101,12 @@ export function RosterPage() {
       setCsvError("Sessione non disponibile. Accedi di nuovo.");
       return;
     }
-    const resolutions = Object.entries(csvResolutions).map(([rowNumber, athleteId]) => ({
-      rowNumber: Number(rowNumber),
-      athleteId,
-    }));
+    const resolutions = Object.entries(csvResolutions)
+      .filter(([, athleteId]) => Boolean(athleteId))
+      .map(([rowNumber, athleteId]) => ({
+        rowNumber: Number(rowNumber),
+        athleteId,
+      }));
     setCsvBusy(true);
     try {
       const result = await confirmRosterCsvImport(
@@ -1103,20 +1129,8 @@ export function RosterPage() {
     }
   };
 
-  const csvCanConfirm =
-    !!csvPreview &&
-    csvPreview.rows.some(
-      (row) =>
-        row.status === "ok" ||
-        (row.status === "ambiguous" && Boolean(csvResolutions[row.rowNumber])),
-    ) &&
-    (csvPreview.canConfirm ||
-      csvPreview.rows.every(
-        (row) =>
-          row.status === "ok" ||
-          row.status === "skipped" ||
-          (row.status === "ambiguous" && Boolean(csvResolutions[row.rowNumber])),
-      ));
+  // Stessa regola dell'app: niente errori e un calciatore scelto per ogni nome ambiguo.
+  const csvCanConfirm = canConfirmRosterImport(csvPreview, csvResolutions);
 
   const onSelectAdminTeam = (teamId: string) => {
     setAdminTeamId(teamId);
@@ -1189,8 +1203,10 @@ export function RosterPage() {
       return;
     }
     const credits = creditsInput;
-    if (!Number.isFinite(credits) || credits < 1) {
-      setAdminError("Inserisci crediti acquisto validi (minimo 1).");
+    // Regole di oggi (backend): il partecipante paga almeno 1 credito, l'admin può anche 0.
+    const minimumCredits = manualPriceMinimum(isAdmin);
+    if (!Number.isFinite(credits) || credits < minimumCredits) {
+      setAdminError(`Inserisci crediti acquisto validi (minimo ${minimumCredits}).`);
       return;
     }
 
@@ -1255,7 +1271,13 @@ export function RosterPage() {
       );
     } catch (error) {
       applyTeamUpdate(previousTeam);
-      setAdminError(getApiErrorMessage(error, "Impossibile assegnare il calciatore."));
+      // Quota del ruolo superata: stesso testo dell'avviso del listone (contracts).
+      const teamName = isAdmin && previousTeam.id !== team?.id ? previousTeam.name : null;
+      setAdminError(
+        roleQuotaErrorMessage(error, athlete?.effectiveRole, rosterRoleQuota(previousTeam), {
+          teamName,
+        }) ?? getApiErrorMessage(error, "Impossibile assegnare il calciatore."),
+      );
     } finally {
       setAdminBusy(false);
     }
@@ -1543,6 +1565,16 @@ export function RosterPage() {
         />
       ) : null}
 
+      {!loading && !showForbidden && !loadError && replacement.banner ? (
+        <RosterShortfallBanner banner={replacement.banner} onChoose={replacement.open} />
+      ) : null}
+
+      {/* Corsa Mercato del 25/11: rosa alla misura ma un ruolo sotto quota (solo un avviso). Con
+          sostituti da scegliere si vede il riquadro dei sostituti, non questo. */}
+      {!loading && !showForbidden && !loadError && !replacement.banner && underQuotaNotice ? (
+        <RosterQuotaNotice text={underQuotaNotice} />
+      ) : null}
+
       {!loading && !showForbidden && !loadError ? (
         <RosterSectionTabs pageSection={pageSection} onSelect={setPageSection} />
       ) : null}
@@ -1626,7 +1658,6 @@ export function RosterPage() {
           <RosterAdminToolsPanel
             ensuring={ensuring}
             randomAiBusy={randomAiBusy}
-            marketOpen={marketOpen}
             onEnsureTeams={onEnsureTeams}
             leagueTeams={leagueTeams}
             adminOrViewedTeam={adminTeam ?? viewedTeam}
@@ -1649,7 +1680,7 @@ export function RosterPage() {
                 viewedTeam={viewedTeam}
                 filledByRole={filledByRole}
                 canEdit={canEdit}
-                adminBusy={adminBusy || !marketOpen}
+                adminBusy={adminBusy || rosterLocked}
                 onReleaseAthlete={onReleaseAthlete}
                 onUpdatePurchaseCredits={onUpdatePurchaseCredits}
               />
@@ -1662,6 +1693,7 @@ export function RosterPage() {
                 adminLoadError={adminLoadError}
                 leagueTeams={leagueTeams}
                 targetTeam={targetTeam}
+                ownTeamId={team?.id ?? null}
                 emptySlotsCount={emptySlots.length}
                 adminMessage={adminMessage}
                 adminError={adminError}
@@ -1672,7 +1704,8 @@ export function RosterPage() {
                 onRoleTabChange={setRoleTab}
                 ownership={ownership}
                 canReleaseAthlete={canReleaseAthlete}
-                adminBusy={adminBusy || !marketOpen}
+                adminBusy={adminBusy || rosterLocked}
+                remainingCredits={credits?.balance ?? null}
                 onReleaseAthlete={onReleaseAthlete}
                 onAssignAthlete={onAssignAthlete}
               />

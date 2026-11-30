@@ -6,7 +6,9 @@ import type {
   RosterOccupancyEntry,
 } from "@fantappero/contracts";
 import { theme } from "@fantappero/ui/theme";
+import { reasonLabel } from "./ledgerReason";
 
+export { sortLedgerNewestFirst } from "./ledgerOrder";
 export {
   filterByTab,
   filterListone,
@@ -15,6 +17,8 @@ export {
   ROSTER_PAGE_SIZE,
   type RoleTab,
 } from "./listoneFilter";
+export { reasonLabel };
+export { ownershipSourceLabel } from "./ownershipSource";
 
 const { colors } = theme;
 
@@ -40,22 +44,6 @@ export const ROLE_SECTION_TITLE: Record<FantasyRole, string> = {
   A: "Attaccanti",
 };
 
-export function reasonLabel(reason: string): string {
-  if (reason === "initial_allocation") {
-    return "Allocazione iniziale";
-  }
-  if (reason === "admin_adjustment") {
-    return "Aggiustamento admin";
-  }
-  if (reason === "roster_purchase") {
-    return "Acquisto rosa";
-  }
-  if (reason === "roster_release_refund") {
-    return "Rimborso rosa";
-  }
-  return reason;
-}
-
 export const LEDGER_PAGE_SIZE = 10;
 
 export function formatLedgerDate(iso: string): string {
@@ -77,17 +65,6 @@ export function formatLedgerEntry(entry: CreditLedgerList["entries"][number]): s
   const note = entry.note?.trim();
   const detail = note ? ` — ${note}` : "";
   return `${formatLedgerDate(entry.createdAt)} · ${reasonLabel(entry.reason)}${detail}: ${sign}${entry.amount} → saldo ${entry.balanceAfter}`;
-}
-
-export function sortLedgerNewestFirst(entries: CreditLedgerList["entries"]) {
-  return [...entries].sort((left, right) => {
-    const leftTime = Date.parse(left.createdAt);
-    const rightTime = Date.parse(right.createdAt);
-    if (leftTime !== rightTime) {
-      return rightTime - leftTime;
-    }
-    return right.id.localeCompare(left.id);
-  });
 }
 
 export function buildOwnership(entries: RosterOccupancyEntry[]): Map<string, AthleteOwnership> {

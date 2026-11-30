@@ -199,8 +199,10 @@ def test_missing_fantasy_points_count_as_zero_without_breaking_the_record() -> N
     assert records[TEAM_A].fantasy_points_against == 0.0
 
 
-def test_fantasy_points_do_not_change_the_ranking_criteria() -> None:
-    """L'ordinamento resta punti/differenza reti/gol fatti: EP13-P02 non lo tocca."""
+def test_rank_standings_fantasy_points_come_right_after_points() -> None:
+    """Decisione di Rosario (29/11): a parità di punti decidono prima i Fantapunti fatti, poi
+    la differenza reti, i gol fatti e il nome. Il caso di QA-PREP-PARI: 3 punti a testa, 88,0
+    contro 87,5 Fantapunti."""
     records = {
         TEAM_A: TeamRecord(
             TEAM_A,
@@ -208,20 +210,81 @@ def test_fantasy_points_do_not_change_the_ranking_criteria() -> None:
             won=1,
             fantasy_goals_for=2,
             fantasy_goals_against=1,
-            fantasy_points_for=10.0,
+            fantasy_points_for=87.5,
         ),
         TEAM_B: TeamRecord(
             TEAM_B,
             played=1,
             won=1,
-            fantasy_goals_for=2,
-            fantasy_goals_against=1,
-            fantasy_points_for=999.0,
+            fantasy_goals_for=1,
+            fantasy_goals_against=0,
+            fantasy_points_for=88.0,
         ),
     }
     ranked = rank_standings(records, team_names={TEAM_A: "Alpha FC", TEAM_B: "Zeta FC"})
-    # B ha molti piu' Fantapunti ma resta secondo: lo spareggio e' il nome.
-    assert [r.fantasy_team_id for r in ranked] == [TEAM_A, TEAM_B]
+    assert [r.fantasy_team_id for r in ranked] == [TEAM_B, TEAM_A]
+
+
+def test_rank_standings_fantasy_points_beat_goal_difference_and_goals_for() -> None:
+    """Più Fantapunti davanti anche con differenza reti e gol fatti peggiori."""
+    records = {
+        TEAM_A: TeamRecord(
+            TEAM_A,
+            played=1,
+            won=1,
+            fantasy_goals_for=5,
+            fantasy_goals_against=0,
+            fantasy_points_for=70.0,
+        ),
+        TEAM_B: TeamRecord(
+            TEAM_B,
+            played=1,
+            won=1,
+            fantasy_goals_for=1,
+            fantasy_goals_against=0,
+            fantasy_points_for=70.5,
+        ),
+    }
+    ranked = rank_standings(records, team_names={TEAM_A: "Alpha FC", TEAM_B: "Zeta FC"})
+    assert [r.fantasy_team_id for r in ranked] == [TEAM_B, TEAM_A]
+
+
+def test_rank_standings_with_equal_fantasy_points_goal_difference_then_goals_for_then_name() -> (
+    None
+):
+    """A parità di punti e di Fantapunti l'ordine è quello di prima: differenza reti, gol
+    fatti, nome."""
+    records = {
+        TEAM_A: TeamRecord(
+            TEAM_A,
+            played=1,
+            won=1,
+            fantasy_goals_for=2,
+            fantasy_goals_against=1,
+            fantasy_points_for=70.0,
+        ),
+        TEAM_B: TeamRecord(
+            TEAM_B,
+            played=1,
+            won=1,
+            fantasy_goals_for=3,
+            fantasy_goals_against=0,
+            fantasy_points_for=70.0,
+        ),
+        TEAM_C: TeamRecord(
+            TEAM_C,
+            played=1,
+            won=1,
+            fantasy_goals_for=3,
+            fantasy_goals_against=0,
+            fantasy_points_for=70.0,
+        ),
+    }
+    ranked = rank_standings(
+        records, team_names={TEAM_A: "Alpha FC", TEAM_B: "Zeta FC", TEAM_C: "Beta FC"}
+    )
+    # B e C: stessa differenza reti (+3) e gol fatti: decide il nome; A ha differenza reti +1.
+    assert [r.fantasy_team_id for r in ranked] == [TEAM_C, TEAM_B, TEAM_A]
 
 
 def test_as_dict_exposes_both_aggregates_distinctly() -> None:

@@ -1,13 +1,35 @@
 import { lazyStyles } from "../theme/lazyStyles";
 import type { FantasyCoachDirectoryItem } from "@fantappero/contracts";
+import {
+  COACH_RESET_FILTERS_LABEL,
+  COACH_TYPE_FILTER_LABEL,
+  COACH_TYPE_OPTIONS,
+  type CoachTypeFilter,
+  avatarInitials,
+  hasCoachFilters,
+} from "@fantappero/contracts";
 import { theme } from "@fantappero/ui/theme";
 import { useFocusEffect, useNavigation } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { useCallback, useEffect, useState } from "react";
-import { Image, Pressable, StyleSheet, Text, View } from "react-native";
+import { Alert, Pressable, StyleSheet, Text, View } from "react-native";
 import { AppTextInput as TextInput } from "./AppTextInput";
+import { AvatarWithFallback } from "./AvatarWithFallback";
 import { ApiError } from "../api/client";
-import { createNamedLeagueInvite, fetchManagerDirectory } from "../api/managerInvites";
+import {
+  createNamedLeagueInvite,
+  fetchManagerDirectory,
+  revokeNamedLeagueInvite,
+} from "../api/managerInvites";
+import { coachProfileAccessibilityLabel, visibleCoachEmail } from "../leagues/coachEmail";
+import { leagueOccupancyLabel } from "../market/marketGateNotice";
+import {
+  inviteErrorRefreshesRow,
+  revocableInviteId,
+  revokeErrorRefreshesRow,
+  revokeInviteConfirmMessage,
+  revokeInviteErrorMessage,
+} from "../leagues/namedInviteHelpers";
 import type { RootStackParamList } from "../navigation/types";
 import { getApiErrorMessage, useAuthSession } from "../session/DemoSessionContext";
 import { resolveAvatarUrl } from "../utils/avatar";
@@ -16,14 +38,17 @@ import { UiStatePanel } from "./UiStatePanel";
 const { colors, spacing, typography, radius } = theme;
 
 function CoachAvatar({ name, avatarUrl }: { name: string; avatarUrl: string | null }) {
-  const src = resolveAvatarUrl(avatarUrl);
-  if (src) {
-    return <Image source={{ uri: src }} style={styles.avatarImage} />;
-  }
+  // Se la foto non si carica (es. 404) restano le iniziali, non un cerchio vuoto.
   return (
-    <View style={styles.avatarPlaceholder}>
-      <Text style={styles.avatarInitial}>{name.charAt(0).toUpperCase()}</Text>
-    </View>
+    <AvatarWithFallback
+      src={resolveAvatarUrl(avatarUrl)}
+      style={styles.avatarImage}
+      fallback={
+        <View style={styles.avatarPlaceholder}>
+          <Text style={styles.avatarInitial}>{avatarInitials(name)}</Text>
+        </View>
+      }
+    />
   );
 }
 
@@ -31,6 +56,8 @@ export type CoachDirectoryPanelProps = {
   leagueId: string;
   memberCount: number;
   capacity: number;
+  /** Inviti nominativi in attesa, accanto ai posti («Posti 3/4 · 1 invito in attesa», 20/11). */
+  pendingInviteCount?: number;
   testIDPrefix: string;
   /** Incrementato dal parent per forzare un reload (pull-to-refresh). */
   reloadToken?: number;
@@ -38,6 +65,8 @@ export type CoachDirectoryPanelProps = {
   onReloadSettled?: () => void;
   /** Ricarica iscritti e prerequisiti dopo un ingresso in lega o a capienza piena. */
   onMembershipChanged?: () => void;
+  /** Invito nominativo inviato o annullato: cambiano gli inviti in attesa accanto al conto. */
+  onInvitesChanged?: () => void;
 };
 
 /** Directory fantallenatori via API (come web ManagerDirectory). */
@@ -45,10 +74,12 @@ export function CoachDirectoryPanel({
   leagueId,
   memberCount,
   capacity,
+  pendingInviteCount = 0,
   testIDPrefix,
   reloadToken,
   onReloadSettled,
   onMembershipChanged,
+  onInvitesChanged,
 }: CoachDirectoryPanelProps) {
   const { accessToken, can } = useAuthSession();
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
@@ -58,10 +89,13 @@ export function CoachDirectoryPanel({
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [inviteError, setInviteError] = useState<string | null>(null);
-  const [success, setSuccess] = useState<string | null>(null);
+  const [revokeError, setRevokeError] = useState<string | null>(null);
+  const [success, setSuccess] = useState<{ title: string; message: string } | null>(null);
   const [workingId, setWorkingId] = useState<string | null>(null);
   const [capacityReached, setCapacityReached] = useState(false);
   const [onlyAvailable, setOnlyAvailable] = useState(false);
+  // Filtro «Tipologia» (Tutte / Manuale / IA): lo applica il server, come sul sito (1.5).
+  const [userType, setUserType] = useState<CoachTypeFilter>("");
   const [page, setPage] = useState(0);
   const leagueFull = capacity > 0 && (capacityReached || memberCount >= capacity);
 
@@ -74,7 +108,7 @@ export function CoachDirectoryPanel({
 
   useEffect(() => {
     setPage(0);
-  }, [debouncedQuery, onlyAvailable]);
+  }, [debouncedQuery, onlyAvailable, userType]);
 
   useEffect(() => {
     const timer = setTimeout(() => setDebouncedQuery(query.trim()), 300);
@@ -86,6 +120,7 @@ export function CoachDirectoryPanel({
       if (!options?.silent) {
         setSuccess(null);
         setInviteError(null);
+        setRevokeError(null);
       }
       if (!can(["league:admin"])) {
         setLoadError("Solo l’amministratore della lega può consultare la directory.");
@@ -106,6 +141,7 @@ export function CoachDirectoryPanel({
       try {
         const first = await fetchManagerDirectory(accessToken, leagueId, {
           query: debouncedQuery || undefined,
+          userType: userType || undefined,
           page: 1,
           pageSize: 50,
         });
@@ -114,6 +150,7 @@ export function CoachDirectoryPanel({
         for (let page = 2; page <= lastPage; page += 1) {
           const next = await fetchManagerDirectory(accessToken, leagueId, {
             query: debouncedQuery || undefined,
+            userType: userType || undefined,
             page,
             pageSize: 50,
           });
@@ -131,7 +168,7 @@ export function CoachDirectoryPanel({
         setLoading(false);
       }
     },
-    [accessToken, can, debouncedQuery, leagueId],
+    [accessToken, can, debouncedQuery, leagueId, userType],
   );
 
   useFocusEffect(
@@ -162,6 +199,7 @@ export function CoachDirectoryPanel({
 
   async function onInvite(manager: FantasyCoachDirectoryItem) {
     setInviteError(null);
+    setRevokeError(null);
     setSuccess(null);
     if (manager.isSelf || manager.inLeague || manager.emailVerified === false) {
       return;
@@ -184,14 +222,17 @@ export function CoachDirectoryPanel({
     setWorkingId(manager.userId);
     try {
       const created = await createNamedLeagueInvite(accessToken, leagueId, manager.userId);
-      setSuccess(
-        created.autoAccepted
+      setSuccess({
+        title: "Invito nominativo inviato",
+        message: created.autoAccepted
           ? `${manager.displayName} è entrato automaticamente nella lega.`
           : `Invito inviato a ${manager.displayName}.`,
-      );
+      });
       await load({ silent: true });
       if (created.autoAccepted) {
         onMembershipChanged?.();
+      } else {
+        onInvitesChanged?.();
       }
     } catch (error) {
       if (error instanceof ApiError && error.code === "league_full") {
@@ -199,7 +240,69 @@ export function CoachDirectoryPanel({
         onMembershipChanged?.();
         return;
       }
+      if (error instanceof ApiError && inviteErrorRefreshesRow(error)) {
+        // Riga vecchia (es. «Invito già inviato»): si ricarica dal server, così non offre
+        // più «Invita». Anche gli inviti in attesa accanto al conto e il banner del mercato
+        // sono vecchi: si rileggono (QA notturna 23→24/11). Lo sono anche gli iscritti
+        // («Iscritti: 2 / Previsti: 4», «Serve ancora…»): il fantallenatore può essere entrato
+        // nel frattempo, e l'avviso del mercato diceva già 3/4 (QA 30/11).
+        await load({ silent: true });
+        onInvitesChanged?.();
+        onMembershipChanged?.();
+      }
       setInviteError(getApiErrorMessage(error, "Impossibile inviare l'invito."));
+    } finally {
+      setWorkingId(null);
+    }
+  }
+
+  function onRevoke(coach: FantasyCoachDirectoryItem) {
+    const inviteId = revocableInviteId(coach);
+    if (!inviteId) {
+      return;
+    }
+    Alert.alert("Annullare l'invito?", revokeInviteConfirmMessage(coach.displayName), [
+      { text: "Indietro", style: "cancel" },
+      {
+        text: "Annulla invito",
+        style: "destructive",
+        onPress: () => void revoke(coach, inviteId),
+      },
+    ]);
+  }
+
+  async function revoke(coach: FantasyCoachDirectoryItem, inviteId: string) {
+    setInviteError(null);
+    setRevokeError(null);
+    setSuccess(null);
+    if (!accessToken) {
+      setRevokeError("Sessione non disponibile. Accedi di nuovo.");
+      return;
+    }
+    setWorkingId(`revoke-${coach.userId}`);
+    try {
+      await revokeNamedLeagueInvite(accessToken, leagueId, inviteId);
+      // Ricarica dal server: la riga torna su «Invita» e il posto prenotato si libera.
+      await load({ silent: true });
+      onInvitesChanged?.();
+      setSuccess({
+        title: "Invito annullato",
+        message: `L'invito a ${coach.displayName} è stato annullato: puoi invitarlo di nuovo.`,
+      });
+    } catch (error) {
+      const apiError = error instanceof ApiError ? error : null;
+      if (revokeErrorRefreshesRow(apiError)) {
+        // Il fantallenatore ha già risposto (o l'invito è scaduto): riallinea la riga e il
+        // conto degli inviti in attesa (QA notturna 23→24/11). Se ha accettato è entrato in
+        // lega: si rileggono anche gli iscritti (QA 30/11).
+        await load({ silent: true });
+        onInvitesChanged?.();
+        onMembershipChanged?.();
+      }
+      setRevokeError(
+        revokeInviteErrorMessage(apiError) ??
+          getApiErrorMessage(error, "Impossibile annullare l'invito."),
+      );
     } finally {
       setWorkingId(null);
     }
@@ -211,13 +314,33 @@ export function CoachDirectoryPanel({
         <TextInput
           value={query}
           onChangeText={setQuery}
-          placeholder="Cerca per nome, nickname o email"
+          placeholder="Cerca per nome o nickname"
           placeholderTextColor={colors.foregroundMuted}
           autoCapitalize="none"
           autoCorrect={false}
           style={styles.search}
           testID={`${testIDPrefix}-search`}
         />
+        <Text style={styles.filterLabel}>{COACH_TYPE_FILTER_LABEL}</Text>
+        <View style={styles.typeRow} accessibilityRole="radiogroup" testID={`${testIDPrefix}-type`}>
+          {COACH_TYPE_OPTIONS.map((option) => {
+            const selected = userType === option.value;
+            return (
+              <Pressable
+                key={option.value || "all"}
+                accessibilityRole="radio"
+                accessibilityState={{ selected, checked: selected }}
+                onPress={() => setUserType(option.value)}
+                style={[styles.typeChip, selected && styles.typeChipOn]}
+                testID={`${testIDPrefix}-type-${option.value || "all"}`}
+              >
+                <Text style={[styles.typeChipLabel, selected && styles.typeChipLabelOn]}>
+                  {option.label}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
         <Pressable
           style={styles.checkRow}
           onPress={() => setOnlyAvailable((current) => !current)}
@@ -230,9 +353,27 @@ export function CoachDirectoryPanel({
           </View>
           <Text style={styles.checkLabel}>Solo disponibili</Text>
         </Pressable>
+        {hasCoachFilters({ query, userType, onlyAvailable }) ? (
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => {
+              setQuery("");
+              setDebouncedQuery("");
+              setUserType("");
+              setOnlyAvailable(false);
+              setPage(0);
+            }}
+            style={styles.retry}
+            testID={`${testIDPrefix}-reset-filters`}
+          >
+            <Text style={styles.retryLabel}>{COACH_RESET_FILTERS_LABEL}</Text>
+          </Pressable>
+        ) : null}
         <Text style={styles.hint}>
           Tutti i fantallenatori della piattaforma, non solo quelli di questa lega.
-          {capacity > 0 ? ` Posti ${memberCount}/${capacity}.` : ""}
+          {capacity > 0
+            ? ` Posti ${leagueOccupancyLabel(memberCount, capacity, pendingInviteCount)}.`
+            : ""}
         </Text>
       </View>
       {loading ? (
@@ -266,8 +407,8 @@ export function CoachDirectoryPanel({
       {success ? (
         <UiStatePanel
           state="success"
-          title="Invito nominativo inviato"
-          message={success}
+          title={success.title}
+          message={success.message}
           testID={`${testIDPrefix}-invite-success`}
         />
       ) : null}
@@ -285,6 +426,14 @@ export function CoachDirectoryPanel({
           title="Invito non riuscito"
           message={inviteError}
           testID={`${testIDPrefix}-invite-error`}
+        />
+      ) : null}
+      {revokeError ? (
+        <UiStatePanel
+          state="error"
+          title="Annullamento non riuscito"
+          message={revokeError}
+          testID={`${testIDPrefix}-revoke-error`}
         />
       ) : null}
       {visibleItems.length === 0 ? (
@@ -324,11 +473,15 @@ export function CoachDirectoryPanel({
                   : pending
                     ? "Già invitato"
                     : "Invita";
+          const revocable = revocableInviteId(coach) !== null;
+          const revoking = workingId === `revoke-${coach.userId}`;
+          // Arriva solo all'admin della lega e all'operatore: distingue gli omonimi.
+          const email = visibleCoachEmail(coach);
           return (
             <View key={coach.userId} style={styles.card}>
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={`Apri il profilo di ${coach.displayName}`}
+                accessibilityLabel={coachProfileAccessibilityLabel(coach)}
                 onPress={() => openProfile(coach)}
                 style={styles.cardTop}
                 testID={`${testIDPrefix}-open-${coach.userId}`}
@@ -337,6 +490,11 @@ export function CoachDirectoryPanel({
                 <View style={styles.identity}>
                   <Text style={styles.name}>{coach.nickname?.trim() || coach.displayName}</Text>
                   {coach.nickname ? <Text style={styles.nickname}>{coach.displayName}</Text> : null}
+                  {email ? (
+                    <Text style={styles.email} testID={`${testIDPrefix}-email-${coach.userId}`}>
+                      {email}
+                    </Text>
+                  ) : null}
                 </View>
               </Pressable>
               <View style={styles.chips}>
@@ -372,6 +530,20 @@ export function CoachDirectoryPanel({
               >
                 <Text style={styles.buttonLabel}>{inviteLabel}</Text>
               </Pressable>
+              {revocable ? (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`Annulla l'invito a ${coach.displayName}`}
+                  disabled={workingId !== null}
+                  onPress={() => onRevoke(coach)}
+                  style={[styles.secondaryButton, workingId !== null && styles.buttonDisabled]}
+                  testID={`${testIDPrefix}-revoke-${coach.userId}`}
+                >
+                  <Text style={styles.secondaryButtonLabel}>
+                    {revoking ? "Annullamento…" : "Annulla invito"}
+                  </Text>
+                </Pressable>
+              ) : null}
             </View>
           );
         })}
@@ -423,6 +595,20 @@ const styles = lazyStyles(() => StyleSheet.create({
   checkBoxOn: { backgroundColor: colors.brand, borderColor: colors.brand },
   checkMark: { color: colors.onBrand, fontWeight: "800" },
   checkLabel: { color: colors.foreground, fontWeight: "600" },
+  filterLabel: { color: colors.foregroundMuted, fontSize: typography.fontSize.sm },
+  typeRow: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm },
+  typeChip: {
+    minHeight: 40,
+    justifyContent: "center",
+    paddingHorizontal: spacing.md,
+    borderRadius: radius.pill,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.background,
+  },
+  typeChipOn: { borderColor: colors.accent, backgroundColor: colors.backgroundElevated },
+  typeChipLabel: { color: colors.foregroundMuted, fontSize: typography.fontSize.sm },
+  typeChipLabelOn: { color: colors.foreground, fontWeight: typography.fontWeight.semibold },
   pager: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: spacing.sm },
   pagerButton: {
     paddingHorizontal: spacing.md,
@@ -534,6 +720,19 @@ const styles = lazyStyles(() => StyleSheet.create({
   },
   buttonLabel: {
     color: colors.onBrand,
+    fontWeight: typography.fontWeight.semibold,
+  },
+  secondaryButton: {
+    minHeight: 44,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: spacing.md,
+    borderRadius: radius.pill,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  secondaryButtonLabel: {
+    color: colors.foreground,
     fontWeight: typography.fontWeight.semibold,
   },
   retry: {

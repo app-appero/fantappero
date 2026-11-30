@@ -67,9 +67,12 @@ def _operator(client: TestClient, db_session: Session, email: str) -> dict[str, 
         "/auth/register",
         json={"email": email, "password": PASSWORD, "displayName": "Operatore"},
     )
-    match = re.search(r"token=([A-Za-z0-9_-]+)", get_captured_emails()[-1].message.text_body)
-    assert match
-    client.post("/auth/verify-email", json={"token": match.group(1)})
+    # Se la verifica email è spenta (dipende dai test eseguiti prima) non arriva nessuna mail.
+    emails = get_captured_emails()
+    if emails:
+        match = re.search(r"token=([A-Za-z0-9_-]+)", emails[-1].message.text_body)
+        assert match
+        client.post("/auth/verify-email", json={"token": match.group(1)})
     login = client.post("/auth/login", json={"email": email, "password": PASSWORD})
     assert login.status_code == 200
     user = db_session.get(User, UUID(login.json()["user"]["id"]))
@@ -319,3 +322,137 @@ def test_old_rejected_requests_are_purged(db_session: Session) -> None:
     db_session.commit()
     assert TesterRequestService(db_session).purge_old_rejected() == 1
     db_session.commit()
+
+
+def _approved_tester(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+    operator: dict[str, str],
+    email: str,
+    sub: str,
+) -> dict[str, str]:
+    token = _google(client, monkeypatch, email, sub).json()["requestToken"]
+    assert (
+        client.post("/auth/tester-requests", json={**FORM, "requestToken": token}).status_code
+        == 201
+    )
+    rows = client.get("/admin/tester-requests?status=pending", headers=operator).json()["requests"]
+    row = next(item for item in rows if item["email"] == email)
+    client.post(
+        "/admin/tester-requests/decisione",
+        headers=operator,
+        json={"ids": [row["id"]], "action": "approve"},
+    )
+    login = _google(client, monkeypatch, email, sub)
+    assert login.status_code == 200
+    return {"Authorization": f"Bearer {login.json()['accessToken']}"}
+
+
+def test_operator_deleting_user_removes_tester_access_everywhere(
+    client: TestClient, db_session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    operator = _operator(client, db_session, "del.operator@example.com")
+    client.put("/admin/test-mode", headers=operator, json={"enabled": True})
+    email = "del.tester@example.com"
+    _approved_tester(client, monkeypatch, operator, email, "sub-del-tester")
+    user = db_session.scalar(select(User).where(User.email == email))
+    assert user is not None
+
+    deleted = client.post(f"/admin/users/{user.id}/delete", headers=operator, json={"block": False})
+    assert deleted.status_code == 200, deleted.json()
+
+    db_session.expire_all()
+    assert (
+        db_session.scalar(select(TesterAllowlistEntry).where(TesterAllowlistEntry.email == email))
+        is None
+    )
+    assert (
+        db_session.scalar(select(TesterAccessRequest).where(TesterAccessRequest.email == email))
+        is None
+    )
+    assert client.get("/admin/test-mode", headers=operator).json()["testers"] == []
+
+    # Registrandosi di nuovo non entra più: deve rifare la richiesta.
+    again = _google(client, monkeypatch, email, "sub-del-tester")
+    assert again.status_code == 403
+    assert again.json()["code"] == "tester_only"
+    assert again.json()["requestStatus"] == "none"
+
+
+def test_self_deleting_tester_loses_access(
+    client: TestClient, db_session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    operator = _operator(client, db_session, "del2.operator@example.com")
+    client.put("/admin/test-mode", headers=operator, json={"enabled": True})
+    email = "del2.tester@example.com"
+    headers = _approved_tester(client, monkeypatch, operator, email, "sub-del2-tester")
+
+    response = client.post("/profile/me/delete", headers=headers, json={"confirmPhrase": "ELIMINA"})
+    assert response.status_code == 200, response.text
+
+    db_session.expire_all()
+    assert (
+        db_session.scalar(select(TesterAllowlistEntry).where(TesterAllowlistEntry.email == email))
+        is None
+    )
+    assert (
+        db_session.scalar(select(TesterAccessRequest).where(TesterAccessRequest.email == email))
+        is None
+    )
+    again = _google(client, monkeypatch, email, "sub-del2-tester")
+    assert again.status_code == 403
+    assert again.json()["requestStatus"] == "none"
+
+
+def test_removing_tester_from_list_lets_them_ask_again(
+    client: TestClient, db_session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    operator = _operator(client, db_session, "del3.operator@example.com")
+    client.put("/admin/test-mode", headers=operator, json={"enabled": True})
+    email = "del3.tester@example.com"
+    _approved_tester(client, monkeypatch, operator, email, "sub-del3-tester")
+    entry = client.get("/admin/test-mode", headers=operator).json()["testers"][0]
+
+    assert (
+        client.delete(f"/admin/test-mode/testers/{entry['id']}", headers=operator).status_code
+        == 200
+    )
+    db_session.expire_all()
+    assert (
+        db_session.scalar(select(TesterAccessRequest).where(TesterAccessRequest.email == email))
+        is None
+    )
+    blocked = _google(client, monkeypatch, email, "sub-del3-tester")
+    assert blocked.status_code == 403
+    assert blocked.json()["requestStatus"] == "none"
+
+
+def test_request_without_phone_is_accepted_and_google_names_are_split(
+    client: TestClient, db_session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    operator = _operator(client, db_session, "req3.operator@example.com")
+    client.put("/admin/test-mode", headers=operator, json={"enabled": True})
+    identity = GoogleIdentity(
+        sub="sub-req3",
+        email="req3.nuovo@example.com",
+        email_verified=True,
+        name="Maria Rosa De Luca",
+        given_name="Maria Rosa",
+        family_name="De Luca",
+    )
+    monkeypatch.setattr(google_oauth, "verify_id_token", lambda *_a, **_k: identity)
+    blocked = client.post("/auth/google", json={"idToken": "fake"}).json()
+    assert blocked["requestFirstName"] == "Maria Rosa"
+    assert blocked["requestLastName"] == "De Luca"
+
+    form = {k: v for k, v in FORM.items() if k != "phone"}
+    sent = client.post(
+        "/auth/tester-requests", json={**form, "requestToken": blocked["requestToken"]}
+    )
+    assert sent.status_code == 201, sent.text
+    row = db_session.scalar(
+        select(TesterAccessRequest).where(TesterAccessRequest.email == "req3.nuovo@example.com")
+    )
+    assert row is not None and row.phone is None
+    listed = client.get("/admin/tester-requests", headers=operator)
+    assert listed.status_code == 200

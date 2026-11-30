@@ -9,17 +9,19 @@ from uuid import UUID
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload
 
-from auth.exceptions import ValidationAuthError
+from auth.exceptions import AuthError, ValidationAuthError
 from auth.models.user import User
 from auth.models.user_profile import UserProfile
 from auth.profile_schemas import PolicyConsentRequest, ProfileResponse, UpdateProfileRequest
 from auth.profile_validators import (
+    reencode_avatar,
     validate_avatar_upload,
     validate_language,
     validate_policy_version,
     validate_profile_display_name,
     validate_profile_nickname,
     validate_quiet_hour,
+    validate_quiet_hours_pair,
     validate_timezone,
 )
 from auth.security import utc_now
@@ -40,6 +42,27 @@ class ProfileService:
         return self._to_response(user, profile)
 
     def update_profile(self, user: User, payload: UpdateProfileRequest) -> ProfileResponse:
+        try:
+            profile = self._apply_profile_update(user, payload)
+        except AuthError:
+            # I campi vengono scritti sul profilo man mano che passano la convalida, mentre la
+            # coppia delle ore di silenzio, la disponibilità agli inviti e il controllo
+            # "nessuna modifica" possono fallire dopo. Il router trasforma l'errore in un 400
+            # senza rilanciarlo, quindi `get_db_session` non vede eccezioni e farebbe commit
+            # delle scritture parziali: si annulla tutto qui.
+            # Si intercetta `AuthError`, la stessa classe che cattura il router (oggi qui si
+            # solleva solo `ValidationAuthError`); gli altri errori risalgono e il rollback lo
+            # fa già `get_db_session`. Il 400 si costruisce solo da messaggio e codice
+            # dell'errore; `user` resta legato alla sessione della richiesta e, se letto di
+            # nuovo, si ricarica dal database con i valori salvati.
+            self._session.rollback()
+            raise
+        self._session.commit()
+        get_metrics().incr("profile_update_total", labels={"result": "success"})
+        return self._to_response(user, profile)
+
+    def _apply_profile_update(self, user: User, payload: UpdateProfileRequest) -> UserProfile:
+        """Convalida e scrive i campi richiesti sul profilo, senza commit."""
         profile = self._ensure_profile(user)
         changed = False
 
@@ -78,6 +101,11 @@ class ProfileService:
                 else None
             )
             changed = True
+        if (
+            "quiet_hours_start_hour" in payload.model_fields_set
+            or "quiet_hours_end_hour" in payload.model_fields_set
+        ):
+            validate_quiet_hours_pair(profile.quiet_hours_start_hour, profile.quiet_hours_end_hour)
         if payload.available_for_invites is not None:
             self._set_invite_availability(user, profile, payload.available_for_invites)
             changed = True
@@ -87,10 +115,7 @@ class ProfileService:
                 "Nessuna preferenza da aggiornare.",
                 code="empty_update",
             )
-
-        self._session.commit()
-        get_metrics().incr("profile_update_total", labels={"result": "success"})
-        return self._to_response(user, profile)
+        return profile
 
     def update_invite_availability(
         self,
@@ -119,10 +144,11 @@ class ProfileService:
 
     def upload_avatar(self, user: User, *, data: bytes) -> ProfileResponse:
         profile = self._ensure_profile(user)
-        _content_type, extension = validate_avatar_upload(
+        content_type, extension = validate_avatar_upload(
             data=data,
             max_bytes=self._settings.avatar_max_bytes,
         )
+        data = reencode_avatar(data, content_type)
 
         storage_dir = Path(self._settings.avatar_storage_path)
         storage_dir.mkdir(parents=True, exist_ok=True)

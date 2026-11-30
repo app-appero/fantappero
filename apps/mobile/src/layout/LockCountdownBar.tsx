@@ -5,6 +5,7 @@ import type { ComponentType } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { useMovesDock } from "./movesDock";
 import { LockCountdown } from "../components/LockCountdown";
+import { showsLockStrip } from "../matchday/pageLockNote";
 import { useLockCountdown } from "../matchday/useLockCountdown";
 import { useAuthSession } from "../session/DemoSessionContext";
 
@@ -23,6 +24,11 @@ export function LockCountdownBar() {
     return null;
   }
 
+  // Senza conto alla rovescia in corso («Turno non ancora aperto», «Turno saltato»…) il testo di
+  // stato sta una volta sola, nella schermata di Turni e di Formazione; qui non si ripete (QA
+  // 29/11, come il sito su telefono). Con la barra delle mosse restano il lucchetto e le mosse.
+  const running = showsLockStrip(countdown);
+
   // Formazione scorsa oltre la riga delle mosse: il countdown va a sinistra e le mosse restano a destra.
   if (dock) {
     return (
@@ -30,12 +36,15 @@ export function LockCountdownBar() {
         <View style={styles.dockPill} testID="header-lock-strip">
           <Feather name="lock" size={14} color={colors.accentSecondary} />
           <View style={styles.dockCountdown}>
-            <LockCountdown
-              state={countdown.state}
-              nextLockAt={countdown.nextLockAt}
-              onExpire={refetch}
-              testID="header-lock-countdown"
-            />
+            {running ? (
+              <LockCountdown
+                state={countdown.state}
+                nextLockAt={countdown.nextLockAt}
+                roundStatus={countdown.roundStatus}
+                onExpire={refetch}
+                testID="header-lock-countdown"
+              />
+            ) : null}
           </View>
           <View style={styles.dockMoves} testID="header-moves-dock">
             <View style={styles.dockChip}>
@@ -54,6 +63,10 @@ export function LockCountdownBar() {
     );
   }
 
+  if (!running) {
+    return null;
+  }
+
   return (
     <View style={styles.bar} pointerEvents="box-none">
       <View style={styles.pill} testID="header-lock-strip">
@@ -61,6 +74,7 @@ export function LockCountdownBar() {
         <LockCountdown
           state={countdown.state}
           nextLockAt={countdown.nextLockAt}
+          roundStatus={countdown.roundStatus}
           onExpire={refetch}
           testID="header-lock-countdown"
         />

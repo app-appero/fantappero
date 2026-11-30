@@ -4,7 +4,9 @@ from __future__ import annotations
 
 from pydantic import Field
 
+from app.text_validation import AthleteNameStr
 from auth.schemas import ApiModel
+from market.valuation_schemas import AthleteSeasonAverageResponse
 
 # Le colonne dei crediti sono interi a 32 bit: oltre questo valore la richiesta è respinta (422).
 MAX_CREDITS_VALUE = 2**31 - 1
@@ -82,7 +84,7 @@ class LiveLotResponse(ApiModel):
     id: str
     session_id: str = Field(alias="sessionId")
     athlete_id: str = Field(alias="athleteId")
-    athlete_name: str = Field(alias="athleteName")
+    athlete_name: AthleteNameStr = Field(alias="athleteName")
     photo_url: str | None = Field(default=None, alias="photoUrl")
     sequence_number: int = Field(alias="sequenceNumber")
     status: str
@@ -94,6 +96,11 @@ class LiveLotResponse(ApiModel):
     current_amount_credits: int = Field(alias="currentAmountCredits")
     minimum_next_amount_credits: int = Field(alias="minimumNextAmountCredits")
     closed_at: str | None = Field(default=None, alias="closedAt")
+    #: Valore di mercato in crediti di questa lega (budget della lega, almeno 1); ``None`` se il
+    #: calciatore non è nel listone della stagione. Nell'asta live è solo mostrato (1.3).
+    market_value: int | None = Field(default=None, alias="marketValue")
+    #: Media stagionale (in corso se ha almeno un voto, altrimenti la scorsa, es. «25/26»).
+    season_average: AthleteSeasonAverageResponse | None = Field(default=None, alias="seasonAverage")
 
 
 class LiveRaiseResponse(ApiModel):
@@ -108,7 +115,7 @@ class LiveRaiseResponse(ApiModel):
 class LiveSwapCandidateResponse(ApiModel):
     slot_index: int = Field(alias="slotIndex")
     athlete_id: str = Field(alias="athleteId")
-    athlete_name: str = Field(alias="athleteName")
+    athlete_name: AthleteNameStr = Field(alias="athleteName")
     photo_url: str | None = Field(default=None, alias="photoUrl")
     purchase_credits: int = Field(alias="purchaseCredits")
 
@@ -116,7 +123,7 @@ class LiveSwapCandidateResponse(ApiModel):
 class PendingSwapResponse(ApiModel):
     lot_id: str = Field(alias="lotId")
     athlete_id: str = Field(alias="athleteId")
-    athlete_name: str = Field(alias="athleteName")
+    athlete_name: AthleteNameStr = Field(alias="athleteName")
     photo_url: str | None = Field(default=None, alias="photoUrl")
     amount_credits: int = Field(alias="amountCredits")
     role: str

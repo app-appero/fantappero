@@ -1,8 +1,12 @@
 """Lineup deadline reminders: at-risk-of-missing-cutoff teams (EP09-02).
 
 Reminds every fantasy team that has not yet submitted a lineup for a round
-whose cutoff is approaching. Never fires once the round has locked (the
-query only ever looks at ``cutoff_at > now``), and is deduplicated per
+whose first lock is approaching, or whose lineup has lost a starter since (a player
+who left the roster is removed and leaves an empty slot, see
+``fantasy_lineups.departures``). Il blocco vero del turno è il primo calcio d'inizio
+(``cutoff_at``) meno il margine di blocco della lega (decisione del 16/11): sia la finestra
+sia il testo usano quell'orario, quindi non parte mai a formazione già bloccata, nemmeno
+nei minuti fra il blocco e il calcio d'inizio (QA 20-21/11). Deduplicated per
 ``(round, team)`` so re-running the periodic task cannot double-send.
 """
 
@@ -11,30 +15,49 @@ from __future__ import annotations
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from auth.models.user_profile import UserProfile
-from database.enums import FantasyTurnStatus, NotificationCategory
-from fantasy_lineups.models import LineupSubmission
+from database.enums import FantasyTurnStatus, LineupSlotKind, NotificationCategory
+from fantasy_lineups.models import LineupPlayer, LineupSubmission
+from fantasy_lineups.rules import DEFAULT_LINEUP_LOCK_MARGIN_MINUTES, STARTER_COUNT
+from fantasy_lineups.validators import MAX_LINEUP_LOCK_MARGIN_MINUTES
 from fantasy_teams.models import FantasyTeam
 from fantasy_turns.models import FantasyRound
+from leagues.calendar_round_mapping import resting_membership_ids
 from leagues.models.league_membership import LeagueMembership
+from leagues.models.league_rules import LeagueRules
+from notifications.league_context import league_params
 from notifications.service import NotificationService
 
 DEFAULT_TIMEZONE = "Europe/Rome"
 
 
-def _format_local(moment: datetime, timezone_name: str | None) -> str:
+def _zone(timezone_name: str | None) -> ZoneInfo:
     try:
-        tz = ZoneInfo(timezone_name or DEFAULT_TIMEZONE)
+        return ZoneInfo(timezone_name or DEFAULT_TIMEZONE)
     except ZoneInfoNotFoundError:
-        tz = ZoneInfo(DEFAULT_TIMEZONE)
-    return moment.astimezone(tz).strftime("%d/%m/%Y %H:%M")
+        return ZoneInfo(DEFAULT_TIMEZONE)
+
+
+def _format_local(moment: datetime, timezone_name: str | None) -> str:
+    return moment.astimezone(_zone(timezone_name)).strftime("%d/%m/%Y %H:%M")
+
+
+def _format_local_time(moment: datetime, timezone_name: str | None) -> str:
+    """Solo l'ora («21:00»), per l'orario della partita accanto a quello del blocco."""
+    return moment.astimezone(_zone(timezone_name)).strftime("%H:%M")
+
+
+def round_first_lock(cutoff_at: datetime, margin_minutes: int | None) -> datetime:
+    """Primo blocco reale del turno: primo calcio d'inizio meno il margine di lega."""
+    margin = margin_minutes if margin_minutes is not None else DEFAULT_LINEUP_LOCK_MARGIN_MINUTES
+    return cutoff_at - timedelta(minutes=margin)
 
 
 class LineupReminderService:
-    """Sends a single FORMAZIONE reminder per (round, team) before cutoff."""
+    """Sends a single FORMAZIONE reminder per (round, team) before the first lock."""
 
     def __init__(self, session: Session) -> None:
         self._session = session
@@ -42,20 +65,37 @@ class LineupReminderService:
 
     def send_due_reminders(self, *, now: datetime, window_hours: int) -> dict[str, int]:
         window_end = now + timedelta(hours=window_hours)
-        rounds = self._session.scalars(
-            select(FantasyRound).where(
+        # Il margine di lega (al più MAX_LINEUP_LOCK_MARGIN_MINUTES) anticipa il blocco rispetto
+        # al calcio d'inizio: si leggono i turni con il calcio d'inizio un po' oltre la finestra
+        # e si tiene solo chi ha il blocco vero dentro la finestra e non ancora passato.
+        candidates = self._session.execute(
+            select(FantasyRound, LeagueRules.lineup_lock_margin_minutes)
+            .outerjoin(LeagueRules, LeagueRules.league_id == FantasyRound.league_id)
+            .where(
                 FantasyRound.status == FantasyTurnStatus.OPEN,
                 FantasyRound.cutoff_at.is_not(None),
                 FantasyRound.cutoff_at > now,
-                FantasyRound.cutoff_at <= window_end,
+                FantasyRound.cutoff_at
+                <= window_end + timedelta(minutes=MAX_LINEUP_LOCK_MARGIN_MINUTES),
             )
         ).all()
+        rounds: list[tuple[FantasyRound, datetime]] = []
+        for round_, margin in candidates:
+            assert round_.cutoff_at is not None
+            lock_at = round_first_lock(round_.cutoff_at, margin)
+            if now < lock_at <= window_end:
+                rounds.append((round_, lock_at))
 
         rounds_with_pending = 0
         sent = 0
-        for round_ in rounds:
+        for round_, lock_at in rounds:
             teams = self._session.execute(
-                select(FantasyTeam.id, LeagueMembership.user_id, UserProfile.timezone)
+                select(
+                    FantasyTeam.id,
+                    LeagueMembership.user_id,
+                    UserProfile.timezone,
+                    FantasyTeam.membership_id,
+                )
                 .join(LeagueMembership, FantasyTeam.membership_id == LeagueMembership.id)
                 .outerjoin(UserProfile, UserProfile.user_id == LeagueMembership.user_id)
                 .where(FantasyTeam.league_id == round_.league_id)
@@ -63,29 +103,54 @@ class LineupReminderService:
             if not teams:
                 continue
 
-            team_ids = [team_id for team_id, _, _ in teams]
-            submitted_team_ids = set(
-                self._session.scalars(
-                    select(LineupSubmission.fantasy_team_id).where(
+            team_ids = [row[0] for row in teams]
+            # Una formazione a cui manca un titolare (chi è uscito dalla rosa viene tolto e il
+            # suo posto resta vuoto, fantasy_lineups.departures) non è schierata: va ricordata
+            # come una formazione mancante. Una formazione senza nessun giocatore conta come
+            # prima (es. quella vuota creata a fine turno).
+            starters = func.count(LineupPlayer.id).filter(
+                LineupPlayer.slot_kind == LineupSlotKind.STARTER
+            )
+            submitted_team_ids = {
+                team_id
+                for team_id, starter_count, player_count in self._session.execute(
+                    select(
+                        LineupSubmission.fantasy_team_id,
+                        starters,
+                        func.count(LineupPlayer.id),
+                    )
+                    .outerjoin(LineupPlayer, LineupPlayer.submission_id == LineupSubmission.id)
+                    .where(
                         LineupSubmission.round_id == round_.id,
                         LineupSubmission.fantasy_team_id.in_(team_ids),
                     )
+                    .group_by(LineupSubmission.fantasy_team_id)
                 ).all()
-            )
+                if player_count == 0 or starter_count >= STARTER_COUNT
+            }
 
-            pending = [row for row in teams if row[0] not in submitted_team_ids]
+            # Chi riposa nel turno non ha uno scontro da giocare né una formazione da salvare:
+            # niente avviso (decisione di Rosario del 29/11, come per «Blocco formazione in
+            # arrivo»). L'esclusione è per lega e per turno.
+            resting = resting_membership_ids(
+                self._session, league_id=round_.league_id, fantasy_round=round_
+            )
+            pending = [
+                row for row in teams if row[0] not in submitted_team_ids and row[3] not in resting
+            ]
             if pending:
                 rounds_with_pending += 1
 
-            for team_id, user_id, tz_name in pending:
+            for team_id, user_id, tz_name, _membership_id in pending:
                 _, created = self._notifications.create_notification(
                     user_id=user_id,
                     category=NotificationCategory.FORMAZIONE,
                     template_key="formazione.scadenza_turno",
-                    template_version=1,
+                    template_version=2,
                     params={
                         "round_number": round_.number,
-                        "cutoff_local": _format_local(round_.cutoff_at, tz_name),
+                        "lock_local": _format_local(lock_at, tz_name),
+                        **league_params(self._session, round_.league_id),
                     },
                     dedup_key=f"lineup_reminder:{round_.id}:{team_id}",
                 )

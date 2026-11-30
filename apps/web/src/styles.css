@@ -137,6 +137,23 @@ button.fa-link-muted,
   border-top: 1px solid var(--fa-color-border);
 }
 
+/* Modale «Genera/Conferma calendario»: tutti i bottoni, la × compresa, almeno 44px. */
+.fa-calendar-action-modal .fa-modal__close {
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+}
+
+.fa-calendar-action-modal .fa-modal__footer .fa-btn {
+  min-height: 2.75rem;
+}
+
+.fa-calendar-action-modal__issues {
+  margin: var(--fa-space-sm) 0 var(--fa-space-md);
+  padding-left: var(--fa-space-lg);
+  display: grid;
+  gap: var(--fa-space-xs);
+}
+
 .fa-member-list {
   list-style: none;
   margin: var(--fa-space-md) 0 0;
@@ -564,6 +581,7 @@ a.fa-member-list__identity:focus-visible {
   display: block;
   font-size: var(--fa-text-sm);
   color: var(--fa-color-foreground-muted);
+  overflow-wrap: anywhere;
 }
 
 .fa-manager-directory__identity:hover .fa-manager-directory__name {
@@ -587,6 +605,14 @@ a.fa-member-list__identity:focus-visible {
 
 .fa-manager-directory__history {
   margin-top: 2px;
+}
+
+/* «Già invitato» + «Annulla invito» affiancati. */
+.fa-manager-directory__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--fa-space-sm);
 }
 
 .fa-manager-directory__pagination {
@@ -632,6 +658,7 @@ a.fa-member-list__identity:focus-visible {
   margin: 0 0 var(--fa-space-xs);
   font-size: var(--fa-text-sm);
   color: var(--fa-color-foreground-muted);
+  overflow-wrap: anywhere;
 }
 
 .fa-coach-profile__meta {
@@ -790,6 +817,119 @@ a.fa-member-list__identity:focus-visible {
   margin: 0;
   accent-color: var(--fa-color-accent);
 }
+
+/* Filtri listone ── «Campionato» e «Squadra» nella ricerca della Rosa (Rosario, 21/11).
+   Due menu nativi affiancati sotto la ricerca, i filtri attivi come piccole etichette da
+   togliere una per una e «Azzera filtri». Bersagli da 44px; su telefono il testo dei
+   menu è da 16px (niente zoom al tocco su iPhone). */
+.fa-listone-filters {
+  display: flex;
+  flex-direction: column;
+  gap: var(--fa-space-xs);
+  max-width: 44rem;
+  margin-top: var(--fa-space-sm);
+}
+
+.fa-listone-filters__selects {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--fa-space-sm);
+}
+
+.fa-listone-filters__selects--single {
+  grid-template-columns: minmax(0, 24rem);
+}
+
+.fa-listone-filters__selects .fa-field {
+  min-width: 0;
+}
+
+.fa-listone-filters .fa-select {
+  min-height: 2.75rem;
+}
+
+.fa-listone-filters__active {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: var(--fa-space-xs);
+}
+
+.fa-listone-filters__chip,
+.fa-listone-filters__reset {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.fa-listone-filters__chip-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  padding: 0.2rem 0.65rem;
+  border: 1px solid var(--fa-color-border-strong);
+  border-radius: var(--fa-radius-pill);
+  background: var(--fa-color-background-elevated);
+  color: var(--fa-color-foreground);
+  font-size: var(--fa-text-xs);
+  font-weight: 600;
+  line-height: var(--fa-leading-snug);
+}
+
+.fa-listone-filters__chip:hover .fa-listone-filters__chip-pill {
+  border-color: var(--fa-color-accent);
+}
+
+.fa-listone-filters__chip:focus-visible,
+.fa-listone-filters__reset:focus-visible {
+  outline: 2px solid var(--fa-color-focus-ring);
+  outline-offset: 2px;
+  border-radius: var(--fa-radius-pill);
+}
+
+.fa-listone-filters__reset {
+  margin-left: auto;
+  padding: 0 var(--fa-space-xs);
+  color: var(--fa-color-accent);
+  font-size: var(--fa-text-sm);
+  font-weight: 600;
+}
+
+.fa-listone-filters__free-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--fa-space-sm);
+  margin-top: 0.35rem;
+}
+
+.fa-listone-filters__count {
+  color: var(--fa-color-foreground-muted);
+  font-size: var(--fa-text-sm);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* Su telefono i due menu stanno in mezza riga: margini interni e freccia più stretti, così
+   «Tutti i campionati» e «Tutte le squadre» si leggono interi a 390 px (a 360 px il primo
+   perde le ultime lettere; sopra resta l'etichetta «Campionato»). Su iPhone anche in
+   orizzontale vale la regola «campi da 16px» in fondo al file: qui nulla la rimpicciolisce. */
+@media (max-width: 767px) {
+  .fa-listone-filters .fa-select {
+    padding-left: 0.625rem;
+    padding-right: 1.75rem;
+    background-position: right 0.5rem center;
+    background-size: 1rem;
+    font-size: 16px;
+  }
+}
+/* Fine filtri listone */
 
 .fa-roster-excel .fa-card__body {
   padding: var(--fa-space-sm) var(--fa-space-md);
@@ -960,6 +1100,114 @@ a.fa-member-list__identity:focus-visible {
   color: var(--fa-color-foreground-muted);
 }
 
+/* «Ripristina i ruoli cambiati da un aggiornamento» (pannello operatore, 22/11). I campi sono
+   da 16px su telefono per la regola «campi da 16px» in fondo al file. */
+.fa-admin-listone-restore {
+  margin-top: var(--fa-space-lg);
+}
+
+.fa-admin-listone-restore__title {
+  margin: 0;
+  font-size: 1.1rem;
+}
+
+.fa-admin-listone-restore__intro {
+  margin: 0 0 var(--fa-space-md);
+  color: var(--fa-color-foreground-muted);
+}
+
+.fa-admin-listone-restore__form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--fa-space-sm);
+  margin-bottom: var(--fa-space-md);
+}
+
+.fa-admin-listone-restore__form .fa-field {
+  flex: 0 1 18rem;
+  min-width: 0;
+  margin: 0;
+}
+
+.fa-admin-listone-restore__preview {
+  display: grid;
+  gap: var(--fa-space-md);
+  min-width: 0;
+  overflow-x: auto;
+}
+
+.fa-admin-listone-restore__preview > .fa-btn {
+  justify-self: start;
+}
+
+.fa-admin-listone-restore__confirm {
+  display: grid;
+  gap: var(--fa-space-sm);
+  padding: var(--fa-space-md);
+  border: 1px solid var(--fa-color-border);
+  border-radius: var(--fa-radius-lg);
+  background: var(--fa-color-background-elevated);
+}
+
+.fa-admin-listone-restore__confirm p {
+  margin: 0;
+}
+
+.fa-admin-listone-restore__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--fa-space-sm);
+}
+
+/* «Aggiorna listone»: scelta fra ruoli congelati (default) e ruoli dal fornitore (22/11). */
+.fa-admin-listone-refresh-choice {
+  display: grid;
+  gap: var(--fa-space-sm);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.fa-admin-listone-refresh-choice legend {
+  margin-bottom: var(--fa-space-xs);
+  font-weight: 600;
+}
+
+.fa-admin-listone-refresh-choice__option {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--fa-space-sm);
+  min-height: 44px;
+  padding: var(--fa-space-sm);
+  border: 1px solid var(--fa-color-border);
+  border-radius: var(--fa-radius-md);
+  cursor: pointer;
+}
+
+.fa-admin-listone-refresh-choice__option input {
+  flex: 0 0 auto;
+  width: 20px;
+  height: 20px;
+  margin-top: 2px;
+}
+
+.fa-admin-listone-refresh-choice__option span {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.fa-admin-listone-refresh-choice__option small {
+  color: var(--fa-color-foreground-muted);
+}
+
+.fa-admin-listone-refresh-choice__warning {
+  margin: var(--fa-space-sm) 0 0;
+  color: var(--fa-color-warning);
+  font-weight: 600;
+}
+
 .fa-listone-refresh-bar {
   position: fixed;
   bottom: 0;
@@ -1006,6 +1254,28 @@ a.fa-member-list__identity:focus-visible {
 
 .fa-auction-player__name {
   min-width: 0;
+}
+
+/* Nome e badge «In esubero» della Rosa: affiancati se c'è posto, altrimenti il badge va sotto
+   il nome. Prima erano affiancati e basta: in colonna stretta il nome scendeva a 0 px e il
+   badge restava tagliato («IN ATTES» a 390 px, QA 20-21/11). */
+.fa-auction-player__text {
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 0.35rem;
+  row-gap: 0.15rem;
+  min-width: 0;
+}
+
+.fa-auction-player__text .fa-auction-player__name {
+  max-width: 100%;
+}
+
+.fa-auction-player__badge {
+  flex-shrink: 0;
+  max-width: 100%;
 }
 
 .fa-roster-action__icon {
@@ -1247,6 +1517,173 @@ a.fa-member-list__identity:focus-visible {
   }
 }
 
+/* Rosa: le tabelle stanno in colonne strette anche su desktop (a 1280 px la colonna dei ruoli
+   è larga circa 370 px). Le regole compatte del telefono qui sopra guardano lo schermo, non la
+   colonna, e su desktop bisognava scorrere in orizzontale per vedere «Slot» e «Rimuovi»
+   (QA 20-21/11). Qui le stesse regole valgono quando è stretta la tabella, a ogni larghezza
+   dello schermo. Soglia 38rem: la tabella di un ruolo, completa, è larga circa 32rem e a
+   1920 px (colonna da 620 px) resta com'è; a 1280 e 1440 px diventa compatta. */
+.fa-roster-columns .fa-table-wrap:has(> .fa-roster-table) {
+  container: fa-roster-table / inline-size;
+}
+
+@container fa-roster-table (max-width: 38rem) {
+  .fa-roster-table {
+    table-layout: fixed;
+    font-size: 0.75rem;
+  }
+
+  .fa-roster-table th,
+  .fa-roster-table td {
+    padding: 0.2rem 0.2rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    vertical-align: middle;
+    letter-spacing: 0;
+  }
+
+  .fa-roster-table th {
+    text-transform: none;
+    font-size: 0.68rem;
+  }
+
+  .fa-roster-table .fa-athlete-name,
+  .fa-roster-table .fa-auction-player__name {
+    display: block;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    text-align: left;
+  }
+
+  .fa-roster-col--name {
+    width: auto;
+  }
+
+  /* Più spazio al nome che al club nella Rosa. */
+  .fa-roster-table--rosa .fa-roster-col--club {
+    width: 28%;
+  }
+
+  .fa-roster-col--role {
+    width: 1.7rem;
+  }
+
+  .fa-roster-col--credits,
+  .fa-roster-col--price {
+    width: 2.7rem;
+  }
+
+  .fa-roster-col--slot {
+    width: 1.5rem;
+    text-align: center;
+  }
+
+  .fa-roster-col--action {
+    width: 1.9rem;
+    overflow: visible;
+    text-align: center;
+  }
+
+  .fa-roster-col--status .fa-badge,
+  .fa-roster-table .fa-auction-player__badge {
+    display: inline-block;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    vertical-align: middle;
+    padding-inline: 0.3rem;
+  }
+
+  /* «In esubero» intero anche sotto un nome in colonna stretta. */
+  .fa-roster-table .fa-auction-player__badge {
+    font-size: 0.6rem;
+    letter-spacing: 0.02em;
+  }
+
+  .fa-roster-col--role .fa-badge {
+    padding: 0 0.15rem;
+    min-width: 1.15rem;
+    justify-content: center;
+  }
+
+  .fa-roster-col-label--full,
+  .fa-roster-role-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+  }
+
+  .fa-roster-col-label--short {
+    display: inline;
+  }
+
+  .fa-roster-action {
+    width: 1.7rem;
+    height: 1.7rem;
+    min-height: 1.7rem;
+    padding: 0;
+    border-radius: 999px;
+    gap: 0;
+  }
+
+  .fa-roster-action__label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+  }
+
+  .fa-roster-action__icon {
+    display: inline-flex;
+  }
+
+  .fa-roster-action--assign {
+    background-color: var(--fa-color-accent);
+    border-color: transparent;
+    color: var(--fa-color-accent-contrast);
+  }
+
+  .fa-roster-action--release {
+    background-color: var(--fa-color-danger);
+    border-color: transparent;
+    color: var(--fa-ivory-50);
+  }
+
+  [data-color-scheme="light"] .fa-roster-action--assign,
+  [data-color-scheme="light"] .fa-roster-action--release {
+    color: #ffffff;
+  }
+
+  .fa-roster-table .fa-roster-price-edit .fa-input,
+  .fa-roster-table .fa-roster-price-input {
+    width: 100%;
+    min-width: 0;
+    min-height: 1.65rem;
+    padding: 0 0.1rem;
+    text-align: center;
+    font-size: 0.75rem;
+  }
+
+  .fa-roster-price-edit .fa-btn {
+    min-height: 1.65rem;
+    padding: 0 0.3rem;
+    font-size: 0.68rem;
+  }
+}
+
 @media (max-width: 44rem) {
   .fa-manager-directory {
     margin-block: var(--fa-space-md);
@@ -1280,6 +1717,7 @@ a.fa-member-list__identity:focus-visible {
   }
 
   .fa-manager-directory__item > .fa-btn,
+  .fa-manager-directory__actions,
   .fa-manager-directory__status {
     grid-column: 1 / -1;
     width: 100%;
@@ -1521,8 +1959,15 @@ a.fa-member-list__identity:focus-visible {
   border-bottom: 1px solid var(--fa-color-border);
 }
 
-.fa-bench-order__row--overflow {
-  opacity: 0.65;
+/* Tribuna (dall'11° posto): niente più opacità, che portava numero, ruolo e freccia sotto
+   4,5:1 in entrambi i temi (QA 20-21/11). La si distingue dalla panchina con il numero in
+   grigio e il bordo tratteggiato, colori pieni e leggibili. */
+.fa-bench-order__row--overflow .fa-bench-order__number {
+  color: var(--fa-color-foreground-muted);
+}
+
+.fa-bench-order__row--overflow .fa-starter-row {
+  border-style: dashed;
 }
 
 .fa-bench-order__row--probable {
@@ -1544,6 +1989,13 @@ a.fa-member-list__identity:focus-visible {
   border-radius: 12px;
   background: rgba(239, 68, 68, 0.14);
   box-shadow: 0 0 0 2px #ef4444, 0 0 14px rgba(239, 68, 68, 0.6);
+}
+
+/* «In dubbio» (1.5): arancione, selezionabile (token --fa-halo-doubt in @fantappero/ui). */
+.fa-bench-order__row--doubt {
+  border-radius: 12px;
+  background: rgba(234, 88, 12, 0.14);
+  box-shadow: 0 0 0 2px var(--fa-halo-doubt, #ea580c), 0 0 14px rgba(234, 88, 12, 0.6);
 }
 
 .fa-bench-order__row--unavailable {
@@ -1586,7 +2038,7 @@ a.fa-member-list__identity:focus-visible {
   border-radius: var(--fa-radius-pill);
   border: 2px solid var(--fa-color-accent);
   background: var(--fa-color-accent);
-  color: var(--fa-color-on-brand);
+  color: var(--fa-color-accent-contrast);
   font-weight: 800;
   cursor: pointer;
 }
@@ -1754,6 +2206,15 @@ a.fa-member-list__identity:focus-visible {
   padding-left: var(--fa-space-md);
 }
 
+.fa-formation-layout__notice {
+  border-left: 3px solid var(--fa-color-warning);
+  padding-left: var(--fa-space-md);
+}
+
+.fa-formation-layout__notice ul {
+  margin: 0;
+}
+
 .fa-formation-layout__issues-title {
   margin: 0 0 var(--fa-space-xs);
   font-weight: 600;
@@ -1769,6 +2230,26 @@ a.fa-member-list__identity:focus-visible {
   display: flex;
   flex-direction: column;
   gap: var(--fa-space-sm);
+}
+
+/* «Svuota formazione» (Rosario, 20/11): contorno e testo rossi, come un'azione che toglie. */
+.fa-btn.fa-formation-clear {
+  border-color: color-mix(in srgb, var(--fa-color-danger) 60%, transparent);
+  color: var(--fa-color-danger);
+}
+
+.fa-btn.fa-formation-clear:hover:not(:disabled):not([aria-disabled="true"]) {
+  border-color: var(--fa-color-danger);
+  background-color: color-mix(in srgb, var(--fa-color-danger) 10%, transparent);
+}
+
+.fa-formation-clear__points {
+  margin: var(--fa-space-sm) 0 0;
+  padding-left: 1.25rem;
+  display: grid;
+  gap: var(--fa-space-xs);
+  color: var(--fa-color-foreground-muted);
+  font-size: var(--fa-text-sm);
 }
 
 .fa-formation-layout__pitch-row {
@@ -1940,6 +2421,13 @@ a.fa-member-list__identity:focus-visible {
 .fa-notification-center__item-time {
   font-size: var(--fa-text-xs);
   color: var(--fa-color-foreground-muted);
+}
+
+/* Nuova versione dell'app (1.4): la notifica apre il download in una nuova scheda. */
+.fa-notification-center__item-link {
+  font-size: var(--fa-text-sm);
+  font-weight: 700;
+  color: var(--fa-color-accent);
 }
 
 /* ── Matchday / turni ───────────────────────────────────────────────── */
@@ -2407,10 +2895,9 @@ a.fa-member-list__identity:focus-visible {
   gap: var(--fa-space-sm);
 }
 
-.fa-lifecycle-checklist__item--locked {
-  opacity: 0.65;
-}
-
+/* Niente opacità sulla riga bloccata: sopra il testo secondario portava «In attesa» e
+   «Completa prima il passaggio precedente.» a circa 2,6:1 (QA 19-20/11). Il passaggio in attesa
+   si distingue già dal badge neutro e dal testo secondario, che restano oltre 4,5:1. */
 .fa-lifecycle-checklist__item--locked .fa-lifecycle-checklist__message {
   color: var(--fa-color-foreground-muted, #9aa3b2);
 }
@@ -3179,6 +3666,7 @@ h2 {
 }
 
 .fa-manager-directory__list .fa-manager-directory__item > .fa-btn,
+.fa-manager-directory__list .fa-manager-directory__actions,
 .fa-manager-directory__list .fa-manager-directory__status {
   align-self: flex-start;
   margin-top: auto;
@@ -3292,103 +3780,6 @@ h2 {
 
 /* ── Area operatore ───────────────────────────────────────────────────── */
 
-.fa-admin-overview {
-  display: grid;
-  gap: var(--fa-space-lg);
-}
-
-.fa-admin-overview__hero {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--fa-space-md);
-  flex-wrap: wrap;
-  padding: var(--fa-space-xl);
-  border-radius: var(--fa-radius-xl);
-  background: linear-gradient(135deg, rgba(53, 96, 240, 0.3), rgba(122, 77, 255, 0.22));
-  border: 1px solid rgba(155, 107, 255, 0.4);
-}
-
-.fa-admin-overview__label {
-  margin: 0;
-  font-size: 0.72rem;
-  font-weight: 400;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: var(--fa-color-foreground-muted);
-}
-
-.fa-admin-overview__name {
-  margin: 0;
-  font-style: italic;
-  font-weight: 800;
-  text-transform: uppercase;
-  font-size: clamp(2rem, 5vw, 3.4rem);
-  line-height: 1;
-}
-
-.fa-admin-overview__env {
-  margin: 0;
-  padding: 0.35rem 0.9rem;
-  border-radius: var(--fa-radius-pill);
-  background: rgba(255, 210, 63, 0.16);
-}
-
-.fa-admin-overview__tiles {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--fa-space-md);
-}
-
-.fa-admin-overview__tiles li {
-  display: grid;
-  gap: 0.2rem;
-  padding: var(--fa-space-lg);
-  border-radius: var(--fa-radius-xl);
-  background: var(--fa-color-background-elevated);
-  border: 1px solid var(--fa-color-border);
-}
-
-.fa-admin-overview__tiles strong {
-  font-style: italic;
-  font-weight: 800;
-  font-size: 3rem;
-  line-height: 1.05;
-}
-
-.fa-admin-overview__links {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--fa-space-md);
-}
-
-.fa-admin-overview__links a {
-  display: grid;
-  gap: 0.15rem;
-  padding: var(--fa-space-lg);
-  border-radius: var(--fa-radius-xl);
-  background: var(--fa-color-background-elevated);
-  border: 1px solid var(--fa-color-border);
-  text-decoration: none;
-  color: inherit;
-}
-
-.fa-admin-overview__links a:hover {
-  border-color: rgba(155, 107, 255, 0.55);
-}
-
-.fa-admin-overview__links strong {
-  font-size: 1.1rem;
-}
-
-.fa-admin-overview__links span {
-  color: var(--fa-color-foreground-muted);
-  font-size: 0.9rem;
-}
-
 .fa-admin-leagues__list {
   list-style: none;
   margin: var(--fa-space-md) 0 0;
@@ -3446,13 +3837,6 @@ h2 {
 [data-testid="admin-turni-legend"] dd {
   color: var(--fa-color-foreground-muted);
   font-size: 0.9rem;
-}
-
-@media (max-width: 767px) {
-  .fa-admin-overview__tiles,
-  .fa-admin-overview__links {
-    grid-template-columns: minmax(0, 1fr);
-  }
 }
 
 /* ── Profilo fantallenatore ───────────────────────────────────────────── */
@@ -3580,9 +3964,13 @@ h2 {
   text-transform: uppercase;
 }
 
-.fa-pitch-player__score {
+/* Voto sul campo: bianco su blu notte. Solo il colore di fondo, non «background:», che
+   azzerava il gradiente di «s.v.» (viola) e «provvisorio» (blu) di layout.css (QA 22→23/11).
+   Il voto definitivo ha i suoi colori (fondo bianco, testo scuro) e qui non si tocca: questa
+   regola viene dopo layout.css e li copriva entrambi. */
+.fa-pitch-player__score:not(.fa-pitch-player__score--final) {
   color: #ffffff;
-  background: rgba(8, 12, 30, 0.78);
+  background-color: rgba(8, 12, 30, 0.78);
   font-weight: 700;
 }
 
@@ -3623,10 +4011,10 @@ h2 {
   min-height: 3.25rem;
 }
 
-/* Classifica su schermi stretti: restano Pos., Squadra, G, Pt */
+/* Classifica su schermi stretti: restano Pos., Squadra, G, V, N, P, Pt (le colonne dei gol e dei
+   Fantapunti portano la classe fa-standings-col--extra; V, N, P sono strette e restano). */
 @media (max-width: 767px) {
-  [data-testid="standings-table"] th:nth-child(n + 5),
-  [data-testid="standings-table"] td:nth-child(n + 5) {
+  [data-testid="standings-table"] .fa-standings-col--extra {
     display: none;
   }
 }
@@ -3974,6 +4362,8 @@ h2 {
 .fa-mrow__body { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .fa-mrow__name { font-weight: 600; display: inline-flex; align-items: center; gap: 6px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fa-mrow__team { font-size: 12px; opacity: 0.7; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Sostituzione automatica a turno concluso: «Entrato per …» / «Uscito (S.V.) · entra …». */
+.fa-mrow__sub { font-size: 11px; font-weight: 600; color: var(--fa-color-accent); white-space: normal; overflow-wrap: anywhere; }
 .fa-mrow__countdown {
   padding: 2px 8px;
   border-radius: 999px;
@@ -3994,7 +4384,8 @@ h2 {
 }
 .fa-mrow__vote--live { background: linear-gradient(135deg, #2563eb, #3b82f6); color: #fff; }
 .fa-mrow__vote--provisional { border: 1.5px dashed var(--fa-color-border-strong); }
-.fa-mrow__vote--sv { background: linear-gradient(135deg, #6d28d9, #a855f7); color: #fff; box-shadow: 0 0 10px rgba(168, 85, 247, 0.7); }
+/* Stesso viola del campo (packages/ui, layout.css): bianco su #9333ea fa 5,4:1, su #a855f7 solo 3,96:1. */
+.fa-mrow__vote--sv { background: linear-gradient(135deg, #6d28d9, #9333ea); color: #fff; box-shadow: 0 0 10px rgba(168, 85, 247, 0.7); }
 .fa-mrow--live {
   border-color: #60a5fa;
   background: rgba(59, 130, 246, 0.14);
@@ -4024,6 +4415,11 @@ h2 {
   border-color: #f87171;
   background: rgba(239, 68, 68, 0.14);
   box-shadow: 0 0 0 2px #f87171, 0 0 14px rgba(239, 68, 68, 0.6);
+}
+.fa-mrow--tone-doubt {
+  border-color: var(--fa-halo-doubt, #ea580c);
+  background: rgba(234, 88, 12, 0.14);
+  box-shadow: 0 0 0 2px var(--fa-halo-doubt, #ea580c), 0 0 14px rgba(234, 88, 12, 0.6);
 }
 .fa-mrow--tone-unavailable {
   border-color: #9ca3af;
@@ -4107,6 +4503,12 @@ h2 {
 .fa-mrow__chip--in { background: rgba(52, 211, 153, 0.15); color: #9ff0cb; }
 .fa-mrow__chip--out { background: rgba(239, 68, 68, 0.2); color: #ffc2ca; }
 .fa-mrow__chip--gone { background: rgba(156, 163, 175, 0.2); color: #d1d5db; }
+/* Tema chiaro: i colori chiari sopra sono per il tema scuro; su fondo chiaro le pillole erano quasi
+   illeggibili (QA 29/11, «Infortunio» 1,25:1). Testi scuri, almeno 4,5:1 (6,3 o più). */
+[data-color-scheme="light"] .fa-mrow__chip { color: #1f2937; }
+[data-color-scheme="light"] .fa-mrow__chip--in { color: #065f46; }
+[data-color-scheme="light"] .fa-mrow__chip--out { color: #7f1d1d; }
+[data-color-scheme="light"] .fa-mrow__chip--gone { color: #374151; }
 .fa-mlist .fa-mrow__team { opacity: 0.85; }
 
 /* Turni europei: tab dei campionati scorrevoli in orizzontale */
@@ -4120,6 +4522,22 @@ h2 {
 }
 .fa-matchday-competitions-tabs .fa-tablist::-webkit-scrollbar { display: none; }
 .fa-matchday-competitions-tabs .fa-tab { flex: 0 0 auto; white-space: nowrap; scroll-snap-align: start; }
+
+/* Turni europei su telefono (Rosario 27/11, Chrome su Android a 390px): la pagina era più larga
+   dello schermo (516px) e il lato destro restava tagliato, senza scorrimento: la barra dei
+   campionati (Bundesliga · Serie A · Ligue 1 · La Liga…, schede su una riga sola) fissava la
+   larghezza della colonna della pagina, che è una griglia con una sola colonna «auto»: la
+   colonna cresceva quanto il contenuto invece di stare nello schermo. Come nel Listone, negli
+   Storici della Rosa e nei Turni dell'operatore, la colonna è larga quanto lo schermo: le carte
+   delle partite stanno dentro e la barra dei campionati scorre da sola nel suo riquadro. */
+.fa-matchday-page > .fa-page-container__body {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.fa-matchday-page .fa-tabs,
+.fa-matchday-page .fa-tab-panel {
+  min-width: 0;
+}
 
 /* Directory: filtro staccato dalle card, riepilogo e card leggibili */
 .fa-manager-directory { gap: var(--fa-space-xl, 2rem); }
@@ -4481,7 +4899,7 @@ h2 {
 .fa-athlete-chooser__pill--active {
   background: var(--fa-color-accent);
   border-color: var(--fa-color-accent);
-  color: var(--fa-color-on-brand);
+  color: var(--fa-color-accent-contrast);
 }
 
 .fa-athlete-chooser__count {
@@ -4532,7 +4950,7 @@ h2 {
 .fa-athlete-chooser__row--active .fa-athlete-chooser__mark {
   background: var(--fa-color-accent);
   border-color: var(--fa-color-accent);
-  color: var(--fa-color-on-brand);
+  color: var(--fa-color-accent-contrast);
 }
 
 .fa-athlete-chooser__dot {
@@ -5529,6 +5947,12 @@ h2 {
   box-shadow: 0 0 12px rgba(239, 68, 68, 0.45);
 }
 
+.fa-starter-row--doubt {
+  border-color: var(--fa-halo-doubt, #ea580c);
+  background: rgba(234, 88, 12, 0.12);
+  box-shadow: 0 0 12px rgba(234, 88, 12, 0.45);
+}
+
 .fa-starter-row--unavailable {
   opacity: 0.8;
 }
@@ -5638,6 +6062,7 @@ button.fa-starter-row:disabled {
 .fa-starter-slot__option.fa-starter-row--starter { border-color: #4ade80; background: rgba(34, 197, 94, 0.12); box-shadow: 0 0 12px rgba(34, 197, 94, 0.45); }
 .fa-starter-slot__option.fa-starter-row--bench { border-color: #facc15; background: rgba(250, 204, 21, 0.12); box-shadow: 0 0 12px rgba(250, 204, 21, 0.45); }
 .fa-starter-slot__option.fa-starter-row--expelled { border-color: #f87171; background: rgba(239, 68, 68, 0.12); box-shadow: 0 0 12px rgba(239, 68, 68, 0.45); }
+.fa-starter-slot__option.fa-starter-row--doubt { border-color: var(--fa-halo-doubt, #ea580c); background: rgba(234, 88, 12, 0.12); box-shadow: 0 0 12px rgba(234, 88, 12, 0.45); }
 .fa-starter-slot__option.fa-starter-row--locked { opacity: 0.55; }
 .fa-starter-slot__option[aria-selected="true"] { outline: 2px solid var(--fa-color-accent, #9db8ff); }
 
@@ -5769,6 +6194,238 @@ button.fa-starter-row:disabled {
   display: inline-flex;
   gap: var(--fa-space-xs);
   margin-left: auto;
+}
+
+/* ══ Formazione su telefono: rifinitura grafica (proposte di design del 21/11) ══════
+   Solo misure, spazi, allineamenti, livelli e colori del testo: nessun cambio di
+   comportamento. Ogni blocco porta il numero della proposta (proposals.json), così si
+   può tenere o togliere da solo. Sta prima delle regole iPhone in fondo al file, che
+   restano l'ultima parola su env(safe-area-inset-*) e campi da 16px. */
+
+/* [Proposta 1] Barra azioni su telefono: griglia a due colonne, «Salva formazione» a
+   tutta riga, bottoni da 44px (erano 36px) e testo da 14px (era 12.8px). La barra si
+   abbassa (3 righe invece di 4-5) e i bottoni hanno larghezze uguali. */
+@media (max-width: 56rem) {
+  .fa-formation-layout__sidebar > .fa-formation-layout__actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--fa-space-sm);
+  }
+
+  .fa-formation-layout__sidebar > .fa-formation-layout__actions > .fa-btn {
+    min-height: 2.75rem;
+    padding: 0.25rem var(--fa-space-sm);
+    font-size: var(--fa-text-sm);
+    line-height: 1.15;
+    white-space: normal;
+    text-wrap: balance;
+  }
+
+  .fa-formation-layout__sidebar > .fa-formation-layout__actions [data-testid="formation-save"] {
+    grid-column: 1 / -1;
+  }
+
+  /* Bottoni secondari in numero dispari: l'ultimo prende tutta la riga, niente buchi. */
+  .fa-formation-layout__sidebar
+    > .fa-formation-layout__actions
+    > .fa-btn:nth-last-child(2 of .fa-btn):nth-child(odd of .fa-btn) {
+    grid-column: 1 / -1;
+  }
+
+  /* I bottoni «ghost» (Annulla modifiche, Ripristina) con un bordo leggero: celle uguali. */
+  .fa-formation-layout__sidebar > .fa-formation-layout__actions > .fa-btn--ghost {
+    border-color: var(--fa-color-border);
+  }
+}
+
+/* [Proposta 2] Le finestre (Applica la formazione migliore, Svuota formazione) nascono
+   dentro la barra azioni (z-index 20) e dentro il corpo della pagina (z-index 1, sotto
+   l'header a 200): header e «Prossimo blocco» restavano accesi sopra il velo scuro.
+   Con una finestra aperta barra e corpo salgono al livello delle finestre. */
+.fa-formation-layout__sidebar > .fa-formation-layout__actions:has(> .fa-modal) {
+  z-index: var(--fa-z-modal);
+}
+
+.fa-app-shell__body:has(.fa-formation-page .fa-modal) {
+  z-index: var(--fa-z-modal);
+}
+
+/* [Proposta 3] Legenda: su telefono va a capo invece di scorrere tagliata («Espuls…»);
+   bordo col colore dei bordi del tema (in chiaro quello bianco non si vedeva). */
+.fa-formation-legend {
+  border-color: var(--fa-color-border);
+}
+
+@media (max-width: 56rem) {
+  .fa-formation-legend {
+    flex-wrap: wrap;
+    overflow-x: visible;
+    white-space: normal;
+    gap: 6px 14px;
+  }
+}
+
+/* [Proposta 4] Ritmo verticale: su telefono 16px tra i blocchi (erano 24, 32 o 40px)
+   e i due testi della panchina staccati dalle card (prima la card era incollata). */
+@media (max-width: 56rem) {
+  .fa-formation-layout,
+  .fa-formation-layout__main,
+  .fa-formation-layout__pitch-row,
+  .fa-formation-layout__benches {
+    gap: var(--fa-space-md);
+  }
+
+  .fa-formation-legend {
+    margin: 0;
+  }
+}
+
+.fa-formation-layout__bench {
+  display: grid;
+  gap: var(--fa-space-sm);
+}
+
+.fa-formation-layout__bench > p {
+  margin: 0;
+}
+
+.fa-formation-layout__bench > .fa-formation-layout__benches {
+  margin-top: var(--fa-space-sm);
+}
+
+/* [Proposta 5] Card Titolari, Panchina e Tribuna su telefono: margine interno 16px
+   (erano 24px, le righe guadagnano 16px) e titoli da 18px (erano 22px), con a capo
+   bilanciato: «Panchina — 10 posti · massimo 5 subentri» non lascia una parola sola. */
+.fa-formation-layout__section-title {
+  text-wrap: balance;
+}
+
+@media (max-width: 34rem) {
+  .fa-formation-layout__editor,
+  .fa-formation-layout__benches > div {
+    padding: var(--fa-space-md);
+  }
+
+  .fa-formation-layout__section-title {
+    font-size: 1.15rem;
+  }
+}
+
+/* [Proposta 6] «Da correggere prima di salvare» e avvisi di rosa: riquadro colorato e
+   compatto, elenco rientrato di 20px invece di 40px; «Sistema la panchina» da 44px. */
+.fa-formation-layout__issues,
+.fa-formation-layout__notice {
+  padding: var(--fa-space-sm) var(--fa-space-md);
+  border: 1px solid color-mix(in srgb, var(--fa-color-danger) 40%, transparent);
+  border-left-width: 4px;
+  border-left-color: var(--fa-color-danger);
+  border-radius: var(--fa-radius-md);
+  background: color-mix(in srgb, var(--fa-color-danger) 7%, var(--fa-color-background-elevated));
+}
+
+.fa-formation-layout__notice {
+  border-color: color-mix(in srgb, var(--fa-color-warning) 40%, transparent);
+  border-left-color: var(--fa-color-warning);
+  background: color-mix(in srgb, var(--fa-color-warning) 8%, var(--fa-color-background-elevated));
+}
+
+.fa-formation-layout__issues ul,
+.fa-formation-layout__notice ul {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding-left: 1.25rem;
+  font-size: 0.9375rem;
+}
+
+.fa-formation-layout__issues .fa-btn {
+  margin-top: var(--fa-space-sm);
+}
+
+@media (max-width: 56rem) {
+  .fa-formation-layout__issues .fa-btn {
+    min-height: 2.75rem;
+    padding-inline: var(--fa-space-md);
+    font-size: var(--fa-text-sm);
+  }
+}
+
+/* [Proposta 7] Finestre e campo: le due scelte della formazione migliore una sotto
+   l'altra (in due colonne «4-3-3» andava a capo a metà, anche su desktop); «×» delle
+   finestre e portiere in campo con area di tocco da 44px (erano 23×32 e 93×40). */
+.fa-formation-page .fa-nop-radio {
+  flex-basis: 100%;
+}
+
+.fa-formation-page .fa-modal__close {
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  margin: -6px -8px -6px 0;
+  padding: 0;
+  font-size: 1.375rem;
+  line-height: 1;
+}
+
+.fa-formation-page .fa-pitch-player--gk {
+  min-height: 2.75rem;
+  justify-content: center;
+}
+
+/* Anche «Leghe» nel percorso in alto (era 32×18): area di tocco 44×44, impaginazione uguale. */
+.fa-formation-page .fa-breadcrumb__link {
+  display: inline-block;
+  padding: 13px 6px;
+  margin: -13px -6px;
+}
+
+/* [Proposta 8] Countdown nelle righe: stessa misura per titolari (erano 16px) e
+   panchina (erano 12px), 13px; il nome torna l'elemento principale della riga. */
+.fa-formation-page .fa-starter-row__count {
+  font-size: 0.8125rem;
+}
+
+/* Sempre proposta 8: in panchina e tribuna il numero d'ordine al centro della riga
+   (stava 3px più in alto). Altezza fissa, così con la tendina aperta non si sposta. */
+.fa-bench-order__number {
+  display: flex;
+  align-items: center;
+  min-height: 2.875rem;
+  padding-top: 0;
+  line-height: 1;
+}
+
+/* [Proposta 9] I due testi d'aiuto sopra Panchina e Tribuna con la stessa misura e lo
+   stesso grigio: il primo era da 16px pieno (5 righe a 360) e pesava più delle card. */
+.fa-formation-layout__bench > p {
+  font-size: var(--fa-text-sm);
+  line-height: 1.45;
+  color: var(--fa-color-foreground-muted);
+}
+
+/* [Proposta 10] Contrasto: il rosso di «Svuota formazione» era 3.8:1 nel tema scuro e
+   4.5:1 appena sotto soglia nel chiaro; in tribuna (righe al 65% di opacità) le lettere
+   di ruolo scendevano a 2.8-4.1:1 e i numeri a 2.9:1 nel chiaro. Rosso più chiaro nello
+   scuro, più scuro nel chiaro; la tribuna resta riconoscibile col bordo tratteggiato
+   invece che sbiadita, così testi e ruoli tornano pieni. */
+.fa-btn.fa-formation-clear {
+  color: var(--fa-danger-400);
+}
+
+[data-color-scheme="light"] .fa-btn.fa-formation-clear {
+  color: var(--fa-danger-600);
+}
+
+.fa-bench-order__row--overflow {
+  opacity: 1;
+}
+
+.fa-bench-order__row--overflow .fa-starter-row {
+  border-style: dashed;
+}
+
+.fa-bench-order__row--overflow
+  .fa-starter-row:not(.fa-starter-row--starter, .fa-starter-row--bench, .fa-starter-row--expelled, .fa-starter-row--doubt) {
+  border-color: var(--fa-color-border-strong);
 }
 
 /* Distintivi dei campionati (SVG generati, non loghi ufficiali). */
@@ -6106,4 +6763,4599 @@ button.fa-starter-row:disabled {
 .fa-versus__head-name .fa-moves-badge {
   align-self: flex-start;
   margin-top: 4px;
+.fa-admin-testmode__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+/* Informativa privacy (/privacy): pagina pubblica fuori dalla shell, testo leggibile e centrato. */
+.fa-privacy {
+  box-sizing: border-box;
+  min-height: 100vh;
+  padding-block: var(--fa-space-lg) var(--fa-space-xl);
+  padding-inline: var(--fa-space-md);
+  background: var(--fa-color-background);
+  color: var(--fa-color-foreground);
+}
+
+.fa-privacy__article {
+  max-width: 46rem;
+  margin-inline: auto;
+  line-height: var(--fa-leading-normal);
+  overflow-wrap: anywhere;
+}
+
+.fa-privacy__article h1 {
+  margin: 0 0 var(--fa-space-xs);
+  font-family: var(--fa-font-display);
+  font-size: var(--fa-text-xl);
+  line-height: var(--fa-leading-tight);
+}
+
+.fa-privacy__article h2 {
+  margin: var(--fa-space-lg) 0 var(--fa-space-sm);
+  font-size: var(--fa-text-lg);
+  line-height: var(--fa-leading-snug);
+}
+
+.fa-privacy__article p,
+.fa-privacy__article ul {
+  margin: 0 0 var(--fa-space-sm);
+}
+
+.fa-privacy__article ul {
+  padding-inline-start: var(--fa-space-lg);
+}
+
+.fa-privacy__article a {
+  color: var(--fa-color-accent);
+}
+
+.fa-privacy__back {
+  margin-bottom: var(--fa-space-md);
+}
+
+.fa-privacy__version {
+  color: var(--fa-color-foreground-muted);
+  font-size: var(--fa-text-sm);
+}
+
+/* ── Accesso: alternativa con email sotto «Continua con Google» ──────────── */
+.fa-login-cards__email-toggle {
+  width: 100%;
+  min-height: 3rem;
+  justify-content: center;
+}
+
+.fa-login-email {
+  width: 100%;
+  box-sizing: border-box;
+  display: grid;
+  gap: var(--fa-space-md);
+  padding: var(--fa-space-md);
+  border: 1px solid var(--fa-color-border);
+  border-radius: 1.5rem;
+  background-color: color-mix(in srgb, var(--fa-color-foreground) 5%, transparent);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+}
+
+[data-color-scheme="light"] .fa-login-email {
+  background-color: var(--fa-color-background-elevated);
+}
+
+.fa-login-email__head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--fa-space-sm);
+}
+
+.fa-login-email__head .fa-tablist {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.fa-login-email__close {
+  flex: 0 0 auto;
+}
+
+/* Il modulo sta già dentro la scheda: niente seconda cornice né intestazione. */
+.fa-login-email .fa-auth-layout {
+  max-width: none;
+}
+
+.fa-login-email .fa-card {
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+.fa-login-email .fa-card__body,
+.fa-login-email .fa-card__footer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--fa-space-md);
+  padding: 0;
+  border: 0;
+}
+
+.fa-login-email .fa-card__footer {
+  margin-top: var(--fa-space-md);
+}
+
+.fa-login-email .fa-card__footer .fa-btn {
+  width: 100%;
+  min-height: 3rem;
+  justify-content: center;
+}
+
+.fa-login-email__done {
+  display: grid;
+  gap: var(--fa-space-md);
+}
+
+/* Stesso link all'informativa della pagina (fuori dal pannello). */
+.fa-login-email .fa-auth-layout__register a {
+  color: inherit;
+  font-weight: 700;
+  text-decoration: underline;
+}
+
+/* ══ Rosa e Mercato su telefono: rifinitura grafica (proposte di design del 21/11) ═══
+   Solo misure, spazi, allineamenti, livelli e colori di sfondo: nessun cambio di
+   comportamento né di testi. Ogni blocco porta il numero della proposta (proposals.json),
+   così si può tenere o togliere da solo. Il perimetro è la pagina del mercato: la barra
+   del mercato e, subito dopo, le schede Rosa · Asta · Scambi («.fa-market-gate ~ .fa-tabs»).
+   Sta prima delle regole iPhone in fondo al file, che restano l'ultima parola su
+   env(safe-area-inset-*) e campi da 16px. */
+
+/* [Rosa/Mercato 1] Nomi interi nelle tabelle della Rosa: vanno a capo invece dei puntini
+   («Gianluca Bell…» a 390 px, «Gianluca …» a 360 px, «Alessandro Bian…» nel listone a 1280 px).
+   Di solito due righe, tre solo per un cognome lunghissimo a 360 px, sempre dentro l'altezza
+   della riga; su telefono a 13px (erano 12px). Anche il club va a capo invece di tagliarsi
+   («Aquile Bergam…»), in una colonna del 25% (era 28%). Card dei ruoli su telefono con margine
+   interno di 12px (erano 24px): la tabella guadagna 24px. */
+@container fa-roster-table (max-width: 38rem) {
+  .fa-roster-table td.fa-roster-col--name,
+  .fa-roster-table--rosa td.fa-roster-col--club {
+    white-space: normal;
+  }
+
+  .fa-roster-table--rosa .fa-roster-col--club {
+    width: 25%;
+  }
+
+  .fa-roster-table--rosa td.fa-roster-col--club {
+    overflow-wrap: break-word;
+    line-height: 1.25;
+  }
+
+  .fa-roster-table .fa-roster-col--name .fa-auction-player__name {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    max-height: 3.75em;
+    overflow: hidden;
+    white-space: normal;
+    overflow-wrap: break-word;
+    hyphens: auto;
+    line-height: 1.25;
+  }
+}
+
+@media (max-width: 767px) {
+  @container fa-roster-table (max-width: 38rem) {
+    .fa-roster-table .fa-roster-col--name .fa-auction-player__name {
+      font-size: 0.8125rem;
+    }
+  }
+}
+
+@media (max-width: 34rem) {
+  .fa-roster-role-tables > * {
+    padding: 0.75rem;
+  }
+}
+
+/* [Rosa/Mercato 2] Tabelle di Rosa e listone: ✕ (rimuovi), + (assegna) e prezzo con area di
+   tocco da 44px (erano 27×27 e 37×26). Il cerchio colorato resta piccolo (32px, era 27px)
+   dentro un pulsante trasparente da 44×44; il prezzo ha angoli da 12px, non a pillola. Nel
+   tema scuro il «+» diventa scuro sul cerchio azzurro (era bianco, 2.5:1). Vale su telefono e
+   sugli schermi touch: col mouse, su desktop, le righe restano come prima. */
+@media (max-width: 767px), (pointer: coarse) {
+  @container fa-roster-table (max-width: 38rem) {
+    .fa-roster-table .fa-roster-col--action {
+      width: 2.75rem;
+      padding-inline: 0;
+    }
+
+    .fa-roster-table .fa-roster-col--credits,
+    .fa-roster-table .fa-roster-col--price {
+      width: 3rem;
+      padding-inline: 0.125rem;
+    }
+
+    .fa-roster-table .fa-roster-action,
+    .fa-roster-table .fa-roster-action:hover:not(:disabled) {
+      width: 2.75rem;
+      height: 2.75rem;
+      min-height: 2.75rem;
+      border-color: transparent;
+      background: transparent;
+      box-shadow: none;
+    }
+
+    .fa-roster-table .fa-roster-action__icon {
+      width: 2rem;
+      height: 2rem;
+      align-items: center;
+      justify-content: center;
+      border-radius: 999px;
+    }
+
+    .fa-roster-table .fa-roster-action--release .fa-roster-action__icon {
+      background-color: var(--fa-color-danger);
+    }
+
+    .fa-roster-table .fa-roster-action--assign .fa-roster-action__icon {
+      background-color: var(--fa-color-accent);
+      color: var(--fa-color-accent-contrast);
+    }
+
+    .fa-roster-table .fa-roster-price-edit .fa-input,
+    .fa-roster-table .fa-roster-price-input {
+      min-height: 2.75rem;
+      border-radius: var(--fa-radius-md);
+    }
+  }
+}
+
+/* [Rosa/Mercato 3] Schede e percorso: Rosa · Asta · Scambi e Buste chiuse · Live da 44px
+   (erano 40px) e, su telefono, a tutta larghezza con voci uguali (prima una pillola a
+   sinistra e il resto vuoto). «Leghe» nel percorso con area di tocco 44×44 (era 32×18). */
+.fa-market-gate ~ .fa-tabs .fa-tab {
+  min-height: 2.75rem;
+}
+
+@media (max-width: 34rem) {
+  .fa-market-gate ~ .fa-tabs > .fa-tablist,
+  .fa-market-gate ~ .fa-tabs .fa-page-container__body > .fa-tabs > .fa-tablist {
+    display: flex;
+    width: 100%;
+  }
+
+  .fa-market-gate ~ .fa-tabs > .fa-tablist > .fa-tab,
+  .fa-market-gate ~ .fa-tabs .fa-page-container__body > .fa-tabs > .fa-tablist > .fa-tab {
+    flex: 1 1 0;
+    padding-inline: var(--fa-space-sm);
+    font-size: var(--fa-text-sm);
+  }
+}
+
+.fa-market-gate ~ .fa-tabs .fa-breadcrumb__link {
+  display: inline-block;
+  padding: 13px 6px;
+  margin: -13px -6px;
+}
+
+/* [Rosa/Mercato 4] Barra del mercato: quando è fermo (turno in corso, lega non al completo)
+   diventa un riquadro giallo tenue con la riga gialla a sinistra, come gli avvisi della
+   Formazione; il motivo passa dal giallo scuro in grassetto al colore del testo.
+   «i» e interruttore con area di tocco 44×44 (erano 20×20 e 44×24), stesso disegno. */
+.fa-market-gate:has(.fa-market-gate__notice) {
+  border-color: color-mix(in srgb, var(--fa-color-warning) 45%, var(--fa-color-border));
+  border-left: 4px solid var(--fa-color-warning);
+  background-color: color-mix(in srgb, var(--fa-color-warning) 9%, var(--fa-color-background-elevated));
+}
+
+.fa-market-gate__notice {
+  color: var(--fa-color-foreground);
+  font-weight: 500;
+  line-height: 1.4;
+}
+
+.fa-market-gate .fa-info-badge {
+  position: relative;
+  width: 1.5rem;
+  height: 1.5rem;
+  font-size: 0.8125rem;
+}
+
+.fa-market-gate .fa-info-badge::after,
+.fa-market-gate .fa-switch__control::after {
+  content: "";
+  position: absolute;
+  inset: -11px;
+}
+
+.fa-market-gate .fa-switch__control::after {
+  inset: -11px -1px;
+}
+
+@media (max-width: 767px) {
+  .fa-market-gate {
+    padding: 0.5rem 0.75rem;
+  }
+}
+
+/* [Rosa/Mercato 5] Proposta di scambio: Accetta, Rifiuta, Controproponi e Annulla da 44px
+   (erano 32px) e testo da 14px (era 12px). Su telefono «Accetta» a tutta riga e gli altri
+   due affiancati, a larghezza uguale; card con margine interno di 16px (erano 24px).
+   Finestra «Accettare lo scambio?»: il velo copre anche header e «Prossimo blocco» e la
+   «×» ha un'area di tocco da 44px (era 23×32). */
+.fa-trade-card .fa-btn {
+  min-height: 2.75rem;
+  padding-inline: var(--fa-space-md);
+  font-size: var(--fa-text-sm);
+}
+
+@media (max-width: 34rem) {
+  .fa-trade-card {
+    padding: var(--fa-space-md);
+  }
+
+  .fa-trade-card .fa-ds-showcase__row {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .fa-trade-card .fa-ds-showcase__row > .fa-btn--primary {
+    grid-column: 1 / -1;
+  }
+}
+
+.fa-app-shell__body:has(.fa-market-page .fa-modal) {
+  z-index: var(--fa-z-modal);
+}
+
+.fa-market-page .fa-modal__close {
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  margin: -6px -8px -6px 0;
+  padding: 0;
+  font-size: 1.375rem;
+  line-height: 1;
+}
+
+/* [Rosa/Mercato 6] Modulo «Nuova proposta di scambio»: niente più riquadri grigi del browser
+   attorno a «Giocatori offerti», «Giocatori richiesti» e «Crediti»; i titoli diventano
+   etichette come «Squadra destinataria» e i blocchi stanno a 16px l'uno dall'altro. Righe
+   dei calciatori, Offri/Chiedi e «Imposta una scadenza» alte 44px (erano 40, 24 e 19px),
+   con caselle da 20px (erano 13-16px). */
+[data-testid="market-trade-create-form"] {
+  display: grid;
+  gap: var(--fa-space-md);
+}
+
+[data-testid="market-trade-create-form"] > .fa-trade-columns {
+  margin-bottom: 0;
+}
+
+[data-testid="market-trade-create-form"] > p,
+[data-testid="market-trade-requested-athletes"] > p {
+  margin: 0;
+  color: var(--fa-color-foreground-muted);
+  font-size: var(--fa-text-sm);
+}
+
+[data-testid="market-trade-create-form"] > .fa-btn {
+  justify-self: start;
+}
+
+[data-testid="market-trade-create-form"] fieldset {
+  display: grid;
+  gap: var(--fa-space-sm);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+[data-testid="market-trade-create-form"] legend {
+  float: left;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  font-size: var(--fa-text-sm);
+  font-weight: 600;
+  color: var(--fa-color-foreground);
+}
+
+[data-testid="market-trade-create-form"] [role="radiogroup"] > label,
+[data-testid="market-trade-create-form"] > label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--fa-space-sm);
+  min-height: 2.75rem;
+  padding-right: var(--fa-space-sm);
+  cursor: pointer;
+}
+
+[data-testid="market-trade-create-form"] > label {
+  justify-self: start;
+}
+
+[data-testid="market-trade-create-form"] input[type="radio"],
+[data-testid="market-trade-create-form"] input[type="checkbox"] {
+  flex-shrink: 0;
+  width: 1.25rem;
+  height: 1.25rem;
+  margin: 0;
+  accent-color: var(--fa-color-accent);
+}
+
+[data-testid="market-trade-create-form"] .fa-trade-athlete-list label {
+  min-height: 2.75rem;
+  padding-block: var(--fa-space-xs);
+  cursor: pointer;
+}
+
+/* [Rosa/Mercato 7] Scambi: i quattro numeri in alto più compatti su telefono (card da 68px,
+   erano 88px; numeri da 24px, erano 32px) e staccati di 16px dal modulo (prima attaccati). Filtri
+   Ricevute · Inviate · In corso · Tutte su una riga, a larghezza uguale e da 44px: prima
+   «Tutte» andava a capo da solo. */
+.fa-trade-stats {
+  margin-bottom: var(--fa-space-md);
+}
+
+.fa-trade-tabs {
+  margin-bottom: 0;
+}
+
+@media (max-width: 34rem) {
+  .fa-trade-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--fa-space-sm);
+  }
+
+  .fa-trade-stat {
+    padding: 0.625rem 0.875rem;
+    border-radius: var(--fa-radius-lg);
+  }
+
+  .fa-trade-stat strong {
+    font-size: 1.5rem;
+  }
+
+  .fa-trade-stats > .fa-trade-stat:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
+
+  .fa-trade-tabs {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .fa-trade-tabs__tab {
+    min-height: 2.75rem;
+    padding: 0 var(--fa-space-xs);
+    font-size: var(--fa-text-sm);
+    white-space: nowrap;
+  }
+}
+
+/* [Rosa/Mercato 8] Rosa su telefono: crediti residui in una striscia a tutta larghezza
+   (etichetta a sinistra, numero a destra) invece di una card alta 105px accanto al titolo;
+   riepilogo «28/35 giocatori» a tutta larghezza. Spazi uniformi da 16px: tra le card dei
+   ruoli erano 8px, sopra «Rosa vuota», «Svincolati non aperti» e «Nessuna asta a rilanci»
+   erano 40-64px. */
+@media (max-width: 34rem) {
+  .fa-roster-page > .fa-page-container__header {
+    gap: var(--fa-space-sm);
+  }
+
+  .fa-roster-page > .fa-page-container__header > .fa-page-container__actions,
+  .fa-roster-credits-bar,
+  .fa-roster-credits-bar .fa-field {
+    flex: 1 1 100%;
+    max-width: none;
+  }
+
+  .fa-roster-credits-bar__balance,
+  [data-testid="roster-summary"] {
+    display: flex;
+    flex: 1 1 100%;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    min-width: 0;
+    margin: 0;
+    padding: 0.625rem var(--fa-space-md);
+  }
+
+  .fa-roster-credits-bar__balance strong {
+    font-size: 1.625rem;
+  }
+
+  [data-testid="roster-summary"] {
+    margin-bottom: var(--fa-space-md);
+  }
+
+  .fa-roster-role-tables {
+    gap: var(--fa-space-md);
+    margin-top: var(--fa-space-md);
+  }
+
+  .fa-market-gate ~ .fa-tabs .fa-state-panel {
+    margin-top: 0;
+  }
+}
+
+/* [Rosa/Mercato 9] Asta e Svincolati: nel pannello dell'offerta 16px tra i campi («Offerta
+   (crediti)» era attaccata alla paginazione dei calciatori, i campi degli svincolati a 8px);
+   filtri per ruolo e pagine da 44px (erano 42px). Tabelle delle offerte con margine a
+   sinistra («Nome» toccava il bordo arrotondato) e «Ritira» da 44px (era 39×26); su
+   telefono la tabella degli svincolati sta tutta nello schermo (prima «Ritira» restava
+   fuori, a destra). */
+.fa-auction-page .fa-card__body {
+  display: grid;
+  gap: var(--fa-space-md);
+}
+
+.fa-auction-page .fa-card__body > * {
+  margin-block: 0;
+}
+
+.fa-auction-page .fa-athlete-chooser__pill,
+.fa-auction-page .fa-athlete-chooser__pager button {
+  min-height: 2.75rem;
+}
+
+.fa-auction-page .fa-table th:first-child,
+.fa-auction-page .fa-table td:first-child {
+  padding-left: var(--fa-space-md);
+}
+
+.fa-auction-page .fa-table .fa-btn {
+  min-height: 2.75rem;
+  padding-inline: var(--fa-space-md);
+  font-size: var(--fa-text-sm);
+}
+
+@media (max-width: 767px) {
+  .fa-auction-bids-table .fa-roster-col--action {
+    width: 5rem;
+  }
+
+  .fa-auction-bids-table td.fa-roster-col--name,
+  .fa-auction-bids-table .fa-athlete-name {
+    white-space: normal;
+  }
+
+  .fa-auction-page .fa-table .fa-btn {
+    padding-inline: 0.75rem;
+    font-size: 0.8125rem;
+  }
+
+  [data-testid="waiver-my-bids-table"] {
+    font-size: 0.8125rem;
+  }
+
+  [data-testid="waiver-my-bids-table"] th,
+  [data-testid="waiver-my-bids-table"] td {
+    padding: var(--fa-space-sm) 0.2rem;
+  }
+
+  [data-testid="waiver-my-bids-table"] th {
+    letter-spacing: 0.04em;
+  }
+
+  [data-testid="waiver-my-bids-table"] th:first-child,
+  [data-testid="waiver-my-bids-table"] td:first-child {
+    padding-left: 0.625rem;
+  }
+
+  [data-testid="waiver-my-bids-table"] th:last-child,
+  [data-testid="waiver-my-bids-table"] td:last-child {
+    padding-right: var(--fa-space-sm);
+  }
+
+  [data-testid="waiver-my-bids-table"] .fa-btn {
+    padding-inline: 0.5rem;
+  }
+
+  [data-testid="waiver-my-bids-table"] .fa-badge {
+    padding-inline: 0.35rem;
+    letter-spacing: 0.02em;
+  }
+}
+
+/* [Rosa/Mercato 10] Listone su telefono: ogni calciatore su due righe. Sopra foto, nome
+   intero, prezzo e +/✕; sotto club e stato. Prima sei colonne in 356px: il nome restava
+   «Ales…» a 390 px e «A…» a 360 px, lo stato «BRUNO R…». Il ruolo resta nel bollino della
+   foto; l'intestazione della tabella resta per lo screen reader. «Solo disponibili» alta
+   44px (era 22px) e ruoli Tutti · Portieri · … in una riga sola, anche a 1280 px dove
+   «Attaccanti» andava a capo da solo. */
+@container fa-roster-table (max-width: 30rem) {
+  .fa-roster-table--listone,
+  .fa-roster-table--listone > tbody {
+    display: block;
+    width: 100%;
+  }
+
+  .fa-roster-table--listone > thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+  }
+
+  .fa-roster-table--listone > tbody > tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto 3rem 2.75rem;
+    grid-template-rows: minmax(1.25rem, auto) auto;
+    align-items: center;
+    column-gap: var(--fa-space-xs);
+    padding: 0.375rem var(--fa-space-xs) 0.375rem var(--fa-space-sm);
+    border-bottom: 1px solid var(--fa-color-border);
+  }
+
+  .fa-roster-table--listone > tbody > tr:last-child {
+    border-bottom: 0;
+  }
+
+  .fa-roster-table--listone > tbody > tr > td {
+    display: block;
+    width: auto;
+    min-width: 0;
+    padding: 0;
+    border-bottom: 0;
+  }
+
+  /* Foto e nome in alto a sinistra, sulle due righe; club e stato nella seconda riga. */
+  .fa-roster-table--listone td.fa-roster-col--name {
+    grid-column: 1 / 3;
+    grid-row: 1 / 3;
+    align-self: stretch;
+    overflow: visible;
+  }
+
+  .fa-roster-table--listone td.fa-roster-col--name .fa-auction-player {
+    align-items: flex-start;
+  }
+
+  .fa-roster-table--listone .fa-roster-col--name .fa-auction-player__name {
+    -webkit-line-clamp: 1;
+    max-height: 1.25em;
+    margin: 1px 0 0 0.25rem;
+  }
+
+  .fa-roster-table--listone td.fa-roster-col--role {
+    display: none;
+  }
+
+  .fa-roster-table--listone td.fa-roster-col--club {
+    grid-column: 1;
+    grid-row: 2;
+    align-self: end;
+    padding-left: 2.85rem;
+    color: var(--fa-color-foreground-muted);
+  }
+
+  .fa-roster-table--listone td.fa-roster-col--status {
+    grid-column: 2;
+    grid-row: 2;
+    align-self: end;
+  }
+
+  .fa-roster-table--listone td.fa-roster-col--price {
+    grid-column: 3;
+    grid-row: 1 / 3;
+    text-align: center;
+  }
+
+  .fa-roster-table--listone td.fa-roster-col--action {
+    grid-column: 4;
+    grid-row: 1 / 3;
+  }
+
+  .fa-roster-table--listone .fa-pitch-player__card {
+    width: 2.25rem;
+    height: 2.25rem;
+  }
+
+  .fa-roster-table--listone .fa-roster-col--status .fa-badge {
+    font-size: 0.6875rem;
+  }
+}
+
+.fa-roster-listone__free {
+  min-height: 2.75rem;
+  margin-top: 0;
+  cursor: pointer;
+}
+
+.fa-roster-listone__free input {
+  width: 1.25rem;
+  height: 1.25rem;
+}
+
+[data-testid="roster-admin-manual"] .fa-tablist {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+[data-testid="roster-admin-manual"] .fa-tab {
+  flex: 0 0 auto;
+  min-width: 2.75rem;
+  padding-inline: var(--fa-space-md);
+  white-space: nowrap;
+}
+
+@media (max-width: 34rem) {
+  [data-testid="roster-admin-manual"] .fa-tab {
+    padding-inline: 0.375rem;
+  }
+}
+
+/* Quota ruolo */
+/* Ruolo al completo nel listone «Inserimento manuale» (tester, Rosario 21/11): avviso in cima
+   alla lista e conto sulle schede dei ruoli. Testo nel colore principale, contrasto pieno in
+   entrambi i temi; l'ambra solo su bordo e fondo tenue. Le schede scorrono già (nowrap). */
+.fa-roster-quota-notice {
+  margin: 0 0 var(--fa-space-sm);
+  padding: var(--fa-space-sm) var(--fa-space-md);
+  border-left: 3px solid var(--fa-color-warning);
+  border-radius: var(--fa-radius-md);
+  background: color-mix(in srgb, var(--fa-color-warning) 12%, transparent);
+  color: var(--fa-color-foreground);
+  font-size: var(--fa-text-sm);
+  font-weight: 600;
+  line-height: var(--fa-leading-snug);
+}
+
+.fa-roster-quota-tab__count {
+  font-variant-numeric: tabular-nums;
+}
+
+.fa-roster-quota-tab__count--full {
+  font-weight: 700;
+}
+
+/* Rosa › Storico su telefono (QA 22→23/11): la colonna della pagina si allargava quanto la
+   tabella «Intervalli di possesso» (611px con lo schermo a 374px) e «Al» e «Fonte» restavano
+   fuori dallo schermo, senza poterci arrivare. Come nel Listone e nei Turni, la colonna è
+   larga quanto lo schermo e la tabella scorre nel suo riquadro. */
+.fa-roster-page > .fa-page-container__body {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* ══ Parti comuni su telefono: rifinitura grafica (proposte di design del 21/11) ══════
+   Header, «Prossimo blocco», titoli delle pagine, finestre, avvisi, banda d'assistenza,
+   schede e bottoni piccoli: solo misure, spazi, livelli e posizioni, nessun cambio di
+   comportamento. Ogni blocco porta il numero della proposta (design_comune/proposals.json),
+   così si può tenere o togliere da solo. Sta prima delle regole iPhone in fondo al file,
+   che restano l'ultima parola su env(safe-area-inset-*) e campi da 16px. */
+
+/* [Comune 1] Header su una riga sola anche a 360px: il selettore della lega si stringe
+   (il nome finisce con «…») invece di spingere il «+» sotto, sulla seconda riga. Un
+   eventuale errore di caricamento delle leghe va ancora a capo da solo. */
+@media (max-width: 767px) {
+  .fa-app-header .fa-league-selector {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+}
+
+/* [Comune 2] Header: menu, logo, «+», campanella ed «Esci» con un'area di tocco da 44px
+   (erano 32, 28×17, 32, 26 e 30×24); il selettore della lega e le voci del menu «+»
+   (Crea lega, Unisciti con codice) alti 44px (erano 32). Spazi
+   tra le icone ridotti, così la riga resta una sola anche a 360px. Il numero delle
+   notifiche non copre più la campanella. */
+@media (max-width: 767px) {
+  .fa-app-header {
+    column-gap: 0.125rem;
+  }
+
+  .fa-app-header__menu-button,
+  .fa-app-header__add-league {
+    width: 2.75rem;
+    height: 2.75rem;
+  }
+
+  .fa-app-header__menu-button {
+    margin-left: -0.375rem;
+  }
+
+  .fa-app-header__brand a {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 2.75rem;
+    min-height: 2.75rem;
+  }
+
+  .fa-app-header .fa-select {
+    min-height: 2.75rem;
+  }
+
+  .fa-app-header__league-menu .fa-app-header__league-action {
+    display: flex;
+    align-items: center;
+    min-height: 2.75rem;
+  }
+
+  .fa-app-header__actions {
+    gap: 0;
+  }
+
+  .fa-app-header__actions .fa-notification-center__trigger {
+    min-width: 2.75rem;
+    min-height: 2.75rem;
+  }
+
+  .fa-app-header__actions .fa-notification-center__badge {
+    top: 0.125rem;
+    right: 0.125rem;
+  }
+
+  .fa-app-header__actions .fa-logout-button {
+    min-width: 2.75rem;
+    min-height: 2.75rem;
+    margin-right: -0.375rem;
+    padding: 0 0.25rem;
+    font-size: var(--fa-text-sm);
+  }
+}
+
+/* [Comune 3] «Prossimo blocco» su telefono: la pillola sta dentro l'header, in una
+   striscia sotto la riga delle icone, invece di galleggiare sopra la pagina (scorrendo
+   copriva bottoni e testi). Quando nella Formazione si aggancia la barra delle mosse, la
+   striscia resta al suo posto (vuota), così la pagina non salta. */
+@media (max-width: 767px) {
+  .fa-app-chrome,
+  .fa-surface-pitch > .fa-app-chrome {
+    margin-bottom: var(--fa-space-sm);
+  }
+
+  .fa-app-chrome:has(> .fa-lock-countdown-bar) {
+    border-bottom: 1px solid var(--fa-color-border);
+    background-color: color-mix(in srgb, var(--fa-color-background) 78%, transparent);
+    -webkit-backdrop-filter: blur(16px);
+    backdrop-filter: blur(16px);
+  }
+
+  .fa-app-chrome > .fa-app-header {
+    padding-bottom: 0.2rem;
+  }
+
+  .fa-app-chrome:has(> .fa-lock-countdown-bar) > .fa-app-header {
+    border-bottom-color: transparent;
+    background-color: transparent;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+
+  .fa-app-chrome > .fa-lock-countdown-bar {
+    position: relative;
+    left: auto;
+    bottom: auto;
+    margin: 0 auto;
+    z-index: 0;
+    padding: 0 0 0.375rem;
+    transform: none;
+  }
+
+  .fa-app-chrome > .fa-lock-countdown-bar > * {
+    box-shadow: none;
+  }
+
+  .fa-app-chrome > .fa-lock-countdown-bar:has(> .fa-lock-countdown--idle) {
+    display: none;
+  }
+
+  /* Il posto della striscia resta solo se c'è il conto alla rovescia. Senza conto la striscia non c'era
+     nemmeno prima dell'aggancio (regola sopra): rimetterla qui (a parità di peso questa regola vinceva)
+     aggiungeva una fascia vuota di ~30 px e faceva scattare la pagina (QA 30/11). */
+  .fa-moves-docked .fa-app-chrome > .fa-lock-countdown-bar:not(:has(> .fa-lock-countdown--idle)) {
+    display: flex;
+    visibility: hidden;
+  }
+
+  /* Senza conto alla rovescia («Turno non ancora aperto», «Turno saltato», «Formazione
+     confermata»…) su telefono il testo di stato sta una volta sola, nella pagina: la fascia lo
+     nasconde (regola sopra) e anche la barra delle mosse della Formazione. La regola generica
+     `.fa-lock-countdown--idle { display: none }` di `packages/ui` nascondeva però anche il testo
+     della pagina, e a 390 px non si vedeva da nessuna parte (QA 29/11): ora è solo qui. */
+  .fa-moves-dock .fa-lock-countdown--idle {
+    display: none;
+  }
+}
+
+/* Dal computer in su (768 px) la fascia dell'intestazione mostra anche il testo di stato senza
+   conto alla rovescia: quello sotto il titolo di Turni e di Formazione (`--page-note`) si
+   nasconde, così il testo c'è una volta sola, come il conto alla rovescia (QA 29/11, prima era
+   doppio a 1280 px). Sta nel DOM: resta per i test e per il telefono, dove la fascia non lo mostra. */
+@media (min-width: 768px) {
+  .fa-lock-countdown--page-note {
+    display: none;
+  }
+}
+
+/* [Comune 4] Titoli delle pagine (ROSA, SCAMBI, TURNI, …) su telefono da 32px (erano
+   16px, più piccoli dei titoli delle sezioni sotto, come «Stato stagione» da 28px): si
+   capisce subito dove si è. Su desktop restano da 40px. */
+@media (max-width: 767px) {
+  .fa-page-container__title {
+    font-size: 2rem;
+    line-height: 1.1;
+  }
+}
+
+/* [Comune 5] Finestre (Modal) in tutte le pagine: il velo scuro copre anche header,
+   selettore della lega, «Prossimo blocco» e banda d'assistenza, che prima restavano
+   accesi e cliccabili sopra il velo (il corpo della pagina ha z-index 1, l'header 200).
+   La «×» di chiusura ha un'area di tocco da 44px (era 23×32). Le regole locali di
+   Formazione ([Proposta 2]) e Mercato ([Rosa/Mercato 5]) restano: fanno la stessa cosa
+   per le loro pagine e la barra azioni della Formazione. */
+.fa-app-shell__body:has(.fa-modal) {
+  z-index: var(--fa-z-modal);
+}
+
+:root:has(.fa-app-shell .fa-modal) .fa-impersonation-banner {
+  z-index: 0;
+}
+
+.fa-modal__header .fa-modal__close {
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  margin: -6px -8px -6px 0;
+  padding: 0;
+  font-size: 1.375rem;
+  line-height: 1;
+}
+
+/* [Comune 6] Avvisi (toast) su telefono in alto, sotto la barra di stato, a tutta
+   larghezza: in basso coprivano la barra azioni della Formazione («Salva formazione») e
+   le altre barre fisse in fondo. La «×» ha un'area di tocco da 44px. Selettore più
+   forte delle regole iPhone in fondo (che lo mettono in basso a destra), con gli stessi
+   margini env(safe-area-inset-*). */
+@media (max-width: 767px) {
+  :root .fa-toast-region {
+    top: calc(var(--fa-space-sm) + env(safe-area-inset-top, 0px));
+    right: calc(var(--fa-space-sm) + env(safe-area-inset-right, 0px));
+    bottom: auto;
+    left: calc(var(--fa-space-sm) + env(safe-area-inset-left, 0px));
+    max-width: none;
+  }
+}
+
+.fa-toast .fa-toast__dismiss {
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  margin: -0.625rem -0.625rem -0.625rem 0;
+  padding: 0;
+  font-size: 1.25rem;
+  line-height: 1;
+}
+
+/* [Comune 7] Pannello Notifiche su telefono: largo quanto lo schermo (meno 8px per
+   lato) invece di 320px spostato a sinistra; «Segna tutte come lette» su una riga, col
+   carattere normale dei bottoni (prendeva il corsivo grande del titolo) e alto 44px. */
+@media (max-width: 767px) {
+  /* Con left e width fissati il «right» calcolato accanto alla campanella non conta. */
+  .fa-notification-center__panel {
+    left: calc(var(--fa-space-sm) + env(safe-area-inset-left, 0px));
+    width: calc(
+      100% - 2 * var(--fa-space-sm) - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px)
+    );
+  }
+}
+
+.fa-notification-center__header {
+  padding-inline: var(--fa-space-md) var(--fa-space-sm);
+}
+
+.fa-notification-center__header button {
+  min-height: 2.75rem;
+  font-family: var(--fa-font-sans);
+  font-size: var(--fa-text-sm);
+  font-style: normal;
+  font-weight: 600;
+  text-transform: none;
+  white-space: nowrap;
+}
+
+/* [Comune 8] Banda «Stai impersonando…» su telefono: testo e bottone sulla stessa riga
+   (alta 64px, era 85px) e «Torna al tuo account» da 44px. Scorrendo l'header si ferma
+   sotto la banda invece di finirle dietro (prima menu, lega e campanella sparivano).
+   Il bottone ha un fondo pieno: il testo era a 3.0:1 nel tema chiaro e 2.0:1 nello scuro. */
+.fa-impersonation-banner .fa-btn {
+  border-color: transparent;
+  background-color: var(--fa-color-background-elevated);
+  color: var(--fa-color-foreground);
+}
+
+@media (max-width: 767px) {
+  .fa-impersonation-banner {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: var(--fa-space-sm);
+    box-sizing: content-box;
+    height: 3rem;
+    margin-top: 0;
+    padding-bottom: var(--fa-space-sm);
+    font-size: 0.8125rem;
+    line-height: 1.2;
+    text-align: left;
+  }
+
+  .fa-impersonation-banner > span {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+  }
+
+  .fa-impersonation-banner .fa-btn {
+    min-height: 2.75rem;
+  }
+
+  :root:has(.fa-impersonation-banner) .fa-app-chrome {
+    top: calc(4rem + env(safe-area-inset-top, 0px));
+  }
+}
+
+/* [Comune 9] Schede (Profilo: Utente · Notifiche, Turni, Amministrazione: Configurazione ·
+   Invitati, …) su telefono alte 44px con testo da 14px (erano 40px e 12px). */
+@media (max-width: 767px) {
+  .fa-tab {
+    min-height: 2.75rem;
+    font-size: var(--fa-text-sm);
+  }
+}
+
+/* [Comune 10] Bottoni piccoli (Amministratori, Sostituisci fantallenatore, Invita, Sei
+   tu, …) su telefono alti 44px con testo da 14px (erano 32px e 12px). Dove una pagina ha
+   già misure sue più specifiche (tabelle della Rosa, Formazione) restano quelle. */
+@media (max-width: 767px) {
+  .fa-btn--sm {
+    min-height: 2.75rem;
+    padding-inline: var(--fa-space-md);
+    font-size: var(--fa-text-sm);
+  }
+}
+
+/* ══ Home lega, Turni e Classifica su telefono: rifinitura grafica (proposte di design del 22/11) ══
+   Stato stagione, Home lega del partecipante, Calendario fantallenatori (scontri H2H, pannello
+   e finestra «Genera/Conferma calendario»), Turni europei, dettaglio dello scontro e
+   Classifica: solo misure, spazi, allineamenti e colori, nessun cambio di testi o di
+   comportamento. Ogni blocco porta il numero della proposta (design_home/proposals.json),
+   così si può tenere o togliere da solo. Sta prima delle regole iPhone in fondo al file,
+   che restano l'ultima parola su env(safe-area-inset-*) e campi da 16px. */
+
+/* [Home/Turni 1] Classifica su telefono: a 360px le schede del podio e di «Ranking lega»
+   uscivano dallo schermo di 16px e tagliavano i punti e «PUNTI» (la colonna si allargava
+   fino al nome più lungo). Ora la colonna si stringe allo schermo, il nome va a capo su due
+   righe invece di finire con «…» ed è un'area di tocco da 44px, le quattro etichette (V · N · P,
+   Gol fatti, Gol subiti, Fantapunti) passano da 9 a 11px in quattro colonne uguali. */
+@media (max-width: 720px) {
+  .fa-standings-cards {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .fa-standings-card {
+    min-width: 0;
+    padding: 10px 14px 12px;
+  }
+
+  .fa-standings-card__name {
+    display: flex;
+    align-items: center;
+    min-height: 2.75rem;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    line-height: 1.25;
+  }
+
+  /* [Classifica V·N·P 29/11] La prima casella è «V · N · P», con tre numeri: prende la larghezza
+     che le serve (anche «12 · 10 · 12»); le altre tre si dividono il resto in parti uguali. */
+  .fa-standings-card__stats {
+    display: grid;
+    grid-template-columns: auto repeat(3, minmax(0, 1fr));
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    gap: 6px;
+  }
+
+  /* Da 380px in su c'è posto per staccare i tre numeri dai «Gol fatti» che li seguono. */
+  @media (min-width: 380px) {
+    .fa-standings-card__stats > .fa-standings-card__record {
+      padding-right: 8px;
+    }
+  }
+
+  .fa-standings-card__stats dt {
+    font-size: 0.6875rem;
+    letter-spacing: 0.02em;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .fa-podium__card,
+  .fa-podium__name {
+    min-width: 0;
+  }
+
+  .fa-podium__name {
+    overflow-wrap: anywhere;
+  }
+}
+
+/* [Home/Turni 2] Stato stagione (Amministrazione lega): a 360px «3 Conclusa» andava da
+   solo sulla seconda riga. Su telefono i tre passi stanno su una riga, uguali, con il
+   numero sopra e il nome sotto (13px). */
+@media (max-width: 480px) {
+  .fa-lifecycle-stepper {
+    flex-wrap: nowrap;
+    gap: var(--fa-space-xs);
+  }
+
+  .fa-lifecycle-step {
+    flex: 1 1 0;
+    flex-direction: column;
+    justify-content: center;
+    gap: 4px;
+    min-width: 0;
+    padding: var(--fa-space-sm) 4px;
+    text-align: center;
+  }
+
+  .fa-lifecycle-step__label {
+    font-size: 0.8125rem;
+    line-height: 1.2;
+    overflow-wrap: anywhere;
+  }
+}
+
+/* [Home/Turni 3] Home lega del partecipante: «Vai alla rosa», «Vai alla formazione» e
+   «Vai ai turni» erano link da 24px attaccati tra loro; su telefono diventano pillole da
+   44px. I titoli «Calendario» e «Prossime fasi» perdono il margine in più sopra (lo spazio
+   tra le sezioni era di circa 70px). */
+@media (max-width: 767px) {
+  .fa-lhome > section > h2 {
+    margin-top: 0;
+  }
+
+  .fa-lhome section[aria-labelledby="league-home-next-title"] > p {
+    margin: var(--fa-space-sm) 0;
+  }
+
+  .fa-lhome section[aria-labelledby="league-home-next-title"] .fa-ds-showcase__row > a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 2.75rem;
+    padding: 0 var(--fa-space-md);
+    border: 1px solid var(--fa-color-border);
+    border-radius: var(--fa-radius-pill);
+    background: var(--fa-color-background-elevated);
+    color: var(--fa-color-accent);
+    font-weight: 600;
+    text-decoration: none;
+  }
+}
+
+/* [Home/Turni 4] Calendario fantallenatori: «Gol fantasy» e «Punti» sembravano una seconda
+   scheda staccata sotto lo scontro. Ora sono il fondo della stessa scheda (angoli in basso
+   tondi solo lì, fondo appena più scuro). Su telefono margine interno 16px (era 24) e, se
+   non c'è posto, «Calcolato il …» resta su una riga e lo stato va sotto, centrato. */
+.fa-matchday-matchup .fa-match-card {
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+.fa-matchday-matchup .fa-h2h-score {
+  margin: 0;
+  padding: var(--fa-space-sm) var(--fa-space-lg);
+  border-top: 0;
+  border-radius: 0 0 var(--fa-radius-xl) var(--fa-radius-xl);
+  background: color-mix(in srgb, var(--fa-color-foreground) 4%, transparent);
+}
+
+.fa-matchday-matchup .fa-h2h-score:has(+ .fa-h2h-score__hint) {
+  border-bottom: 0;
+  border-radius: 0;
+  padding-bottom: 2px;
+}
+
+.fa-matchday-matchup .fa-h2h-score__hint {
+  margin: 0;
+  padding: 0 var(--fa-space-lg) var(--fa-space-sm);
+  border: 1px solid var(--fa-color-border);
+  border-top: 0;
+  border-radius: 0 0 var(--fa-radius-xl) var(--fa-radius-xl);
+  background: color-mix(in srgb, var(--fa-color-foreground) 4%, transparent);
+}
+
+@media (max-width: 480px) {
+  .fa-matchday-matchup .fa-card__body,
+  .fa-matchday-fixture .fa-card__body {
+    padding: var(--fa-space-md);
+  }
+
+  .fa-matchday-matchup .fa-h2h-score,
+  .fa-matchday-matchup .fa-h2h-score__hint {
+    padding-inline: var(--fa-space-md);
+  }
+
+  .fa-matchday-matchup .fa-match-card__footer,
+  .fa-matchday-fixture .fa-match-card__footer {
+    flex-wrap: wrap;
+    justify-content: center;
+    row-gap: var(--fa-space-xs);
+  }
+
+  .fa-matchday-matchup .fa-match-card__kickoff,
+  .fa-matchday-fixture .fa-match-card__kickoff {
+    white-space: nowrap;
+  }
+}
+
+/* [Home/Turni 5] Dettaglio dello scontro, Panchina e Tribuna: a 360px i nomi erano tagliati
+   di netto («Simone Manci», «Pierfrancesco De») accanto al voto o al countdown; ora vanno a
+   capo. Nel tema chiaro il voto finale era una pillola bianca su scheda bianca: sembrava
+   testo spostato a destra, non allineato con le pillole LIVE e S.V.; ora ha un fondo grigio
+   chiaro e un bordo, come le altre. */
+@media (max-width: 480px) {
+  .fa-mlist .fa-mrow {
+    gap: 8px;
+    padding: 8px 10px;
+  }
+
+  .fa-mlist .fa-mrow__order {
+    min-width: 22px;
+  }
+
+  .fa-mlist .fa-mrow__name {
+    flex-wrap: wrap;
+    row-gap: 0;
+    white-space: normal;
+    overflow: visible;
+  }
+
+  .fa-mlist .fa-mrow__name .fa-athlete-name {
+    text-align: left;
+    overflow-wrap: anywhere;
+  }
+
+  .fa-mlist .fa-mrow__vote,
+  .fa-mlist .fa-mrow__countdown {
+    flex-shrink: 0;
+  }
+}
+
+[data-color-scheme="light"] .fa-mrow__vote--final {
+  background: var(--fa-color-background-subtle);
+  box-shadow: inset 0 0 0 1px var(--fa-color-border-strong);
+}
+
+/* [Home/Turni 6] Dettaglio dello scontro su telefono: «Campo · Affiancata», «Panchina ·
+   Tribuna» e «← Torna al calendario fantallenatori» con un'area di tocco da 44px (erano
+   31, 33 e 19px). */
+@media (max-width: 767px) {
+  .fa-mview__btn,
+  .fa-mtabs__tab {
+    min-height: 2.75rem;
+  }
+
+  [data-testid="matchup-back"] {
+    display: inline-flex;
+    align-items: center;
+    min-height: 2.75rem;
+  }
+}
+
+/* [Home/Turni 7] Finestra «Genera calendario» / «Conferma calendario» con rose non in
+   regola: su un telefono basso (iPhone 13 con le barre di Safari) «Conferma comunque»
+   finiva tagliato sul fondo e bisognava scorrere dentro la finestra per trovarlo. Ora
+   titolo e bottoni restano fermi e scorre solo il testo; l'elenco delle squadre è in un
+   riquadro giallo; su telefono il bottone principale occupa lo spazio a destra di «Annulla». */
+.fa-modal__dialog.fa-calendar-action-modal {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.fa-calendar-action-modal .fa-modal__header,
+.fa-calendar-action-modal .fa-modal__footer {
+  flex: 0 0 auto;
+}
+
+.fa-calendar-action-modal .fa-modal__body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.fa-calendar-action-modal .fa-modal__body p {
+  margin: 0 0 var(--fa-space-sm);
+}
+
+.fa-calendar-action-modal .fa-modal__body p:last-child {
+  margin-bottom: 0;
+}
+
+.fa-calendar-action-modal__issues {
+  list-style: none;
+  margin: 0 0 var(--fa-space-md);
+  padding: var(--fa-space-sm) var(--fa-space-md);
+  border: 1px solid color-mix(in srgb, var(--fa-color-warning) 55%, transparent);
+  border-left-width: 4px;
+  border-radius: var(--fa-radius-md);
+  background: color-mix(in srgb, var(--fa-color-warning) 10%, transparent);
+}
+
+@media (max-width: 480px) {
+  .fa-calendar-action-modal .fa-modal__footer .fa-btn--primary {
+    flex: 1 1 auto;
+  }
+}
+
+/* [Home/Turni 8] Pannello «Calendario fantallenatori» (calendario in anteprima o da
+   generare): stava sotto una riga grigia con oltre 60px vuoti sopra e un titolo grande quanto
+   quello della pagina. Ora è una scheda con titolo da 20px, testi a 8px l'uno dall'altro
+   e, su telefono, «Genera calendario» e «Conferma calendario» a tutta larghezza uno sotto
+   l'altro. */
+.fa-calendar-panel {
+  margin-top: var(--fa-space-md);
+  padding: var(--fa-space-lg);
+  border: 1px solid var(--fa-color-border);
+  border-radius: var(--fa-radius-xl);
+  background: var(--fa-color-background-elevated);
+}
+
+.fa-calendar-panel > h2 {
+  margin: 0 0 var(--fa-space-sm);
+  font-size: var(--fa-text-lg);
+}
+
+.fa-calendar-panel > p {
+  margin: 0 0 var(--fa-space-sm);
+}
+
+.fa-calendar-panel > .fa-ds-showcase__row {
+  margin-top: var(--fa-space-md);
+}
+
+@media (max-width: 480px) {
+  .fa-calendar-panel {
+    padding: var(--fa-space-md);
+  }
+
+  .fa-calendar-panel > .fa-ds-showcase__row > .fa-btn {
+    flex: 1 1 12rem;
+  }
+}
+
+/* [Home/Turni 9] Turni su telefono: fra i blocchi 16px (erano 40px più i margini dei
+   paragrafi, fino a 70px vuoti sotto «Provvisorio»), «Giornata» e «Turno europeo» a tutta
+   larghezza (prima lasciavano un buco a destra) e il motivo di un «Turno saltato» in un
+   riquadro giallo invece che in un paragrafo qualunque. */
+@media (max-width: 767px) {
+  .fa-matchday-h2h,
+  .fa-matchday-europei,
+  .fa-matchday-europei-detail {
+    gap: var(--fa-space-md);
+  }
+
+  .fa-matchday-europei-detail > p {
+    margin: 0;
+  }
+
+  .fa-matchday-toolbar {
+    gap: var(--fa-space-md);
+  }
+
+  .fa-matchday-toolbar .fa-field {
+    flex: 1 1 100%;
+    min-width: 0;
+  }
+
+  .fa-matchday-round__header {
+    gap: var(--fa-space-sm);
+  }
+}
+
+.fa-matchday-skip-reason {
+  margin: 0;
+  padding: var(--fa-space-sm) var(--fa-space-md);
+  border: 1px solid color-mix(in srgb, var(--fa-color-warning) 55%, transparent);
+  border-left-width: 4px;
+  border-radius: var(--fa-radius-md);
+  background: color-mix(in srgb, var(--fa-color-warning) 10%, transparent);
+  color: var(--fa-color-foreground);
+  font-weight: 600;
+}
+
+/* [Home/Turni 10] Contrasto (minimo 4,5:1): i voti «LIVE» delle righe erano bianco su blu
+   chiaro (3,7:1), il numero di «Panchina 10» sulla scheda attiva 3,9:1, «Gol fantasy» e
+   «Punti» nel riepilogo dello scontro 4,2:1 nel tema chiaro, i «Gol subiti» della propria
+   squadra in Classifica 4,4:1 nel tema chiaro. */
+.fa-mrow__vote--live {
+  background: linear-gradient(135deg, #1d4ed8, #2563eb);
+}
+
+.fa-mtabs__tab--active .fa-mtabs__count {
+  opacity: 1;
+}
+
+[data-color-scheme="light"] [data-testid="matchup-result-summary"] .fa-h2h-score__term {
+  color: var(--fa-color-foreground);
+}
+
+[data-color-scheme="light"] .fa-standings-card--current .fa-standings-card__stat--danger dd {
+  color: #a61e1e;
+}
+
+/* ══ Pannello operatore, Listone e Turni: rifinitura grafica (proposte di design del 22/11) ══
+   /admin/listone (tabella, finestra «Aggiorna listone», anteprima dei ruoli dal fornitore,
+   «Ripristina i ruoli cambiati da un aggiornamento», barra dell'aggiornamento) e /admin/turni
+   (legenda, azioni massive, Ricalcola storico, Leghe attive): solo misure, spazi,
+   allineamenti e colori, nessun cambio di testi o di comportamento. Ogni blocco porta il
+   numero della proposta (design_oper1/proposals.json), così si può tenere o togliere da solo.
+   Sta prima delle regole iPhone in fondo al file, che restano l'ultima parola su
+   env(safe-area-inset-*) e campi da 16px. */
+
+/* [Operatore Listone/Turni 1] Su telefono le due pagine uscivano dallo schermo e venivano
+   tagliate a destra, senza poter scorrere: la colonna della pagina si allargava quanto la
+   tabella più larga (483px nel Listone, 759px nei Turni, con lo schermo a 374px). Nei Turni
+   metà della legenda e le colonne Omologazione, Calendario aggiornato e Azioni non si
+   vedevano; nel Listone «Posizione provider», «Successiva» e la fine dei testi. Ora la
+   colonna è larga quanto lo schermo: le schede stanno dentro e ciò che resta largo scorre
+   nel suo riquadro. */
+.fa-page-container__body:has(> [data-testid="admin-listone-card"]),
+.fa-page-container__body:has(> [data-testid="admin-turni-legend"]) {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+[data-testid="admin-listone-card"] .fa-tabs,
+[data-testid="admin-listone-card"] .fa-tab-panel {
+  min-width: 0;
+}
+
+/* [Operatore Listone/Turni 2] Listone su telefono: ogni calciatore su due righe. Sopra il
+   nome (da toccare, 44px) e il ruolo; sotto club e posizione del fornitore, più piccoli.
+   Prima quattro colonne strette: nomi e club su due righe, «Centrocampista» a capo sotto
+   il bollino, «Posizione provider» fuori dallo schermo. L'intestazione della tabella resta
+   per lo screen reader. Le schede dei ruoli (Tutti · Portieri · …) scorrono su una riga
+   come nel listone della Rosa; «Precedente» e «Successiva» ai lati, la pagina al centro. */
+@media (max-width: 640px) {
+  [data-testid="admin-listone-card"] .fa-tablist {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  [data-testid="admin-listone-card"] .fa-tablist::-webkit-scrollbar {
+    display: none;
+  }
+
+  [data-testid="admin-listone-card"] .fa-tab {
+    flex: 0 0 auto;
+  }
+
+  [data-testid^="admin-listone-table-"],
+  [data-testid^="admin-listone-table-"] > tbody {
+    display: block;
+    width: 100%;
+  }
+
+  [data-testid^="admin-listone-table-"] > thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+  }
+
+  [data-testid^="admin-listone-table-"] > tbody > tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      "name role"
+      "club pos";
+    align-items: center;
+    column-gap: var(--fa-space-sm);
+    padding: 0.25rem var(--fa-space-md) 0.625rem;
+    border-bottom: 1px solid var(--fa-color-border);
+  }
+
+  [data-testid^="admin-listone-table-"] > tbody > tr:last-child {
+    border-bottom: 0;
+  }
+
+  [data-testid^="admin-listone-table-"] > tbody > tr > td {
+    display: block;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+  }
+
+  [data-testid^="admin-listone-table-"] > tbody > tr > td:nth-child(1) {
+    grid-area: name;
+  }
+
+  [data-testid^="admin-listone-table-"] .fa-athlete-name {
+    display: inline-flex;
+    align-items: center;
+    min-height: 2.75rem;
+    max-width: 100%;
+    font-size: var(--fa-text-base, 1rem);
+    font-weight: 600;
+    text-align: left;
+    overflow-wrap: anywhere;
+  }
+
+  [data-testid^="admin-listone-table-"] > tbody > tr > td:nth-child(2) {
+    grid-area: role;
+    justify-self: end;
+    white-space: nowrap;
+    font-size: var(--fa-text-sm);
+  }
+
+  [data-testid^="admin-listone-table-"] > tbody > tr > td:nth-child(3) {
+    grid-area: club;
+    font-size: var(--fa-text-sm);
+    color: var(--fa-color-foreground-muted);
+  }
+
+  [data-testid^="admin-listone-table-"] > tbody > tr > td:nth-child(4) {
+    grid-area: pos;
+    justify-self: end;
+    text-align: right;
+    font-size: var(--fa-text-sm);
+    color: var(--fa-color-foreground-muted);
+  }
+
+  .fa-admin-listone__pagination {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: var(--fa-space-xs);
+    text-align: center;
+  }
+
+  .fa-admin-listone__pagination > .fa-btn {
+    padding-inline: var(--fa-space-sm);
+  }
+}
+
+/* [Operatore Listone/Turni 3] Turni su telefono: ogni lega attiva è una scheda. Sopra il
+   nome della lega, sotto turno, stato e omologazione in una riga, poi la data del
+   calendario e i quattro comandi in due colonne, bottoni da 44px con bordo. Prima sei
+   colonne in 342px: righe alte 250px con i bottoni uno sotto l'altro e le ultime colonne
+   fuori dallo schermo. La data porta l'etichetta della sua colonna («Calendario
+   aggiornato»), le altre sono chiare da sole; l'intestazione resta per lo screen reader. */
+@media (max-width: 640px) {
+  [data-testid="admin-turni-table"],
+  [data-testid="admin-turni-table"] > tbody {
+    display: block;
+    width: 100%;
+  }
+
+  [data-testid="admin-turni-table"] > thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+  }
+
+  [data-testid="admin-turni-table"] > tbody > tr {
+    display: grid;
+    grid-template-columns: auto auto minmax(0, 1fr);
+    grid-template-areas:
+      "name name name"
+      "turn state homol"
+      "cal cal cal"
+      "act act act";
+    align-items: center;
+    column-gap: var(--fa-space-sm);
+    row-gap: 0.375rem;
+    padding: var(--fa-space-md);
+    border-bottom: 1px solid var(--fa-color-border);
+  }
+
+  [data-testid="admin-turni-table"] > tbody > tr:last-child {
+    border-bottom: 0;
+  }
+
+  [data-testid="admin-turni-table"] > tbody > tr > td {
+    display: block;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+  }
+
+  [data-testid="admin-turni-table"] > tbody > tr > td:nth-child(1) {
+    grid-area: name;
+    font-size: var(--fa-text-base, 1rem);
+    font-weight: 700;
+    line-height: 1.3;
+    overflow-wrap: anywhere;
+  }
+
+  [data-testid="admin-turni-table"] > tbody > tr > td:nth-child(2) {
+    grid-area: turn;
+    white-space: nowrap;
+    font-weight: 600;
+  }
+
+  [data-testid="admin-turni-table"] > tbody > tr > td:nth-child(3) {
+    grid-area: state;
+  }
+
+  [data-testid="admin-turni-table"] > tbody > tr > td:nth-child(4) {
+    grid-area: homol;
+    justify-self: start;
+  }
+
+  [data-testid="admin-turni-table"] > tbody > tr > td:nth-child(5) {
+    grid-area: cal;
+    font-size: var(--fa-text-sm);
+    color: var(--fa-color-foreground-muted);
+  }
+
+  [data-testid="admin-turni-table"] > tbody > tr > td:nth-child(5)::before {
+    content: "Calendario aggiornato: ";
+  }
+
+  [data-testid="admin-turni-table"] > tbody > tr > td:nth-child(6) {
+    grid-area: act;
+    margin-top: var(--fa-space-xs);
+  }
+
+  [data-testid="admin-turni-table"] td > .fa-ds-showcase__row {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--fa-space-sm);
+  }
+
+  [data-testid="admin-turni-table"] td > .fa-ds-showcase__row > .fa-btn {
+    width: 100%;
+    padding-inline: var(--fa-space-sm);
+    border-color: var(--fa-color-border);
+    line-height: 1.2;
+    white-space: normal;
+    text-align: center;
+  }
+}
+
+/* [Operatore Listone/Turni 4] Turni su computer: i quattro comandi di ogni lega in due
+   colonne invece che uno sotto l'altro. Le righe passano da 230 a circa 100px e le dieci
+   leghe si vedono in uno schermo e mezzo invece di tre; «Turno 12» non va più a capo. */
+@media (min-width: 641px) {
+  [data-testid="admin-turni-table"] td > .fa-ds-showcase__row {
+    display: grid;
+    grid-template-columns: repeat(2, max-content);
+    gap: 0 var(--fa-space-xs);
+  }
+
+  [data-testid="admin-turni-table"] td > .fa-ds-showcase__row > .fa-btn {
+    justify-content: flex-start;
+    padding-inline: var(--fa-space-sm);
+  }
+
+  [data-testid="admin-turni-table"] > tbody > tr > td:nth-child(2),
+  [data-testid="admin-turni-table"] > tbody > tr > td:nth-child(5) {
+    white-space: nowrap;
+  }
+}
+
+/* [Operatore Listone/Turni 5] Azioni massive su telefono: bottoni in due colonne uguali da
+   44px, «Sincronizza turni» (il principale) a tutta larghezza sopra. Prima sette bottoni di
+   larghezze diverse andavano a capo in modo irregolare. In «Ricalcola storico» il bottone si
+   stacca dal campo «Motivo della correzione» (era a 0px) e su telefono è largo quanto il
+   campo. */
+[data-testid="admin-turni-repair"] .fa-card__body > .fa-btn {
+  margin-top: var(--fa-space-sm);
+}
+
+@media (max-width: 640px) {
+  [data-testid="admin-turni-massive"] .fa-card__body > .fa-ds-showcase__row {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--fa-space-sm);
+  }
+
+  [data-testid="admin-turni-massive"] .fa-card__body > .fa-ds-showcase__row > .fa-btn {
+    width: 100%;
+    padding-inline: var(--fa-space-sm);
+    line-height: 1.2;
+    white-space: normal;
+    text-align: center;
+  }
+
+  [data-testid="admin-turni-massive"] .fa-card__body > .fa-ds-showcase__row > .fa-btn:first-child {
+    grid-column: 1 / -1;
+  }
+
+  [data-testid="admin-turni-repair"] .fa-card__body > .fa-btn {
+    width: 100%;
+  }
+}
+
+/* [Operatore Listone/Turni 6] Legenda «Cosa fanno questi comandi?» su telefono più
+   compatta: riquadri con margine 12px e 16px (erano 16px e 24px), 8px fra uno e l'altro
+   (erano 16px), descrizioni da 14px. A 390px le dieci voci passano da 1.470 a 1.260px di
+   altezza e i bottoni arrivano prima. */
+@media (max-width: 640px) {
+  [data-testid="admin-turni-legend"] dl {
+    gap: var(--fa-space-sm);
+    margin: 0;
+  }
+
+  [data-testid="admin-turni-legend"] dl > div {
+    padding: 0.75rem var(--fa-space-md);
+    border-radius: var(--fa-radius-md);
+  }
+
+  [data-testid="admin-turni-legend"] dt {
+    margin-bottom: 0.125rem;
+  }
+
+  [data-testid="admin-turni-legend"] dd {
+    font-size: var(--fa-text-sm);
+    line-height: 1.45;
+  }
+}
+
+/* [Operatore Listone/Turni 7] Finestra «Aggiorna listone dal provider»: la scelta fatta si
+   vede subito (bordo e fondo del colore principale, prima solo il pallino del radio) e
+   l'avviso «Alcuni calciatori possono cambiare ruolo…» è un riquadro giallo con il testo
+   nel colore principale, come gli altri avvisi di quota (prima testo giallo libero). Su
+   telefono i due bottoni sono uno sotto l'altro a tutta larghezza, il principale sopra:
+   «Aggiorna e mostra i ruoli» non va più a capo a metà. */
+.fa-admin-listone-refresh-choice__option {
+  padding: 0.75rem var(--fa-space-md) 0.75rem 0.75rem;
+  border-radius: var(--fa-radius-lg);
+}
+
+.fa-admin-listone-refresh-choice__option input {
+  accent-color: var(--fa-color-accent);
+}
+
+.fa-admin-listone-refresh-choice__option:has(input:checked) {
+  border-color: var(--fa-color-accent);
+  box-shadow: inset 0 0 0 1px var(--fa-color-accent);
+  background: color-mix(in srgb, var(--fa-color-accent) 8%, transparent);
+}
+
+.fa-admin-listone-refresh-choice__option:has(input:focus-visible) {
+  box-shadow: var(--fa-shadow-focus);
+}
+
+.fa-admin-listone-refresh-choice__warning {
+  margin-top: var(--fa-space-md);
+  padding: var(--fa-space-sm) var(--fa-space-md);
+  border-left: 3px solid var(--fa-color-warning);
+  border-radius: var(--fa-radius-md);
+  background: color-mix(in srgb, var(--fa-color-warning) 12%, transparent);
+  color: var(--fa-color-foreground);
+  font-size: var(--fa-text-sm);
+  line-height: var(--fa-leading-snug, 1.4);
+}
+
+@media (max-width: 480px) {
+  .fa-modal__dialog:has(.fa-admin-listone-refresh-choice) .fa-modal__footer {
+    display: flex;
+    flex-direction: column-reverse;
+    align-items: stretch;
+    gap: var(--fa-space-xs);
+  }
+
+  .fa-modal__dialog:has(.fa-admin-listone-refresh-choice) .fa-modal__footer > .fa-btn {
+    width: 100%;
+  }
+}
+
+/* [Operatore Listone/Turni 8] «Ruoli che cambierebbero dal fornitore» e «Ripristina i
+   ruoli» su telefono: ogni calciatore è una scheda. Sopra nome e club, poi i due ruoli
+   affiancati con una freccia fra il ruolo di ora e quello nuovo (o di prima), sotto le leghe
+   in cui è in rosa. Prima cinque colonne in 342px: righe alte fino a 280px, nomi spezzati
+   («Berghe-») e le ultime colonne fuori dallo schermo. */
+@media (max-width: 640px) {
+  [data-testid="admin-listone-role-preview-table"],
+  [data-testid="admin-listone-role-preview-table"] > tbody,
+  [data-testid="admin-listone-restore-table"],
+  [data-testid="admin-listone-restore-table"] > tbody {
+    display: block;
+    width: 100%;
+  }
+
+  [data-testid="admin-listone-role-preview-table"] > thead,
+  [data-testid="admin-listone-restore-table"] > thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+  }
+
+  [data-testid="admin-listone-role-preview-table"] > tbody > tr,
+  [data-testid="admin-listone-restore-table"] > tbody > tr {
+    display: grid;
+    grid-template-columns: auto auto minmax(0, 1fr);
+    grid-template-areas:
+      "name name name"
+      "club club club"
+      "now new ."
+      "leagues leagues leagues";
+    align-items: center;
+    column-gap: 1.75rem;
+    row-gap: 0.25rem;
+    padding: 0.75rem var(--fa-space-md);
+    border-bottom: 1px solid var(--fa-color-border);
+  }
+
+  [data-testid="admin-listone-role-preview-table"] > tbody > tr:last-child,
+  [data-testid="admin-listone-restore-table"] > tbody > tr:last-child {
+    border-bottom: 0;
+  }
+
+  [data-testid="admin-listone-role-preview-table"] > tbody > tr > td,
+  [data-testid="admin-listone-restore-table"] > tbody > tr > td {
+    display: block;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+  }
+
+  [data-testid="admin-listone-role-preview-table"] td:nth-child(1),
+  [data-testid="admin-listone-restore-table"] td:nth-child(1) {
+    grid-area: name;
+    font-weight: 700;
+    overflow-wrap: anywhere;
+  }
+
+  [data-testid="admin-listone-role-preview-table"] td:nth-child(2),
+  [data-testid="admin-listone-restore-table"] td:nth-child(2) {
+    grid-area: club;
+    font-size: var(--fa-text-sm);
+    color: var(--fa-color-foreground-muted);
+  }
+
+  [data-testid="admin-listone-role-preview-table"] td:nth-child(3),
+  [data-testid="admin-listone-restore-table"] td:nth-child(3) {
+    grid-area: now;
+    margin-top: 0.25rem;
+  }
+
+  [data-testid="admin-listone-role-preview-table"] td:nth-child(4),
+  [data-testid="admin-listone-restore-table"] td:nth-child(4) {
+    position: relative;
+    grid-area: new;
+    margin-top: 0.25rem;
+  }
+
+  /* Freccia disegnata (nessun testo): dal ruolo di ora al ruolo nuovo o di prima. */
+  [data-testid="admin-listone-role-preview-table"] td:nth-child(4)::before,
+  [data-testid="admin-listone-restore-table"] td:nth-child(4)::before {
+    content: "";
+    position: absolute;
+    top: 50%;
+    left: -1.125rem;
+    width: 0.5rem;
+    height: 0.5rem;
+    border-top: 2px solid var(--fa-color-foreground-muted);
+    border-right: 2px solid var(--fa-color-foreground-muted);
+    transform: translateY(-50%) rotate(45deg);
+  }
+
+  [data-testid="admin-listone-role-preview-table"] td:nth-child(5),
+  [data-testid="admin-listone-restore-table"] td:nth-child(5) {
+    grid-area: leagues;
+    margin-top: 0.25rem;
+    font-size: var(--fa-text-sm);
+    color: var(--fa-color-foreground-muted);
+    line-height: 1.4;
+  }
+}
+
+/* [Operatore Listone/Turni 9] Anteprima e ripristino dei ruoli su telefono: campo della data
+   e bottoni a tutta larghezza, uno sotto l'altro. Prima «Mostra cosa cambia» finiva fuori
+   dallo schermo accanto al campo, e «Annulla: i ruoli restano come sono» oltre il bordo.
+   Sopra la tabella il riepilogo («Da ripristinare: 3 · …») ha un fondo tenue che lo
+   separa dalla tabella. */
+.fa-admin-listone-restore__title {
+  line-height: 1.25;
+}
+
+[data-testid="admin-listone-role-preview-summary"],
+[data-testid="admin-listone-restore-summary"] {
+  margin: 0 0 var(--fa-space-sm);
+  padding: var(--fa-space-sm) var(--fa-space-md);
+  border-radius: var(--fa-radius-md);
+  background: color-mix(in srgb, var(--fa-color-foreground) 5%, transparent);
+  line-height: 1.5;
+}
+
+[data-testid="admin-listone-role-preview"] .fa-admin-listone-restore__actions {
+  margin-top: var(--fa-space-md);
+}
+
+@media (max-width: 640px) {
+  .fa-admin-listone-restore__form .fa-field {
+    flex: 1 1 100%;
+  }
+
+  .fa-admin-listone-restore__form > .fa-btn,
+  .fa-admin-listone-restore__preview > .fa-btn {
+    width: 100%;
+    justify-self: stretch;
+  }
+
+  .fa-admin-listone-restore__actions {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .fa-admin-listone-restore__actions > .fa-btn {
+    width: 100%;
+    white-space: normal;
+    line-height: 1.2;
+    text-align: center;
+  }
+}
+
+/* [Operatore Listone/Turni 10] Barra dell'aggiornamento del listone in basso: il testo
+   («Listone 2026: Rose dei club: 5 di 12 (42%)») sta sopra una linea sottile che si
+   riempie, sul fondo della pagina. Prima era scritto sopra il riempimento blu, scuro su blu
+   (contrasto fra 2,9 e 3,3:1 nel tema chiaro) per la parte già riempita. La pagina lascia
+   sotto lo spazio della barra, così le ultime righe non restano coperte. */
+.fa-listone-refresh-bar {
+  border-top: 1px solid var(--fa-color-border);
+}
+
+.fa-listone-refresh-bar .fa-progress-bar {
+  height: 2rem;
+  border-radius: 0;
+  background: transparent;
+}
+
+.fa-listone-refresh-bar .fa-progress-bar::before {
+  content: "";
+  position: absolute;
+  right: var(--fa-space-sm);
+  bottom: 0.125rem;
+  left: var(--fa-space-sm);
+  height: 0.375rem;
+  border-radius: var(--fa-radius-pill);
+  background: color-mix(in srgb, var(--fa-color-foreground) 12%, transparent);
+}
+
+.fa-listone-refresh-bar .fa-progress-bar__fill {
+  position: absolute;
+  bottom: 0.125rem;
+  left: var(--fa-space-sm);
+  max-width: calc(100% - 2 * var(--fa-space-sm));
+  height: 0.375rem;
+}
+
+.fa-listone-refresh-bar .fa-progress-bar__label {
+  inset: 0 0 0.5rem;
+}
+
+/* Con il menu aperto (telefono) la barra passa sotto il menu: prima ne copriva «Esci». */
+body:has(.fa-nav-drawer) .fa-listone-refresh-bar {
+  z-index: var(--fa-z-overlay);
+}
+
+body:has(.fa-listone-refresh-bar) .fa-page-container {
+  margin-bottom: 3rem;
+}
+
+/* ══ Pannello operatore, Utenti e Leghe globali: rifinitura grafica (proposte di design del 22/11) ══
+   /admin/utenti (Utenti, Richieste tester, Lista nera, finestre «Tester» ed «Elimina utente») e
+   /admin/leghe (elenco e conferma di eliminazione): solo misure, spazi, allineamenti e
+   colori, nessun cambio di testi o di comportamento. Ogni blocco porta il numero della
+   proposta (design_oper2/proposals.json), così si può tenere o togliere da solo. Sta prima
+   delle regole iPhone in fondo al file, che restano l'ultima parola su
+   env(safe-area-inset-*) e campi da 16px. */
+
+/* [Operatore Utenti/Leghe 1] Lista nera: su telefono la scheda usciva dallo schermo e veniva
+   tagliata a destra (452px con lo schermo a 390 o 360): l'intestazione «Email · Motivo ·
+   Data» della tabella da computer restava visibile, con le parole una sopra l'altra, e
+   allargava tutta la colonna. Su computer un indirizzo lungo scavalcava il motivo e le due
+   scritte si sovrapponevano. Ora su telefono l'intestazione sparisce (ogni riga dice già cosa
+   contiene), la colonna è larga quanto lo schermo e gli indirizzi lunghi vanno a capo. */
+.fa-page-container__body:has([data-testid="admin-blocklist"]) {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.fa-admin-users__identity > strong {
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 899px) {
+  .fa-admin-users__head--block {
+    display: none;
+  }
+}
+
+/* [Operatore Utenti/Leghe 2] Leghe: la conferma «Eliminare definitivamente la lega …?»
+   compariva sopra l'elenco, fuori dallo schermo se si toccava «Elimina» su una lega più in
+   basso: sembrava che il bottone non facesse nulla. Ora la conferma resta in vista sotto
+   l'header mentre si scorre, in un riquadro rosso tenue con il bordo a sinistra, e su
+   telefono «Conferma eliminazione» e «Annulla» sono due bottoni uguali da 44px. */
+[data-testid="admin-leagues-confirm"] {
+  position: sticky;
+  top: calc(env(safe-area-inset-top, 0px) + 3.75rem);
+  z-index: var(--fa-z-raised, 10);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--fa-space-sm);
+  padding: var(--fa-space-md);
+  border: 1px solid color-mix(in srgb, var(--fa-color-danger) 55%, var(--fa-color-border));
+  border-left-width: 4px;
+  border-radius: var(--fa-radius-lg);
+  background: color-mix(in srgb, var(--fa-color-danger) 8%, var(--fa-color-background-elevated));
+  box-shadow: var(--fa-shadow-lg);
+}
+
+[data-testid="admin-leagues-confirm"] > p {
+  flex: 1 1 100%;
+  margin: 0;
+}
+
+@media (min-width: 768px) {
+  [data-testid="admin-leagues-confirm"] {
+    top: 5.5rem;
+  }
+}
+
+@media (max-width: 640px) {
+  [data-testid="admin-leagues-confirm"] > .fa-btn {
+    flex: 1 1 0;
+    padding-inline: var(--fa-space-sm);
+  }
+}
+
+/* [Operatore Utenti/Leghe 3] Utenti su telefono: scheda più ordinata. I due bollini
+   (Utente/Operatore e Tester) stanno vicini, subito sotto l'email (prima «Tester» finiva a
+   metà riga, staccato); sotto, «Abilita/Revoca tester» e «Impersona» sono due bottoni
+   uguali, entrambi con il bordo, e «⋯» ha l'area di tocco da 44px (era 40). Senza uno dei
+   due bottoni (operatori, sé stessi) l'altro prende tutto lo spazio. */
+@media (max-width: 899px) {
+  .fa-admin-users__list--table > .fa-admin-users__item--user {
+    display: flex;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    column-gap: var(--fa-space-sm);
+    row-gap: 0;
+    padding: 0.75rem var(--fa-space-md);
+  }
+
+  .fa-admin-users__item--user > .fa-admin-users__identity {
+    flex: 1 1 100%;
+  }
+
+  .fa-admin-users__item--user > :nth-child(2),
+  .fa-admin-users__item--user > :nth-child(3) {
+    flex: 0 0 auto;
+    margin-top: 0.5rem;
+  }
+
+  .fa-admin-users__item--user::after {
+    content: "";
+    order: 1;
+    flex: 1 1 100%;
+  }
+
+  .fa-admin-users__item--user > .fa-admin-users__col--access,
+  .fa-admin-users__item--user > .fa-admin-users__col--assist,
+  .fa-admin-users__item--user > .fa-admin-users__col--more {
+    order: 2;
+    margin-top: 0.625rem;
+  }
+
+  .fa-admin-users__item--user > .fa-admin-users__col--access,
+  .fa-admin-users__item--user > .fa-admin-users__col--assist {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+
+  .fa-admin-users__item--user > .fa-admin-users__col--access:empty,
+  .fa-admin-users__item--user > .fa-admin-users__col--assist:empty {
+    display: none;
+  }
+
+  .fa-admin-users__item--user > .fa-admin-users__col--more {
+    flex: 0 0 auto;
+    margin-left: auto;
+  }
+
+  .fa-admin-users__col--assist > .fa-btn--ghost {
+    border-color: var(--fa-color-border);
+  }
+
+  .fa-admin-users__more > summary {
+    width: 2.75rem;
+    height: 2.75rem;
+  }
+}
+
+/* [Operatore Utenti/Leghe 4] Leghe in colonne, come la tabella degli utenti: su computer
+   nome, stato, amministratore ed «Elimina» sono sempre alla stessa altezza (prima stato e
+   «Admin: …» si spostavano a seconda della lunghezza del nome), in un unico riquadro con
+   le righe divise da una linea. Su telefono ogni lega ha nome e stato sopra, amministratore
+   ed «Elimina» sotto (prima «Elimina» finiva a volte accanto al nome dell'amministratore e
+   a volte da solo su una riga). L'amministratore è da 14px, secondario rispetto al nome. */
+.fa-admin-leagues__list {
+  gap: 0;
+  border: 1px solid var(--fa-color-border);
+  border-radius: var(--fa-radius-lg);
+  background: var(--fa-color-background-elevated);
+  overflow: hidden;
+}
+
+.fa-admin-leagues__item {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) 8rem minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: var(--fa-space-md);
+  padding: 0.75rem var(--fa-space-md) 0.75rem var(--fa-space-lg);
+  border: 0;
+  border-top: 1px solid var(--fa-color-border);
+  border-radius: 0;
+  background: transparent;
+}
+
+.fa-admin-leagues__item:first-child {
+  border-top: 0;
+}
+
+.fa-admin-leagues__name {
+  min-width: 0;
+  font-size: var(--fa-text-md, 1rem);
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.fa-admin-leagues__state {
+  justify-self: start;
+  white-space: nowrap;
+}
+
+.fa-admin-leagues__owner {
+  min-width: 0;
+  font-size: var(--fa-text-sm);
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 640px) {
+  .fa-admin-leagues__item {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      "name state"
+      "owner action";
+    row-gap: var(--fa-space-xs);
+    column-gap: var(--fa-space-sm);
+    padding: 0.75rem var(--fa-space-md);
+  }
+
+  .fa-admin-leagues__name {
+    grid-area: name;
+  }
+
+  .fa-admin-leagues__state {
+    grid-area: state;
+    justify-self: end;
+    align-self: start;
+  }
+
+  .fa-admin-leagues__owner {
+    grid-area: owner;
+  }
+
+  .fa-admin-leagues__item > .fa-btn {
+    grid-area: action;
+  }
+}
+
+/* [Operatore Utenti/Leghe 5] Richieste tester: la casella di selezione era un quadratino di
+   13px, da solo al centro della scheda su telefono. Ora è una casella da 22px con area di
+   tocco da 44px, accanto al nome. Su telefono «Approva» e «Rifiuta» sono due bottoni uguali
+   (Rifiuta con il bordo) e in alto «Mostra tutte» sta su una riga e «Approva selezionate» e
+   «Rifiuta selezionate» affiancate sotto (prima «Rifiuta selezionate» finiva da solo, al
+   centro, senza bordo). */
+[data-testid="admin-requests-list"] input[type="checkbox"] {
+  appearance: none;
+  display: inline-grid;
+  place-content: center;
+  flex: 0 0 auto;
+  width: 2.75rem;
+  height: 2.75rem;
+  margin: 0;
+  border: 0;
+  border-radius: var(--fa-radius-md);
+  background: transparent;
+  cursor: pointer;
+}
+
+[data-testid="admin-requests-list"] input[type="checkbox"]::before,
+[data-testid="admin-requests-list"] input[type="checkbox"]::after {
+  content: "";
+  grid-area: 1 / 1;
+  place-self: center;
+}
+
+[data-testid="admin-requests-list"] input[type="checkbox"]::before {
+  box-sizing: border-box;
+  width: 1.375rem;
+  height: 1.375rem;
+  border: 2px solid var(--fa-color-foreground-muted);
+  border-radius: 6px;
+  background: var(--fa-color-background-elevated);
+}
+
+[data-testid="admin-requests-list"] input[type="checkbox"]::after {
+  width: 0.75rem;
+  height: 0.75rem;
+  clip-path: polygon(14% 44%, 0 65%, 50% 100%, 100% 16%, 80% 0%, 43% 62%);
+  background: var(--fa-color-accent-contrast);
+  transform: scale(0);
+}
+
+[data-testid="admin-requests-list"] input[type="checkbox"]:hover::before {
+  border-color: var(--fa-color-accent);
+}
+
+[data-testid="admin-requests-list"] input[type="checkbox"]:checked::before {
+  border-color: var(--fa-color-accent);
+  background: var(--fa-color-accent);
+}
+
+[data-testid="admin-requests-list"] input[type="checkbox"]:checked::after {
+  transform: scale(1);
+}
+
+[data-testid="admin-requests-list"] input[type="checkbox"]:focus-visible {
+  outline: 2px solid var(--fa-color-focus-ring);
+  outline-offset: -2px;
+}
+
+@media (max-width: 44rem) {
+  [data-testid="admin-requests-list"] > li:has(> input[type="checkbox"]) {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: start;
+    column-gap: var(--fa-space-xs);
+  }
+
+  [data-testid="admin-requests-list"] > li > input[type="checkbox"] {
+    margin: -0.5rem 0 0 -0.5rem;
+  }
+
+  [data-testid="admin-requests-list"] > li > .fa-admin-users__actions {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    margin-top: var(--fa-space-xs);
+  }
+
+  [data-testid="admin-requests-list"] .fa-btn--ghost,
+  [data-testid="admin-tester-requests"] > .fa-admin-users__actions > .fa-btn--ghost {
+    border-color: var(--fa-color-border);
+  }
+
+  [data-testid="admin-tester-requests"] > .fa-admin-users__actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--fa-space-sm);
+  }
+
+  [data-testid="admin-tester-requests"] > .fa-admin-users__actions > .fa-btn {
+    width: 100%;
+    padding-inline: var(--fa-space-sm);
+  }
+
+  [data-testid="admin-tester-requests"] > .fa-admin-users__actions > .fa-btn:first-child {
+    grid-column: 1 / -1;
+  }
+}
+
+/* [Operatore Utenti/Leghe 6] Bottoni ripetuti più calmi: «Abilita tester» (una ventina per
+   pagina), «Approva» delle richieste ed «Elimina» delle leghe erano tutti pieni, con il
+   gradiente e l'alone colorato, e la pagina sembrava piena di bottoni principali. Ora sono
+   colorati ma tenui: azzurro chiaro con testo blu, ed «Elimina» rosso con il bordo e
+   senza alone (pieno al passaggio del mouse). Restano pieni i bottoni che confermano
+   davvero l'azione, nelle finestre e nella conferma di eliminazione. */
+.fa-admin-users__col--access > .fa-btn--primary,
+[data-testid="admin-requests-list"] .fa-admin-users__actions > .fa-btn--primary {
+  border-color: color-mix(in srgb, var(--fa-color-accent) 45%, transparent);
+  background-color: color-mix(in srgb, var(--fa-color-accent) 14%, var(--fa-color-background-elevated));
+  background-image: none;
+  color: var(--fa-color-accent-muted);
+  box-shadow: none;
+}
+
+.fa-admin-users__col--access > .fa-btn--primary:hover:not(:disabled),
+[data-testid="admin-requests-list"] .fa-admin-users__actions > .fa-btn--primary:hover:not(:disabled) {
+  background-color: color-mix(in srgb, var(--fa-color-accent) 24%, var(--fa-color-background-elevated));
+  filter: none;
+}
+
+.fa-admin-leagues__item > .fa-btn--danger {
+  border-color: color-mix(in srgb, var(--fa-danger-500) 60%, transparent);
+  background-color: transparent;
+  color: var(--fa-danger-400);
+  box-shadow: none;
+}
+
+[data-color-scheme="light"] .fa-admin-leagues__item > .fa-btn--danger {
+  color: var(--fa-danger-600);
+}
+
+.fa-admin-leagues__item > .fa-btn--danger:hover:not(:disabled) {
+  border-color: transparent;
+  background-color: var(--fa-danger-600);
+  color: #ffffff;
+}
+
+/* [Operatore Utenti/Leghe 7] Stato delle leghe a colori: prima tutti i bollini erano grigi
+   e Attiva, Asta o Conclusa si distinguevano solo leggendo. Ora Attiva è verde, Asta
+   ambra, Bozza e Configurazione azzurro; Conclusa e Archiviata restano grigie (archiviata
+   con il testo più tenue). Testo sempre almeno 4,5:1 nei due temi. */
+.fa-admin-leagues__state--active {
+  background: color-mix(in srgb, var(--fa-color-success) 11%, transparent);
+  color: var(--fa-color-success);
+}
+
+.fa-admin-leagues__state--auction {
+  background: color-mix(in srgb, var(--fa-color-warning) 18%, transparent);
+  color: var(--fa-color-warning);
+}
+
+.fa-admin-leagues__state--draft,
+.fa-admin-leagues__state--configuring {
+  background: color-mix(in srgb, var(--fa-color-accent) 14%, transparent);
+  color: var(--fa-color-accent-muted);
+}
+
+.fa-admin-leagues__state--archived {
+  color: var(--fa-color-foreground-muted);
+}
+
+/* [Operatore Utenti/Leghe 8] Moduli «Aggiungi»: nella Lista nera «Motivo (facoltativo)» era
+   largo meno della metà di «Email da bloccare» (195 contro 558px su computer, 216px su
+   telefono); ora i due campi sono uguali. Su telefono «Aggiungi alla lista nera» e
+   «Aggiungi» (finestra Tester) sono larghi quanto il campo. Nella finestra Tester fra il
+   bottone «Aggiungi» e «Cerca tester» c'erano 0px: ora 16px fra un blocco e l'altro. Sotto
+   ogni tester «Rimuovi» ha il bordo ed è allineato a destra, come gli altri bottoni delle
+   schede (prima era una scritta azzurra sola al centro). */
+.fa-admin-testmode__add > .fa-field {
+  flex: 1 1 16rem;
+  min-width: 0;
+}
+
+[data-testid="admin-testers-modal"] {
+  display: grid;
+  gap: var(--fa-space-md);
+}
+
+[data-testid="admin-testers-modal"] > * {
+  margin-block: 0;
+}
+
+@media (max-width: 44rem) {
+  .fa-admin-testmode__add > .fa-btn {
+    flex: 1 1 100%;
+  }
+
+  [data-testid="admin-testers-list"] > li > .fa-admin-users__actions {
+    justify-content: flex-end;
+  }
+
+  [data-testid="admin-testers-list"] > li > .fa-admin-users__actions > .fa-btn {
+    flex: 0 0 auto;
+  }
+
+  [data-testid="admin-testers-list"] .fa-btn--ghost {
+    border-color: var(--fa-color-border);
+  }
+}
+
+/* [Operatore Utenti/Leghe 9] Finestra «Elimina utente» su telefono: i tre bottoni stavano
+   su una riga e «Elimina e lista nera» andava a capo su tre righe dentro una pillola stretta.
+   Ora sono uno sotto l'altro a tutta larghezza, come nella finestra «Aggiorna listone»:
+   sopra «Elimina e lista nera», poi «Elimina», in fondo «Annulla». */
+@media (max-width: 480px) {
+  .fa-modal__dialog:has([data-testid="admin-user-delete-and-block"]) .fa-modal__footer {
+    display: flex;
+    flex-direction: column-reverse;
+    align-items: stretch;
+    gap: var(--fa-space-xs);
+  }
+
+  .fa-modal__dialog:has([data-testid="admin-user-delete-and-block"]) .fa-modal__footer > .fa-btn {
+    width: 100%;
+  }
+}
+
+/* [Operatore Utenti/Leghe 10] «Precedente · Pagina 1 di 2 · Successiva» su telefono (Utenti,
+   Leghe, finestra Tester): come nel Listone, i due bottoni ai lati e la pagina al centro, in
+   14px. A 360px il testo andava a capo su tre righe allineate a sinistra. */
+@media (max-width: 640px) {
+  [data-testid="admin-users-pager"],
+  [data-testid="admin-leagues-pager"],
+  [data-testid="admin-testers-pager"] {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: var(--fa-space-xs);
+    font-size: var(--fa-text-sm);
+    line-height: 1.35;
+    text-align: center;
+  }
+
+  [data-testid="admin-users-pager"] > .fa-btn,
+  [data-testid="admin-leagues-pager"] > .fa-btn,
+  [data-testid="admin-testers-pager"] > .fa-btn {
+    padding-inline: var(--fa-space-md);
+  }
+}
+
+/* ══ Pannello operatore, Job, Notifiche, Email e Segnalazioni: rifinitura grafica (proposte di design del 22/11) ══
+   /admin/job, /admin/notifiche (Nuova, Scegli utenti, Test, Storico), /admin/email (Nuova, Storico)
+   e /admin/feedback (schede e finestre), più due ritocchi validi in tutto il pannello (percorso
+   in alto e margine laterale su telefono): solo misure, spazi, allineamenti e colori, nessun
+   cambio di testi o di comportamento. Ogni blocco porta il numero della proposta
+   (design_oper3/proposals.json), così si può tenere o togliere da solo. Sta prima delle regole
+   iPhone in fondo al file, che restano l'ultima parola su env(safe-area-inset-*) e campi da 16px. */
+
+/* [Operatore Job/Notifiche/Email/Segnalazioni 1] Bollini e scritte leggibili nei due temi.
+   «Ricevuta» delle segnalazioni era testo scuro su blu scuro (2,3:1 nel tema chiaro, 1,4:1 nello
+   scuro); «Push attivo», «Inviato», «Programmato» e «Inviata a 1 utenti» erano verde e giallo
+   chiarissimi su fondo chiaro (1,3:1); «Attivo» dei job verde su verde (3,1:1); le iniziali
+   degli utenti e «Selezionati» poco sotto la soglia. Ora ogni stato ha il suo colore, sempre
+   almeno 4,5:1: Ricevuta azzurra, In lavorazione ambra, Risolta verde, Chiusa grigia, come gli
+   stati delle leghe. I job spenti non sono più trasparenti (le scritte grigie scendevano a
+   3,9:1): fondo grigio tenue e bordo tratteggiato. Nell'anteprima email la riga in fondo passa
+   da 3,0 a 5,2:1. */
+.fa-feedback-admin__head > .fa-feedback__status--new {
+  background: color-mix(in srgb, var(--fa-color-accent) 14%, transparent);
+  color: var(--fa-color-accent-muted);
+}
+
+.fa-feedback-admin__head > .fa-feedback__status--in_review {
+  background: color-mix(in srgb, var(--fa-color-warning) 18%, transparent);
+  color: var(--fa-color-warning);
+}
+
+.fa-feedback-admin__head > .fa-feedback__status--resolved {
+  background: color-mix(in srgb, var(--fa-color-success) 11%, transparent);
+  color: var(--fa-color-success);
+}
+
+.fa-feedback-admin__head > .fa-feedback__status--dismissed {
+  background: color-mix(in srgb, var(--fa-color-foreground) 8%, transparent);
+  color: var(--fa-color-foreground-muted);
+}
+
+.fa-job__chip--on,
+.fa-nop .fa-nop-chip--ok,
+.fa-nop .fa-nop-chip--sent {
+  background: color-mix(in srgb, var(--fa-color-success) 11%, var(--fa-color-background-elevated));
+  color: var(--fa-color-success);
+}
+
+.fa-nop .fa-nop-chip--scheduled {
+  background: color-mix(in srgb, var(--fa-color-warning) 18%, var(--fa-color-background-elevated));
+  color: var(--fa-color-warning);
+}
+
+.fa-nop .fa-nop-done {
+  color: var(--fa-color-success);
+}
+
+.fa-nop .fa-nop-pill--sel {
+  background: color-mix(in srgb, var(--fa-color-accent) 14%, transparent);
+  color: var(--fa-color-accent-muted);
+}
+
+.fa-nop .fa-nop-user__avatar {
+  color: #ffffff;
+}
+
+.fa-nop .fa-nop-mail small {
+  color: #646d8a;
+}
+
+.fa-job--off {
+  opacity: 1;
+  border-style: dashed;
+  background: var(--fa-color-background-subtle);
+}
+
+/* [Operatore Job/Notifiche/Email/Segnalazioni 2] Segnalazioni: barra in alto e intestazione di
+   ogni scheda in ordine. Su telefono «Aggiorna» finiva da solo sulla riga sotto; ora sta accanto
+   a «Stato» e «7 da leggere» va sotto, a tutta larghezza; su computer «7 da leggere» è centrato
+   sull'altezza dei comandi. Nell'intestazione stato, categoria e autore si spezzavano in punti
+   diversi da scheda a scheda, «Impersona» galleggiava (74×32px, testo da 12px) e la data finiva
+   sola a destra su una riga vuota. Ora: sopra stato e categoria (su computer con la data a
+   destra), sotto autore ed email in 14px, «Impersona» a destra con il bordo e alto 44px; su
+   telefono data e «Impersona» in fondo, sulla stessa riga. */
+.fa-feedback-admin__count {
+  display: flex;
+  align-items: center;
+  min-height: 2.75rem;
+}
+
+.fa-feedback-admin__head {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas:
+    "status category time"
+    "who who action";
+  align-items: center;
+  gap: var(--fa-space-xs) var(--fa-space-sm);
+}
+
+.fa-feedback-admin__head > .fa-feedback__status {
+  grid-area: status;
+  justify-self: start;
+}
+
+.fa-feedback-admin__head > strong {
+  grid-area: category;
+  min-width: 0;
+}
+
+.fa-feedback-admin__head > .fa-feedback-admin__who {
+  grid-area: who;
+  min-width: 0;
+  font-size: var(--fa-text-sm);
+}
+
+.fa-feedback-admin__head > .fa-btn {
+  grid-area: action;
+  justify-self: end;
+  min-height: 2.75rem;
+  padding-inline: var(--fa-space-md);
+  border-color: var(--fa-color-border);
+  font-size: var(--fa-text-sm);
+}
+
+.fa-feedback-admin__head > time {
+  grid-area: time;
+  justify-self: end;
+  margin-left: 0;
+  white-space: nowrap;
+}
+
+@media (max-width: 640px) {
+  .fa-feedback-admin__toolbar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: end;
+    gap: var(--fa-space-xs) var(--fa-space-sm);
+  }
+
+  .fa-feedback-admin__toolbar > .fa-feedback-admin__count {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    min-height: 0;
+  }
+
+  .fa-feedback-admin__head {
+    grid-template-areas:
+      "status category category"
+      "who who who"
+      "time time action";
+  }
+
+  .fa-feedback-admin__head > time {
+    justify-self: start;
+    width: auto;
+  }
+}
+
+/* [Operatore Job/Notifiche/Email/Segnalazioni 3] Segnalazioni su telefono: dettagli in colonna e
+   allegati affiancati. «Pagina», «Piattaforma», «Versione» e «Dispositivo» andavano a capo in
+   punti diversi, con i valori ora a destra ora sotto; ora sono una tabellina a due colonne, nomi
+   a sinistra e valori allineati. Le schermate allegate erano una sotto l'altra, alte 320px
+   ciascuna (più di una schermata e mezza di scorrimento per due immagini): ora sono miniature
+   alte 200px, una accanto all'altra; toccandole si aprono intere come prima. Margine interno
+   della scheda da 24 a 16px, come le schede di Job e Notifiche. */
+@media (max-width: 640px) {
+  .fa-feedback-admin__card {
+    padding: var(--fa-space-md);
+  }
+
+  .fa-feedback-admin__meta {
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr);
+    gap: var(--fa-space-xs) var(--fa-space-md);
+  }
+
+  .fa-feedback-admin__meta > div {
+    display: contents;
+  }
+
+  .fa-feedback-admin__attachments {
+    gap: var(--fa-space-sm);
+  }
+
+  .fa-feedback-admin__attachments > a {
+    max-width: 100%;
+  }
+
+  .fa-feedback-admin__attachments .fa-feedback-admin__media {
+    max-width: 100%;
+    max-height: 200px;
+  }
+}
+
+/* [Operatore Job/Notifiche/Email/Segnalazioni 4] Segnalazioni: bottoni ripetuti più calmi e in
+   ordine. Ogni scheda aveva «Segna come risolta» pieno con il gradiente ed «Elimina» rosso pieno
+   con l'alone: sedici schede, trentadue bottoni principali. Ora sono colorati ma tenui, come
+   «Abilita tester» ed «Elimina» delle leghe (pieni al passaggio del mouse). Su telefono i quattro
+   bottoni sono due colonne uguali (prima tre righe sfalsate, «Elimina» da solo); nelle finestre
+   «Elimina segnalazione» e «Impersona utente» i bottoni sono uno sotto l'altro a tutta
+   larghezza, la conferma sopra; «Precedente · Pagina 1 di 2 · Successiva» come nelle altre
+   pagine del pannello (a 360px «Pagina 1 di 2» andava a capo). */
+.fa-feedback-admin__actions > .fa-btn--primary {
+  border-color: color-mix(in srgb, var(--fa-color-accent) 45%, transparent);
+  background-color: color-mix(in srgb, var(--fa-color-accent) 14%, var(--fa-color-background-elevated));
+  background-image: none;
+  color: var(--fa-color-accent-muted);
+  box-shadow: none;
+}
+
+.fa-feedback-admin__actions > .fa-btn--primary:hover:not(:disabled) {
+  background-color: color-mix(in srgb, var(--fa-color-accent) 24%, var(--fa-color-background-elevated));
+  filter: none;
+}
+
+.fa-feedback-admin__actions > .fa-btn--danger {
+  border-color: color-mix(in srgb, var(--fa-danger-500) 60%, transparent);
+  background-color: transparent;
+  color: var(--fa-danger-400);
+  box-shadow: none;
+}
+
+[data-color-scheme="light"] .fa-feedback-admin__actions > .fa-btn--danger {
+  color: var(--fa-danger-600);
+}
+
+.fa-feedback-admin__actions > .fa-btn--danger:hover:not(:disabled) {
+  border-color: transparent;
+  background-color: var(--fa-danger-600);
+  color: #ffffff;
+}
+
+@media (max-width: 640px) {
+  .fa-feedback-admin__actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .fa-feedback-admin__actions > .fa-btn {
+    padding-inline: var(--fa-space-sm);
+  }
+
+  .fa-feedback-admin__pager {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: var(--fa-space-xs);
+    font-size: var(--fa-text-sm);
+    line-height: 1.35;
+    text-align: center;
+  }
+
+  .fa-feedback-admin__pager > .fa-btn {
+    padding-inline: var(--fa-space-md);
+  }
+}
+
+@media (max-width: 480px) {
+  .fa-modal__dialog:has([data-testid="feedback-admin-delete-confirm"]) .fa-modal__footer,
+  .fa-modal__dialog:has([data-testid="feedback-admin-impersonate-confirm"]) .fa-modal__footer {
+    display: flex;
+    flex-direction: column-reverse;
+    align-items: stretch;
+    gap: var(--fa-space-xs);
+  }
+
+  .fa-modal__dialog:has([data-testid="feedback-admin-delete-confirm"]) .fa-modal__footer > .fa-btn,
+  .fa-modal__dialog:has([data-testid="feedback-admin-impersonate-confirm"]) .fa-modal__footer > .fa-btn {
+    width: 100%;
+  }
+}
+
+/* [Operatore Job/Notifiche/Email/Segnalazioni 5] Schede dei job più ordinate. Su telefono la
+   descrizione stava in una colonna stretta accanto all'interruttore (210px su 326) e andava a
+   capo su quattro o cinque righe; «Prossima partenza» e la data si spezzavano su due righe; il
+   bottone «Salva frequenza» finiva da solo a destra sotto i campi. Ora l'interruttore sta
+   accanto al titolo e la descrizione usa tutta la larghezza; ogni data è una riga sola, nome a
+   sinistra e data a destra (anche a 360px);
+   «Ogni» e «Unità» riempiono la riga e «Salva frequenza» è largo quanto la scheda; margine
+   interno 16px invece di 24. Su computer le due schede affiancate hanno la stessa altezza e i
+   campi della frequenza sono allineati in fondo (prima la scheda più corta finiva prima e i
+   campi delle due colonne erano sfalsati). */
+.fa-jobs__grid {
+  align-items: stretch;
+}
+
+.fa-job {
+  display: flex;
+  flex-direction: column;
+}
+
+.fa-job__form {
+  margin-top: auto;
+}
+
+@media (max-width: 640px) {
+  .fa-job {
+    padding: var(--fa-space-md);
+  }
+
+  .fa-job__head {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      "title switch"
+      "desc desc";
+    align-items: start;
+    gap: var(--fa-space-xs) var(--fa-space-sm);
+  }
+
+  .fa-job__head > div:not(.fa-switch) {
+    display: contents;
+  }
+
+  .fa-job__head .fa-job__title {
+    grid-area: title;
+    align-self: center;
+  }
+
+  .fa-job__head .fa-job__desc {
+    grid-area: desc;
+    margin: 0;
+  }
+
+  .fa-job__head > .fa-switch {
+    grid-area: switch;
+    min-height: 2.75rem;
+  }
+
+  .fa-job__times {
+    flex-direction: column;
+    gap: var(--fa-space-xs);
+  }
+
+  .fa-job__times > div {
+    flex: 0 0 auto;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0 var(--fa-space-sm);
+    padding: var(--fa-space-sm) var(--fa-space-md);
+  }
+
+  .fa-job__times span {
+    letter-spacing: 0.08em;
+  }
+
+  .fa-job__form {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  }
+
+  .fa-job__form .fa-field:first-child,
+  .fa-job__form .fa-field:nth-child(2) {
+    width: auto;
+    min-width: 0;
+  }
+
+  .fa-job__form .fa-btn {
+    grid-column: 1 / -1;
+    margin-left: 0;
+  }
+}
+
+/* [Operatore Job/Notifiche/Email/Segnalazioni 6] Riepiloghi e storico più compatti su telefono.
+   I riquadri «Attivi · Prossimo giro» (Job) e «Inviate · Lette» (Storico notifiche) occupavano
+   una riga intera ciascuno, 130px l'uno per un numero: ora stanno affiancati, e la prima scheda
+   si vede subito. Nello storico delle notifiche la seconda riga («Consegnate · Lette» e lo stato)
+   ripartiva dal bordo, sotto l'icona: ora è allineata al titolo, con lo stato in fondo a destra. */
+@media (max-width: 640px) {
+  .fa-jobs__tiles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--fa-space-sm);
+  }
+
+  .fa-jobs__tiles li {
+    min-width: 0;
+    padding: var(--fa-space-sm) var(--fa-space-md);
+  }
+
+  .fa-jobs__tiles strong {
+    font-size: 1.75rem;
+  }
+
+  .fa-jobs__tiles small {
+    font-size: var(--fa-text-sm);
+    overflow-wrap: anywhere;
+  }
+
+  .fa-nop-hist:has(> .fa-nop-glyph) > .fa-nop-hist__nums {
+    margin-left: 52px;
+  }
+
+  .fa-nop-hist > .fa-nop-chip {
+    margin-left: auto;
+  }
+}
+
+/* [Operatore Job/Notifiche/Email/Segnalazioni 7] Notifiche ed Email su telefono: le scelte
+   («Tipo», «Destinatari», «Invio», «A me · A utenti scelti») sono una per riga, a tutta
+   larghezza, come le scelte della formazione migliore. Prima a 390px stavano due per riga ma
+   larghe secondo il testo: «Novità» e «Manutenzione» non erano in colonna con «Test» e «Avviso»,
+   «Tutti gli utenti» e «Selezione manuale» andavano a capo e i suggerimenti si spezzavano dopo
+   una o due parole (a 360px invece erano già una per riga: ora è uguale su ogni telefono).
+   Pallino e testo più vicini; margine interno delle schede da 24 a 16px, come le schede dei job. Nel «Riepilogo» le righe
+   divisorie erano bianche, invisibili nel tema chiaro: ora usano il colore dei bordi. */
+.fa-nop .fa-nop-sum div {
+  border-top-color: var(--fa-color-border);
+}
+
+@media (max-width: 640px) {
+  .fa-nop .fa-nop-card {
+    padding: var(--fa-space-md);
+  }
+
+  .fa-nop .fa-nop-radios {
+    gap: var(--fa-space-sm);
+  }
+
+  .fa-nop .fa-nop-radio {
+    flex-basis: 100%;
+    gap: 10px;
+    padding: 12px 14px;
+  }
+}
+
+/* [Operatore Job/Notifiche/Email/Segnalazioni 8] Aree di tocco da 44px in Job e Notifiche.
+   Gli interruttori (accensione dei job, «Push sul telefono», «Email») erano 44×24px: ora l'area
+   che risponde al tocco è 44×44, senza cambiare il disegno; fra un interruttore e quello sotto
+   20px invece di 12, così le due aree non si sovrappongono. In «Scegli utenti» i filtri (36px)
+   uscivano dalla riga e «Operatori» e «Selezionati» restavano nascosti a destra, anche su
+   computer: ora vanno a capo e su telefono sono alti 44px; «Seleziona questa pagina» (24px) e
+   «Seleziona tutti i 18» (20px) sono alti 44px; «Svuota» e «Conferma» sono due bottoni uguali
+   a tutta larghezza. */
+.fa-app-shell[data-surface="admin"] .fa-switch__control::after {
+  content: "";
+  position: absolute;
+  inset: -11px -1px;
+}
+
+.fa-nop .fa-nop-row--switches {
+  row-gap: 20px;
+}
+
+[data-testid="admin-notifications-picker"] .fa-nop-filters {
+  flex-wrap: wrap;
+  overflow: visible;
+}
+
+[data-testid="admin-notifications-picker"] .fa-nop-pickhead > button {
+  min-height: 2.75rem;
+}
+
+@media (max-width: 640px) {
+  [data-testid="admin-notifications-picker"] .fa-nop-pill {
+    display: inline-flex;
+    align-items: center;
+    min-height: 2.75rem;
+    padding-inline: 12px;
+  }
+
+  [data-testid="admin-notifications-picker"] .fa-nop-pickfoot > span {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--fa-space-sm);
+    width: 100%;
+  }
+}
+
+/* [Operatore Job/Notifiche/Email/Segnalazioni 9] Percorso in alto («Operazioni / …»,
+   «Pannello / Segnalazioni») in tutte le pagine del pannello: il link era un'area di 55×18px su
+   telefono (65×21 su computer). Ora risponde al tocco su 44px di altezza, senza spostare nulla. */
+.fa-app-shell[data-surface="admin"] .fa-breadcrumb__link {
+  display: inline-block;
+  padding: 13px 6px;
+  margin: -13px -6px;
+}
+
+/* [Operatore Job/Notifiche/Email/Segnalazioni 10] Margine laterale del pannello su telefono:
+   16px invece di 8px, in tutte le pagine operatore. Titoli, percorso in alto e testi
+   introduttivi stavano a 8px dal bordo dello schermo, più vicini al bordo che al contenuto
+   delle schede. Si aggiunge, come prima, il margine dell'area sicura dell'iPhone. */
+@media (max-width: 767px) {
+  .fa-app-shell[data-surface="admin"] .fa-app-shell__main {
+    padding-right: calc(var(--fa-space-md) + env(safe-area-inset-right, 0px));
+    padding-left: calc(var(--fa-space-md) + env(safe-area-inset-left, 0px));
+  }
+}
+
+/* Valore e media 1.3 */
+/* ══ Valore di mercato, media stagionale e carriera (release 1.3, canvas «Proposte 1.3»,
+   Rosario 21–22/11) ══════════════════════════════════════════════════════════════════
+   In ogni riga del mercato «Valore N» in ambra e la media voto: verde se è della stagione in
+   corso, rossa con la stagione («6,12 · 25/26») se è quella della stagione scorsa. Testo nel
+   colore pieno su un fondo tenue dello stesso colore: almeno 4,5:1 in tutti e due i temi.
+   Sotto il prezzo la riga «Valore N: hai solo X crediti». Poi la carriera della scheda
+   calciatore e «Storico stagioni» del pannello operatore. Tutto regge a 390px. */
+:root {
+  --fa-market-value-color: #ffd166;
+  --fa-market-current-color: var(--fa-success-500);
+  --fa-market-previous-color: #ff9a9a;
+}
+
+[data-color-scheme="light"] {
+  --fa-market-value-color: var(--fa-warning-700);
+  --fa-market-current-color: #08765a;
+  --fa-market-previous-color: var(--fa-danger-600);
+}
+
+.fa-market-tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.375rem;
+  margin-top: 0.2rem;
+  white-space: normal;
+}
+
+.fa-market-tags--inline {
+  display: inline-flex;
+  margin: 0 0 0 0.375rem;
+  vertical-align: middle;
+}
+
+.fa-market-value,
+.fa-season-avg {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  padding: 0.0625rem 0.5rem;
+  border-radius: 999px;
+  font-size: 0.6875rem;
+  font-weight: 700;
+  line-height: 1.35;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.fa-market-value {
+  color: var(--fa-market-value-color);
+  background: color-mix(in srgb, var(--fa-market-value-color) 14%, transparent);
+}
+
+.fa-season-avg--current {
+  color: var(--fa-market-current-color);
+  background: color-mix(in srgb, var(--fa-market-current-color) 14%, transparent);
+}
+
+.fa-season-avg--previous {
+  color: var(--fa-market-previous-color);
+  background: color-mix(in srgb, var(--fa-market-previous-color) 14%, transparent);
+}
+
+.fa-season-avg--none {
+  padding-inline: 0;
+  color: var(--fa-color-foreground-muted);
+  font-weight: 400;
+}
+
+.fa-season-avg__label {
+  font-weight: 600;
+  white-space: pre;
+}
+
+.fa-market-hint {
+  margin: 0.25rem 0 0;
+  color: var(--fa-market-value-color);
+  font-size: var(--fa-text-xs);
+  line-height: 1.4;
+}
+
+.fa-market-hint--row {
+  display: block;
+  margin-top: 0.2rem;
+  font-size: 0.6875rem;
+  line-height: 1.3;
+  white-space: normal;
+}
+
+/* Prezzo ancora quello proposto dal Valore (non toccato): bordo ambra come nel canvas. */
+.fa-roster-price-input--suggested {
+  border-color: var(--fa-market-value-color);
+  color: var(--fa-market-value-color);
+  font-weight: 700;
+}
+
+/* «Solo disponibili» e «Ordina per media» affiancati; il conto va a capo a destra se serve. */
+.fa-listone-filters__free-row {
+  flex-wrap: wrap;
+}
+
+.fa-listone-filters__checks {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: var(--fa-space-md);
+  min-width: 0;
+}
+
+.fa-listone-filters__checks .fa-roster-listone__free {
+  margin-top: 0;
+}
+
+.fa-listone-filters__free-row .fa-listone-filters__count {
+  margin-left: auto;
+}
+
+/* Colonna «Valore e media» del listone (tabella). */
+.fa-roster-table--listone .fa-roster-col--value {
+  white-space: normal;
+}
+
+.fa-roster-table--listone td.fa-roster-col--value .fa-market-tags {
+  margin-top: 0;
+}
+
+@container fa-roster-table (max-width: 38rem) {
+  .fa-roster-table--listone .fa-roster-col--value {
+    width: 6.25rem;
+    overflow: visible;
+    white-space: normal;
+  }
+
+  /* Con la colonna in più il nome resta il più largo: club e stato si stringono. */
+  .fa-roster-table--with-value .fa-roster-col--club {
+    width: 20%;
+  }
+
+  .fa-roster-table--with-value .fa-roster-col--status {
+    width: 4.5rem;
+  }
+
+  /* In colonna stretta l'intestazione dice già «Valore»: si legge solo il numero della media. */
+  .fa-roster-table--listone .fa-roster-col--value .fa-season-avg__label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    border: 0;
+  }
+}
+
+/* Telefono (righe su più righe, vedi [Rosa/Mercato 10]): Valore e media in una terza riga
+   sotto club e stato, allineati al nome; la riga «hai solo X crediti» a tutta larghezza. */
+@container fa-roster-table (max-width: 30rem) {
+  .fa-roster-table--listone > tbody > tr {
+    grid-template-rows: minmax(1.25rem, auto) auto auto;
+  }
+
+  .fa-roster-table--listone td.fa-roster-col--value {
+    grid-column: 1 / -1;
+    grid-row: 3;
+    width: auto;
+    padding: 0.25rem 0 0 2.85rem;
+    overflow: visible;
+  }
+
+  .fa-roster-table--with-value td.fa-roster-col--club,
+  .fa-roster-table--with-value td.fa-roster-col--status {
+    width: auto;
+  }
+
+  .fa-roster-table--listone .fa-roster-col--value .fa-season-avg__label {
+    position: static;
+    width: auto;
+    height: auto;
+    margin: 0;
+    overflow: visible;
+    clip: auto;
+  }
+}
+
+/* Offerte (buste e svincolati): nome nelle tabelle delle offerte con Valore e media sotto. */
+.fa-roster-table .fa-roster-col--name .fa-market-tags {
+  white-space: normal;
+}
+
+/* Modulo d'offerta: il calciatore scelto, Valore e media, e la riga sul prezzo proposto. */
+.fa-market-offer {
+  display: grid;
+  gap: 0.25rem;
+  min-width: 0;
+  padding: var(--fa-space-sm) var(--fa-space-md);
+  border: 1px solid var(--fa-color-border);
+  border-radius: var(--fa-radius-md);
+  background: color-mix(in srgb, var(--fa-color-foreground) 4%, transparent);
+}
+
+.fa-market-offer__selected {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.fa-market-offer__club {
+  color: var(--fa-color-foreground-muted);
+}
+
+.fa-market-offer .fa-market-tags,
+.fa-market-offer .fa-market-hint {
+  margin: 0;
+}
+
+/* Asta live: Valore e media sotto il nome al centro del tavolo e in cima al lotto. */
+.fa-live-auction-table__value {
+  justify-content: center;
+  margin-top: 0.25rem;
+}
+
+.fa-auction-live-lot__value {
+  margin: 0 0 var(--fa-space-sm);
+}
+
+.fa-auction-live-history .fa-market-tags {
+  margin-top: 0.125rem;
+}
+
+/* Scambi: nome e, sotto, Valore e media; il prezzo d'acquisto resta a destra. */
+.fa-trade-athlete-list__who {
+  display: grid;
+  justify-items: start;
+  min-width: 0;
+}
+
+/* Scheda calciatore: «Valore N» sotto il club e la carriera. */
+.fa-athlete-card__hero .fa-market-value {
+  margin-top: 0.3rem;
+}
+
+.fa-athlete-career__table-wrap {
+  overflow-x: auto;
+}
+
+.fa-athlete-career__table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.fa-athlete-career__table th,
+.fa-athlete-career__table td {
+  padding: 0.375rem 0.25rem;
+  border-bottom: 1px solid var(--fa-color-border);
+  color: var(--fa-color-foreground-muted);
+  text-align: left;
+  vertical-align: bottom;
+  white-space: nowrap;
+}
+
+/* Le nove colonne del portiere stanno nella scheda (36rem): intestazioni, squadra e
+   campionato vanno a capo invece di far scorrere la tabella. */
+.fa-athlete-career__table th,
+.fa-athlete-career__table td:nth-child(2),
+.fa-athlete-career__table td:nth-child(3) {
+  white-space: normal;
+}
+
+.fa-athlete-career__table th {
+  font-size: 0.625rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  line-height: 1.25;
+  text-transform: uppercase;
+}
+
+.fa-athlete-career__table abbr {
+  text-decoration: none;
+  cursor: help;
+}
+
+.fa-athlete-career__table .fa-athlete-career__num {
+  text-align: right;
+}
+
+.fa-athlete-career__table .fa-athlete-career__row--current td {
+  color: var(--fa-color-foreground);
+  font-weight: 700;
+}
+
+.fa-athlete-career__cards {
+  display: none;
+  gap: var(--fa-space-sm);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fa-athlete-career__card {
+  display: grid;
+  gap: 0.25rem;
+  padding: 0.5rem 0.625rem;
+  border: 1px solid var(--fa-color-border);
+  border-radius: var(--fa-radius-md);
+  background: var(--fa-color-background-elevated);
+}
+
+.fa-athlete-career__card--current {
+  border-color: var(--fa-color-accent);
+}
+
+.fa-athlete-career__card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--fa-space-sm);
+  margin: 0;
+  font-size: var(--fa-text-sm);
+}
+
+.fa-athlete-career__card-head span {
+  color: var(--fa-color-foreground-muted);
+  font-size: var(--fa-text-xs);
+  text-align: right;
+}
+
+.fa-athlete-career__card-line {
+  margin: 0;
+  color: var(--fa-color-foreground-muted);
+  font-size: 0.8125rem;
+  line-height: 1.45;
+  font-variant-numeric: tabular-nums;
+}
+
+.fa-athlete-career__card-line b {
+  color: var(--fa-color-foreground);
+}
+
+@media (max-width: 600px) {
+  .fa-athlete-career__table-wrap {
+    display: none;
+  }
+
+  .fa-athlete-career__cards {
+    display: grid;
+  }
+}
+
+/* Pannello operatore, Listone: «Storico stagioni» (stessa struttura di «Ripristina i ruoli»). */
+.fa-season-history__summary {
+  margin: 0;
+  padding: var(--fa-space-sm) var(--fa-space-md);
+  border-radius: var(--fa-radius-md);
+  background: color-mix(in srgb, var(--fa-color-foreground) 5%, transparent);
+  line-height: 1.5;
+}
+
+.fa-season-history__seasons {
+  display: grid;
+  gap: 0.25rem;
+  margin: 0;
+  padding-left: 1.1rem;
+  color: var(--fa-color-foreground-muted);
+  font-size: var(--fa-text-sm);
+  line-height: 1.45;
+}
+
+.fa-season-history__seasons strong {
+  color: var(--fa-color-foreground);
+}
+
+.fa-season-history__progress {
+  display: grid;
+  gap: var(--fa-space-xs);
+  margin-bottom: var(--fa-space-md);
+}
+
+.fa-season-history__progress .fa-progress-bar {
+  height: 0.5rem;
+}
+
+/* La percentuale si legge nella riga sotto, non sopra il riempimento (contrasto). */
+.fa-season-history__progress .fa-progress-bar__label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  border: 0;
+}
+
+.fa-season-history__progress p {
+  margin: 0;
+  color: var(--fa-color-foreground-muted);
+  font-size: var(--fa-text-sm);
+}
+
+/* Pannello operatore, Listone: «Dettaglio del Valore» (1.4). Tabella voce × stagione: a 390px
+   le tre stagioni stanno accanto (testo che va a capo); se non bastasse scorre la tabella, non
+   la pagina. */
+.fa-value-detail__results {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--fa-space-xs);
+  margin: 0 0 var(--fa-space-md);
+  padding: 0;
+  list-style: none;
+}
+
+.fa-value-detail__results .fa-btn {
+  max-width: 100%;
+  white-space: normal;
+  text-align: left;
+}
+
+.fa-value-detail__pick {
+  min-width: 0;
+}
+
+.fa-value-detail__club,
+.fa-value-detail__hint,
+.fa-value-detail__note {
+  color: var(--fa-color-foreground-muted);
+}
+
+.fa-value-detail__hint {
+  margin: 0 0 var(--fa-space-md);
+  font-size: var(--fa-text-sm);
+}
+
+.fa-value-detail__result {
+  display: grid;
+  gap: var(--fa-space-md);
+  min-width: 0;
+}
+
+.fa-value-detail__table th,
+.fa-value-detail__table td {
+  padding: var(--fa-space-xs) var(--fa-space-sm);
+  vertical-align: top;
+}
+
+.fa-value-detail__table th[scope="row"] {
+  text-transform: none;
+  letter-spacing: 0;
+  font-size: var(--fa-text-sm);
+  white-space: nowrap;
+}
+
+.fa-value-detail__table td {
+  font-variant-numeric: tabular-nums;
+}
+
+.fa-value-detail__table thead small {
+  display: block;
+  text-transform: none;
+  letter-spacing: 0;
+  font-weight: 400;
+}
+
+.fa-value-detail__sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+}
+
+.fa-value-detail__subtitle {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.fa-value-detail__steps {
+  display: grid;
+  gap: var(--fa-space-xs);
+  margin: 0;
+  padding-left: 1.25rem;
+  line-height: 1.5;
+}
+
+.fa-value-detail__excluded {
+  display: block;
+  color: var(--fa-color-foreground-muted);
+  font-size: var(--fa-text-sm);
+}
+
+.fa-value-detail__note {
+  margin: 0;
+  font-size: var(--fa-text-sm);
+  line-height: 1.5;
+}
+
+@media (max-width: 640px) {
+  .fa-value-detail__table th,
+  .fa-value-detail__table td {
+    padding: var(--fa-space-xs);
+    font-size: var(--fa-text-xs);
+  }
+
+  .fa-value-detail__table th[scope="row"] {
+    white-space: normal;
+  }
+}
+
+/* Riepilogo operatore 1.4 */
+/* ══ Riepilogo del pannello operatore (release 1.4, canvas «Pannello operatore» approvato da
+   Rosario il 22/11) ═════════════════════════════════════════════════════════════════════════
+   La prima pagina del pannello non ripete più il menù: in alto, in una riga, chi sei e
+   l'ambiente; poi i tre numeri (utenti, operatori, leghe) e le leghe per stato; sotto
+   «Da guardare», un elenco di righe toccabili (almeno 44px) con un pallino di stato (verde,
+   ambra, rosso, grigio), titolo, una o due righe di dettaglio e il nome della sezione a destra.
+   Su telefono il nome della sezione va sotto il testo, allineato a destra. Testi nei colori
+   pieni dei temi (almeno 4,5:1 in chiaro e in scuro); il pallino è solo un aiuto: il titolo
+   dice già com'è la situazione. Sta prima delle regole iPhone in fondo al file. */
+.fa-admin-summary {
+  display: grid;
+  gap: var(--fa-space-lg);
+  max-width: 56rem;
+}
+
+.fa-admin-summary__id {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--fa-space-xs) var(--fa-space-sm);
+  margin: 0;
+  font-size: 1rem;
+}
+
+.fa-admin-summary__id > strong {
+  font-size: 1.05rem;
+}
+
+.fa-admin-summary__id > span {
+  color: var(--fa-color-foreground-muted);
+}
+
+.fa-admin-summary__id > .fa-admin-summary__env {
+  padding: 0.1rem 0.6rem;
+  border-radius: var(--fa-radius-pill);
+  background: color-mix(in srgb, var(--fa-color-warning) 18%, var(--fa-color-background-elevated));
+  color: var(--fa-color-warning);
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.fa-admin-summary__kpis {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--fa-space-sm);
+}
+
+.fa-admin-summary__kpis li {
+  display: grid;
+  gap: 0.1rem;
+  min-width: 0;
+  padding: var(--fa-space-sm) var(--fa-space-md);
+  border-radius: var(--fa-radius-lg);
+  background: var(--fa-color-background-elevated);
+  border: 1px solid var(--fa-color-border);
+}
+
+.fa-admin-summary__kpis strong {
+  font-family: var(--fa-font-display);
+  font-style: italic;
+  font-weight: 800;
+  font-size: 1.9rem;
+  line-height: 1.05;
+  font-variant-numeric: tabular-nums;
+}
+
+.fa-admin-summary__kpis span {
+  color: var(--fa-color-foreground-muted);
+  font-size: var(--fa-text-sm);
+}
+
+.fa-admin-summary__states {
+  margin: var(--fa-space-sm) 0 0;
+  color: var(--fa-color-foreground-muted);
+  font-size: var(--fa-text-sm);
+}
+
+.fa-admin-summary__label {
+  margin: 0 0 var(--fa-space-sm);
+  font-family: var(--fa-font-sans);
+  font-style: normal;
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--fa-color-foreground-muted);
+}
+
+.fa-admin-summary__note {
+  margin: 0;
+  color: var(--fa-color-foreground-muted);
+}
+
+.fa-admin-watch {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-radius: var(--fa-radius-lg);
+  background: var(--fa-color-background-elevated);
+  border: 1px solid var(--fa-color-border);
+  overflow: hidden;
+}
+
+.fa-admin-watch li + li {
+  border-top: 1px solid var(--fa-color-border);
+}
+
+.fa-admin-watch__row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start;
+  gap: var(--fa-space-sm) var(--fa-space-md);
+  min-height: 2.75rem;
+  padding: var(--fa-space-sm) var(--fa-space-md);
+  color: inherit;
+  text-decoration: none;
+}
+
+.fa-admin-watch__row:hover {
+  background: color-mix(in srgb, var(--fa-color-accent) 6%, transparent);
+}
+
+.fa-admin-watch__row:focus-visible {
+  outline: 2px solid var(--fa-color-focus-ring, var(--fa-color-accent));
+  outline-offset: -2px;
+}
+
+.fa-admin-watch__dot {
+  width: 0.6rem;
+  height: 0.6rem;
+  margin-top: 0.4rem;
+  border-radius: 50%;
+  background: var(--fa-color-foreground-subtle, var(--fa-color-foreground-muted));
+}
+
+.fa-admin-watch__dot--ok {
+  background: var(--fa-color-success);
+}
+
+.fa-admin-watch__dot--warn {
+  background: var(--fa-color-warning);
+}
+
+.fa-admin-watch__dot--bad {
+  background: var(--fa-color-danger);
+}
+
+.fa-admin-watch__text {
+  display: grid;
+  gap: 0.15rem;
+  min-width: 0;
+}
+
+.fa-admin-watch__text strong {
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.fa-admin-watch__text span {
+  color: var(--fa-color-foreground-muted);
+  font-size: var(--fa-text-sm);
+  overflow-wrap: anywhere;
+}
+
+.fa-admin-watch__go {
+  color: var(--fa-color-accent-muted, var(--fa-color-accent));
+  font-size: var(--fa-text-sm);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.fa-admin-appversion-page {
+  max-width: 40rem;
+}
+
+/* Nella sua pagina il modulo non è più in fondo a un'altra: niente spazio sopra. La versione
+   annunciata in grassetto, come nel canvas. */
+.fa-admin-appversion-page .fa-admin-appversion {
+  margin-top: 0;
+}
+
+.fa-admin-appversion-page [data-testid="admin-appversion-current"] {
+  font-weight: 700;
+}
+
+/* «Chi ha quale versione» (release 1.4, Rosario 23/11): un gruppo per versione, apribile. */
+.fa-admin-appusage {
+  display: grid;
+  gap: var(--fa-space-sm);
+  margin-top: var(--fa-space-lg);
+  padding: var(--fa-space-lg);
+  border: 1px solid var(--fa-color-border);
+  border-radius: var(--fa-radius-lg);
+  background: var(--fa-color-background-elevated);
+}
+
+.fa-admin-appusage h2,
+.fa-admin-appusage p {
+  margin: 0;
+}
+
+.fa-admin-appusage h2 {
+  font-size: var(--fa-text-lg);
+}
+
+.fa-admin-appusage__summary {
+  font-weight: 700;
+}
+
+.fa-admin-appusage__hint {
+  color: var(--fa-color-foreground-muted);
+  font-size: var(--fa-text-sm);
+}
+
+.fa-admin-appusage__group {
+  border-top: 1px solid var(--fa-color-border);
+  padding-top: var(--fa-space-sm);
+}
+
+.fa-admin-appusage__group > summary {
+  display: flex;
+  align-items: center;
+  gap: var(--fa-space-sm);
+  min-height: 44px;
+  cursor: pointer;
+  list-style: none;
+}
+
+.fa-admin-appusage__group > summary::-webkit-details-marker {
+  display: none;
+}
+
+/* Il triangolino di apertura (il `display: flex` toglie quello del browser). */
+.fa-admin-appusage__group > summary::before {
+  content: "▸";
+  flex: none;
+  width: 1em;
+  color: var(--fa-color-foreground-muted);
+}
+
+.fa-admin-appusage__group[open] > summary::before {
+  content: "▾";
+}
+
+.fa-admin-appusage__group > summary:focus-visible {
+  outline: 2px solid var(--fa-color-accent);
+  outline-offset: 2px;
+  border-radius: var(--fa-radius-sm, 4px);
+}
+
+.fa-admin-appusage__title {
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.fa-admin-appusage__badge {
+  padding: 0 var(--fa-space-sm);
+  border: 1px solid var(--fa-color-success);
+  border-radius: 999px;
+  color: var(--fa-color-success);
+  font-size: var(--fa-text-xs);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.fa-admin-appusage__users {
+  display: grid;
+  gap: var(--fa-space-xs);
+  margin: var(--fa-space-xs) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fa-admin-appusage__users li {
+  display: grid;
+  gap: 2px;
+  padding: var(--fa-space-xs) 0 var(--fa-space-xs) var(--fa-space-sm);
+  border-left: 2px solid var(--fa-color-border);
+  min-width: 0;
+}
+
+.fa-admin-appusage__email,
+.fa-admin-appusage__seen {
+  color: var(--fa-color-foreground-muted);
+  font-size: var(--fa-text-sm);
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 640px) {
+  .fa-admin-summary {
+    gap: var(--fa-space-md);
+  }
+
+  .fa-admin-appversion-page .fa-admin-appversion,
+  .fa-admin-appusage {
+    padding: var(--fa-space-md);
+  }
+
+  .fa-admin-appversion-page .fa-admin-appversion__actions .fa-btn {
+    width: 100%;
+  }
+
+  .fa-admin-summary__kpis strong {
+    font-size: 1.6rem;
+  }
+
+  .fa-admin-watch__row {
+    grid-template-columns: auto minmax(0, 1fr);
+    padding: var(--fa-space-sm) var(--fa-space-md);
+  }
+
+  .fa-admin-watch__go {
+    grid-column: 2;
+    justify-self: end;
+  }
+}
+
+/* Domande frequenti 1.4 */
+/* ══ «Domande frequenti» per i fantallenatori (release 1.4, canvas approvato da Rosario il
+   22/11) ═════════════════════════════════════════════════════════════════════════════════
+   Si legge solo la domanda; tocchi e sotto si apre la risposta, con «+» che diventa «−».
+   Gruppi con un titolo piccolo in maiuscolo (Turni, Calendario, Ruoli, Formazione). Colonna
+   di lettura di 48rem al massimo; a 390px le domande vanno a capo e l'area di tocco resta
+   di almeno 44px. Solo colori del tema: valgono nel tema chiaro e in quello scuro. */
+.fa-faq .fa-page-container__body {
+  display: grid;
+  gap: var(--fa-space-lg);
+  max-width: 48rem;
+}
+
+.fa-faq__intro {
+  margin: 0;
+  color: var(--fa-color-foreground-muted);
+  max-width: 65ch;
+}
+
+.fa-faq__group {
+  display: grid;
+  gap: var(--fa-space-sm);
+  min-width: 0;
+}
+
+.fa-faq__group-title {
+  margin: 0;
+  font-family: var(--fa-font-sans);
+  font-style: normal;
+  font-size: var(--fa-text-sm);
+  font-weight: 700;
+  line-height: 1.3;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--fa-color-foreground-muted);
+}
+
+.fa-faq__list {
+  display: grid;
+  gap: var(--fa-space-sm);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fa-faq__item {
+  min-width: 0;
+  border: 1px solid var(--fa-color-border);
+  border-radius: var(--fa-radius-lg);
+  background: var(--fa-color-background-elevated);
+  /* Il link diretto (?domanda=…) porta la domanda in vista sotto l'header fisso. */
+  scroll-margin-top: 6rem;
+}
+
+.fa-faq__question {
+  margin: 0;
+  font: inherit;
+}
+
+.fa-faq__toggle {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--fa-space-md);
+  width: 100%;
+  min-height: 44px;
+  margin: 0;
+  padding: var(--fa-space-sm) var(--fa-space-md);
+  border: 0;
+  border-radius: var(--fa-radius-lg);
+  background: transparent;
+  color: var(--fa-color-foreground);
+  font: inherit;
+  font-weight: 600;
+  line-height: 1.4;
+  text-align: left;
+  cursor: pointer;
+}
+
+/* Sottolineato solo con il mouse: sul telefono resterebbe attaccato dopo il tocco. */
+@media (hover: hover) {
+  .fa-faq__toggle:hover .fa-faq__question-text {
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+}
+
+.fa-faq__toggle:focus-visible {
+  outline: 2px solid var(--fa-color-accent);
+  outline-offset: 2px;
+}
+
+.fa-faq__question-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.fa-faq__sign {
+  flex-shrink: 0;
+  min-width: 1ch;
+  color: var(--fa-color-accent);
+  font-size: 1.25em;
+  font-weight: 700;
+  line-height: 1.1;
+}
+
+.fa-faq__answer {
+  display: grid;
+  gap: var(--fa-space-sm);
+  padding: 0 var(--fa-space-md) var(--fa-space-md);
+  color: var(--fa-color-foreground-muted);
+  line-height: 1.5;
+}
+
+.fa-faq__answer[hidden] {
+  display: none;
+}
+
+.fa-faq__answer p {
+  margin: 0;
+}
+
+/* «?» delle Domande frequenti 1.4 */
+/* ══ Il piccolo «?» accanto a «Turno saltato», «In esubero» e all'orario del
+   blocco (canvas approvato da Rosario il 22/11) ══════════════════════════════════════════
+   Il cerchio si vede di 22px, l'area di tocco è di 44px: i margini negativi la tengono fuori
+   dall'altezza della riga, così la scritta accanto non si sposta. Un tocco apre la risposta:
+   dal basso sul telefono (fino a 640px), come finestra al centro sul computer. Solo colori
+   del tema: valgono nel tema chiaro e in quello scuro. */
+.fa-faq-help {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  margin: -11px -6px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--fa-color-accent);
+  font: inherit;
+  line-height: 1;
+  vertical-align: middle;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.fa-faq-help__glyph {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  box-sizing: border-box;
+  border: 1.5px solid currentColor;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  font-style: normal;
+  line-height: 1;
+}
+
+@media (hover: hover) {
+  .fa-faq-help:hover .fa-faq-help__glyph {
+    background: color-mix(in srgb, currentColor 16%, transparent);
+  }
+}
+
+.fa-faq-help:active .fa-faq-help__glyph,
+.fa-faq-help[aria-expanded="true"] .fa-faq-help__glyph {
+  background: color-mix(in srgb, currentColor 22%, transparent);
+}
+
+.fa-faq-help:focus-visible {
+  outline: none;
+}
+
+.fa-faq-help:focus-visible .fa-faq-help__glyph {
+  outline: 2px solid var(--fa-color-focus-ring);
+  outline-offset: 2px;
+}
+
+/* La domanda si legge come nella pagina (canvas: grassetto normale), non nel maiuscolo
+   corsivo dei titoli delle altre finestre. */
+.fa-faq-sheet .fa-modal__title {
+  font-family: var(--fa-font-sans);
+  font-size: var(--fa-text-md);
+  font-style: normal;
+  font-weight: 700;
+  line-height: 1.35;
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+.fa-faq-sheet__answer {
+  display: grid;
+  gap: var(--fa-space-sm);
+  color: var(--fa-color-foreground-muted);
+  line-height: 1.5;
+}
+
+.fa-faq-sheet__answer p {
+  margin: 0;
+}
+
+.fa-faq-sheet .fa-modal__footer {
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.fa-faq-sheet__all {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--fa-color-accent);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.fa-faq-sheet__all:focus-visible {
+  outline: 2px solid var(--fa-color-focus-ring);
+  outline-offset: 2px;
+  border-radius: var(--fa-radius-sm, 4px);
+}
+
+/* Telefono: la risposta sale dal basso, a tutta larghezza, con la maniglia in cima. */
+@media (max-width: 640px) {
+  .fa-modal:has(> .fa-faq-sheet) {
+    align-items: flex-end;
+    padding: 0;
+  }
+
+  .fa-modal__dialog.fa-faq-sheet {
+    width: 100%;
+    max-height: 85vh;
+    border-bottom: 0;
+    border-radius: 18px 18px 0 0;
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+
+  .fa-modal__dialog.fa-faq-sheet::before {
+    content: "";
+    display: block;
+    width: 40px;
+    height: 4px;
+    margin: 10px auto 0;
+    border-radius: 999px;
+    background: var(--fa-color-border-strong);
+  }
+
+  .fa-faq-sheet .fa-modal__header {
+    border-bottom: 0;
+    padding-bottom: 0;
+  }
+
+  .fa-faq-sheet .fa-modal__footer {
+    flex-direction: column;
+    align-items: stretch;
+    border-top: 0;
+    padding-top: 0;
+  }
+
+  .fa-faq-sheet .fa-modal__footer > .fa-btn {
+    width: 100%;
+    min-height: 44px;
+  }
+}
+
+@media (max-width: 640px) and (prefers-reduced-motion: no-preference) {
+  .fa-modal__dialog.fa-faq-sheet {
+    animation: fa-faq-sheet-up 0.18s ease-out;
+  }
+}
+
+@keyframes fa-faq-sheet-up {
+  from {
+    transform: translateY(24px);
+    opacity: 0.6;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+
+/* Accanto a «Stato: Turno saltato», al badge «In esubero» e all'orario del blocco: il «?»
+   segue la scritta, sulla stessa riga quando c'è posto. */
+.fa-faq-help-inline {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 2px;
+}
+
+/* ══ iPhone: sito aggiunto alla schermata Home (si apre come un'app) ═══════════
+   Con viewport-fit=cover la pagina arriva sotto notch, angoli arrotondati e
+   indicatore Home: env(safe-area-inset-*) dice quanto spazio lasciare libero.
+   Vale 0 su desktop, su Android e in Safari con le barre, quindi lì non cambia
+   nulla. Con la barra di stato «default» in verticale il margine in alto è 0;
+   contano il fondo (indicatore Home) e, in orizzontale, i lati (notch).
+   Qui solo aggiunte ai margini esistenti: stessi valori di partenza di
+   @fantappero/ui (layout.css, components.css) e delle regole sopra. */
+
+/* Header: lontano da barra di stato e notch. */
+@media (min-width: 768px) {
+  .fa-app-header {
+    padding-top: calc(var(--fa-space-sm) + env(safe-area-inset-top, 0px));
+    padding-right: calc(var(--fa-space-md) + env(safe-area-inset-right, 0px));
+    padding-left: calc(var(--fa-space-md) + env(safe-area-inset-left, 0px));
+  }
+
+  /* Menu laterale a sinistra (notch in orizzontale), contenuto a destra e in fondo. */
+  .fa-app-shell__sidebar {
+    padding-left: calc(var(--fa-space-md) + env(safe-area-inset-left, 0px));
+  }
+
+  .fa-app-shell__main {
+    padding-right: calc(var(--fa-space-md) + env(safe-area-inset-right, 0px));
+    padding-bottom: calc(var(--fa-space-md) + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+/* Su schermo stretto il margine in alto dell'header e quello in fondo al contenuto
+   ci sono già (layout.css): qui solo i lati. */
+@media (max-width: 767px) {
+  .fa-app-header {
+    padding-right: calc(var(--fa-space-sm) + env(safe-area-inset-right, 0px));
+    padding-left: calc(var(--fa-space-sm) + env(safe-area-inset-left, 0px));
+  }
+
+  .fa-app-shell__main {
+    padding-right: calc(var(--fa-space-sm) + env(safe-area-inset-right, 0px));
+    padding-left: calc(var(--fa-space-sm) + env(safe-area-inset-left, 0px));
+  }
+}
+
+/* Banner dell'operatore che impersona: sta sopra l'header, quindi in cima allo schermo. */
+.fa-impersonation-banner {
+  padding-top: calc(var(--fa-space-sm) + env(safe-area-inset-top, 0px));
+  padding-right: calc(var(--fa-space-md) + env(safe-area-inset-right, 0px));
+  padding-left: calc(var(--fa-space-md) + env(safe-area-inset-left, 0px));
+}
+
+/* Menu a scomparsa (si apre da sinistra): alto e basso li gestisce già layout.css. */
+.fa-nav-drawer__panel {
+  padding-left: calc(var(--fa-space-md) + env(safe-area-inset-left, 0px));
+}
+
+/* Finestre (Modal): mai sotto notch o indicatore Home. */
+.fa-modal {
+  padding:
+    calc(var(--fa-space-md) + env(safe-area-inset-top, 0px))
+    calc(var(--fa-space-md) + env(safe-area-inset-right, 0px))
+    calc(var(--fa-space-md) + env(safe-area-inset-bottom, 0px))
+    calc(var(--fa-space-md) + env(safe-area-inset-left, 0px));
+}
+
+.fa-modal__dialog {
+  max-height: calc(
+    100vh - var(--fa-space-xl) - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)
+  );
+}
+
+/* Avvisi in basso a destra. */
+.fa-toast-region {
+  right: calc(var(--fa-space-md) + env(safe-area-inset-right, 0px));
+  bottom: calc(var(--fa-space-md) + env(safe-area-inset-bottom, 0px));
+}
+
+/* Barra «Aggiorna» del listone (pannello operatore), fissa in fondo. */
+.fa-listone-refresh-bar {
+  padding-right: calc(var(--fa-space-xs) + env(safe-area-inset-right, 0px));
+  padding-bottom: calc(var(--fa-space-xs) + env(safe-area-inset-bottom, 0px));
+  padding-left: calc(var(--fa-space-xs) + env(safe-area-inset-left, 0px));
+}
+
+/* Barra delle azioni della formazione (Salva, Annulla, ...): sopra l'indicatore Home. */
+.fa-formation-layout__sidebar > .fa-formation-layout__actions {
+  bottom: calc(var(--fa-space-sm) + env(safe-area-inset-bottom, 0px));
+}
+
+@media (max-width: 56rem) {
+  /* Qui la barra è attaccata al fondo dello schermo: il suo sfondo copre anche la zona
+     dell'indicatore Home, i bottoni restano sopra. */
+  .fa-formation-layout__sidebar > .fa-formation-layout__actions {
+    bottom: 0;
+    padding-bottom: calc(var(--fa-space-sm) + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+/* Link «Salta al contenuto» quando prende il focus. */
+.fa-skip-link:focus {
+  top: calc(var(--fa-space-sm) + env(safe-area-inset-top, 0px));
+  left: calc(var(--fa-space-sm) + env(safe-area-inset-left, 0px));
+}
+
+/* Pagine di accesso (/accedi e sottopagine): fuori dalla shell, a tutto schermo. */
+.fa-login:not(.fa-login-cards) {
+  padding:
+    env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px)
+    env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
+}
+
+.fa-login-cards {
+  padding:
+    calc(var(--fa-space-xl) + env(safe-area-inset-top, 0px))
+    calc(clamp(1.5rem, 5vw, 5rem) + env(safe-area-inset-right, 0px))
+    calc(var(--fa-space-xl) + env(safe-area-inset-bottom, 0px))
+    calc(clamp(1.5rem, 5vw, 5rem) + env(safe-area-inset-left, 0px));
+}
+
+@media (max-width: 899px) {
+  .fa-login-cards {
+    padding:
+      calc(1.75rem + env(safe-area-inset-top, 0px))
+      calc(1.75rem + env(safe-area-inset-right, 0px))
+      calc(1.75rem + env(safe-area-inset-bottom, 0px))
+      calc(1.75rem + env(safe-area-inset-left, 0px));
+  }
+}
+
+/* Informativa privacy (/privacy), anche lei fuori dalla shell. */
+.fa-privacy {
+  padding-top: calc(var(--fa-space-lg) + env(safe-area-inset-top, 0px));
+  padding-right: calc(var(--fa-space-md) + env(safe-area-inset-right, 0px));
+  padding-bottom: calc(var(--fa-space-xl) + env(safe-area-inset-bottom, 0px));
+  padding-left: calc(var(--fa-space-md) + env(safe-area-inset-left, 0px));
+}
+
+/* ══ iPhone: niente zoom quando si tocca un campo ════════════════════════════
+   Safari su iPhone ingrandisce la pagina se il testo del campo è sotto i 16px
+   (qui di base 14px, 12px nell'header). Da 16px in su non zooma; lo zoom con
+   due dita resta libero (nessun maximum-scale nel viewport). Su schermo stretto
+   per tutti, e su iPhone/iPad anche in orizzontale (@supports vale solo su iOS).
+   I campi già più grandi (es. il codice d'invito) restano come sono: i selettori
+   per tag hanno la specificità più bassa. */
+@media (max-width: 767px) {
+  input:where(:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="color"], [type="button"], [type="submit"], [type="reset"], [type="image"])),
+  select,
+  textarea,
+  .fa-input,
+  .fa-select,
+  .fa-app-header .fa-select,
+  .fa-roster-table .fa-roster-price-edit .fa-input,
+  .fa-roster-table .fa-roster-price-input,
+  .fa-athlete-chooser__search,
+  .fa-nop-textarea {
+    font-size: 16px;
+  }
+}
+
+@supports (-webkit-touch-callout: none) {
+  input:where(:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="color"], [type="button"], [type="submit"], [type="reset"], [type="image"])),
+  select,
+  textarea,
+  .fa-input,
+  .fa-select,
+  .fa-app-header .fa-select,
+  .fa-roster-table .fa-roster-price-edit .fa-input,
+  .fa-roster-table .fa-roster-price-input,
+  .fa-athlete-chooser__search,
+  .fa-nop-textarea {
+    font-size: 16px;
+  }
+}
+
+/* Versione app — pannello operatore: «Versione dell'app Android» (pilota-1.2). I campi restano
+   da 16px su telefono per la regola «campi da 16px» qui sopra. */
+.fa-admin-appversion {
+  display: grid;
+  gap: var(--fa-space-md);
+  margin-top: var(--fa-space-lg);
+  padding: var(--fa-space-lg);
+  border: 1px solid var(--fa-color-border);
+  border-radius: var(--fa-radius-lg);
+  background: var(--fa-color-background-elevated);
+}
+
+.fa-admin-appversion h2,
+.fa-admin-appversion p {
+  margin: 0;
+}
+
+.fa-admin-appversion__hint {
+  color: var(--fa-color-foreground-muted);
+}
+
+.fa-admin-appversion__form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: var(--fa-space-md);
+  align-items: start;
+}
+
+.fa-admin-appversion__actions {
+  grid-column: 1 / -1;
+}
+
+/* 1.5 · Sostituto dopo uno scambio sbilanciato (decisione del 25/11, canvas «Scambio
+   sbilanciato: scelta del sostituto»): riquadro arancione «Dopo lo scambio avrai 34/35» nelle
+   conferme e «Rosa incompleta: 34/35» in Rosa e Formazione; finestra «Scegli il sostituto» con
+   il riquadro verde dello scambio fatto, le etichette, l'elenco dei liberi e il conto. */
+.fa-shortfall {
+  display: flex;
+  gap: var(--fa-space-sm);
+  align-items: flex-start;
+  margin: var(--fa-space-sm) 0;
+  padding: var(--fa-space-sm) var(--fa-space-md);
+  border: 1px solid var(--fa-color-warning);
+  border-radius: var(--fa-radius-lg);
+  background: color-mix(in srgb, var(--fa-color-warning) 14%, var(--fa-color-background-elevated));
+  color: var(--fa-color-foreground);
+}
+
+.fa-shortfall--banner {
+  margin: 0 0 var(--fa-space-md);
+}
+
+.fa-shortfall__icon {
+  flex: none;
+  margin-top: 2px;
+  color: var(--fa-color-warning);
+}
+
+.fa-shortfall__text {
+  display: grid;
+  gap: var(--fa-space-xs);
+  justify-items: start;
+}
+
+.fa-shortfall__title,
+.fa-shortfall__body {
+  margin: 0;
+}
+
+.fa-shortfall__title {
+  font-weight: 700;
+  color: var(--fa-color-warning);
+}
+
+.fa-shortfall__body {
+  line-height: 1.45;
+}
+
+.fa-shortfall__note {
+  margin: var(--fa-space-xs) 0 0;
+}
+
+/* Corsa Mercato del 25/11: crediti che non bastano per il sostituto (in grassetto nel riquadro
+   arancione) e ruoli sotto quota con la rosa piena (riquadro giallo più leggero, solo informativo). */
+.fa-shortfall__credits {
+  font-weight: 600;
+}
+
+.fa-shortfall--info {
+  border-color: color-mix(in srgb, var(--fa-color-warning) 45%, transparent);
+  background: color-mix(in srgb, var(--fa-color-warning) 6%, var(--fa-color-background-elevated));
+}
+
+.fa-replacement {
+  width: min(100%, 36rem);
+}
+
+.fa-replacement__head {
+  display: grid;
+  gap: var(--fa-space-sm);
+}
+
+.fa-replacement__head p {
+  margin: 0;
+}
+
+.fa-replacement__done {
+  display: flex;
+  gap: var(--fa-space-xs);
+  align-items: center;
+  padding: var(--fa-space-xs) var(--fa-space-sm);
+  border: 1px solid color-mix(in srgb, var(--fa-color-success) 55%, transparent);
+  border-radius: var(--fa-radius-md);
+  background: color-mix(in srgb, var(--fa-color-success) 12%, transparent);
+  color: var(--fa-color-success);
+  font-weight: 600;
+}
+
+.fa-replacement__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--fa-space-xs);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fa-replacement__chip {
+  padding: 2px var(--fa-space-sm);
+  border: 1px solid var(--fa-color-border);
+  border-radius: 999px;
+  background: var(--fa-color-background-subtle, var(--fa-color-background));
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.fa-replacement__roles,
+.fa-replacement__filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--fa-space-sm);
+  align-items: flex-end;
+}
+
+.fa-replacement__filters > .fa-field {
+  flex: 1 1 12rem;
+  min-width: 0;
+}
+
+.fa-replacement__list {
+  display: grid;
+  gap: var(--fa-space-xs);
+  margin: var(--fa-space-sm) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fa-replacement__row {
+  display: flex;
+  gap: var(--fa-space-sm);
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--fa-space-sm);
+  border: 1px solid var(--fa-color-border);
+  border-radius: var(--fa-radius-md);
+  background: var(--fa-color-background);
+}
+
+.fa-replacement__row--disabled {
+  opacity: 0.6;
+}
+
+.fa-replacement__take {
+  flex: none;
+  white-space: nowrap;
+}
+
+.fa-replacement__who {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.fa-replacement__name {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.fa-replacement__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--fa-space-xs);
+  align-items: center;
+  color: var(--fa-color-foreground-muted);
+  font-size: 0.875rem;
+}
+
+.fa-replacement__expensive {
+  color: var(--fa-color-warning);
+  font-size: 0.875rem;
+}
+
+.fa-replacement__later {
+  display: grid;
+  gap: var(--fa-space-xs);
+  justify-items: start;
+  width: 100%;
+}
+
+.fa-replacement__bill {
+  display: grid;
+  gap: var(--fa-space-xs);
+  margin: 0 0 var(--fa-space-sm);
+}
+
+.fa-replacement__bill-row {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--fa-space-md);
+}
+
+.fa-replacement__bill-row dt,
+.fa-replacement__bill-row dd {
+  margin: 0;
+}
+
+.fa-replacement__bill-row--total {
+  padding-top: var(--fa-space-xs);
+  border-top: 1px solid var(--fa-color-border);
+  font-weight: 700;
+}
+
+/* ── «Esegui» e «Esegui tutti» (pannello operatore, 1.5) ───────────────── */
+
+.fa-run-confirm__text {
+  margin: 0;
+  white-space: pre-line;
+  line-height: 1.5;
+}
+
+.fa-run-result {
+  display: grid;
+  gap: var(--fa-space-sm);
+  padding: var(--fa-space-md) var(--fa-space-lg);
+  border-radius: var(--fa-radius-xl);
+  background: var(--fa-color-background-elevated);
+  border: 1px solid var(--fa-color-border);
+  border-left-width: 4px;
+}
+
+.fa-run-result--success {
+  border-left-color: var(--fa-color-success);
+}
+
+.fa-run-result--warning {
+  border-left-color: var(--fa-color-warning);
+}
+
+.fa-run-result--error {
+  border-left-color: var(--fa-color-danger);
+}
+
+.fa-run-result__title {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.fa-run-result__summary {
+  margin: 0;
+  font-weight: 600;
+}
+
+.fa-run-result__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--fa-space-xs);
+}
+
+.fa-run-result__line {
+  display: grid;
+  gap: 0.1rem;
+  padding: var(--fa-space-xs) var(--fa-space-sm);
+  border-radius: var(--fa-radius-lg);
+  background: color-mix(in srgb, var(--fa-color-foreground) 5%, transparent);
+  border-left: 3px solid var(--fa-color-border);
+  overflow-wrap: anywhere;
+}
+
+.fa-run-result__line--success {
+  border-left-color: var(--fa-color-success);
+}
+
+.fa-run-result__line--warning {
+  border-left-color: var(--fa-color-warning);
+}
+
+.fa-run-result__line--error {
+  border-left-color: var(--fa-color-danger);
+}
+
+.fa-run-result__line span {
+  color: var(--fa-color-foreground-muted);
+  font-size: 0.9rem;
+}
+
+.fa-jobs__toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--fa-space-sm) var(--fa-space-md);
+}
+
+.fa-jobs__toolbar-hint {
+  color: var(--fa-color-foreground-muted);
+  font-size: 0.9rem;
+}
+
+.fa-job__run {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--fa-space-sm) var(--fa-space-md);
+}
+
+.fa-job__run-status {
+  margin: 0;
+  color: var(--fa-color-foreground-muted);
+  font-size: 0.85rem;
+  overflow-wrap: anywhere;
+}
+
+.fa-job__run-status--running {
+  color: var(--fa-color-accent);
+  font-weight: 600;
+}
+
+.fa-job__run-status--failed {
+  color: var(--fa-color-danger);
+}
+
+@media (max-width: 640px) {
+  .fa-job__run .fa-btn,
+  .fa-jobs__toolbar .fa-btn {
+    width: 100%;
+  }
 }

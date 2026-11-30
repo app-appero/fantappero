@@ -2,14 +2,16 @@
 
 from __future__ import annotations
 
+import re
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.text_folding import repair_provider_text
 from auth.exceptions import ValidationAuthError
-from database.enums import CreditLedgerReason
+from database.enums import CreditLedgerReason, MarketReleaseReason
 from fantasy_teams.models import CreditAccount, CreditLedgerEntry, FantasyTeam
 from fantasy_teams.validators import (
     validate_credit_amount_nonzero,
@@ -40,7 +42,10 @@ def find_account_for_team(
 
 def order_ledger_entries(entries: list[CreditLedgerEntry]) -> list[CreditLedgerEntry]:
     """Ordina i movimenti per data e, a parità di data (stessa transazione), nell'ordine
-    in cui il saldo si è davvero mosso, così ``balanceAfter`` scorre in modo coerente."""
+    in cui il saldo si è davvero mosso, così ``balanceAfter`` scorre in modo coerente.
+
+    Dal 20/11 ogni movimento ha l'orario del proprio inserimento (vedi
+    ``apply_ledger_movement``): la parità resta solo per i movimenti salvati prima."""
     ordered: list[CreditLedgerEntry] = []
     i = 0
     items = sorted(entries, key=lambda e: (e.created_at, str(e.id)))
@@ -68,6 +73,59 @@ def order_ledger_entries(entries: list[CreditLedgerEntry]) -> list[CreditLedgerE
         ordered.extend(group)
         i = j
     return ordered
+
+
+# Fino al 20/11 l'aggiudicazione dell'asta a rilanci registrava la nota dell'asta a buste.
+# Il registro non si riscrive: i movimenti già salvati si riconoscono dalla chiave della
+# transazione (``market-live:…``) e mostrano la nota giusta.
+_LEGACY_LIVE_WIN_NOTE = "Assegnazione da asta a buste"
+_LIVE_WIN_NOTE = "Assegnazione da asta a rilanci"
+_LIVE_WIN_TRANSACTION_PREFIX = "market-live:"
+
+# Causa dello svincolo nella nota del rimborso (causale ``market_release_refund``). Fino al
+# 24/11 la nota riportava il valore dell'enum («voluntary», «league_exit»): ora è in italiano.
+_RELEASE_REASON_NOTE_LABELS: dict[str, str] = {
+    MarketReleaseReason.VOLUNTARY.value: "volontario",
+    MarketReleaseReason.LEAGUE_EXIT.value: "uscita dai cinque campionati",
+}
+_LEGACY_RELEASE_NOTE = re.compile(r"^(Svincolo .+) \((voluntary|league_exit), (\d+)%\)$", re.S)
+
+
+def release_refund_note(athlete_name: str, reason: MarketReleaseReason, percent: int) -> str:
+    """Nota del rimborso di uno svincolo del mercato: «Svincolo <nome> (volontario, 50%)».
+
+    Vale per lo svincolo volontario, per l'uscita dai cinque campionati e per chi esce dalla
+    rosa con un'offerta degli svincolati.
+    """
+    label = _RELEASE_REASON_NOTE_LABELS[reason.value]
+    return f"Svincolo {athlete_name} ({label}, {percent}%)"
+
+
+def ledger_note_for_display(entry: CreditLedgerEntry) -> str | None:
+    """Nota del movimento da mostrare a web e app.
+
+    Le note scritte dal sistema contengono il nome del calciatore com'era salvato: fino al
+    22/11 a volte con la codifica rovinata dal fornitore («Assegnazione L. JovanoviÄ\\x87»,
+    «D. O&apos;Shea», «N. Kovač \\x8d»). Il registro non si riscrive: si ripara qui, alla
+    lettura. La nota libera dell'amministratore (rettifica manuale) resta com'è scritta.
+    Allo stesso modo il rimborso di uno svincolo salvato prima del 24/11 («Svincolo <nome>
+    (voluntary, 50%)») si mostra con la causa in italiano, come quelli scritti dopo.
+    """
+    if (
+        entry.reason == CreditLedgerReason.MARKET_AUCTION_WIN
+        and entry.note == _LEGACY_LIVE_WIN_NOTE
+        and entry.transaction_id.startswith(_LIVE_WIN_TRANSACTION_PREFIX)
+    ):
+        return _LIVE_WIN_NOTE
+    if entry.note is None or entry.reason == CreditLedgerReason.ADMIN_ADJUSTMENT:
+        return entry.note
+    note = entry.note
+    if entry.reason == CreditLedgerReason.MARKET_RELEASE_REFUND:
+        legacy = _LEGACY_RELEASE_NOTE.match(note)
+        if legacy is not None:
+            label = _RELEASE_REASON_NOTE_LABELS[legacy.group(2)]
+            note = f"{legacy.group(1)} ({label}, {legacy.group(3)}%)"
+    return repair_provider_text(note)
 
 
 def reconstruct_balance(session: Session, account_id: UUID) -> int:
@@ -115,6 +173,11 @@ def apply_ledger_movement(
         balance_after=new_balance,
         note=note[:255] if note else None,
         actor_id=actor_id,
+        # Orario dell'inserimento, non dell'inizio della transazione (``now()``): più
+        # movimenti nella stessa transazione (rimborso e addebito di uno scambio, più
+        # aggiudicazioni nella stessa risoluzione) avevano lo stesso orario e uscivano
+        # nell'ordine casuale dell'id. Stessa forma del valore predefinito della colonna.
+        created_at=func.timezone("utc", func.clock_timestamp()),
     )
     account.balance = new_balance
     account.version += 1

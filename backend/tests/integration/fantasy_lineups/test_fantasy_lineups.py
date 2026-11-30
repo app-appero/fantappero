@@ -20,6 +20,7 @@ from database.enums import (
     FantasyTurnKind,
     FantasyTurnStatus,
     LeagueAuditAction,
+    LeagueState,
     RosterCompositionStatus,
 )
 from database.session import create_session_factory
@@ -33,9 +34,9 @@ from leagues.models.competition import Competition
 from leagues.models.league import League
 from leagues.models.league_audit_event import LeagueAuditEvent
 from mail.capture import get_captured_emails
-from sports_data.catalog.models import Club, SportSeason
+from sports_data.catalog.models import Club, CompetitionSeasonClub, SportSeason
 from sports_data.fixtures.models import Fixture
-from sports_data.listone.models import RoleAssignment
+from sports_data.listone.models import LeagueRoleOverride, RoleAssignment
 from sports_data.roster.models import Athlete
 
 
@@ -144,6 +145,7 @@ def _create_open_round(
     id_offset: int,
     competition_ids: list[str],
     number: int = 1,
+    map_unmapped: bool = True,
 ) -> tuple[FantasyRound, list[Club]]:
     now = datetime.now(UTC)
     fantasy_round = FantasyRound(
@@ -201,15 +203,33 @@ def _create_open_round(
                 observed_kickoff_at=kickoff,
             )
         )
+    # Chi non è assegnato a un club di prova gioca comunque nell'ultima partita del turno:
+    # il server non accetta titolari senza partita, e questi test non riguardano quella regola.
+    for assignment in (
+        db_session.scalars(
+            select(RoleAssignment).where(
+                RoleAssignment.season_year == 2026, RoleAssignment.club_id.is_(None)
+            )
+        ).all()
+        if map_unmapped
+        else []
+    ):
+        assignment.club_id = clubs[-1].id
     db_session.commit()
     db_session.refresh(fantasy_round)
     return fantasy_round, clubs
 
 
-def _lineup_payload(athletes: list[Athlete], module: str = "4-3-3") -> dict:
+def _lineup_payload(
+    athletes: list[Athlete],
+    module: str = "4-3-3",
+    *,
+    roles: dict[UUID, str] | None = None,
+) -> dict:
+    # `roles` sostituisce il ruolo letto dal nome (es. un override di ruolo della lega).
     by_role: dict[str, list[str]] = {"P": [], "D": [], "C": [], "A": []}
     for athlete in athletes:
-        prefix = athlete.canonical_name[0]
+        prefix = (roles or {}).get(athlete.id, athlete.canonical_name[0])
         by_role[prefix].append(str(athlete.id))
     if module == "4-3-3":
         starters = [
@@ -252,6 +272,30 @@ def _lineup_payload(athletes: list[Athlete], module: str = "4-3-3") -> dict:
     }
 
 
+def _register_club_in_competitions(
+    db_session: Session, club: Club, competition_ids: list[str]
+) -> None:
+    """Il club gioca in tutti i campionati della lega (2026).
+
+    Così una rosa tutta su quel club è convalidata davvero (regola dei 3 campionati), come
+    lo stato salvato che i test scrivono a mano: le letture della rosa riallineano uno stato
+    salvato che la valutazione non conferma (fonte unica dello stato, QA 20/11).
+    """
+    for raw_competition_id in competition_ids:
+        competition_id = UUID(raw_competition_id)
+        season = db_session.scalars(
+            select(SportSeason).where(
+                SportSeason.competition_id == competition_id, SportSeason.year == 2026
+            )
+        ).first()
+        if season is None:
+            season = SportSeason(competition_id=competition_id, year=2026, is_current=True)
+            db_session.add(season)
+            db_session.flush()
+        db_session.add(CompetitionSeasonClub(sport_season_id=season.id, club_id=club.id))
+    db_session.commit()
+
+
 def _count_request_queries(call) -> tuple[object, int]:
     engine = auth_dependencies._engine
     assert engine is not None
@@ -279,13 +323,16 @@ def test_full_roster_and_lineup_query_counts_are_bounded(
     league_id = _create_league(client, token, competition_ids, "Lega Query Budget")
     grouped = _seed_roster_athletes(db_session, id_offset=2_390_000)
     athletes = _fill_validated_roster(db_session, league_id, grouped)
-    fantasy_round, _clubs = _create_open_round(
+    fantasy_round, clubs = _create_open_round(
         db_session,
         league_id,
         cutoff=datetime.now(UTC) + timedelta(hours=4),
         id_offset=2_395_000,
         competition_ids=competition_ids,
     )
+    # Rosa convalidata davvero: con una convalidata solo a mano (0 campionati) GET /rosa la
+    # riallineerebbe e il conteggio misurerebbe la riparazione, non la lettura normale.
+    _register_club_in_competitions(db_session, clubs[-1], competition_ids)
     headers = {"Authorization": f"Bearer {token}"}
     saved = client.put(
         f"/leagues/{league_id}/turni/{fantasy_round.id}/formazione",
@@ -314,7 +361,10 @@ def test_full_roster_and_lineup_query_counts_are_bounded(
     # "sostituito" (`_substitution_minutes_for_fixtures`, stessa funzione):
     # stesso numero costante di query indipendentemente dalla dimensione
     # della rosa, non per-giocatore.
-    assert lineup_queries <= 50
+    # +1: controllo della sessione sul token (logout immediato, 18/11).
+    # +1: avviso di chi è uscito dalla rosa (audit della pulizia all'uscita,
+    # fantasy_lineups.departures): una query costante, solo a turno programmato o aperto.
+    assert lineup_queries <= 52
 
 
 def test_roster_exposes_athlete_photo_url_when_available(
@@ -357,6 +407,73 @@ def test_roster_exposes_athlete_photo_url_when_available(
         roster_by_id[str(photographed.id)]["photoUrl"]
         == "https://cdn.example.com/athletes/photo.jpg"
     )
+
+
+def test_broken_stored_names_come_back_repaired_from_listone_rosa_and_lineup(
+    client: TestClient,
+    db_session: Session,
+    competition_ids: list[str],
+) -> None:
+    """QA 21/11: i nomi salvati come li manda il fornitore («D. O&apos;Shea», codifica rovinata,
+    controllo C1 rimasto) escono riparati da listone, rosa e formazione, anche se la riga nel
+    database non è ancora stata riparata."""
+    token, _ = _register_and_login(client, "lineup.names.repaired@example.com")
+    league_id = _create_league(client, token, competition_ids, "Lega Nomi Riparati")
+    grouped = _seed_roster_athletes(db_session, id_offset=2_440_000)
+    # La prima lettera resta quella del ruolo: `_lineup_payload` la usa per schierarli.
+    broken = {
+        grouped["D"][0].id: ("D. O&apos;Shea", "D. O'Shea"),
+        grouped["C"][0].id: ("C. JovanoviÄ\x87", "C. Jovanović"),
+        grouped["A"][0].id: ("A. Pejičić\x87", "A. Pejičić"),
+    }
+    for athlete in (grouped["D"][0], grouped["C"][0], grouped["A"][0]):
+        athlete.canonical_name = broken[athlete.id][0]
+    db_session.commit()
+    athletes = _fill_validated_roster(db_session, league_id, grouped)
+    expected = {str(athlete_id): fixed for athlete_id, (_, fixed) in broken.items()}
+
+    fantasy_round, clubs = _create_open_round(
+        db_session,
+        league_id,
+        cutoff=datetime.now(UTC) + timedelta(hours=4),
+        id_offset=2_445_000,
+        competition_ids=competition_ids,
+    )
+    # Il club dei calciatori gioca nei campionati della lega: così sono nel suo listone.
+    _register_club_in_competitions(db_session, clubs[-1], competition_ids)
+    headers = {"Authorization": f"Bearer {token}"}
+    saved = client.put(
+        f"/leagues/{league_id}/turni/{fantasy_round.id}/formazione",
+        headers=headers,
+        json=_lineup_payload(athletes),
+    )
+    assert saved.status_code == 200, saved.text
+
+    listone = client.get(f"/leagues/{league_id}/listone", headers=headers)
+    assert listone.status_code == 200, listone.text
+    listone_names = {row["athleteId"]: row["canonicalName"] for row in listone.json()}
+    assert {key: listone_names[key] for key in expected} == expected
+
+    rosa = client.get(f"/leagues/{league_id}/rosa", headers=headers)
+    assert rosa.status_code == 200, rosa.text
+    rosa_names = {slot["athleteId"]: slot["athleteName"] for slot in rosa.json()["slots"]}
+    assert {key: rosa_names[key] for key in expected} == expected
+
+    context = client.get(
+        f"/leagues/{league_id}/turni/{fantasy_round.id}/formazione", headers=headers
+    )
+    assert context.status_code == 200, context.text
+    body = context.json()
+    roster_names = {row["athleteId"]: row["athleteName"] for row in body["roster"]}
+    assert {key: roster_names[key] for key in expected} == expected
+    starter_names = {row["athleteId"]: row["athleteName"] for row in body["lineup"]["starters"]}
+    assert {key: starter_names[key] for key in expected} == expected
+
+    # Riparati solo in uscita: la riga salvata resta com'era.
+    db_session.expire_all()
+    stored = db_session.get(Athlete, grouped["D"][0].id)
+    assert stored is not None
+    assert stored.canonical_name == "D. O&apos;Shea"
 
 
 def test_roster_exposes_fantasy_score_for_a_concluded_fixture(
@@ -563,15 +680,16 @@ def test_server_rejects_scheduled_turn_unmapped_players_stay_editable(
         extra_kickoff=past_local,
         id_offset=2_510_000,
         competition_ids=competition_ids,
+        map_unmapped=False,
     )
-    # No club mapping → no per-player kickoff → still editable after first cutoff.
+    # Senza club non c'è partita nel turno: chi non gioca non può essere titolare.
     late = client.put(
         f"/leagues/{league_id}/turni/{past_round.id}/formazione",
         headers={"Authorization": f"Bearer {token}"},
         json=_lineup_payload(athletes),
     )
-    assert late.status_code == 200
-    assert late.json()["lineup"]["revision"] == 1
+    assert late.status_code == 400
+    assert late.json()["code"] == "player_unavailable"
 
     scheduled = FantasyRound(
         league_id=UUID(league_id),
@@ -1078,10 +1196,22 @@ def test_copy_previous_lineup_revalidates_roster_and_rejects_out_of_time(
     )
     assert unavailable.status_code == 200
     unavailable_body = unavailable.json()
-    assert str(locked_gk.id) not in [
-        item for item in unavailable_body["draft"]["starterAthleteIds"] if item
-    ]
-    assert any(
+    # Primo blocco del turno 2 raggiunto senza formazione confermata: arriva subito quella
+    # automatica, la copia del turno 1 (voce 6.7 del 28/11: non più «a zero» per il titolare
+    # uscito dalla rosa). Il portiere bloccato vi è già titolare confermato, quindi la copia lo
+    # tiene e non lo segnala come non disponibile. Il posto del difensore uscito resta vuoto: i
+    # panchinari di questo test non hanno una partita nel turno (non prendono il voto), quindi
+    # la regola di inizio turno non ha nessuno da far entrare.
+    auto_lineup = unavailable_body["lineup"]
+    assert auto_lineup is not None
+    assert auto_lineup["autoResolutionSource"] == "previous_round"
+    auto_starters = [player["athleteId"] for player in auto_lineup["starters"]]
+    assert str(locked_gk.id) in auto_starters
+    assert dropped_starter not in auto_starters
+    assert len(auto_starters) == 10
+    assert str(locked_gk.id) in unavailable_body["draft"]["starterAthleteIds"]
+    assert dropped_starter not in unavailable_body["draft"]["starterAthleteIds"]
+    assert not any(
         issue["code"] == "copied_athlete_unavailable" for issue in unavailable_body["copyIssues"]
     )
 
@@ -1210,6 +1340,36 @@ def test_lineup_draft_allows_incomplete_and_rejects_out_of_time(
     )
     assert too_early.status_code == 400
     assert too_early.json()["code"] == "turn_not_open"
+
+    # QA 18/11: nemmeno la cancellazione della bozza a turno non aperto.
+    discard_too_early = client.delete(
+        f"/leagues/{league_id}/turni/{scheduled.id}/formazione/bozza",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert discard_too_early.status_code == 400
+    assert discard_too_early.json()["code"] == "turn_not_open"
+
+    # QA 18/11: la bozza può essere incompleta ma non oltre i massimi.
+    by_role: dict[str, list[str]] = {"P": [], "D": [], "C": [], "A": []}
+    for athlete in athletes:
+        by_role[athlete.canonical_name[0]].append(str(athlete.id))
+    over_limits = [
+        (
+            [*payload["starterAthleteIds"], payload["benchAthleteIds"][0]],
+            "starter_count_invalid",
+        ),
+        ([by_role["P"][0], by_role["P"][1], *by_role["D"][:2]], "goalkeeper_count_invalid"),
+        ([by_role["P"][0], *by_role["D"][:5]], "module_role_mismatch"),
+    ]
+    for starters, code in over_limits:
+        bench = [item for item in payload["benchAthleteIds"] if item not in starters][:3]
+        rejected = client.put(
+            f"/leagues/{league_id}/turni/{fantasy_round.id}/formazione/bozza",
+            headers={"Authorization": f"Bearer {token}"},
+            json={"module": "4-3-3", "starterAthleteIds": starters, "benchAthleteIds": bench},
+        )
+        assert rejected.status_code == 400, (code, rejected.text)
+        assert rejected.json()["code"] == code
 
     draft_audit = db_session.scalars(
         select(LeagueAuditEvent).where(
@@ -1503,6 +1663,11 @@ def test_concurrent_identical_lineup_saves_produce_single_revision(
     client.get(f"/leagues/{league_id}/rosa", headers={"Authorization": f"Bearer {token}"})
     grouped = _seed_roster_athletes(db_session, id_offset=2_950_000)
     athletes = _fill_validated_roster(db_session, league_id, grouped)
+    # Le partite lasciate dai test precedenti nei campionati della lega possono far generare
+    # da sola, alla creazione, un turno 1: il turno del test prende il numero successivo.
+    last_number = db_session.scalar(
+        select(func.max(FantasyRound.number)).where(FantasyRound.league_id == UUID(league_id))
+    )
     cutoff = datetime.now(UTC) + timedelta(hours=4)
     fantasy_round, _clubs = _create_open_round(
         db_session,
@@ -1510,6 +1675,7 @@ def test_concurrent_identical_lineup_saves_produce_single_revision(
         cutoff=cutoff,
         id_offset=2_960_000,
         competition_ids=competition_ids,
+        number=(last_number or 0) + 1,
     )
     payload = _lineup_payload(athletes, "4-3-3")
 
@@ -1563,12 +1729,18 @@ def test_saving_the_lineup_discards_the_older_draft(
     client.get(f"/leagues/{league_id}/rosa", headers={"Authorization": f"Bearer {token}"})
     grouped = _seed_roster_athletes(db_session, id_offset=9_700_000)
     athletes = _fill_validated_roster(db_session, league_id, grouped)
+    # Quando gira insieme agli altri, la lega può avere già il turno 1 (creato in
+    # automatico): si usa il primo numero libero invece di un turno 1 duplicato.
+    last_number = db_session.scalar(
+        select(func.max(FantasyRound.number)).where(FantasyRound.league_id == UUID(league_id))
+    )
     fantasy_round, _clubs = _create_open_round(
         db_session,
         league_id,
         cutoff=datetime.now(UTC) + timedelta(hours=5),
         id_offset=9_710_000,
         competition_ids=competition_ids,
+        number=(last_number or 0) + 1,
     )
     payload = _lineup_payload(athletes, "4-3-3")
     headers = {"Authorization": f"Bearer {token}"}
@@ -2095,3 +2267,198 @@ def test_market_and_trades_are_closed_while_a_round_is_in_progress(
         headers=setup["headers"],
     )
     assert reopened.status_code == 200, reopened.json()
+
+
+def test_identical_lineup_discards_draft_and_oversized_lists_are_rejected(
+    client: TestClient,
+    db_session: Session,
+    competition_ids: list[str],
+) -> None:
+    token, _ = _register_and_login(client, "lineup.identical@example.com")
+    league_id = _create_league(client, token, competition_ids, "Lega Formazione Identica")
+    client.get(f"/leagues/{league_id}/rosa", headers={"Authorization": f"Bearer {token}"})
+    grouped = _seed_roster_athletes(db_session, id_offset=9_800_000)
+    athletes = _fill_validated_roster(db_session, league_id, grouped)
+    fantasy_round, _clubs = _create_open_round(
+        db_session,
+        league_id,
+        cutoff=datetime.now(UTC) + timedelta(hours=5),
+        id_offset=9_810_000,
+        competition_ids=competition_ids,
+        number=99,  # in suite la lega ha già il turno 1 generato in automatico
+    )
+    payload = _lineup_payload(athletes, "4-3-3")
+    headers = {"Authorization": f"Bearer {token}"}
+    base = f"/leagues/{league_id}/turni/{fantasy_round.id}/formazione"
+
+    first = client.put(base, headers=headers, json=payload)
+    assert first.status_code == 200
+    revision = first.json()["lineup"]["revision"]
+    draft = client.put(
+        f"{base}/bozza",
+        headers=headers,
+        json={
+            "module": "4-3-3",
+            "starterAthleteIds": payload["starterAthleteIds"][:4],
+            "benchAthleteIds": payload["benchAthleteIds"][:3],
+        },
+    )
+    assert draft.status_code == 200
+    assert draft.json()["draft"] is not None
+
+    same = client.put(base, headers=headers, json=payload)
+    assert same.status_code == 200
+    assert same.json()["draft"] is None
+    assert same.json()["lineup"]["revision"] == revision
+    assert client.get(base, headers=headers).json()["draft"] is None
+
+    too_many = ["x"] * 41
+    for url, body in (
+        (base, {**payload, "starterAthleteIds": [payload["starterAthleteIds"][0]] * 41}),
+        (
+            f"{base}/bozza",
+            {"module": "4-3-3", "starterAthleteIds": too_many, "benchAthleteIds": []},
+        ),
+    ):
+        response = client.put(url, headers=headers, json=body)
+        assert response.status_code == 422, response.text
+        assert response.json()["code"] == "validation_error"
+
+
+def test_role_override_applies_to_the_lineup_from_its_effective_round(
+    client: TestClient,
+    db_session: Session,
+    competition_ids: list[str],
+) -> None:
+    """N1: un override D→C deciso a lega avviata vale in formazione dal suo turno in poi."""
+    token, user_id = _register_and_login(client, "lineup.override@example.com")
+    league_id = _create_league(client, token, competition_ids, "Lega Override Ruolo")
+    headers = {"Authorization": f"Bearer {token}"}
+    client.get(f"/leagues/{league_id}/rosa", headers=headers)
+    grouped = _seed_roster_athletes(db_session, id_offset=3_600_000)
+    athletes = _fill_validated_roster(db_session, league_id, grouped)
+    # Turno N >= 12, oltre a quelli che la lega può aver già generato in automatico.
+    existing = db_session.scalar(
+        select(func.max(FantasyRound.number)).where(FantasyRound.league_id == UUID(league_id))
+    )
+    round_number = max(12, (existing or 0) + 1)
+    fantasy_round, _clubs = _create_open_round(
+        db_session,
+        league_id,
+        cutoff=datetime.now(UTC) + timedelta(hours=5),
+        id_offset=3_610_000,
+        competition_ids=competition_ids,
+        number=round_number,
+    )
+
+    promoted = grouped["D"][-1]  # override effettivo da questo turno: centrocampista
+    pending = grouped["D"][-2]  # override effettivo dal turno dopo: resta difensore
+    for athlete, effective_from in ((promoted, round_number), (pending, round_number + 1)):
+        db_session.add(
+            LeagueRoleOverride(
+                league_id=UUID(league_id),
+                athlete_id=athlete.id,
+                role=FantasyRole.C,
+                effective_from_round=effective_from,
+                actor_id=user_id,
+            )
+        )
+    db_session.commit()
+
+    base = f"/leagues/{league_id}/turni/{fantasy_round.id}/formazione"
+    context = client.get(base, headers=headers)
+    assert context.status_code == 200, context.text
+    roster_roles = {row["athleteId"]: row["role"] for row in context.json()["roster"]}
+    assert roster_roles[str(promoted.id)] == "C"
+    assert roster_roles[str(pending.id)] == "D"
+
+    # 4-3-3 con il difensore promosso tra i tre centrocampisti titolari.
+    ordered = [promoted, *(athlete for athlete in athletes if athlete.id != promoted.id)]
+    payload = _lineup_payload(ordered, "4-3-3", roles={promoted.id: "C"})
+    assert str(promoted.id) in payload["starterAthleteIds"]
+    saved = client.put(base, headers=headers, json=payload)
+    assert saved.status_code == 200, saved.text
+    starter_roles = {row["athleteId"]: row["role"] for row in saved.json()["lineup"]["starters"]}
+    assert starter_roles[str(promoted.id)] == "C"
+    assert list(starter_roles.values()).count("C") == 3
+    assert list(starter_roles.values()).count("D") == 4
+
+
+def test_role_override_without_current_round_starts_after_the_latest_open_or_locked_turn(
+    client: TestClient,
+    db_session: Session,
+    competition_ids: list[str],
+) -> None:
+    """QA 20-21/11 (D1): senza `currentRound` (o con 0) l'override a lega avviata valeva dal
+    turno 1, e la formazione dei turni già bloccati o aperti mostrava subito il ruolo nuovo.
+
+    Il turno corrente lo calcola il server: l'override vale dal turno dopo il più alto già
+    aperto, bloccato o in corso. Con due turni aperti insieme vale dopo il secondo, così non
+    cambia una formazione che si può già schierare. Il `currentRound` del client conta solo se
+    è più avanti."""
+    token, _ = _register_and_login(client, "lineup.override.server.round@example.com")
+    league_id = _create_league(client, token, competition_ids, "Lega Override Turno Server")
+    headers = {"Authorization": f"Bearer {token}"}
+    client.get(f"/leagues/{league_id}/rosa", headers=headers)
+    grouped = _seed_roster_athletes(db_session, id_offset=3_620_000)
+    _fill_validated_roster(db_session, league_id, grouped)
+    league = db_session.get(League, UUID(league_id))
+    assert league is not None
+    league.state = LeagueState.ACTIVE
+    db_session.commit()
+
+    existing = db_session.scalar(
+        select(func.max(FantasyRound.number)).where(FantasyRound.league_id == UUID(league_id))
+    )
+    locked_number = max(11, (existing or 0) + 1)
+    now = datetime.now(UTC)
+    rounds: dict[int, FantasyRound] = {}
+    for offset, (status, cutoff) in enumerate(
+        (
+            (FantasyTurnStatus.LOCKED, now - timedelta(hours=3)),
+            (FantasyTurnStatus.OPEN, now + timedelta(days=2)),
+            (FantasyTurnStatus.OPEN, now + timedelta(days=5)),
+            (FantasyTurnStatus.SCHEDULED, now + timedelta(days=9)),
+        )
+    ):
+        rounds[locked_number + offset], clubs = _create_open_round(
+            db_session,
+            league_id,
+            cutoff=cutoff,
+            status=status,
+            id_offset=3_630_000 + offset * 100,
+            competition_ids=competition_ids,
+            number=locked_number + offset,
+        )
+        if offset == 0:
+            # La rosa gioca nel club del primo turno: deve stare nei campionati della lega,
+            # se no il calciatore non è nel listone della lega.
+            _register_club_in_competitions(db_session, clubs[-1], competition_ids)
+    last_open = locked_number + 2
+
+    moved = grouped["D"][-1]
+    url = f"/leagues/{league_id}/amministrazione/listone/{moved.id}/ruolo"
+    for body in (
+        {"role": "C", "reason": "Senza turno"},
+        {"role": "C", "reason": "Turno zero", "currentRound": 0},
+        {"role": "C", "reason": "Turno indietro", "currentRound": locked_number + 1},
+    ):
+        response = client.put(url, headers=headers, json=body)
+        assert response.status_code == 200, response.text
+        override = response.json()["override"]
+        assert override["effectiveFromRound"] == last_open + 1, body
+        assert override["pending"] is True
+
+    # Turno bloccato e turni aperti: il calciatore resta difensore.
+    for number in (locked_number, locked_number + 1, last_open):
+        context = client.get(
+            f"/leagues/{league_id}/turni/{rounds[number].id}/formazione", headers=headers
+        )
+        assert context.status_code == 200, context.text
+        roster_roles = {row["athleteId"]: row["role"] for row in context.json()["roster"]}
+        assert roster_roles[str(moved.id)] == "D", number
+
+    # Un turno del client più avanti del server rimanda ancora l'override.
+    later = client.put(url, headers=headers, json={"role": "C", "currentRound": last_open + 3})
+    assert later.status_code == 200, later.text
+    assert later.json()["override"]["effectiveFromRound"] == last_open + 4

@@ -1,10 +1,28 @@
-import type { SystemJob } from "@fantappero/contracts";
+import type { ConfirmCopy, RunOutcomeLine, RunTone, SystemJob } from "@fantappero/contracts";
+import {
+  JOBS_INTRO,
+  JOBS_POLL_MS,
+  RUN_ALL_LABEL,
+  RUN_JOB_LABEL,
+  jobIntervalUnitLabel,
+  jobLastRunLabel,
+  jobRunConfirmation,
+  jobRunOutcome,
+  jobsRunAllConfirmation,
+  jobsRunAllSummary,
+  jobsRunAllTone,
+  jobsSummaryTiles,
+  runnableJobs,
+} from "@fantappero/contracts";
 import { useCallback, useEffect, useState } from "react";
 import { Pressable, StyleSheet, Switch, Text, View } from "react-native";
 import { theme } from "@fantappero/ui/theme";
 import { lazyStyles } from "../../theme/lazyStyles";
 import { AppTextInput as TextInput } from "../../components/AppTextInput";
-import { fetchSystemJobs, updateSystemJob } from "../../api/admin";
+import { fetchSystemJobs, runAllSystemJobs, runSystemJob, updateSystemJob } from "../../api/admin";
+import { ApiError } from "../../api/client";
+import { RunOutcomeList } from "../../admin/RunOutcomeList";
+import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { adminUiStyles as styles } from "../../admin/adminUiStyles";
 import { UiStatePanel } from "../../components/UiStatePanel";
 import { PageContainer } from "../../layout/PageContainer";
@@ -18,11 +36,7 @@ const UNIT_SECONDS: Record<IntervalUnit, number> = {
   days: 86400,
 };
 
-const UNIT_LABEL: Record<IntervalUnit, string> = {
-  minutes: "minuti",
-  hours: "ore",
-  days: "giorni",
-};
+const UNITS: IntervalUnit[] = ["minutes", "hours", "days"];
 
 function formatDateTime(value: string | null): string {
   if (!value) {
@@ -66,6 +80,26 @@ function progressPercent(job: SystemJob): number {
   return Math.min(100, Math.max(0, Math.round(((Date.now() - start) / (end - start)) * 100)));
 }
 
+type PendingRun = { kind: "one"; job: SystemJob } | { kind: "all" };
+
+type RunReport = {
+  title: string;
+  summary: string | null;
+  tone: RunTone;
+  lines: RunOutcomeLine[];
+};
+
+/** Un lancio rifiutato o non partito: «già in esecuzione» (409) è un avviso, il resto un errore. */
+function runErrorLine(job: SystemJob, error: unknown): RunOutcomeLine {
+  const conflict = error instanceof ApiError && error.status === 409;
+  return {
+    key: job.key,
+    title: job.title,
+    tone: conflict ? "warning" : "error",
+    text: getApiErrorMessage(error, `«${job.title}» non lanciato.`),
+  };
+}
+
 /** Job periodici — mobile port of `apps/web/src/pages/AdminJobsPage.tsx`. */
 export function AdminJobsScreen() {
   const { accessToken } = useAuthSession();
@@ -74,6 +108,9 @@ export function AdminJobsScreen() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [busyKey, setBusyKey] = useState<string | null>(null);
+  const [pendingRun, setPendingRun] = useState<PendingRun | null>(null);
+  const [runBusy, setRunBusy] = useState<string | null>(null);
+  const [runReport, setRunReport] = useState<RunReport | null>(null);
 
   const load = useCallback(async () => {
     if (!accessToken) {
@@ -105,6 +142,86 @@ export function AdminJobsScreen() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  /** Rilegge l'elenco senza il «Caricamento…»: serve a vedere «In esecuzione» e l'esito. */
+  const refreshJobs = useCallback(async () => {
+    if (!accessToken) {
+      return;
+    }
+    try {
+      const next = await fetchSystemJobs(accessToken);
+      setJobs(next);
+    } catch {
+      // L'elenco già a schermo resta com'è: il prossimo giro riprova.
+    }
+  }, [accessToken]);
+
+  const anyRunning = jobs.some((job) => job.running);
+  useEffect(() => {
+    if (!anyRunning) {
+      return;
+    }
+    const timer = setInterval(() => void refreshJobs(), JOBS_POLL_MS);
+    return () => clearInterval(timer);
+  }, [anyRunning, refreshJobs]);
+
+  async function confirmRun() {
+    const request = pendingRun;
+    setPendingRun(null);
+    if (!request || !accessToken) {
+      return;
+    }
+    setRunReport(null);
+    if (request.kind === "one") {
+      const { job } = request;
+      const title = `Lancio di «${job.title}»`;
+      setRunBusy(job.key);
+      try {
+        const line = jobRunOutcome(await runSystemJob(accessToken, job.key));
+        setRunReport({ title, summary: null, tone: line.tone, lines: [line] });
+      } catch (runError) {
+        const line = runErrorLine(job, runError);
+        setRunReport({ title, summary: null, tone: line.tone, lines: [line] });
+      } finally {
+        setRunBusy(null);
+      }
+    } else {
+      setRunBusy("all");
+      try {
+        const result = await runAllSystemJobs(accessToken);
+        setRunReport({
+          title: RUN_ALL_LABEL,
+          summary: jobsRunAllSummary(result),
+          tone: jobsRunAllTone(result),
+          lines: result.results.map(jobRunOutcome),
+        });
+      } catch (runError) {
+        setRunReport({
+          title: RUN_ALL_LABEL,
+          summary: null,
+          tone: "error",
+          lines: [
+            {
+              key: "esegui-tutti",
+              title: RUN_ALL_LABEL,
+              tone: "error",
+              text: getApiErrorMessage(runError, "Lancio dei job non riuscito."),
+            },
+          ],
+        });
+      } finally {
+        setRunBusy(null);
+      }
+    }
+    await refreshJobs();
+  }
+
+  const pendingCopy: ConfirmCopy | null =
+    pendingRun === null
+      ? null
+      : pendingRun.kind === "one"
+        ? jobRunConfirmation(pendingRun.job)
+        : jobsRunAllConfirmation(jobs);
 
   function replaceJob(updated: SystemJob) {
     setJobs((current) => current.map((job) => (job.key === updated.key ? updated : job)));
@@ -155,9 +272,47 @@ export function AdminJobsScreen() {
     <PageContainer title="Job automatici" refreshing={loading} onRefresh={() => void load()}>
       <View style={styles.section} testID="admin-jobs">
         <Text style={styles.sectionTitle}>Cosa parte da solo</Text>
-        <Text style={styles.meta}>
-          Puoi spegnerli o cambiare ogni quanto partono. Il beat legge la modifica da solo.
-        </Text>
+        <Text style={styles.meta}>{JOBS_INTRO}</Text>
+        {/* Riepilogo come sul sito (1.5): quanti job sono accesi e quando parte il prossimo. */}
+        {!loading && !error && jobs.length > 0 ? (
+          <View style={local.tiles} accessibilityLabel="Riepilogo job" testID="admin-jobs-summary">
+            {jobsSummaryTiles(jobs).map((tile) => (
+              <View key={tile.label} style={local.tile}>
+                <Text style={local.timeLabel}>{tile.label}</Text>
+                <Text style={local.tileValue}>{tile.value}</Text>
+                <Text style={styles.meta}>{tile.hint}</Text>
+              </View>
+            ))}
+          </View>
+        ) : null}
+        {!loading && !error && jobs.length > 0 ? (
+          <View style={styles.rowActions}>
+            <Pressable
+              style={[
+                styles.button,
+                (runBusy !== null || runnableJobs(jobs).length === 0) && styles.disabled,
+              ]}
+              disabled={runBusy !== null || runnableJobs(jobs).length === 0}
+              accessibilityRole="button"
+              onPress={() => setPendingRun({ kind: "all" })}
+              testID="admin-jobs-run-all"
+            >
+              <Text style={styles.buttonLabel}>{RUN_ALL_LABEL}</Text>
+            </Pressable>
+          </View>
+        ) : null}
+        {!loading && !error && jobs.length > 0 ? (
+          <Text style={styles.meta}>Lancia ora, una volta sola, tutti i job attivi.</Text>
+        ) : null}
+        {runReport ? (
+          <RunOutcomeList
+            title={runReport.title}
+            summary={runReport.summary}
+            tone={runReport.tone}
+            lines={runReport.lines}
+            testID="admin-jobs-run-result"
+          />
+        ) : null}
         {loading ? (
           <UiStatePanel state="loading" title="Caricamento job" message="Lettura dello schedule…" testID="admin-jobs-loading" />
         ) : null}
@@ -211,6 +366,30 @@ export function AdminJobsScreen() {
                       <View style={[local.barFill, { width: `${progressPercent(job)}%` }]} />
                     </View>
                   ) : null}
+                  <View style={local.runRow}>
+                    <Pressable
+                      style={[styles.secondaryButton, (runBusy !== null || job.running) && styles.disabled]}
+                      disabled={runBusy !== null || job.running}
+                      accessibilityRole="button"
+                      onPress={() => setPendingRun({ kind: "one", job })}
+                      testID={`admin-job-run-${job.key}`}
+                    >
+                      <Text style={styles.secondaryButtonLabel}>{RUN_JOB_LABEL}</Text>
+                    </Pressable>
+                    {jobLastRunLabel(job) ? (
+                      <Text
+                        style={[
+                          styles.meta,
+                          job.running && local.runStatusRunning,
+                          !job.running && job.lastRun?.outcome === "failed" && local.runStatusFailed,
+                        ]}
+                        testID={`admin-job-last-run-${job.key}`}
+                      >
+                        {jobLastRunLabel(job)}
+                        {!job.running && job.lastRun ? ` · ${formatDateTime(job.lastRun.finishedAt)}` : ""}
+                      </Text>
+                    ) : null}
+                  </View>
                   <Text style={local.timeLabel}>Ogni</Text>
                   <TextInput
                     style={styles.input}
@@ -223,7 +402,7 @@ export function AdminJobsScreen() {
                     testID={`admin-job-amount-${job.key}`}
                   />
                   <View style={styles.rowActions}>
-                    {(Object.keys(UNIT_LABEL) as IntervalUnit[]).map((unit) => (
+                    {UNITS.map((unit) => (
                       <Pressable
                         key={unit}
                         style={draft.unit === unit ? styles.button : styles.secondaryButton}
@@ -233,7 +412,7 @@ export function AdminJobsScreen() {
                         }
                       >
                         <Text style={draft.unit === unit ? styles.buttonLabel : styles.secondaryButtonLabel}>
-                          {UNIT_LABEL[unit]}
+                          {jobIntervalUnitLabel(unit, Number(draft.amount))}
                         </Text>
                       </Pressable>
                     ))}
@@ -251,11 +430,37 @@ export function AdminJobsScreen() {
             })
           : null}
       </View>
+      <ConfirmDialog
+        copy={pendingCopy}
+        onCancel={() => setPendingRun(null)}
+        onConfirm={() => void confirmRun()}
+        testID="admin-jobs-confirm"
+      />
     </PageContainer>
   );
 }
 
 const local = lazyStyles(() => StyleSheet.create({
+  tiles: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: spacing.sm,
+  },
+  tile: {
+    flexGrow: 1,
+    flexBasis: 130,
+    gap: 2,
+    padding: spacing.md,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.background,
+  },
+  tileValue: {
+    color: colors.foreground,
+    fontSize: typography.fontSize.xl,
+    fontWeight: "800",
+  },
   card: {
     gap: spacing.sm,
     padding: spacing.lg,
@@ -328,6 +533,16 @@ const local = lazyStyles(() => StyleSheet.create({
   },
   timeNext: {
     color: colors.accent,
+  },
+  runRow: {
+    gap: spacing.sm,
+  },
+  runStatusRunning: {
+    color: colors.accent,
+    fontWeight: "600",
+  },
+  runStatusFailed: {
+    color: colors.danger,
   },
   bar: {
     height: 6,

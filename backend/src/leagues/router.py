@@ -14,12 +14,14 @@ from auth.dependencies import get_db_session, get_rate_limiter
 from auth.exceptions import AuthError
 from auth.models.user import User
 from auth.rate_limit import AuthRateLimiter
-from authorization.context import LeagueAccess
+from authorization.context import LeagueAccess, PermissionContext
 from authorization.dependencies import (
     get_authorization_service,
     require_league_permissions,
     require_permissions,
 )
+from authorization.exceptions import AuthorizationError
+from authorization.permissions import has_permissions
 from authorization.service import AuthorizationService
 from billing.entitlement_service import EntitlementService
 from config.settings.api import ApiSettings
@@ -51,8 +53,10 @@ from leagues.schemas import (
     H2HCalendarResponse,
     H2HMatchupDetailResponse,
     LeagueAdminPanelResponse,
+    LeagueCalendarActionRequest,
     LeagueCalendarPlanResponse,
     LeagueCalendarResponse,
+    LeagueCalendarRosterCheckResponse,
     LeagueDetailResponse,
     LeagueInviteResponse,
     LeagueLifecycleResponse,
@@ -74,6 +78,7 @@ from leagues.schemas import (
 )
 from leagues.service import LeagueService
 from leagues.standings_service import compute_league_standings, list_league_standings
+from observability.metrics import get_metrics
 
 router = APIRouter(prefix="/leagues", tags=["leagues"])
 
@@ -84,9 +89,11 @@ def _error_response(exc: AuthError) -> JSONResponse:
         if exc.code == "rate_limit_exceeded"
         else status.HTTP_400_BAD_REQUEST
     )
+    # I campi in più dell'errore (es. ``teams`` delle rose non in regola per il calendario)
+    # arrivano al client accanto a ``message`` e ``code``, che restano quelli dell'errore.
     return JSONResponse(
         status_code=status_code,
-        content={"message": exc.message, "code": exc.code},
+        content={**exc.extra, "message": exc.message, "code": exc.code},
     )
 
 
@@ -287,18 +294,17 @@ def list_league_members_public(
 )
 def get_fantasy_coach_profile(
     user_id: UUID,
-    page: int = Query(default=1, ge=1),
+    page: int = Query(default=1, ge=1, le=100_000),
     page_size: int = Query(default=20, ge=1, le=50, alias="pageSize"),
     league_access: LeagueAccess = Depends(require_league_permissions(Permission.LEAGUE_VIEW)),
     service: NamedLeagueInviteService = Depends(get_named_league_invite_service),
 ) -> FantasyCoachProfileResponse | JSONResponse:
     """Profilo storico limitato di un fantallenatore (EP13-P06).
 
-    Accessibile a qualunque membro della lega (non solo admin): l'email
-    resta nascosta (``null``) a chi non amministra la lega, per lo stesso
-    motivo per cui oggi è visibile solo agli admin (EP13-P06bis — distinguere
-    account diversi con lo stesso nome mostrato è un bisogno amministrativo,
-    non di un membro qualsiasi).
+    Accessibile a qualunque membro della lega (non solo admin): l'email la
+    vedono solo l'operatore e l'admin della lega per chi ne fa parte o ne ha
+    un invito nominativo (``can_see_coach_email``, EP13-P06bis); per gli altri
+    è ``null``.
     """
     try:
         return service.coach_profile(league_access, user_id, page=page, page_size=page_size)
@@ -311,7 +317,7 @@ def get_fantasy_coach_profile(
     response_model=FantasyCoachDirectoryResponse,
 )
 def list_fantasy_coaches(
-    page: int = Query(default=1, ge=1),
+    page: int = Query(default=1, ge=1, le=100_000),
     page_size: int = Query(default=20, ge=1, le=50, alias="pageSize"),
     search: str | None = Query(default=None, max_length=80),
     user_type: UserType | None = Query(default=None, alias="userType"),
@@ -319,6 +325,7 @@ def list_fantasy_coaches(
     league_access: LeagueAccess = Depends(require_league_permissions(Permission.LEAGUE_ADMIN)),
     service: NamedLeagueInviteService = Depends(get_named_league_invite_service),
 ) -> FantasyCoachDirectoryResponse:
+    """Directory per gli inviti; l'email solo dove `can_see_coach_email` lo consente."""
     return service.directory(
         league_access,
         page=page,
@@ -421,17 +428,34 @@ def get_league_calendar_plan(
     return service.plan_preview_response(league_access)
 
 
+@router.get(
+    "/{league_id}/amministrazione/calendario/rose",
+    response_model=LeagueCalendarRosterCheckResponse,
+)
+def get_league_calendar_roster_check(
+    league_access: LeagueAccess = Depends(require_league_permissions(Permission.LEAGUE_ADMIN)),
+    service: LeagueCalendarService = Depends(get_league_calendar_service),
+) -> LeagueCalendarRosterCheckResponse:
+    """Rose non in regola per il calendario, per l'avviso prima di generarlo (solo lettura)."""
+    return service.roster_check(league_access)
+
+
 @router.post(
     "/{league_id}/amministrazione/calendario/genera",
     response_model=LeagueCalendarResponse,
 )
 def generate_league_calendar(
+    body: LeagueCalendarActionRequest | None = None,
     league_access: LeagueAccess = Depends(require_league_permissions(Permission.LEAGUE_ADMIN)),
     service: LeagueCalendarService = Depends(get_league_calendar_service),
 ) -> LeagueCalendarResponse | JSONResponse:
-    """Generate a balanced single round-robin preview (FR-LEG-04)."""
+    """Generate a balanced single round-robin preview (FR-LEG-04).
+
+    Rose non in regola: ``league_rosters_invalid`` con ``teams`` (squadra e problemi); con
+    ``{"force": true}`` si genera comunque (vedi `LeagueCalendarService.generate`).
+    """
     try:
-        return service.generate(league_access)
+        return service.generate(league_access, force=body is not None and body.force)
     except AuthError as exc:
         return _error_response(exc)
 
@@ -441,12 +465,16 @@ def generate_league_calendar(
     response_model=LeagueCalendarResponse,
 )
 def confirm_league_calendar(
+    body: LeagueCalendarActionRequest | None = None,
     league_access: LeagueAccess = Depends(require_league_permissions(Permission.LEAGUE_ADMIN)),
     service: LeagueCalendarService = Depends(get_league_calendar_service),
 ) -> LeagueCalendarResponse | JSONResponse:
-    """Confirm the generated calendar; idempotent when already confirmed."""
+    """Confirm the generated calendar; idempotent when already confirmed.
+
+    Stesso prerequisito sulle rose di «Genera», saltabile con ``{"force": true}``.
+    """
     try:
-        return service.confirm(league_access)
+        return service.confirm(league_access, force=body is not None and body.force)
     except AuthError as exc:
         return _error_response(exc)
 
@@ -517,12 +545,36 @@ def list_league_listone(
     return service.list_entries(league_access, current_round=current_round)
 
 
+LISTONE_REFRESH_OPERATOR_ONLY_MESSAGE = "Solo l'operatore può aggiornare il listone."
+
+
+def require_listone_refresh_operator(
+    league_access: LeagueAccess = Depends(require_league_permissions(Permission.LEAGUE_ADMIN)),
+) -> LeagueAccess:
+    """Aggiornamento del listone dal fornitore: solo operatore (decisione di Rosario, 22/11).
+
+    Il listone è uno solo per tutte le leghe della stagione: amministrare una lega non basta
+    per riscriverlo. All'amministratore di lega un 403 con il motivo; l'operatore passa,
+    anche se non è iscritto alla lega. Stesso permesso di ``POST /admin/listone/aggiorna``.
+    """
+    context = PermissionContext.for_user(league_access.user, league_access=league_access)
+    if not has_permissions(context, (Permission.GLOBAL_OPERATE,)):
+        get_metrics().incr(
+            "authorization_denied_total",
+            labels={"reason": "forbidden", "permission": Permission.GLOBAL_OPERATE.value},
+        )
+        raise AuthorizationError(
+            LISTONE_REFRESH_OPERATOR_ONLY_MESSAGE, code="listone_refresh_operator_only"
+        )
+    return league_access
+
+
 @router.post(
     "/{league_id}/amministrazione/listone/aggiorna",
     response_model=LeagueListoneRefreshJobResponse,
 )
 def refresh_league_listone(
-    league_access: LeagueAccess = Depends(require_league_permissions(Permission.LEAGUE_ADMIN)),
+    league_access: LeagueAccess = Depends(require_listone_refresh_operator),
     service: LeagueListoneService = Depends(get_league_listone_service),
 ) -> LeagueListoneRefreshJobResponse | JSONResponse:
     """Avvia sync async catalogo+rose MVP e generazione listone (poll progresso)."""
@@ -538,7 +590,7 @@ def refresh_league_listone(
 )
 def get_league_listone_refresh_progress(
     job_id: UUID,
-    league_access: LeagueAccess = Depends(require_league_permissions(Permission.LEAGUE_ADMIN)),
+    league_access: LeagueAccess = Depends(require_listone_refresh_operator),
     service: LeagueListoneService = Depends(get_league_listone_service),
 ) -> LeagueListoneRefreshProgressResponse | JSONResponse:
     """Stato percentuale di un job di aggiornamento listone."""
@@ -558,7 +610,11 @@ def set_league_role_override(
     league_access: LeagueAccess = Depends(require_league_permissions(Permission.LEAGUE_ADMIN)),
     service: LeagueListoneService = Depends(get_league_listone_service),
 ) -> LeagueListoneEntryResponse | JSONResponse:
-    """Imposta override ruolo pre-asta (immediato) o post-avvio (turno successivo)."""
+    """Imposta override ruolo pre-asta (immediato) o post-avvio (turno successivo).
+
+    A lega avviata vale dal turno dopo il più alto già aperto, bloccato o in corso, calcolato
+    dal server: ``currentRound`` è facoltativo e conta solo se è più avanti.
+    """
     try:
         return service.set_override(
             league_access,
@@ -800,7 +856,7 @@ def get_league_audit_log(
     action: LeagueAuditAction | None = Query(default=None),
     date_from: str | None = Query(default=None, alias="dateFrom"),
     date_to: str | None = Query(default=None, alias="dateTo"),
-    page: int = Query(default=1, ge=1),
+    page: int = Query(default=1, ge=1, le=100_000),
     page_size: int = Query(default=DEFAULT_PAGE_SIZE, ge=1, le=MAX_PAGE_SIZE, alias="pageSize"),
     league_access: LeagueAccess = Depends(require_league_permissions(Permission.LEAGUE_ADMIN)),
     session: Session = Depends(get_db_session),

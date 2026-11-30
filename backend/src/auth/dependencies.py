@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 from collections.abc import Generator
+from datetime import UTC, datetime
 from functools import lru_cache
 from uuid import UUID
 
 import jwt
-from fastapi import Depends, Request
+from fastapi import BackgroundTasks, Depends, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -23,8 +24,10 @@ from auth.service import AuthService
 from config.settings.api import ApiSettings
 from config.settings.loader import get_api_settings
 from database.session import create_engine_from_url, create_session_factory
+from observability.logging import get_logger
 
 _bearer = HTTPBearer(auto_error=False)
+_logger = get_logger(__name__)
 
 _engine = None
 _session_factory: sessionmaker[Session] | None = None
@@ -125,7 +128,49 @@ def get_client_ip(request: Request) -> str:
     return "unknown"
 
 
+def _family_closed(session: Session, access_session: object) -> bool:
+    """Vero se nella catena di rinnovi non resta nessuna sessione attiva."""
+    from sqlalchemy import select
+
+    from auth.models.auth_session import AuthSession
+
+    family = getattr(access_session, "family_id", None) or getattr(access_session, "id", None)
+    active = session.scalar(
+        select(AuthSession.id)
+        .where(AuthSession.family_id == family, AuthSession.revoked_at.is_(None))
+        .limit(1)
+    )
+    return active is None
+
+
+def _note_app_usage(
+    request: Request, background_tasks: BackgroundTasks, user: User, *, impersonated: bool
+) -> None:
+    """Versione dell'app di chi fa la richiesta (release 1.4): scritta dopo la risposta.
+
+    Mai un errore verso il chiamante: se qualcosa va storto si scrive solo nel log.
+    """
+    if impersonated:
+        # Impersonando, l'app è quella dell'operatore: non dice nulla dell'utente.
+        return
+    try:
+        from app_usage.recorder import observe, record_app_usage, should_record
+
+        observation = observe(request.headers, method=request.method, path=request.url.path)
+        if observation is None:
+            return
+        now = datetime.now(UTC)
+        if should_record(user.id, observation, now=now):
+            background_tasks.add_task(
+                record_app_usage, _get_session_factory(), user.id, observation, now=now
+            )
+    except Exception:
+        _logger.warning("app_usage_note_failed", exc_info=True)
+
+
 def get_current_user(
+    request: Request,
+    background_tasks: BackgroundTasks,
     credentials: HTTPAuthorizationCredentials | None = Depends(_bearer),
     session: Session = Depends(get_db_session),
     settings: ApiSettings = Depends(get_api_settings),
@@ -148,9 +193,24 @@ def get_current_user(
         if not jti or (impersonation_store is not None and not impersonation_store.is_active(jti)):
             raise SessionRequiredError()
     user_id = UUID(str(payload["sub"]))
+    sid = payload.get("sid")
+    if sid:
+        from auth.models.auth_session import AuthSession
+
+        try:
+            access_session = session.get(AuthSession, UUID(str(sid)))
+        except ValueError as exc:
+            raise SessionRequiredError() from exc
+        # Sessione chiusa (logout o revoca): il token d'accesso non vale più. La sessione
+        # resta valida se è stata solo ruotata dal rinnovo (la nuova ha lo stesso family_id).
+        if access_session is None or (
+            access_session.revoked_at is not None and _family_closed(session, access_session)
+        ):
+            raise SessionRequiredError()
     user = session.get(User, user_id)
     if user is None or user.deleted_at is not None:
         raise SessionRequiredError()
     if BlockList(session).is_blocked(user.email):
         raise AccountBlockedError()
+    _note_app_usage(request, background_tasks, user, impersonated=payload.get("imp") is True)
     return user

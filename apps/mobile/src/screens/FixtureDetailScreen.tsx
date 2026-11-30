@@ -12,8 +12,11 @@ import type {
 import { layoutFromGrid, layoutFromRoles, mapFixtureMatchStatus, pitchRoleCodeFromGrid, realMatchBadgesByAthlete,
   playerAvatarUrl,
   clubCrestUrl,
+  absenceChipLabel,
+  absenceLine,
+  italianVarEventText,
 } from "@fantappero/contracts";
-import { theme } from "@fantappero/ui/theme";
+import { darkColors, theme } from "@fantappero/ui/theme";
 import { liveStringMap } from "../theme/liveColors";
 import { useRoute, type RouteProp } from "@react-navigation/core";
 import { useCallback, useState, type ReactNode } from "react";
@@ -235,10 +238,10 @@ function SquadTabs({
                   <AthleteName plain athleteId={player.athleteId} style={styles.squadName}>
                     {player.name}
                   </AthleteName>
-                  <Text style={styles.benchStatus}>{absenceLabel(player.kind, player.label)}</Text>
+                  <Text style={styles.benchStatus}>{absenceLine(player.kind, player.label)}</Text>
                 </View>
                 <Text style={[styles.chip, susp ? styles.chipOut : styles.chipGone]}>
-                  {susp ? "Squalifica" : "Infortunio"}
+                  {absenceChipLabel(player.kind)}
                 </Text>
               </View>
             );
@@ -247,19 +250,6 @@ function SquadTabs({
       )}
     </View>
   );
-}
-
-function absenceLabel(kind: string | null, label: string | null): string {
-  const normalized = (kind ?? "").toLowerCase();
-  const kindLabel =
-    normalized === "injury"
-      ? "Infortunio"
-      : normalized === "suspension" || normalized === "suspended"
-        ? "Squalifica"
-        : normalized === "red" || normalized === "red_card" || normalized === "redcard"
-          ? "Espulsione"
-          : "Indisponibile";
-  return label ? `${kindLabel} · ${label}` : kindLabel;
 }
 
 function LineupBlock({
@@ -434,7 +424,8 @@ function eventVisual(event: FixtureTimelineEvent): { icon: ReactNode; headline: 
   if (type === "card") {
     const isRed = detailText.includes("red");
     return {
-      icon: <MaterialCommunityIcons name="card" size={16} color={isRed ? colors.danger : colors.warning} />,
+      // Il cartellino giallo resta giallo anche nel tema chiaro, come `YellowCardIcon` sul web.
+      icon: <MaterialCommunityIcons name="card" size={16} color={isRed ? colors.danger : darkColors.warning} />,
       headline: (
         <AthleteName athleteId={event.athleteId} style={styles.eventName}>
           {event.athleteName ?? "?"}
@@ -463,7 +454,7 @@ function eventVisual(event: FixtureTimelineEvent): { icon: ReactNode; headline: 
   if (type === "var") {
     return {
       icon: <MaterialCommunityIcons name="alert-decagram" size={16} color="#fff" />,
-      headline: `VAR — ${event.eventDetail ?? "Revisione"}`,
+      headline: `VAR — ${italianVarEventText(event.eventDetail)}`,
       detail: event.athleteId ? (
         <AthleteName athleteId={event.athleteId} style={styles.eventDetail}>
           {event.athleteName ?? "?"}
@@ -763,7 +754,9 @@ const styles = lazyStyles(() => StyleSheet.create({
   squadBody: { flex: 1, minWidth: 0 },
   squadName: { color: colors.foreground, fontWeight: "700", fontSize: typography.fontSize.md },
   chip: {
-    color: "#ffffff",
+    // Colore del tema, non bianco fisso: nel tema chiaro «Infortunio» era bianco su grigio chiaro
+    // (1,25:1, QA 29/11).
+    color: colors.foreground,
     fontSize: 12,
     fontWeight: "700",
     paddingHorizontal: 8,

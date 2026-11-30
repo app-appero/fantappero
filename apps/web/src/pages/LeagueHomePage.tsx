@@ -1,8 +1,11 @@
-import type {
-  LeagueCalendar,
-  LeagueDetail,
-  LeagueMember,
+import {
+  leagueHomeNextStep,
+  type LeagueCalendar,
+  type LeagueDetail,
+  type LeagueMember,
+  type LeagueNextStepTarget,
 } from "@fantappero/contracts";
+import { avatarInitials, pendingInvitesLabel } from "@fantappero/contracts";
 import {
   Breadcrumb,
   Button,
@@ -51,6 +54,7 @@ const DEMO_LEAGUE: LeagueDetail = {
     turnCoverageThreshold: 0.75,
     lineupLockMarginMinutes: 15,
     minutesThreshold: 15,
+    maxAutomaticSubstitutions: 5,
     voluntaryReleaseRefundPercent: 50,
     leagueExitRefundPercent: 100,
     maxActiveTradeProposalsPerTeam: 10,
@@ -90,6 +94,19 @@ const DEMO_CALENDAR: LeagueCalendar = {
   rounds: [],
   summary: { message: "Calendario confermato (demo)." },
 };
+
+const NEXT_STEP_PATH: Record<LeagueNextStepTarget, string> = {
+  admin: "/lega/amministrazione",
+  roster: "/rosa",
+  auction: "/asta",
+  formation: "/formazione",
+  standings: "/classifica",
+};
+
+/** Link del «Prossimo passo»: porta con sé la lega (`?lega=`), anche per chi è in più leghe. */
+export function leagueNextStepHref(target: LeagueNextStepTarget, leagueId: string): string {
+  return `${NEXT_STEP_PATH[target]}?lega=${encodeURIComponent(leagueId)}`;
+}
 
 /** Home lega minima M1: contesto, regolamento, partecipanti, placeholder M2 (EP03-UX-02). */
 export function LeagueHomePage() {
@@ -198,6 +215,7 @@ export function LeagueHomePage() {
   }, [loadHome]);
 
   const isAdmin = league?.viewerRole === "league_admin" || can(["league:admin"]);
+  const nextStep = league ? leagueHomeNextStep(league.state, { isAdmin }) : null;
 
   return (
     <PageContainer
@@ -265,12 +283,18 @@ export function LeagueHomePage() {
                 </Link>
               ) : null}
             </div>
-            <div className="fa-lhome__next">
+            <div className="fa-lhome__next" data-testid="league-home-next-step">
               <span className="fa-lhome__label">Prossimo passo</span>
-              <strong className="fa-lhome__next-title">Imposta la formazione</strong>
-              <Link to="/formazione" className="fa-btn fa-btn--primary" data-testid="league-home-formation-link">
-                Vai alla formazione
-              </Link>
+              <strong className="fa-lhome__next-title">{nextStep?.title}</strong>
+              {nextStep ? (
+                <Link
+                  to={leagueNextStepHref(nextStep.target, league.id)}
+                  className="fa-btn fa-btn--primary"
+                  data-testid="league-home-next-step-link"
+                >
+                  {nextStep.actionLabel}
+                </Link>
+              ) : null}
             </div>
           </section>
 
@@ -281,6 +305,12 @@ export function LeagueHomePage() {
                 <strong>
                   {members.length}/{league.rules.participantCount}
                 </strong>
+                {/* Inviti nominativi in attesa: tengono un posto (Rosario, 20/11). */}
+                {(league.pendingInviteCount ?? 0) > 0 ? (
+                  <small data-testid="league-home-pending-invites">
+                    {pendingInvitesLabel(league.pendingInviteCount ?? 0)}
+                  </small>
+                ) : null}
                 <small>
                   {league.rules.participantMin}–{league.rules.participantMax} consentiti
                 </small>
@@ -321,13 +351,7 @@ export function LeagueHomePage() {
                   {members.map((member) => (
                     <li key={member.userId}>
                       <span className="fa-lhome__avatar" aria-hidden="true">
-                        {member.displayName
-                          .split(/\s+/)
-                          .filter(Boolean)
-                          .map((part) => part.charAt(0))
-                          .slice(0, 2)
-                          .join("")
-                          .toUpperCase()}
+                        {avatarInitials(member.displayName)}
                       </span>
                       <span>
                         <strong>{member.displayName}</strong>
@@ -359,10 +383,22 @@ export function LeagueHomePage() {
                     <dt>Lock formazione</dt>
                     <dd>{league.rules.lineupLockMarginMinutes} min</dd>
                   </div>
+                  {/* Le «Domande frequenti» (1.4) rimandano qui per il minimo di partite del turno. */}
+                  <div>
+                    <dt>Partite minime per turno</dt>
+                    <dd>{league.rules.minFixturesPerRound}</dd>
+                  </div>
                   <div>
                     <dt>Titolari minimi per il turno</dt>
                     <dd>{Math.round(league.rules.turnCoverageThreshold * 100)}%</dd>
                   </div>
+                  {/* Le «Domande frequenti» (1.4) rimandano qui per il numero di cambi della lega. */}
+                  {league.rules.maxAutomaticSubstitutions != null ? (
+                    <div>
+                      <dt>Cambi automatici (max)</dt>
+                      <dd>{league.rules.maxAutomaticSubstitutions}</dd>
+                    </div>
+                  ) : null}
                   <div>
                     <dt>Scambi</dt>
                     <dd>{league.rules.options.allowTrades ? "Attivi" : "Disattivati"}</dd>

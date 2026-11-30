@@ -12,6 +12,7 @@ import {
   BENCH_ACTIVE_SIZE,
   MAX_AUTOMATIC_SUBSTITUTIONS,
   MAX_TACTICAL_MOVES,
+  blockedModuleCodes,
   blockingLineupSaveIssue,
   evaluateBenchOrderLock,
   evaluateLineup,
@@ -22,23 +23,28 @@ import {
   formatCountdown,
   formatFantasyPoints,
   isAthleteKickoffLocked,
+  keepStartersForModule,
   moveBenchToIndex,
   orderBenchForActiveRoles,
   orderedBenchFromRoster,
   preserveLockedStarters,
-  labelFantasyTurnStatus,
+  TURN_DISPLAY_LABEL,
   resolveDefaultEuropeanTurn,
+  resolveTurnDisplayStates,
   slotsFromLineupIds,
   starterTemplate,
   lineupSignature,
   planModuleChange,
   fantasyBadgesFromBonusMalus,
   playerAvatarUrl,
+  FAQ_HELP,
+  countWithNoun,
+  missingStartersLabel,
 } from "@fantappero/contracts";
 import { theme } from "@fantappero/ui/theme";
 import { useIsFocused } from "@react-navigation/core";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Alert, Image, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { AthleteName } from "../athletes/AthleteCard";
 import {
   fetchFantasyTeams,
@@ -51,17 +57,47 @@ import {
   saveLineupDraft,
   saveMyLineup,
 } from "../api/leagues";
+import { pitchHalo } from "./formation/pitchHalo";
 import { BottomSheet, FormationLegend, FormationPitch, PlayerPickerSheet, TONE_COLOR, probableTone, roleRingColor, type Candidate, type PitchSlot } from "./formation/FormationParts";
+import { moduleChangeFallbackNotice, moduleChangeRoute } from "./formation/moduleChange";
+import { formationRoundToLoad } from "./formation/roundSelection";
+import { rosterBlockNotice, rosterDepartureNotices, savedStarterSlotIds } from "./formation/savedLineup";
+import { useTradeReplacement } from "../market/TradeReplacementContext";
+import { ReplacementAutoLineupNote, RosterShortfallBanner } from "../market/TradeShortfall";
+import { withoutRoleQuotaExcess } from "./formation/roleQuotaExcess";
+import {
+  benchAfterStarterPick,
+  benchQuotaSwapIds,
+  clearLineupKeepingLocked,
+  formationLineupBench,
+  restoreBenchActiveRoles,
+} from "./formation/benchQuota";
+import {
+  CLEAR_LINEUP_CANCEL_LABEL,
+  CLEAR_LINEUP_CONFIRM_LABEL,
+  CLEAR_LINEUP_CONFIRM_TITLE,
+  CLEAR_LINEUP_DESCRIPTION,
+  CLEAR_LINEUP_TITLE,
+  clearLineupConfirmMessage,
+  clearLineupSuccessMessage,
+} from "./formation/clearLineup";
 import { LockCountdown } from "../components/LockCountdown";
+import { FaqHelpButton } from "../components/FaqHelpButton";
 import { EventBadges } from "../components/match/EventBadges";
 import { setMovesDock } from "../layout/movesDock";
 import { OptionPicker } from "../components/OptionPicker";
 import { UiStatePanel } from "../components/UiStatePanel";
 import { PageContainer } from "../layout/PageContainer";
 import { usePullRefresh } from "../hooks/usePullRefresh";
+import { formationTurnOptionLabel } from "../matchday/turnLabels";
+import { showsPageLockNote } from "../matchday/pageLockNote";
 import { useLockCountdown } from "../matchday/useLockCountdown";
 import { getApiErrorMessage, useAuthSession } from "../session/DemoSessionContext";
 import { AvatarImage } from "../components/AvatarImage";
+import { doubtNoteText, italianAbsenceText } from "@fantappero/contracts";
+import { isProbableDoubt } from "./formation/pitchHalo";
+import { STARTERS_COUNTER_COLOR_TOKEN, startersCounterTone } from "./formation/startersCounter";
+import { BenchRoleDot } from "./formation/BenchRoleDot";
 
 const { colors, spacing, typography, radius } = theme;
 
@@ -119,10 +155,14 @@ export function FormationScreen() {
 
   const [turns, setTurns] = useState<FantasyTurnSummary[]>([]);
   const [selectedRoundId, setSelectedRoundId] = useState("");
+  /** Turno scelto a mano da «Strumenti › Cambia turno» (vuoto = turno di default di Turni). */
+  const pickedRoundIdRef = useRef("");
   const [teams, setTeams] = useState<FantasyTeamSummary[]>([]);
   /** Vuoto = la propria formazione. Un operatore può schierare al posto di un altro fantallenatore (EP-operatore-test). */
   const [targetTeamId, setTargetTeamId] = useState("");
   const targetTeamIdRef = useRef("");
+  // 1.5: sostituto da scegliere dopo uno scambio che ha lasciato la rosa corta.
+  const replacement = useTradeReplacement();
   const lineupRequest = useRef(0);
   const [context, setContext] = useState<LineupContext | null>(null);
   const [moduleCode, setModuleCode] = useState<FantasyModule>("4-3-3");
@@ -173,8 +213,13 @@ export function FormationScreen() {
       setTurns(list);
       // Stesso turno di default di Turni (EP07-05): il primo non ancora
       // concluso, non una scelta propria di questa schermata — altrimenti le
-      // due schermate possono aprirsi su giornate diverse.
-      const preferred = resolveDefaultEuropeanTurn(list);
+      // due schermate possono aprirsi su giornate diverse. Un turno scelto da
+      // «Cambia turno» resta anche tirando per aggiornare (corsa M3, 22/11).
+      const preferred = formationRoundToLoad(
+        list,
+        pickedRoundIdRef.current,
+        resolveDefaultEuropeanTurn(list),
+      );
       if (!preferred) {
         setSelectedRoundId("");
         setContext(null);
@@ -209,6 +254,8 @@ export function FormationScreen() {
   useEffect(() => {
     targetTeamIdRef.current = "";
     setTargetTeamId("");
+    // Un'altra lega riparte dal suo turno di default.
+    pickedRoundIdRef.current = "";
   }, [activeLeagueId]);
 
   useEffect(() => {
@@ -240,6 +287,7 @@ export function FormationScreen() {
 
   /** Admin e operatore: cambiano il turno dalla scheda Strumenti. */
   async function selectRound(roundId: string) {
+    pickedRoundIdRef.current = roundId;
     if (!accessToken || !activeLeagueId || roundId === selectedRoundId) {
       setSelectedRoundId(roundId);
       return;
@@ -332,7 +380,10 @@ export function FormationScreen() {
     }
     if (detail.lineup) {
       setModuleCode(detail.lineup.module);
-      setStarterIds(detail.lineup.starters.map((player) => player.athleteId));
+      // Per `sortOrder`: il posto di chi non è più in rosa (tolto dal server) resta vuoto.
+      setStarterIds(
+        savedStarterSlotIds(detail.lineup.starters, starterTemplate(detail.lineup.module).length),
+      );
       setBenchIds(detail.lineup.bench.map((player) => player.athleteId));
       return;
     }
@@ -404,15 +455,26 @@ export function FormationScreen() {
   // mostrata è semplicemente la bozza, senza ri-collocazioni.
   const displayStarters = template.map((_, index) => starterIds[index] ?? "");
   const savedBench = context?.lineup?.bench.map((player) => player.athleteId) ?? [];
+  // Chi è in esubero di ruolo resta fuori dalla formazione (QA 19/11): con lui in coda alla
+  // panchina ogni salvataggio era rifiutato e la formazione appena aperta risultava modificata.
   const orderedBench = orderedBenchFromRoster(
-    roster.map((row) => row.athleteId),
+    withoutRoleQuotaExcess(roster.map((row) => row.athleteId), roster),
     displayStarters,
     benchIds,
   );
-  const displayBench = [
-    ...orderedBench.filter((athleteId) => !(playerBlocked(athleteId) && !savedBench.includes(athleteId))),
-    ...orderedBench.filter((athleteId) => playerBlocked(athleteId) && !savedBench.includes(athleteId)),
-  ];
+  /** Panchina e tribuna della formazione: quella che si salva e si confronta con il server. */
+  const lineupBench = formationLineupBench({
+    orderedBench,
+    savedBench,
+    // Chi è già stato messo in un posto (anche da «Sistema la panchina») resta lì.
+    placedBench: benchIds,
+    isBlocked: playerBlocked,
+  });
+  const roleQuotaExcessIds = roster
+    .filter((row) => row.exceedsRoleQuota === true && !displayStarters.includes(row.athleteId))
+    .map((row) => row.athleteId);
+  // Chi è in esubero si vede ancora in fondo alla tribuna, ma non si sposta e non si salva.
+  const displayBench = [...lineupBench, ...roleQuotaExcessIds];
   const roleByAthleteId: Record<string, string | null | undefined> = Object.fromEntries(
     roster.map((row) => [row.athleteId, row.role]),
   );
@@ -421,13 +483,20 @@ export function FormationScreen() {
   const savedEditor = (() => {
     const draft = context?.draft;
     if (draft) {
-      return { module: draft.module, starters: draft.starterAthleteIds, bench: draft.benchAthleteIds };
+      return {
+        module: draft.module,
+        starters: draft.starterAthleteIds,
+        bench: withoutRoleQuotaExcess(draft.benchAthleteIds, roster),
+      };
     }
     if (context?.lineup) {
       return {
         module: context.lineup.module,
-        starters: context.lineup.starters.map((player) => player.athleteId),
-        bench: context.lineup.bench.map((player) => player.athleteId),
+        starters: savedStarterSlotIds(
+          context.lineup.starters,
+          starterTemplate(context.lineup.module).length,
+        ),
+        bench: withoutRoleQuotaExcess(savedBench, roster),
       };
     }
     return { module: "4-3-3" as FantasyModule, starters: [] as string[], bench: [] as string[] };
@@ -436,7 +505,7 @@ export function FormationScreen() {
     const template = starterTemplate(savedEditor.module);
     const savedStarters = template.map((_, index) => savedEditor.starters[index] ?? "");
     if (
-      lineupSignature({ module: moduleCode, starterIds: displayStarters, benchIds: displayBench }) ===
+      lineupSignature({ module: moduleCode, starterIds: displayStarters, benchIds: lineupBench }) ===
       lineupSignature({ module: savedEditor.module, starterIds: savedStarters, benchIds: savedEditor.bench })
     ) {
       return 0;
@@ -520,18 +589,117 @@ export function FormationScreen() {
     setActionMessage(null);
     setBenchPickerIndex(null);
   }
+  // Sulla panchina che si salva, senza chi è in esubero in fondo alla tribuna: non si può
+  // spostare e il server non lo conta nella quota dei primi 10 (prima l'app chiedeva un
+  // attaccante in più che non si poteva schierare). Se fosse titolare (formazione salvata prima),
+  // il motivo con il nome lo dà il server.
+  const lineupBenchPlayers = lineupBench.map((athleteId) => ({
+    athleteId,
+    role: roster.find((row) => row.athleteId === athleteId)?.role ?? null,
+  }));
+  // Chi di sicuro non prende il voto non alza la quota dei primi 10, come sul server (20/11).
+  const unfieldableIds = roster.filter((row) => row.selectionBlocked === true).map((row) => row.athleteId);
   const evaluation = evaluateLineup({
     module: moduleCode,
     starters: displayStarters.filter(Boolean).map((athleteId) => ({
       athleteId,
       role: roster.find((row) => row.athleteId === athleteId)?.role ?? null,
     })),
-    bench: displayBench.map((athleteId) => ({
-      athleteId,
-      role: roster.find((row) => row.athleteId === athleteId)?.role ?? null,
-    })),
-    rosterAthleteIds: roster.map((row) => row.athleteId),
+    bench: lineupBenchPlayers,
+    unfieldableAthleteIds: unfieldableIds,
+    rosterAthleteIds: roster
+      .map((row) => row.athleteId)
+      .filter((athleteId) => !roleQuotaExcessIds.includes(athleteId)),
   });
+  /**
+   * «Sistema la panchina»: per ogni ruolo che manca nei primi 10 sale il primo della tribuna con
+   * quel ruolo al posto di chi è in più (stessa regola del server). Se non si può (partite già
+   * iniziate), lo dice e non cambia niente.
+   */
+  function fixActiveBench() {
+    const repair = restoreBenchActiveRoles(lineupBenchPlayers, lockedAthleteIds, unfieldableIds);
+    const next = repair.bench.map((player) => player.athleteId);
+    const orderIssues =
+      repair.moves.length > 0
+        ? evaluateBenchOrderLock({ previousBench: previousBenchIds, proposedBench: next, lockedAthleteIds })
+        : [];
+    if (orderIssues.length > 0) {
+      setActionMessage(null);
+      setActionError(orderIssues[0]?.message ?? KICKOFF_LOCK_MESSAGE);
+      return;
+    }
+    if (repair.moves.length > 0) {
+      setBenchIds(next);
+    }
+    if (repair.message) {
+      setActionMessage(null);
+      setActionError(repair.message);
+      return;
+    }
+    const nameOf = (athleteId: string) => roster.find((row) => row.athleteId === athleteId)?.athleteName ?? athleteId;
+    const moved = repair.moves
+      .map(({ promoted, demoted }) => `${nameOf(promoted.athleteId)} al posto di ${nameOf(demoted.athleteId)}`)
+      .join(", ");
+    setActionError(null);
+    setActionMessage(
+      `Panchina sistemata: 1 portiere, 3 difensori, 3 centrocampisti, 3 attaccanti${moved ? ` (in panchina ${moved})` : ""}.`,
+    );
+  }
+  // «Svuota formazione»: che cosa resterebbe (i bloccati) e la panchina nell'ordine della rosa.
+  // Se è uguale a quella mostrata non c'è niente da svuotare e la voce è spenta.
+  const clearedLineup = clearLineupKeepingLocked({
+    starterIds: displayStarters,
+    benchIds: lineupBench,
+    rosterAthleteIds: withoutRoleQuotaExcess(roster.map((row) => row.athleteId), roster),
+    lockedAthleteIds,
+    roleByAthleteId,
+    unavailableAthleteIds: roster.filter((row) => playerBlocked(row.athleteId)).map((row) => row.athleteId),
+    unfieldableAthleteIds: unfieldableIds,
+  });
+  const nothingToClear =
+    lineupSignature({ module: moduleCode, starterIds: clearedLineup.starterIds, benchIds: clearedLineup.benchIds }) ===
+    lineupSignature({ module: moduleCode, starterIds: displayStarters, benchIds: lineupBench });
+  /**
+   * «Svuota formazione» (Rosario, 20/11): toglie i titolari tranne i bloccati e rimette la panchina
+   * nell'ordine della rosa. Solo l'editor, come le altre modifiche: niente chiamate al server,
+   * nessuna mossa; «Annulla modifiche» rimette lo stato del server.
+   */
+  function clearLineup() {
+    setStarterIds(clearedLineup.starterIds);
+    setBenchIds(clearedLineup.benchIds);
+    setBenchPickerIndex(null);
+    setPickerIndex(null);
+    setActionError(null);
+    setActionMessage(clearLineupSuccessMessage(clearedLineup.heldBenchIds.length));
+  }
+  /** Conferma sopra la scheda «•••»: «Indietro» torna alla scheda, «Svuota» la chiude e svuota. */
+  function confirmClearLineup() {
+    Alert.alert(CLEAR_LINEUP_CONFIRM_TITLE, clearLineupConfirmMessage(), [
+      { text: CLEAR_LINEUP_CANCEL_LABEL, style: "cancel" },
+      {
+        text: CLEAR_LINEUP_CONFIRM_LABEL,
+        style: "destructive",
+        onPress: () => {
+          setToolsOpen(false);
+          clearLineup();
+        },
+      },
+    ]);
+  }
+  // Chi non è più in rosa è stato tolto dalla formazione dal server: si dice chi (QA 19/11).
+  const rosterNotices = rosterDepartureNotices(context?.issues);
+  // Rosa che non può schierare (es. 34/35 dopo uno scambio 2 per 1): il server dice perché.
+  // Dopo l'acquisto del sostituto la formazione si rilegge: torna schierabile.
+  const lastPurchaseCount = useRef(replacement.purchaseCount);
+  useEffect(() => {
+    if (lastPurchaseCount.current !== replacement.purchaseCount) {
+      lastPurchaseCount.current = replacement.purchaseCount;
+      void load();
+    }
+  }, [load, replacement.purchaseCount]);
+  const rosterBlock = rosterBlockNotice(context?.issues);
+  // 1.5: la mia squadra (non quella scelta dall'operatore) deve scegliere il sostituto di uno scambio.
+  const replacementBanner = !targetTeamId ? replacement.banner : null;
   const maxMoves = context?.maxTacticalMoves ?? MAX_TACTICAL_MOVES;
   const movesUsed = context?.tacticalMovesUsed ?? 0;
   const tacticalEvaluation = evaluateTacticalMove({
@@ -540,10 +708,10 @@ export function FormationScreen() {
     movesUsed,
     proposedModule: moduleCode,
     proposedStarterIds: displayStarters,
-    proposedBenchIds: displayBench,
+    proposedBenchIds: lineupBench,
     previousModule: context?.lineup?.module,
     previousStarterIds: context?.lineup?.starters.map((player) => player.athleteId) ?? [],
-    previousBenchIds: context?.lineup?.bench.map((player) => player.athleteId) ?? [],
+    previousBenchIds: withoutRoleQuotaExcess(savedBench, roster),
     maximum: maxMoves,
   });
   // Mosse *già usate*, non un'anteprima di quante ne resterebbero dopo un
@@ -587,12 +755,12 @@ export function FormationScreen() {
       lockIssues: [
         ...evaluateProgressiveLock({
           previousSlots,
-          proposedSlots: slotsFromLineupIds(displayStarters, displayBench),
+          proposedSlots: slotsFromLineupIds(displayStarters, lineupBench),
           lockedAthleteIds,
         }),
         ...evaluateBenchOrderLock({
           previousBench: context?.lineup?.bench.map((player) => player.athleteId) ?? [],
-          proposedBench: displayBench,
+          proposedBench: lineupBench,
           lockedAthleteIds,
           roleByAthleteId,
         }),
@@ -618,7 +786,7 @@ export function FormationScreen() {
         {
           module: moduleCode,
           starterAthleteIds: displayStarters,
-          benchAthleteIds: displayBench,
+          benchAthleteIds: lineupBench,
         },
         targetTeamId || undefined,
       );
@@ -683,24 +851,72 @@ export function FormationScreen() {
         mode,
         moduleCode,
       );
-      setContext(detail);
-      applyEditor(detail);
-      // Panchina dal portiere all'attaccante (1P·3D·3C·3A nei primi 10).
-      setBenchIds(
-        orderBenchForActiveRoles(
-          (detail.draft?.benchAthleteIds ?? detail.lineup?.bench.map((player) => player.athleteId) ?? []).map(
-            (athleteId) => ({
-              athleteId,
-              role: roster.find((row) => row.athleteId === athleteId)?.role ?? null,
-            }),
-          ),
-        ).map((player) => player.athleteId),
-      );
+      commitBestLineup(detail);
       setActionMessage("Formazione migliore applicata in bozza.");
     } catch (error) {
       setActionError(getApiErrorMessage(error, "Applicazione della formazione migliore non riuscita."));
     } finally {
       setBusy(false);
+    }
+  }
+
+  /** Esito della formazione migliore (tasto o cambio modulo): contesto, bozza e panchina ordinata. */
+  function commitBestLineup(detail: LineupContext) {
+    setContext(detail);
+    applyEditor(detail);
+    // Panchina dal portiere all'attaccante (1P·3D·3C·3A nei primi 10).
+    setBenchIds(
+      orderBenchForActiveRoles(
+        (detail.draft?.benchAthleteIds ?? detail.lineup?.bench.map((player) => player.athleteId) ?? []).map(
+          (athleteId) => ({
+            athleteId,
+            role: roster.find((row) => row.athleteId === athleteId)?.role ?? null,
+          }),
+        ),
+      ).map((player) => player.athleteId),
+    );
+  }
+
+  /**
+   * Cambio modulo senza bloccati in campo (decisione del 19/11): i migliori per ruolo sul nuovo
+   * modulo, con lo stesso criterio di «Formazione migliore». Il server salva solo la bozza: niente
+   * mosse tattiche consumate, niente conferma. Se la richiesta fallisce restano i compatibili già
+   * mostrati; il messaggio compare per un errore vero e quando mancano disponibili (messaggio del
+   * server), non per turno chiuso.
+   */
+  async function applyBestForModule(code: FantasyModule) {
+    if (!accessToken || !activeLeagueId || !selectedRoundId) {
+      return;
+    }
+    // Un cambio modulo successivo, o un cambio di turno/squadra, rende vecchia questa risposta.
+    const requestId = (lineupRequest.current += 1);
+    setBusy(true);
+    try {
+      const detail = await applyBestLineup(
+        accessToken,
+        activeLeagueId,
+        selectedRoundId,
+        targetTeamId || undefined,
+        "keep_module",
+        code,
+      );
+      if (lineupRequest.current !== requestId) {
+        return;
+      }
+      commitBestLineup(detail);
+      setActionMessage(`Modulo ${code}: formazione migliore applicata in bozza.`);
+    } catch (error) {
+      if (lineupRequest.current !== requestId) {
+        return;
+      }
+      const notice = moduleChangeFallbackNotice(error);
+      if (notice) {
+        setActionError(notice);
+      }
+    } finally {
+      if (lineupRequest.current === requestId) {
+        setBusy(false);
+      }
     }
   }
 
@@ -714,12 +930,12 @@ export function FormationScreen() {
     const lockIssues = [
       ...evaluateProgressiveLock({
         previousSlots,
-        proposedSlots: slotsFromLineupIds(displayStarters, displayBench),
+        proposedSlots: slotsFromLineupIds(displayStarters, lineupBench),
         lockedAthleteIds,
       }),
       ...evaluateBenchOrderLock({
         previousBench: context?.lineup?.bench.map((player) => player.athleteId) ?? [],
-        proposedBench: displayBench,
+        proposedBench: lineupBench,
         lockedAthleteIds,
         roleByAthleteId,
       }),
@@ -758,7 +974,7 @@ export function FormationScreen() {
         {
           module: moduleCode,
           starterAthleteIds: displayStarters,
-          benchAthleteIds: displayBench,
+          benchAthleteIds: lineupBench,
         },
         targetTeamId || undefined,
       );
@@ -913,15 +1129,16 @@ export function FormationScreen() {
   // Mosse finite: ogni altro cambio verrebbe rifiutato, quindi la formazione non si tocca più.
   const movesExhausted = Boolean(context.lineup) && movesUsed >= maxMoves;
   const editable = context.modificationAllowed && canEdit && !movesExhausted;
-  const blockedModules = new Set(
-    editable && lockedAthleteIds.length > 0
-      ? APPROVED_MODULES.filter(
-          (code) =>
-            code !== moduleCode &&
-            (displayStarters.every(Boolean) ? planForModule(code) === null : !lockedStartersFit(code)),
-        )
-      : [],
-  );
+  // Lucchetto sui moduli: se la formazione non è modificabile (tutto bloccato, mosse finite, modifica
+  // non consentita) su tutti quelli diversi dal modulo in uso; se è modificabile con alcuni titolari
+  // bloccati, solo su quelli non raggiungibili senza spostarli (Rosario, 30/11).
+  const blockedModules = blockedModuleCodes<FantasyModule>({
+    modules: APPROVED_MODULES,
+    current: moduleCode,
+    editable,
+    lockedCount: lockedAthleteIds.length,
+    isUnreachable: (code) => (displayStarters.every(Boolean) ? planForModule(code) === null : !lockedStartersFit(code)),
+  });
   const maxSubs = context.maxAutomaticSubstitutions ?? MAX_AUTOMATIC_SUBSTITUTIONS;
   // Panchina attiva: i primi 10 posti (1P·3D·3C·3A); oltre è tribuna. I cambi automatici restano `maxSubs`.
   const benchActive = context.benchActiveSize ?? BENCH_ACTIVE_SIZE;
@@ -961,6 +1178,8 @@ export function FormationScreen() {
         const tone = probableTone(row);
         return tone === "starter" ? null : tone;
       })() : null,
+      // Nessun dato dalla formazione probabile: alone neutro, voce «Nessuna informazione» (27/11).
+      noInfo: row ? pitchHalo(probableTone(row)) === "none" : false,
       photoUrl: row ? playerAvatarUrl(row.athleteId, row.realTeamName) : null,
       lockCountdown: athleteId ? lockLabel(athleteId) : null,
       scoreLabel: athleteId ? playerScoreLabel(athleteId) : null,
@@ -971,8 +1190,14 @@ export function FormationScreen() {
     if (code === moduleCode) {
       return;
     }
+    const route = moduleChangeRoute({
+      lockedCount: lockedAthleteIds.length,
+      lineupComplete: displayStarters.every(Boolean),
+      editable,
+      hasSession: Boolean(accessToken && activeLeagueId && selectedRoundId),
+    });
     // Formazione completa e bloccati presenti: i bloccati restano esattamente dove sono.
-    if (lockedAthleteIds.length > 0 && displayStarters.every(Boolean)) {
+    if (route === "planned") {
       const plan = planForModule(code);
       if (!plan) {
         setActionError("Con i calciatori già bloccati questo modulo non è più possibile.");
@@ -988,27 +1213,30 @@ export function FormationScreen() {
     // Solo la bozza corrente come fonte, mai concatenata con
     // `context.lineup.starters` — stesso motivo del calcolo di
     // `reservedIds` più sopra.
-    const lockedIds = starterIds.filter((id) => id && playerLocked(id));
-    const preserved = preserveLockedStarters({
-      template: starterTemplate(code),
-      currentStarters: [...lockedIds, ...starterIds],
+    const lockedIds = displayStarters.filter((id) => id && playerLocked(id));
+    // Prima i bloccati, poi i titolari dello stesso ruolo; chi non entra torna in panchina.
+    const kept = keepStartersForModule({
+      module: code,
+      currentStarters: displayStarters,
+      benchIds,
       roster,
       now: clock,
+      lockMarginMinutes,
     });
-    if (lockedIds.some((id) => id && !preserved.includes(id))) {
+    if (lockedIds.some((id) => !kept.starterIds.includes(id))) {
       setActionError(KICKOFF_LOCK_MESSAGE);
       return;
     }
+    // I compatibili subito: nessuno slot con il ruolo sbagliato mentre si aspetta il server, e
+    // sono già il ripiego se la formazione migliore non arriva.
     setModuleCode(code);
-    setStarterIds(preserved);
-    setBenchIds(
-      orderedBenchFromRoster(
-        roster.map((row) => row.athleteId),
-        preserved,
-        benchIds,
-      ),
-    );
+    setStarterIds(kept.starterIds);
+    setBenchIds(kept.benchIds);
+    setActionError(null);
     setActionMessage(null);
+    if (route === "best") {
+      void applyBestForModule(code);
+    }
   }
 
   function pickPlayer(index: number, athleteId: string) {
@@ -1051,12 +1279,19 @@ export function FormationScreen() {
       swappedBench[incomingBenchPos] = currentId;
       setBenchIds(swappedBench);
     } else {
+      // Slot vuoto (es. dopo «Svuota formazione»): se dopo chi sale c'è un bloccato, il suo posto in
+      // panchina lo prende un pari ruolo tolto dai titolari, così il bloccato non scorre.
+      const filledBench =
+        !currentId && incomingBenchPos >= 0
+          ? benchAfterStarterPick({ bench: lineupBench, athleteId, savedBench, lockedAthleteIds, roleByAthleteId })
+          : null;
       setBenchIds(
-        orderedBenchFromRoster(
-          roster.map((row) => row.athleteId),
-          nextStarters,
-          benchIds,
-        ),
+        filledBench ??
+          orderedBenchFromRoster(
+            withoutRoleQuotaExcess(roster.map((row) => row.athleteId), roster),
+            nextStarters,
+            benchIds,
+          ),
       );
     }
     setActionError(null);
@@ -1086,10 +1321,10 @@ export function FormationScreen() {
               stateLabel = "Schierato qui";
             } else if (row.exceedsRoleQuota) {
               state = "bloccato";
-              stateLabel = "Fuori rosa, in attesa";
+              stateLabel = "Fuori rosa, in esubero";
             } else if (row.selectionBlocked || row.probableAbsence === "suspended") {
               state = "bloccato";
-              stateLabel = row.probableNote ?? "Indisponibile";
+              stateLabel = italianAbsenceText(row.probableNote) ?? "Indisponibile";
             } else if (playerLocked(row.athleteId)) {
               state = "bloccato";
               stateLabel = "Bloccato · partita iniziata";
@@ -1103,6 +1338,11 @@ export function FormationScreen() {
               stateLabel = "Titolare probabile";
             } else if (row.probableHint === "bench") {
               stateLabel = "Panchina probabile";
+            }
+            // «In dubbio» (1.5): resta selezionabile, la nota dice «Dubbio» con lo stato tradotto.
+            if (!isCurrent && state !== "bloccato" && isProbableDoubt(row)) {
+              const doubt = doubtNoteText(row.probableNote);
+              stateLabel = state === "libero" ? doubt : `${stateLabel} · ${doubt}`;
             }
             return {
               athleteId: row.athleteId,
@@ -1122,12 +1362,19 @@ export function FormationScreen() {
     benchPickerIndex != null
       ? (roster.find((row) => row.athleteId === displayBench[benchPickerIndex])?.role ?? null)
       : null;
+  // Con i primi 10 fuori quota «Cambia» propone anche chi rimette a posto il ruolo che manca (es.
+  // per il portiere salito al 10° posto, gli attaccanti in tribuna), non solo lo stesso ruolo.
+  const benchQuotaSwaps = new Set(
+    benchPickerIndex != null && benchPickerIndex < lineupBench.length
+      ? benchQuotaSwapIds(lineupBenchPlayers, benchPickerIndex, unfieldableIds)
+      : [],
+  );
   const benchCandidates: Candidate[] =
     benchPickerIndex != null && benchPickerRole
       ? roster
           .filter(
             (row) =>
-              row.role === benchPickerRole &&
+              (row.role === benchPickerRole || benchQuotaSwaps.has(row.athleteId)) &&
               (row.athleteId === displayBench[benchPickerIndex] || !playerLocked(row.athleteId)),
           )
           .map((row) => {
@@ -1146,13 +1393,26 @@ export function FormationScreen() {
               stateLabel = "Titolare";
             } else if (row.exceedsRoleQuota) {
               state = "bloccato";
-              stateLabel = "Fuori rosa, in attesa";
-            } else if (row.selectionBlocked || row.probableAbsence === "suspended") {
-              state = "bloccato";
-              stateLabel = row.probableNote ?? "Indisponibile";
-            } else if (benchPos >= 0 && benchPos < benchActive) {
-              state = "panchina";
-              stateLabel = `Panchina ${benchPos + 1}°`;
+              stateLabel = "Fuori rosa, in esubero";
+            } else {
+              // Chi non prende il voto non può entrare tra i titolari, ma in panchina e in tribuna
+              // sì (come sul web e sul server): prima non si poteva sceglierlo, e se era l'unico
+              // attaccante della tribuna i primi 10 restavano fuori quota.
+              if (benchPos >= 0 && benchPos < benchActive) {
+                state = "panchina";
+                stateLabel = `Panchina ${benchPos + 1}°`;
+              }
+              if (row.selectionBlocked || row.probableAbsence === "suspended") {
+                stateLabel = `${stateLabel} · ${italianAbsenceText(row.probableNote) ?? "Indisponibile"}`;
+              } else if (isProbableDoubt(row)) {
+                stateLabel = `${stateLabel} · ${doubtNoteText(row.probableNote)}`;
+              }
+            }
+            if (!isCurrent && benchQuotaSwaps.has(row.athleteId)) {
+              stateLabel =
+                benchPos < benchActive
+                  ? `${stateLabel} · ${row.role} in più nei primi ${benchActive}`
+                  : `${stateLabel} · ${row.role}, manca nei primi ${benchActive}`;
             }
             return {
               athleteId: row.athleteId,
@@ -1167,6 +1427,8 @@ export function FormationScreen() {
           })
       : [];
   const toolDisabled = busy || !editable;
+  // «Cambia turno»: stesso stato mostrato in Turni, non lo stato interno «Programmato» (M3, 22/11).
+  const turnDisplayStates = resolveTurnDisplayStates(turns, lockNow);
   const benchToneStyle = (row: (typeof roster)[number] | undefined) => {
     const tone = row ? probableTone(row) : null;
     if (!tone || tone === "starter") {
@@ -1181,7 +1443,9 @@ export function FormationScreen() {
           ? "rgba(250, 204, 21, 0.16)"
           : tone === "expelled"
             ? "rgba(239, 68, 68, 0.16)"
-            : "rgba(156, 163, 175, 0.16)",
+            : tone === "doubt"
+              ? "rgba(234, 88, 12, 0.16)"
+              : "rgba(156, 163, 175, 0.16)",
     } as const;
   };
 
@@ -1197,9 +1461,18 @@ export function FormationScreen() {
           style={styles.statusRow}
           onLayout={(event) => setStatusBottom(event.nativeEvent.layout.y + event.nativeEvent.layout.height + 80)}
         >
-          <Text style={styles.turnTitle} testID="formation-cutoff">
-            Turno {context.roundNumber} · cutoff {formatDateTime(context.cutoffAt)}
-          </Text>
+          <View style={styles.turnTitleRow}>
+            <Text style={[styles.turnTitle, styles.turnTitleText]} testID="formation-cutoff">
+              {/* Prima diceva "cutoff" accanto al conto alla rovescia del blocco: due orari
+                  diversi (calcio d'inizio e blocco) senza spiegazione (QA emulatore 18/11). */}
+              Turno {context.roundNumber} · primo calcio d'inizio {formatDateTime(context.cutoffAt)}
+              {(context.lineupLockMarginMinutes ?? 0) > 0
+                ? ` · ogni giocatore si blocca ${context.lineupLockMarginMinutes} min prima della sua partita`
+                : ""}
+            </Text>
+            {/* Il «?» apre «Quando si blocca la formazione?» (FAQ 1.4). */}
+            <FaqHelpButton faqId={FAQ_HELP.lineupLock} style={styles.turnTitleHelp} testID="formation-lock-help" />
+          </View>
           <View style={styles.movesRow}>
             <View style={styles.movesChip}>
               <Text style={styles.movesText} testID="formation-moves">
@@ -1215,10 +1488,14 @@ export function FormationScreen() {
             ) : null}
           </View>
         </View>
-        {countdown && countdown.roundId === context.roundId ? (
+        {/* «Prossimo blocco»: con il conto alla rovescia in corso c'è una sola riga, la fascia sotto
+            l'intestazione (LockCountdownBar), e qui non si ripete (Rosario, 28/11). Senza conto («Turno
+            non ancora aperto», «Turno saltato», «Formazione confermata»…) resta il testo di stato. */}
+        {countdown && showsPageLockNote(countdown, context.roundId) ? (
           <LockCountdown
             state={countdown.state}
             nextLockAt={countdown.nextLockAt}
+            roundStatus={countdown.roundStatus}
             onExpire={refetchCountdown}
             testID="formation-lock-countdown"
           />
@@ -1267,7 +1544,8 @@ export function FormationScreen() {
               key={code}
               accessibilityRole="button"
               accessibilityLabel={blockedModules.has(code) ? `${code}, bloccato` : code}
-              disabled={!editable || blockedModules.has(code)}
+              // Mentre arriva la formazione migliore (o un altro salvataggio) il modulo non cambia.
+              disabled={busy || !editable || blockedModules.has(code)}
               onPress={() => changeModule(code)}
               style={[
                 styles.pill,
@@ -1291,7 +1569,15 @@ export function FormationScreen() {
         <View style={styles.progressHead}>
           <View style={styles.progressTitle}>
             <Text style={styles.progressLabel}>Titolari</Text>
-            <Text style={[styles.progressCount, missing === 0 ? styles.progressOk : null]}>
+            <Text
+              style={[
+                styles.progressCount,
+                startersCounterTone(filledCount, totalSlots) === "complete"
+                  ? styles.progressOk
+                  : styles.progressPending,
+              ]}
+              testID="formation-starters-count"
+            >
               {filledCount}/{totalSlots}
             </Text>
           </View>
@@ -1374,7 +1660,8 @@ export function FormationScreen() {
           <Text style={styles.meta} testID="formation-sub-hint">
             {benchActive} posti: 1 portiere, 3 difensori, 3 centrocampisti e 3 attaccanti. Entrano al
             massimo {maxSubs} panchinari, nell'ordine e solo a parità di ruolo. Tocca Cambia per
-            scegliere chi inserire: i tab filtrano per ruolo. Il nome apre la scheda.
+            scambiarlo con un altro dello stesso ruolo (o, se nei primi 10 manca un ruolo, con chi
+            manca). Il nome apre la scheda.
           </Text>
         </View>
         {displayBench.length === 0 ? (
@@ -1411,6 +1698,7 @@ export function FormationScreen() {
                   )}
                   <View style={styles.benchBody}>
                     <View style={styles.benchNameRow}>
+                      {row ? <BenchRoleDot role={role} testID={`formation-bench-role-${index}`} /> : null}
                       <AthleteName plain athleteId={id} style={styles.benchName}>
                         {name}
                       </AthleteName>
@@ -1482,6 +1770,7 @@ export function FormationScreen() {
                       )}
                       <View style={styles.benchBody}>
                         <View style={styles.benchNameRow}>
+                          {row ? <BenchRoleDot role={role} testID={`formation-bench-role-${index}`} /> : null}
                           <AthleteName plain athleteId={id} style={styles.benchName}>
                             {name}
                           </AthleteName>
@@ -1496,7 +1785,7 @@ export function FormationScreen() {
                           <EventBadges badges={fantasyBadgesFromBonusMalus(row?.bonusMalus ?? [])} size={11} />
                         </View>
                       </View>
-                      {editable && !playerLocked(id) ? (
+                      {editable && !playerLocked(id) && !roleQuotaExcessIds.includes(id) ? (
                         <Pressable
                           accessibilityRole="button"
                           accessibilityLabel={`Cambia ${name}, in tribuna`}
@@ -1519,6 +1808,28 @@ export function FormationScreen() {
             {actionError}
           </Text>
         ) : null}
+        {replacementBanner ? (
+          <RosterShortfallBanner
+            banner={replacementBanner}
+            onChoose={replacement.open}
+            testID="formation-replacement-banner"
+          />
+        ) : null}
+        {rosterBlock && !replacementBanner ? (
+          <View style={styles.banner} testID="formation-roster-blocked" accessibilityRole="alert">
+            <Text style={styles.error}>Non puoi ancora schierare la formazione</Text>
+            <Text style={styles.notice}>{rosterBlock}</Text>
+          </View>
+        ) : null}
+        {rosterNotices.length > 0 ? (
+          <View style={styles.bannerNotice} testID="formation-roster-notices">
+            {rosterNotices.map((message) => (
+              <Text key={message} style={styles.notice}>
+                • {message}
+              </Text>
+            ))}
+          </View>
+        ) : null}
         {evaluation.issues.length > 0 ? (
           <View style={styles.banner}>
             {evaluation.issues.map((issue) => (
@@ -1530,16 +1841,7 @@ export function FormationScreen() {
               <Pressable
                 accessibilityRole="button"
                 disabled={busy || !editable}
-                onPress={() => {
-                  const ordered = orderBenchForActiveRoles(
-                    displayBench.map((athleteId) => ({
-                      athleteId,
-                      role: roster.find((row) => row.athleteId === athleteId)?.role ?? null,
-                    })),
-                  );
-                  setBenchIds(ordered.map((player) => player.athleteId));
-                  setActionMessage("Panchina sistemata: 1 portiere, 3 difensori, 3 centrocampisti, 3 attaccanti.");
-                }}
+                onPress={fixActiveBench}
                 style={styles.startButton}
                 testID="formation-fix-bench"
               >
@@ -1599,11 +1901,11 @@ export function FormationScreen() {
           ) : null}
           <Pressable
             accessibilityRole="button"
-            disabled={toolDisabled || missing > 0 || tacticalSaveBlocked}
+            disabled={toolDisabled || missing > 0 || tacticalSaveBlocked || Boolean(replacementBanner)}
             onPress={() => void save()}
             style={[
               styles.saveButton,
-              toolDisabled || missing > 0 || tacticalSaveBlocked ? styles.saveDisabled : null,
+              toolDisabled || missing > 0 || tacticalSaveBlocked || replacementBanner ? styles.saveDisabled : null,
             ]}
             testID="formation-save"
           >
@@ -1614,11 +1916,12 @@ export function FormationScreen() {
               </View>
             ) : (
               <Text style={styles.buttonLabel}>
-                {missing > 0 ? `Mancano ${missing} titolari` : "Salva formazione"}
+                {missing > 0 ? missingStartersLabel(missing) : "Salva formazione"}
               </Text>
             )}
           </Pressable>
         </View>
+        {replacementBanner ? <ReplacementAutoLineupNote /> : null}
       </View>
 
       <PlayerPickerSheet
@@ -1645,7 +1948,11 @@ export function FormationScreen() {
             ? `Panchina ${(benchPickerIndex ?? 0) + 1}°`
             : "Tribuna"
         }
-        subtitle="Scegli con chi scambiarlo"
+        subtitle={
+          benchQuotaSwaps.size > 0
+            ? "Scegli con chi scambiarlo: i primi 10 sono fuori quota, puoi anche far salire chi manca"
+            : "Scegli con chi scambiarlo"
+        }
         candidates={benchCandidates}
         hasCurrent={false}
         onPick={(athleteId) => benchPickerIndex != null && assignBenchPlayer(benchPickerIndex, athleteId)}
@@ -1709,9 +2016,9 @@ export function FormationScreen() {
               <Text style={styles.toolTitle}>Cambia turno</Text>
               <OptionPicker
                 label="Turno"
-                options={turns.map((turn) => ({
+                options={turns.map((turn, index) => ({
                   value: turn.id,
-                  label: `Turno ${turn.number} (${labelFantasyTurnStatus(turn.effectiveStatus)})`,
+                  label: formationTurnOptionLabel(turn, turnDisplayStates[index] ?? "upcoming", TURN_DISPLAY_LABEL),
                 }))}
                 value={selectedRoundId}
                 onChange={(roundId) => {
@@ -1837,6 +2144,17 @@ export function FormationScreen() {
               </View>
             </View>
           ) : null}
+          <Pressable
+            accessibilityRole="button"
+            accessibilityHint={CLEAR_LINEUP_DESCRIPTION}
+            disabled={toolDisabled || nothingToClear}
+            onPress={confirmClearLineup}
+            style={[styles.tool, styles.toolDanger, toolDisabled || nothingToClear ? styles.disabled : null]}
+            testID="formation-clear-tool"
+          >
+            <Text style={[styles.toolTitle, styles.toolTitleDanger]}>{CLEAR_LINEUP_TITLE}</Text>
+            <Text style={styles.meta}>{CLEAR_LINEUP_DESCRIPTION}</Text>
+          </Pressable>
           {isAdmin && context.leagueHasAiManager ? (
             <View style={styles.tool} testID="formation-ai-admin">
               <Text style={styles.toolTitle}>Formazioni IA</Text>
@@ -1876,7 +2194,7 @@ export function FormationScreen() {
                     >
                       {team.fantasyTeamName || team.fantasyTeamId} —{" "}
                       {AI_OUTCOME_LABEL[team.outcome] ?? team.outcome}
-                      {team.starters > 0 ? ` · ${team.starters} titolari` : ""}
+                      {team.starters > 0 ? ` · ${countWithNoun(team.starters, "titolare", "titolari")}` : ""}
                       {team.usedFallback ? " · fallback locale" : ""}
                       {team.message ? ` · ${team.message}` : ""}
                     </Text>
@@ -1935,6 +2253,21 @@ const styles = lazyStyles(() => StyleSheet.create({
     color: colors.foreground,
     fontSize: typography.fontSize.md,
     fontWeight: "700",
+  },
+  // Orario del blocco e il «?» delle Domande frequenti accanto (1.4): il testo va a capo, il
+  // «?» resta in cima a destra con l'area di tocco di 44px.
+  turnTitleRow: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: spacing.xs,
+  },
+  turnTitleText: {
+    flex: 1,
+    minWidth: 0,
+  },
+  turnTitleHelp: {
+    marginTop: -spacing.sm,
+    marginRight: -spacing.sm,
   },
   movesChip: {
     borderRadius: radius.pill,
@@ -2011,7 +2344,9 @@ const styles = lazyStyles(() => StyleSheet.create({
     color: colors.foregroundMuted,
     fontSize: typography.fontSize.sm,
   },
-  progressOk: { color: colors.success },
+  progressOk: { color: colors[STARTERS_COUNTER_COLOR_TOKEN.complete] },
+  // Sotto gli 11 titolari: colore del testo del tema (prima nessun colore, nero sul fondo scuro).
+  progressPending: { color: colors[STARTERS_COUNTER_COLOR_TOKEN.incomplete] },
   progressTrack: {
     height: 6,
     borderRadius: 999,
@@ -2106,7 +2441,9 @@ const styles = lazyStyles(() => StyleSheet.create({
     fontWeight: "800",
   },
   benchRole: { width: 30, height: 30, borderRadius: 15, alignItems: "center", justifyContent: "center" },
-  benchRoleText: { color: "#11162B", fontWeight: "800", fontStyle: "italic" },
+  // Come RoleBadge: il fondo è il colore del ruolo del tema, la lettera il suo contrasto
+  // (scura nel tema scuro, bianca nel chiaro, dove fondi blu, rosso e ambra sono scuri).
+  benchRoleText: { color: colors.accentContrast, fontWeight: "800", fontStyle: "italic" },
   benchBody: { flex: 1, minWidth: 0 },
   benchName: { color: colors.foreground, fontSize: typography.fontSize.md, fontWeight: "700" },
   benchChange: {
@@ -2163,6 +2500,15 @@ const styles = lazyStyles(() => StyleSheet.create({
     gap: 4,
     overflow: "hidden",
   },
+  bannerNotice: {
+    borderWidth: 1,
+    borderColor: colors.warning,
+    borderRadius: radius.md,
+    padding: spacing.sm,
+    gap: 4,
+    overflow: "hidden",
+  },
+  notice: { color: colors.foreground },
   bannerOk: {
     borderWidth: 1,
     borderColor: colors.success,
@@ -2245,4 +2591,7 @@ const styles = lazyStyles(() => StyleSheet.create({
     padding: spacing.md,
   },
   toolTitle: { color: colors.foreground, fontWeight: "700", fontSize: typography.fontSize.md },
+  // «Svuota formazione»: testo rosso su scheda rosso scuro (Rosario, 20/11).
+  toolDanger: { borderColor: "rgba(224, 49, 49, 0.55)", backgroundColor: "rgba(224, 49, 49, 0.12)" },
+  toolTitleDanger: { color: colors.danger },
 }));

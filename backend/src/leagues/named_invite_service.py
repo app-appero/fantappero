@@ -7,7 +7,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Literal, NoReturn
 from uuid import UUID
 
-from sqlalchemy import func, or_, select, update
+from sqlalchemy import and_, func, or_, select, update
 from sqlalchemy.orm import Session, selectinload
 
 from auth.exceptions import ValidationAuthError
@@ -21,9 +21,11 @@ from database.enums import (
     LeagueRole,
     NamedInviteStatus,
     NotificationCategory,
+    PlatformRole,
     UserType,
 )
 from fantasy_teams.factory import ensure_team_for_membership
+from leagues.capacity import pending_named_invite_count
 from leagues.coach_history import placements_page, seniority_label, summary_line
 from leagues.coach_history_service import load_histories, load_history
 from leagues.models.league import League
@@ -41,9 +43,15 @@ from leagues.schemas import (
     RespondNamedLeagueInviteResponse,
 )
 from leagues.validators import validate_configurable_league_state
+from notifications.league_events import notify_league_full_if_needed
 from notifications.service import NotificationService
 from observability.context import get_correlation_id
 from observability.metrics import get_metrics
+
+
+def invite_notification_dedup_key(invite_id: UUID) -> str:
+    """Chiave della notifica «Nuovo invito»: una sola per invito, ritrovabile alla revoca."""
+    return f"named_invite:{invite_id}"
 
 
 def directory_invite_status(status: NamedInviteStatus | None) -> str | None:
@@ -55,6 +63,75 @@ def directory_invite_status(status: NamedInviteStatus | None) -> str | None:
     if status is None or status == NamedInviteStatus.ACCEPTED:
         return None
     return status.value
+
+
+# Inviti nominativi della lega che mostrano l'email del destinatario al suo admin: quello in
+# corso (l'admin controlla di aver invitato la persona giusta e, se no, lo annulla) e quelli a
+# cui il fantallenatore ha risposto, accettando o rifiutando. Revocati e scaduti no: senza
+# risposta non c'è un legame con la lega, e un invito annullato per errore non deve lasciare
+# in vista l'email di chi non c'entra.
+EMAIL_INVITE_ANSWERED_STATUSES = (NamedInviteStatus.ACCEPTED, NamedInviteStatus.DECLINED)
+
+
+def _coach_in_league(league_id: UUID):
+    """EXISTS correlato a `User`: il fantallenatore è iscritto alla lega."""
+    return (
+        select(LeagueMembership.user_id)
+        .where(
+            LeagueMembership.league_id == league_id,
+            LeagueMembership.user_id == User.id,
+        )
+        .correlate(User)
+        .exists()
+    )
+
+
+def _coach_invited(league_id: UUID, now: datetime):
+    """EXISTS correlato a `User`: invito nominativo della lega in corso o con risposta."""
+    return (
+        select(NamedLeagueInvite.id)
+        .where(
+            NamedLeagueInvite.league_id == league_id,
+            NamedLeagueInvite.recipient_id == User.id,
+            or_(
+                NamedLeagueInvite.status.in_(EMAIL_INVITE_ANSWERED_STATUSES),
+                and_(
+                    NamedLeagueInvite.status == NamedInviteStatus.PENDING,
+                    NamedLeagueInvite.expires_at > now,
+                ),
+            ),
+        )
+        .correlate(User)
+        .exists()
+    )
+
+
+def can_see_coach_email(
+    league_access: LeagueAccess,
+    *,
+    coach_in_league: bool,
+    coach_invited: bool,
+) -> bool:
+    """Chi vede l'email di un fantallenatore, in directory e nel profilo (decisione del 20/11).
+
+    - L'operatore di piattaforma: sempre, anche quando nella lega è un
+      partecipante qualunque o non ne fa parte.
+    - L'admin della lega indicata nel percorso: solo per chi è già iscritto a
+      quella lega (`coach_in_league`) o ha un suo invito nominativo in corso o
+      con risposta (`coach_invited`, vedi `EMAIL_INVITE_ANSWERED_STATUSES`).
+      Per tutti gli altri utenti della directory vede solo il nome.
+    - Nessun altro: un partecipante normale non vede l'email altrui, e chi
+      amministra un'altra lega non la vede passando da questa.
+
+    Il controllo è qui, non solo sui permessi della rotta: la directory oggi
+    richiede `league:admin`, ma se un giorno si aprisse ai membri l'email
+    resterebbe comunque nascosta.
+    """
+    if league_access.operator_bypass or league_access.user.platform_role == PlatformRole.OPERATOR:
+        return True
+    if league_access.api_role != LeagueRole.LEAGUE_ADMIN:
+        return False
+    return coach_in_league or coach_invited
 
 
 class NamedLeagueInviteService:
@@ -79,26 +156,25 @@ class NamedLeagueInviteService:
         self._check_rate_limit("coach_directory", league_access)
         now = datetime.now(UTC)
         self._expire_pending_for_league(league_access.league.id, now)
-        latest_status = (
-            select(NamedLeagueInvite.status)
-            .where(
-                NamedLeagueInvite.league_id == league_access.league.id,
-                NamedLeagueInvite.recipient_id == User.id,
+
+        def latest_invite(column):
+            # Stesso ordinamento (con spareggio sull'id) per stato e id: i due
+            # campi devono descrivere sempre lo stesso invito.
+            return (
+                select(column)
+                .where(
+                    NamedLeagueInvite.league_id == league_access.league.id,
+                    NamedLeagueInvite.recipient_id == User.id,
+                )
+                .order_by(NamedLeagueInvite.created_at.desc(), NamedLeagueInvite.id.desc())
+                .limit(1)
+                .correlate(User)
+                .scalar_subquery()
             )
-            .order_by(NamedLeagueInvite.created_at.desc())
-            .limit(1)
-            .correlate(User)
-            .scalar_subquery()
-        )
-        in_league = (
-            select(LeagueMembership.user_id)
-            .where(
-                LeagueMembership.league_id == league_access.league.id,
-                LeagueMembership.user_id == User.id,
-            )
-            .correlate(User)
-            .exists()
-        )
+
+        latest_status = latest_invite(NamedLeagueInvite.status)
+        latest_id = latest_invite(NamedLeagueInvite.id)
+        in_league = _coach_in_league(league_access.league.id)
         effective_available = or_(
             User.user_type == UserType.AI,
             UserProfile.available_for_invites.is_(True),
@@ -124,7 +200,9 @@ class NamedLeagueInviteService:
                 User,
                 UserProfile,
                 latest_status.label("invite_status"),
+                latest_id.label("invite_id"),
                 in_league.label("in_league"),
+                _coach_invited(league_access.league.id, now).label("invited"),
             )
             .outerjoin(UserProfile, UserProfile.user_id == User.id)
             .where(*conditions)
@@ -140,7 +218,7 @@ class NamedLeagueInviteService:
         ).all()
         # Storico della sola pagina corrente, in una query: la card vieta
         # esplicitamente l'N+1 sulla preview.
-        histories = load_histories(self._session, user_ids=[user.id for user, _, _, _ in rows])
+        histories = load_histories(self._session, user_ids=[user.id for user, *_ in rows])
         items = [
             FantasyCoachDirectoryItem(
                 userId=str(user.id),
@@ -148,6 +226,15 @@ class NamedLeagueInviteService:
                     profile.display_name
                     if profile is not None and profile.display_name
                     else (user.email.split("@", 1)[0] or user.email)
+                ),
+                email=(
+                    user.email
+                    if can_see_coach_email(
+                        league_access,
+                        coach_in_league=bool(is_member),
+                        coach_invited=bool(invited),
+                    )
+                    else None
                 ),
                 avatarUrl=profile.avatar_url if profile is not None else None,
                 nickname=profile.nickname if profile is not None else None,
@@ -160,12 +247,17 @@ class NamedLeagueInviteService:
                 emailVerified=user.email_verified_at is not None,
                 isSelf=user.id == league_access.user.id,
                 namedInviteStatus=directory_invite_status(invite_status),
+                # Serve alla UI per «Annulla invito»: segue lo stato mostrato,
+                # quindi è nullo quando lo stato in directory è nullo.
+                namedInviteId=(
+                    str(invite_id) if directory_invite_status(invite_status) is not None else None
+                ),
                 memberSince=seniority_label(user.created_at, now=now),
                 concludedLeagues=histories[user.id].concluded_leagues,
                 bestPosition=histories[user.id].best_position,
                 historySummary=summary_line(histories[user.id]),
             )
-            for user, profile, invite_status, is_member in rows
+            for user, profile, invite_status, invite_id, is_member, invited in rows
         ]
         get_metrics().incr("coach_directory_viewed_total", labels={"result": "success"})
         return FantasyCoachDirectoryResponse(
@@ -193,10 +285,9 @@ class NamedLeagueInviteService:
         membro, non solo admin — prima era `LEAGUE_ADMIN`, impedendo a un
         membro normale di aprire il profilo di un altro fantallenatore della
         sua stessa lega). Lo storico restituisce solo fatti derivati da
-        leghe concluse — mai budget, rose o nomi di lega; l'email resta
-        `null` per chi non amministra la lega, per distinguere account
-        diversi con lo stesso nome mostrato solo a chi ha bisogno di
-        amministrare la lega (EP13-P06bis).
+        leghe concluse — mai budget, rose o nomi di lega; l'email la vedono
+        solo l'operatore e l'admin di questa lega per chi ne fa parte o ne ha
+        un invito nominativo (vedi `can_see_coach_email`, EP13-P06bis).
 
         Il chiamante NON viene escluso: la directory (`directory()`) lo
         elenca già con `isSelf=True`, e la Classifica può linkare anche la
@@ -228,7 +319,13 @@ class NamedLeagueInviteService:
             .scalar_subquery()
         )
         row = self._session.execute(
-            select(User, UserProfile, latest_status.label("invite_status"))
+            select(
+                User,
+                UserProfile,
+                latest_status.label("invite_status"),
+                _coach_in_league(league_access.league.id).label("in_league"),
+                _coach_invited(league_access.league.id, now).label("invited"),
+            )
             .outerjoin(UserProfile, UserProfile.user_id == User.id)
             .where(
                 User.id == user_id,
@@ -238,7 +335,7 @@ class NamedLeagueInviteService:
         if row is None:
             self._fail("Fantallenatore non trovato.", "coach_not_found", "not_found")
 
-        user, profile, invite_status = row
+        user, profile, invite_status, in_league, invited = row
         # Niente filtro su email verificata / nome visualizzato impostato:
         # la directory (`directory()`) elenca già utenti non verificati o
         # senza profilo completo (es. un fantallenatore MANUALE appena
@@ -252,15 +349,20 @@ class NamedLeagueInviteService:
         )
         history = load_history(self._session, user_id=user.id)
         page_items, total = placements_page(history.placements, page=page, page_size=page_size)
-        is_admin = league_access.operator_bypass or (
-            league_access.api_role == LeagueRole.LEAGUE_ADMIN
-        )
 
         get_metrics().incr("coach_profile_viewed_total", labels={"result": "success"})
         return FantasyCoachProfileResponse(
             userId=str(user.id),
             displayName=display_name,
-            email=user.email if is_admin else None,
+            email=(
+                user.email
+                if can_see_coach_email(
+                    league_access,
+                    coach_in_league=bool(in_league),
+                    coach_invited=bool(invited),
+                )
+                else None
+            ),
             avatarUrl=profile.avatar_url if profile is not None else None,
             nickname=profile.nickname if profile is not None else None,
             userType=user.user_type.value,
@@ -386,6 +488,8 @@ class NamedLeagueInviteService:
                 LeagueAuditAction.NAMED_INVITE_ACCEPTED,
                 invite,
             )
+            # Il fantallenatore IA occupa subito il posto: può essere l'ultimo (20/11).
+            notify_league_full_if_needed(self._session, league=league)
         else:
             # Notifica solo agli umani: un fantallenatore IA è già entrato e
             # non ha nulla da decidere (EP13-P07). `dedup_key` sull'id invito
@@ -399,7 +503,7 @@ class NamedLeagueInviteService:
                     "league_name": league.name,
                     "inviter_name": league_access.user.display_name,
                 },
-                dedup_key=f"named_invite:{invite.id}",
+                dedup_key=invite_notification_dedup_key(invite.id),
             )
         self._session.commit()
         get_metrics().incr(
@@ -495,6 +599,10 @@ class NamedLeagueInviteService:
         if invite is None or invite.league_id != league.id:
             self._fail("Invito non trovato.", "named_invite_not_found", "not_found")
         if invite.status == NamedInviteStatus.REVOKED:
+            # Idempotente: ripulisce anche la notifica di revoche fatte prima
+            # che la revoca la togliesse.
+            if self._withdraw_invite_notification(invite):
+                self._session.commit()
             return self._response(invite, league, invite.recipient)
         if invite.status != NamedInviteStatus.PENDING:
             self._fail("L'invito non è più revocabile.", "named_invite_not_pending", "not_pending")
@@ -507,9 +615,25 @@ class NamedLeagueInviteService:
             LeagueAuditAction.NAMED_INVITE_REVOKED,
             invite,
         )
+        self._withdraw_invite_notification(invite)
         self._session.commit()
         get_metrics().incr("named_invite_revoked_total", labels={"result": "success"})
         return self._response(invite, league, invite.recipient)
+
+    def _withdraw_invite_notification(self, invite: NamedLeagueInvite) -> bool:
+        """Toglie al destinatario la notifica «Nuovo invito» di un invito revocato.
+
+        Il suo link porta a «Inviti ricevuti», dove un invito revocato non
+        compare più: lasciarla in campanella (letta o no) manderebbe a una
+        pagina vuota. Resta nella transazione della revoca.
+        """
+        return (
+            NotificationService(self._session).delete_notification_by_dedup_key(
+                user_id=invite.recipient_id,
+                dedup_key=invite_notification_dedup_key(invite.id),
+            )
+            > 0
+        )
 
     def _respond(
         self,
@@ -595,6 +719,8 @@ class NamedLeagueInviteService:
                             },
                         )
                     )
+                # Ultimo posto occupato: l'amministratore può aprire il mercato (20/11).
+                notify_league_full_if_needed(self._session, league=league)
             audit_action = LeagueAuditAction.NAMED_INVITE_ACCEPTED
         else:
             audit_action = LeagueAuditAction.NAMED_INVITE_DECLINED
@@ -612,6 +738,7 @@ class NamedLeagueInviteService:
             template_key="sistema.invito_lega_esito",
             template_version=1,
             params={
+                "league_id": str(league.id),
                 "league_name": league.name,
                 "coach_name": coach_name,
                 "outcome": "accepted" if action == "accept" else "declined",
@@ -643,18 +770,8 @@ class NamedLeagueInviteService:
             )
             or 0
         )
-        pending = 0
-        if include_pending:
-            pending = (
-                self._session.scalar(
-                    select(func.count(NamedLeagueInvite.id)).where(
-                        NamedLeagueInvite.league_id == league.id,
-                        NamedLeagueInvite.status == NamedInviteStatus.PENDING,
-                        NamedLeagueInvite.expires_at > datetime.now(UTC),
-                    )
-                )
-                or 0
-            )
+        # Stessa regola dei posti riservati dell'ingresso con link o codice (leagues.capacity).
+        pending = pending_named_invite_count(self._session, league.id) if include_pending else 0
         if members + pending >= league.rules.participant_count:
             self._fail("La lega non ha posti disponibili.", "league_full", "full")
 

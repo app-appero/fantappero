@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { AuthProvider } from "../auth/AuthContext";
 import { AppRoutes } from "../routes";
 import { MemoryRouter } from "../router/simpleRouter";
+import leagueAdminSource from "./LeagueAdminPage.tsx?raw";
 
 vi.mock("../api/auth", () => ({
   login: vi.fn(),
@@ -195,6 +196,40 @@ describe("EP03-02 league admin page", () => {
     expect(html).toContain("Prima salva la configurazione della lega");
     expect(html).not.toContain('data-testid="league-home-roster-link"');
   });
+
+  it("a configurazione salvata (o lega avviata) niente «Prima salva…» e la tab Invitati è attiva (22/11)", () => {
+    // Il server dà configurationSaved anche a una lega attiva senza regolamento salvato.
+    const html = renderRoute("/lega/amministrazione?persona=admin&partecipanti");
+    expect(html).toContain("Prossime fasi");
+    expect(html).not.toContain('data-testid="league-admin-save-first"');
+    expect(html).not.toContain("Prima salva la configurazione della lega");
+    expect(html).toContain('id="tab-invitati"');
+    expect(html).not.toMatch(/id="tab-invitati"[^>]*disabled/);
+    expect(html).not.toContain('data-testid="league-admin-invites-locked"');
+  });
+
+  it("a lega non al completo l'interruttore «Mercato aperto» è disattivato e spiega perché (20/11)", () => {
+    const html = renderRoute("/lega/amministrazione?persona=admin&mercato=incompleto");
+    expect(html).toContain('data-testid="league-admin-market"');
+    expect(html).toContain('data-testid="market-gate-not-full"');
+    expect(html).toContain("Il mercato si apre quando la lega è al completo (5/8).");
+    expect(html).toMatch(/<button[^>]*aria-label="Mercato aperto"[^>]*disabled=""[^>]*data-testid="market-gate-switch"/);
+  });
+
+  it("a lega al completo l'interruttore «Mercato aperto» si può usare", () => {
+    const html = renderRoute("/lega/amministrazione?persona=admin");
+    expect(html).toContain('data-testid="league-admin-market"');
+    expect(html).toContain('data-testid="market-gate-switch"');
+    expect(html).not.toContain('data-testid="market-gate-not-full"');
+    expect(html).not.toMatch(/<button[^>]*disabled=""[^>]*data-testid="market-gate-switch"/);
+  });
+
+  it("dopo «Salva regolamento» il banner del mercato si rilegge (partecipanti cambiati, QA 24-25/11)", () => {
+    const start = leagueAdminSource.indexOf("  async function onSubmit(");
+    const end = leagueAdminSource.indexOf("\n  }\n", start);
+    const onSubmit = leagueAdminSource.slice(start, end);
+    const afterSave = onSubmit.slice(onSubmit.indexOf("await updateLeagueRules("));
+    expect(afterSave).toMatch(/setRulesReloadToken\(\(current\) => current \+ 1\)/);
+    expect(leagueAdminSource).toMatch(/<MarketGateProvider reloadToken=\{[^}]*\brulesReloadToken\b[^}]*\}>/);
+  });
 });
-
-

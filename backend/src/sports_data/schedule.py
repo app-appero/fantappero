@@ -15,7 +15,9 @@ def sports_data_beat_schedule(
     fixtures_enabled: bool,
     fixtures_interval_seconds: int = 259_200,
     predicted_lineups_enabled: bool = True,
-    predicted_lineups_interval_seconds: int = 86_400,
+    predicted_lineups_interval_seconds: int = 3600,
+    market_values_enabled: bool = False,
+    market_values_interval_seconds: int = 3600,
 ) -> dict[str, dict]:
     schedule: dict[str, dict] = {}
     if catalog_enabled:
@@ -36,9 +38,23 @@ def sports_data_beat_schedule(
             "options": {"expires": float(fixtures_interval_seconds)},
         }
     if predicted_lineups_enabled:
+        # Sempre un intervallo, mai un crontab: lo scheduler del pannello
+        # (system_jobs.scheduler) riscrive ogni voce come intervallo con la frequenza
+        # salvata, e un crontab diventava in silenzio "ogni 24 ore dall'avvio del beat"
+        # (giro delle 07:00 UTC mai partito, 28/11). Il giro è orario: la guardia per
+        # partita in sync_predicted_lineups (snapshot recente, aggiornamento del
+        # mattino) evita chiamate inutili al fornitore, e dopo un riavvio si recupera
+        # entro un'ora.
         schedule["sports-predicted-lineups"] = {
             "task": "sports_data.sync_predicted_lineups",
             "schedule": float(predicted_lineups_interval_seconds),
             "options": {"expires": float(predicted_lineups_interval_seconds)},
+        }
+    if market_values_enabled:
+        # Medie stagionali e Valore (1.3): nessuna chiamata al fornitore, salta se nulla cambia.
+        schedule["market-values-refresh"] = {
+            "task": "market.refresh_market_values",
+            "schedule": float(market_values_interval_seconds),
+            "options": {"expires": float(market_values_interval_seconds)},
         }
     return schedule

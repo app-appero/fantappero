@@ -1,8 +1,10 @@
 import { lazyStyles } from "../theme/lazyStyles";
-import type {
-  LeagueCalendar,
-  LeagueDetail,
-  LeagueMember,
+import {
+  leagueHomeNextStep,
+  type LeagueCalendar,
+  type LeagueDetail,
+  type LeagueMember,
+  type LeagueNextStepTarget,
 } from "@fantappero/contracts";
 import { theme } from "@fantappero/ui/theme";
 import { useNavigation, useRoute, type RouteProp } from "@react-navigation/core";
@@ -19,7 +21,10 @@ import { TeamAvatar } from "../components/TeamAvatar";
 import { UiStatePanel } from "../components/UiStatePanel";
 import { useScreenData } from "../hooks/useScreenData";
 import { PageContainer } from "../layout/PageContainer";
+import { leagueHomeCompetitionsHint, leagueHomeStatHintLines } from "../leagues/leagueHomeStats";
 import { LEAGUE_STATE_LABELS } from "../leagues/leagueLabels";
+import { leagueNextStepRoute } from "../leagues/leagueNextStep";
+import { pendingInvitesLabel } from "../market/marketGateNotice";
 import type { RootStackParamList } from "../navigation/types";
 import { getApiErrorMessage, useAuthSession } from "../session/DemoSessionContext";
 
@@ -90,6 +95,22 @@ export function LeagueHomeScreen() {
   const { refreshing, onRefresh } = useScreenData(loadHome);
 
   const isAdmin = league?.viewerRole === "league_admin" || can(["league:admin"]);
+  // Come la home lega del web: in configurazione non si propone la formazione.
+  const nextStep = league ? leagueHomeNextStep(league.state, { isAdmin }) : null;
+
+  const openNextStep = useCallback(
+    (targetLeagueId: string, target: LeagueNextStepTarget) => {
+      // Le schede lavorano sulla lega attiva: prima si rende attiva questa (sul web `?lega=`).
+      setActiveLeagueId(targetLeagueId);
+      const route = leagueNextStepRoute(target);
+      if (route.kind === "admin") {
+        navigation.navigate("LeagueAdmin", { leagueId: targetLeagueId });
+      } else {
+        navigation.navigate("MainTabs", { screen: route.screen });
+      }
+    },
+    [navigation, setActiveLeagueId],
+  );
   const leagueTabs = isAdmin
     ? [
         { id: "league-home", label: "Home lega" },
@@ -163,14 +184,20 @@ export function LeagueHomeScreen() {
               </Text>
             </View>
             <Text style={styles.heroName}>{league.name}</Text>
-            <Pressable
-              accessibilityRole="button"
-              style={styles.primaryButton}
-              testID="league-home-formation-link"
-              onPress={() => navigation.navigate("MainTabs", { screen: "Formation" })}
-            >
-              <Text style={styles.primaryLabel}>Imposta la formazione</Text>
-            </Pressable>
+            {nextStep ? (
+              <View style={styles.nextStep} testID="league-home-next-step">
+                <Text style={styles.nextLabel}>Prossimo passo</Text>
+                <Text style={styles.nextTitle}>{nextStep.title}</Text>
+                <Pressable
+                  accessibilityRole="button"
+                  style={styles.primaryButton}
+                  testID="league-home-next-step-link"
+                  onPress={() => openNextStep(league.id, nextStep.target)}
+                >
+                  <Text style={styles.primaryLabel}>{nextStep.actionLabel}</Text>
+                </Pressable>
+              </View>
+            ) : null}
             {isAdmin ? (
               <Pressable
                 accessibilityRole="button"
@@ -186,15 +213,28 @@ export function LeagueHomeScreen() {
           {league.rules ? (
             <View style={styles.stats}>
               {[
-                ["Partecipanti", `${members.length}/${league.rules.participantCount}`, `${league.rules.participantMin}–${league.rules.participantMax} consentiti`],
-                ["Crediti", `${league.rules.totalCredits}`, "per squadra"],
-                ["Rosa", `${league.rules.roster.rosterSize}`, `${league.rules.roster.goalkeepers}P·${league.rules.roster.defenders}D·${league.rules.roster.midfielders}C·${league.rules.roster.forwards}A`],
-                ["Campionati", `${league.competitions.length}`, league.competitions.map((row) => row.name).join(" · ") || "—"],
-              ].map(([label, value, hint]) => (
+                // Inviti nominativi in attesa: tengono un posto, sotto il conto (Rosario, 20/11).
+                ["Partecipanti", `${members.length}/${league.rules.participantCount}`, `${league.rules.participantMin}–${league.rules.participantMax} consentiti`, (league.pendingInviteCount ?? 0) > 0 ? pendingInvitesLabel(league.pendingInviteCount ?? 0) : null],
+                ["Crediti", `${league.rules.totalCredits}`, "per squadra", null],
+                ["Rosa", `${league.rules.roster.rosterSize}`, `${league.rules.roster.goalkeepers}P·${league.rules.roster.defenders}D·${league.rules.roster.midfielders}C·${league.rules.roster.forwards}A`, null],
+                // Un campionato per riga, senza taglio (QA notte 21→22/11: «La Liga · Premier Leagu…»).
+                ["Campionati", `${league.competitions.length}`, leagueHomeCompetitionsHint(league.competitions), null],
+              ].map(([label, value, hint, extra]) => (
                 <View key={label} style={styles.stat}>
                   <Text style={styles.statLabel}>{label}</Text>
                   <Text style={styles.statValue}>{value}</Text>
-                  <Text style={styles.statHint} numberOfLines={1}>{hint}</Text>
+                  {extra ? (
+                    <Text style={styles.statHint} numberOfLines={1} testID="league-home-pending-invites">
+                      {extra}
+                    </Text>
+                  ) : null}
+                  <Text
+                    style={styles.statHint}
+                    numberOfLines={leagueHomeStatHintLines(label ?? "")}
+                    testID={label === "Campionati" ? "league-home-competitions" : undefined}
+                  >
+                    {hint}
+                  </Text>
                 </View>
               ))}
             </View>
@@ -232,7 +272,13 @@ export function LeagueHomeScreen() {
                 ["Crediti iniziali", `${league.rules.totalCredits}`],
                 ["Soglia minuti per il voto", `${league.rules.minutesThreshold} min`],
                 ["Lock formazione", `${league.rules.lineupLockMarginMinutes} min`],
+                // Le «Domande frequenti» (1.4) rimandano qui per il minimo di partite del turno.
+                ["Partite minime per turno", `${league.rules.minFixturesPerRound}`],
                 ["Titolari minimi per il turno", `${Math.round(league.rules.turnCoverageThreshold * 100)}%`],
+                // Le «Domande frequenti» (1.4) rimandano qui per il numero di cambi della lega.
+                ...(league.rules.maxAutomaticSubstitutions != null
+                  ? [["Cambi automatici (max)", `${league.rules.maxAutomaticSubstitutions}`]]
+                  : []),
                 ["Scambi", league.rules.options.allowTrades ? "Attivi" : "Disattivati"],
                 ["Inviti manuali", league.rules.options.allowManualInvites ? "Attivi" : "Disattivati"],
                 ["Approvazione scambi", league.rules.options.requireTradeApproval ? "Richiesta" : "Non richiesta"],
@@ -346,6 +392,20 @@ const styles = lazyStyles(() => StyleSheet.create({
     fontWeight: "800",
     textTransform: "uppercase",
     lineHeight: 42,
+  },
+  nextStep: {
+    gap: spacing.xs,
+  },
+  nextLabel: {
+    color: colors.foregroundMuted,
+    fontSize: typography.fontSize.xs,
+    letterSpacing: 1.4,
+    textTransform: "uppercase",
+  },
+  nextTitle: {
+    color: colors.foreground,
+    fontSize: typography.fontSize.md,
+    fontWeight: typography.fontWeight.semibold,
   },
   primaryButton: {
     minHeight: 48,

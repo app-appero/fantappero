@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 from collections import Counter
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
+from sports_data.normalization.disallowed import without_disallowed_goals
 from sports_data.normalization.keys import event_provider_key, stats_provider_key
 from sports_data.normalization.types import (
     AnomalyCode,
@@ -43,13 +44,21 @@ def normalize_scoring_events(
     fixture_id: int,
     events_payload: Mapping[str, Any] | None,
     players_payload: Mapping[str, Any] | None,
+    known_scorer_ids: Collection[int] = (),
 ) -> NormalizationResult:
     """Produce deterministic internal scoring events for one fixture.
 
     Does not apply fantavoto points. Contradictions and insufficient data are
     surfaced via EventStatus and AnomalyCode — never silently merged away.
+
+    ``known_scorer_ids``: provider id dei calciatori che hanno (avuto) un gol in questa partita
+    nelle righe già salvate, attive o ritirate: serve a non annullare il gol di un altro
+    calciatore quando il Var nomina uno il cui gol è già sparito (``disallowed.py``).
     """
-    raw_events = _response_list(events_payload)
+    # Un gol annullato dal VAR non dà gol, assist né rigore segnato (QA 28/11).
+    raw_events = without_disallowed_goals(
+        _response_list(events_payload), known_scorer_ids=known_scorer_ids
+    )
     player_rows = list(_iter_player_rows(players_payload))
 
     out: list[NormalizedScoringEvent] = []

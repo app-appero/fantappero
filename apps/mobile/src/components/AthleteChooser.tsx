@@ -1,8 +1,10 @@
 import { playerAvatarUrl } from "@fantappero/contracts";
+import { foldSearchText } from "../screens/roster/listoneFilter";
 import type { FantasyRole, LeagueListoneEntry } from "@fantappero/contracts";
 import { useEffect, useMemo, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import { AthleteName } from "../athletes/AthleteCard";
+import { AthleteMarketTags } from "../market/AthleteMarketTags";
 import { marketUiStyles as styles } from "../market/marketUiStyles";
 import { roleBadgeColors } from "../screens/roster/rosterHelpers";
 import { AppTextInput as TextInput } from "./AppTextInput";
@@ -50,11 +52,11 @@ export function AthleteChooser({
     [entries, ownedAthleteIds],
   );
   const filtered = useMemo(() => {
-    const needle = query.trim().toLocaleLowerCase("it-IT");
+    const needle = foldSearchText(query);
     return available.filter(
       (entry) =>
         (role === "all" || entry.effectiveRole === role) &&
-        (!needle || `${entry.canonicalName} ${entry.clubName ?? ""}`.toLocaleLowerCase("it-IT").includes(needle)),
+        (!needle || foldSearchText(`${entry.canonicalName} ${entry.clubName ?? ""}`).includes(needle)),
     );
   }, [available, query, role]);
 
@@ -130,6 +132,7 @@ export function AthleteChooser({
                   {entry.canonicalName}
                 </AthleteName>
                 {entry.clubName ? <Text style={styles.meta}>{entry.clubName}</Text> : null}
+                <AthleteMarketTags fields={entry} testID={testID ? `${testID}-${entry.athleteId}-tags` : undefined} />
               </View>
             </Pressable>
           );

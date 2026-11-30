@@ -13,6 +13,8 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 from tests.integration.database.helpers import create_engine_for_url
 
+from app_usage.models import UserAppUsage
+from app_usage.recorder import reset_app_usage_throttle
 from auth.models.privacy_audit_event import PrivacyAuditEvent
 from auth.models.user import User
 from database.enums import LeagueMemberRole, LeagueState, PrivacyAuditAction
@@ -122,7 +124,7 @@ def test_delete_anonymizes_account_and_preserves_league_history(
     delete = client.post(
         "/profile/me/delete",
         headers=headers,
-        json={"confirmPhrase": "ELIMINA"},
+        json={"confirmPhrase": "ELIMINA", "password": "Password123!"},
     )
     assert delete.status_code == 200
     assert "eliminato" in delete.json()["message"].lower()
@@ -182,6 +184,96 @@ def test_privacy_endpoints_require_authentication(client: TestClient) -> None:
 
     delete = client.post(
         "/profile/me/delete",
-        json={"confirmPhrase": "ELIMINA"},
+        json={"confirmPhrase": "ELIMINA", "password": "Password123!"},
     )
     assert delete.status_code == 401
+
+
+def test_delete_requires_the_password_for_accounts_that_have_one(client: TestClient) -> None:
+    session = _register_and_login(client, "needpwd@example.com", "Need Pwd")
+    headers = {"Authorization": f"Bearer {session['access']}"}
+
+    missing = client.post("/profile/me/delete", headers=headers, json={"confirmPhrase": "ELIMINA"})
+    assert missing.status_code == 400
+    assert missing.json()["code"] == "invalid_password"
+    wrong = client.post(
+        "/profile/me/delete",
+        headers=headers,
+        json={"confirmPhrase": "ELIMINA", "password": "SbagliataPwd1!"},
+    )
+    assert wrong.status_code == 400
+    assert wrong.json()["code"] == "invalid_password"
+    ok = client.post(
+        "/profile/me/delete",
+        headers=headers,
+        json={"confirmPhrase": "ELIMINA", "password": "Password123!"},
+    )
+    assert ok.status_code == 200
+
+
+def test_export_includes_nickname_preferences_and_team_data(
+    client: TestClient, db_session: Session
+) -> None:
+    session = _register_and_login(client, "fullexport@example.com", "Full Export")
+    headers = {"Authorization": f"Bearer {session['access']}"}
+    patch = client.patch(
+        "/profile/me",
+        headers=headers,
+        json={"nickname": "ExpNick", "quietHoursStartHour": 22, "quietHoursEndHour": 7},
+    )
+    assert patch.status_code == 200, patch.text
+    payload = client.get("/profile/me/export", headers=headers).json()
+    profile = payload["profile"]
+    assert profile["nickname"] == "ExpNick"
+    assert profile["quietHoursStartHour"] == 22
+    assert profile["quietHoursEndHour"] == 7
+    assert "availableForInvites" in profile
+    assert payload["pushDevices"] == []
+    assert payload["teams"] == []
+
+
+def test_export_and_delete_include_the_app_version(client: TestClient, db_session: Session) -> None:
+    """Release 1.4: la versione dell'app vista dal server sta nell'export e sparisce con
+    l'account, anche se l'eliminazione stessa arriva dall'app."""
+    reset_app_usage_throttle()
+    session = _register_and_login(client, "appusage-privacy@example.com", "App Privacy")
+    app_14 = {
+        "Authorization": f"Bearer {session['access']}",
+        "User-Agent": "okhttp/4.12.0",
+        "X-App-Version": "1.4.0",
+        "X-App-Version-Code": "5",
+    }
+    assert client.get("/profile/me", headers=app_14).status_code == 200
+    # Informativa 2026-11d: anche l'uso del sito da un telefono Android.
+    android_site = {
+        "Authorization": f"Bearer {session['access']}",
+        "User-Agent": "Mozilla/5.0 (Linux; Android 14; K) AppleWebKit/537.36 Chrome/131.0 Mobile",
+    }
+    assert client.get("/profile/me", headers=android_site).status_code == 200
+
+    payload = client.get("/profile/me/export", headers=app_14).json()
+    by_platform = {usage["platform"]: usage for usage in payload["appUsage"]}
+    assert set(by_platform) == {"android", "web-android"}
+    usage = by_platform["android"]
+    assert (usage["platform"], usage["versionName"], usage["versionCode"]) == (
+        "android",
+        "1.4.0",
+        5,
+    )
+    assert usage["firstSeenAt"] and usage["lastSeenAt"]
+    site = by_platform["web-android"]
+    assert (site["versionName"], site["versionCode"]) == (None, None)
+    assert site["firstSeenAt"] and site["lastSeenAt"]
+
+    reset_app_usage_throttle()
+    deleted = client.post(
+        "/profile/me/delete",
+        headers=app_14,
+        json={"confirmPhrase": "ELIMINA", "password": "Password123!"},
+    )
+    assert deleted.status_code == 200
+    db_session.expire_all()
+    rows = db_session.scalars(
+        select(UserAppUsage).where(UserAppUsage.user_id == UUID(session["user_id"]))
+    ).all()
+    assert rows == []

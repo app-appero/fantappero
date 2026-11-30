@@ -1,5 +1,5 @@
 import type { AthleteCard } from "@fantappero/contracts";
-import { formatFantasyPoints, playerAvatarUrl } from "@fantappero/contracts";
+import { athleteAverageView, avatarInitials, formatFantasyPoints, playerAvatarUrl } from "@fantappero/contracts";
 import { Modal, UiStatePanel } from "@fantappero/ui";
 import {
   createContext,
@@ -14,6 +14,9 @@ import { fetchAthleteCard } from "../api/leagues";
 import { getApiErrorMessage } from "../api/client";
 import { useAuth } from "../auth/AuthContext";
 import { loadStoredSession } from "../auth/sessionStorage";
+import { MarketValueBadge } from "../market/AthleteValueTags";
+import { formatAverageValue } from "../market/athleteValue";
+import { AthleteCareer } from "./AthleteCareer";
 
 const ROLE_LABEL: Record<string, string> = {
   P: "Portiere",
@@ -80,18 +83,11 @@ function roleLabel(code: string | null): string | null {
 }
 
 function initials(name: string): string {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) {
-    return "?";
-  }
-  if (parts.length === 1) {
-    return parts[0]!.slice(0, 2).toUpperCase();
-  }
-  return `${parts[0]!.charAt(0)}${parts[parts.length - 1]!.charAt(0)}`.toUpperCase();
+  return avatarInitials(name, { words: "first-last", singleWordLength: 2 });
 }
 
 export function AthleteCardView({ card }: { card: AthleteCard }) {
-  const facts: Array<{ label: string; value: string }> = [];
+  const facts: Array<{ label: string; value: string; note?: string | null; title?: string }> = [];
   const birth = formatIsoDate(card.birthDate);
   if (birth) {
     facts.push({ label: "Nascita", value: card.age != null ? `${birth} · ${card.age} anni` : birth });
@@ -129,15 +125,33 @@ export function AthleteCardView({ card }: { card: AthleteCard }) {
       value: card.live.score != null ? `${formatFantasyPoints(card.live.score)}${card.live.isFantasy ? "" : " (voto provider)"}` : "In corso",
     });
   }
+  // «Media voto»: quella di quest'anno; senza voti di quest'anno la media dell'ultima stagione con
+  // voti («Media 25/26»); senza nessun voto «—» con «Nessun voto ancora» (Rosario 29/11, 1.5).
+  const average = athleteAverageView({
+    current: card.seasonStats?.averageRating,
+    seasonAverage: card.seasonAverage,
+    career: card.career,
+  });
+  const averageFact = {
+    label: average.label,
+    value: average.value,
+    note: average.note,
+    title: average.kind === "previous" ? average.hint : undefined,
+  };
   if (card.seasonStats) {
     const st = card.seasonStats;
     facts.push(
-      { label: "Media voto", value: st.averageRating != null ? formatFantasyPoints(st.averageRating) : "—" },
-      { label: "Media fantacalcio", value: st.fantasyAverage != null ? formatFantasyPoints(st.fantasyAverage) : "—" },
+      // Medie con due decimali e la virgola, come la carriera e il listone (QA 29/11: 7,88, non 7,9).
+      averageFact,
+      { label: "Media fantacalcio", value: st.fantasyAverage != null ? formatAverageValue(st.fantasyAverage) : "—" },
       { label: "Partite giocate", value: String(st.matches) },
       { label: "Gol", value: String(st.goals) },
       { label: "Assist", value: String(st.assists) },
     );
+  } else if (average.kind !== "none") {
+    // Nessuna partita della stagione con dati, ma una media c'è (della stagione scorsa, o quella
+    // del listone): la si mostra comunque. Senza nessun voto la griglia resta com'era, senza righe.
+    facts.push(averageFact);
   }
 
   return (
@@ -155,33 +169,42 @@ export function AthleteCardView({ card }: { card: AthleteCard }) {
             {[card.firstName, card.lastName].filter(Boolean).join(" ") || card.canonicalName}
           </p>
           <p className="fa-athlete-card__club">{card.clubName ?? "Club non disponibile"}</p>
+          {/* «Valore 58» sotto il nome (canvas «Scheda calciatore», 1.3). */}
+          <MarketValueBadge value={card.marketValue} />
         </div>
       </div>
       <dl className="fa-athlete-card__facts">
         {facts.map((fact) => (
           <div key={fact.label} className="fa-athlete-card__fact">
             <dt>{fact.label}</dt>
-            <dd>{fact.value}</dd>
+            <dd title={fact.title}>{fact.value}</dd>
+            {fact.note ? <dd className="fa-athlete-card__fact-note">{fact.note}</dd> : null}
           </div>
         ))}
       </dl>
-      <section className="fa-athlete-card__section">
-        <h3>Stagioni</h3>
-        {card.seasons.length === 0 ? (
-          <p className="fa-athlete-card__muted">Nessuna stagione salvata dal provider.</p>
-        ) : (
-          <ul className="fa-athlete-card__list">
-            {card.seasons.map((season) => (
-              <li key={`${season.seasonYear}-${season.clubName}-${season.shirtNumber ?? ""}`}>
-                {season.seasonYear} · {season.clubName}
-                {season.shirtNumber != null ? ` · n. ${season.shirtNumber}` : ""}
-                {season.positionRaw ? ` · ${season.positionRaw}` : ""}
-                {season.isActive ? " · in rosa" : ""}
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
+      {card.career ? (
+        // 1.3: l'elenco «Stagioni» diventa la carriera stagione per stagione.
+        <AthleteCareer rows={card.career} role={card.role ?? card.effectiveRole} />
+      ) : (
+        // Backend più vecchio, senza `career`: resta l'elenco di prima.
+        <section className="fa-athlete-card__section">
+          <h3>Stagioni</h3>
+          {card.seasons.length === 0 ? (
+            <p className="fa-athlete-card__muted">Nessuna stagione salvata dal provider.</p>
+          ) : (
+            <ul className="fa-athlete-card__list">
+              {card.seasons.map((season) => (
+                <li key={`${season.seasonYear}-${season.clubName}-${season.shirtNumber ?? ""}`}>
+                  {season.seasonYear} · {season.clubName}
+                  {season.shirtNumber != null ? ` · n. ${season.shirtNumber}` : ""}
+                  {season.positionRaw ? ` · ${season.positionRaw}` : ""}
+                  {season.isActive ? " · in rosa" : ""}
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
     </div>
   );
 }

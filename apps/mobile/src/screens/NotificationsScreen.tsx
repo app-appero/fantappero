@@ -3,7 +3,13 @@ import type { NotificationItem } from "@fantappero/contracts";
 import { theme } from "@fantappero/ui/theme";
 import { useNavigation, type NavigationProp } from "@react-navigation/core";
 import { useCallback, useMemo, useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import {
+  allNotificationPagesLoaded,
+  appendNotificationPage,
+  notificationFilterCountLabel,
+  NOTIFICATIONS_PAGE_SIZE,
+} from "../navigation/notificationPages";
+import { Linking, Pressable, StyleSheet, Text, View } from "react-native";
 import {
   fetchNotifications,
   markAllNotificationsRead,
@@ -15,7 +21,7 @@ import { UiStatePanel } from "../components/UiStatePanel";
 import { useScreenData } from "../hooks/useScreenData";
 import { PageContainer } from "../layout/PageContainer";
 import { openAdminScreen } from "../navigation/adminEntry";
-import { resolveNotificationRoute } from "../navigation/notificationDestination";
+import { planNotificationOpen } from "../navigation/notificationDestination";
 import {
   NOTIFICATION_GROUP_COLOR,
   NOTIFICATION_GROUP_LABEL,
@@ -58,7 +64,7 @@ function formatDateTime(value: string): string {
 /** Centro notifiche mobile — parità con la campanella web (EP13-P07). */
 export function NotificationsScreen() {
   const navigation = useNavigation<NavigationProp<RootStackParamList>>();
-  const { accessToken, can } = useAuthSession();
+  const { accessToken, can, activeLeagueId, leagues, setActiveLeagueId } = useAuthSession();
 
   const [items, setItems] = useState<NotificationItem[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
@@ -66,6 +72,13 @@ export function NotificationsScreen() {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  // Paginazione: prima si caricavano solo le ultime 30 e le più vecchie non si
+  // raggiungevano più (QA emulatore 18/11). "Carica altre" aggiunge la pagina dopo.
+  const [page, setPage] = useState(1);
+  const [totalPages, setTotalPages] = useState(1);
+  // Totale dell'API (tutte le notifiche, non solo quelle caricate): il numero di «Tutte».
+  const [total, setTotal] = useState(0);
+  const [loadingMore, setLoadingMore] = useState(false);
 
   const load = useCallback(async () => {
     if (!accessToken) {
@@ -77,9 +90,12 @@ export function NotificationsScreen() {
     setLoading(true);
     setLoadError(null);
     try {
-      const result = await fetchNotifications(accessToken, { pageSize: 30 });
+      const result = await fetchNotifications(accessToken, { page: 1, pageSize: NOTIFICATIONS_PAGE_SIZE });
       setItems(result.items);
       setUnreadCount(result.unreadCount);
+      setPage(1);
+      setTotalPages(result.totalPages);
+      setTotal(result.total);
     } catch (error) {
       setItems([]);
       setLoadError(getApiErrorMessage(error, "Impossibile caricare le notifiche."));
@@ -121,16 +137,47 @@ export function NotificationsScreen() {
         setActionError(getApiErrorMessage(error, "Impossibile segnare come letta."));
       }
     }
-    const route = resolveNotificationRoute(item);
-    if (route?.kind === "matchup") {
+    const plan = planNotificationOpen(item, { activeLeagueId, leagues });
+    if (!plan) {
+      return;
+    }
+    // Prima la lega della notifica (se è un'altra e se ne fa ancora parte), poi la schermata.
+    if (plan.switchToLeagueId) {
+      setActiveLeagueId(plan.switchToLeagueId);
+    }
+    const { route } = plan;
+    if (route.kind === "external") {
+      void Linking.openURL(route.url).catch(() => undefined);
+    } else if (route.kind === "matchup") {
       navigation.navigate("MatchupDetail", { slotId: route.slotId });
-    } else if (route?.kind === "stack") {
-      navigation.navigate(route.name as never);
-    } else if (route?.kind === "tab") {
+    } else if (route.kind === "stack") {
+      (navigation as unknown as { navigate: (name: string, params?: object) => void }).navigate(route.name, route.params);
+    } else if (route.kind === "tab") {
       navigation.navigate("MainTabs", { screen: route.screen, params: route.params });
-    } else if (route?.kind === "admin") {
+    } else if (route.kind === "admin") {
       openAdminScreen(route.screen);
       navigation.navigate("AdminPanel");
+    }
+  }
+
+  async function onLoadMore() {
+    if (!accessToken || loadingMore || page >= totalPages) {
+      return;
+    }
+    setLoadingMore(true);
+    setActionError(null);
+    try {
+      const next = page + 1;
+      const result = await fetchNotifications(accessToken, { page: next, pageSize: NOTIFICATIONS_PAGE_SIZE });
+      setItems((current) => appendNotificationPage(current, result.items));
+      setUnreadCount(result.unreadCount);
+      setPage(next);
+      setTotalPages(result.totalPages);
+      setTotal(result.total);
+    } catch (error) {
+      setActionError(getApiErrorMessage(error, "Impossibile caricare altre notifiche."));
+    } finally {
+      setLoadingMore(false);
     }
   }
 
@@ -232,6 +279,12 @@ export function NotificationsScreen() {
               if (value !== "tutte" && count === 0 && filter !== value) {
                 return null;
               }
+              // «Tutte» con il totale dell'API; i gruppi, finché non è caricato tutto, «12+».
+              const countLabel = notificationFilterCountLabel({
+                loaded: count,
+                total: value === "tutte" ? total : null,
+                allLoaded: allNotificationPagesLoaded(page, totalPages),
+              });
               const active = filter === value;
               return (
                 <Pressable
@@ -242,7 +295,7 @@ export function NotificationsScreen() {
                   testID={`notifications-filter-${value}`}
                 >
                   <Text style={[styles.filterLabel, active && styles.filterLabelActive]}>
-                    {`${value === "tutte" ? "Tutte" : NOTIFICATION_GROUP_LABEL[value]}${count > 0 ? ` ${count}` : ""}`}
+                    {`${value === "tutte" ? "Tutte" : NOTIFICATION_GROUP_LABEL[value]}${countLabel ? ` ${countLabel}` : ""}`}
                   </Text>
                 </Pressable>
               );
@@ -291,6 +344,19 @@ export function NotificationsScreen() {
               </View>
             ))
           )}
+
+          {page < totalPages ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Carica altre notifiche"
+              disabled={loadingMore}
+              onPress={() => void onLoadMore()}
+              style={styles.secondaryButton}
+              testID="notifications-load-more"
+            >
+              <Text style={styles.secondaryLabel}>{loadingMore ? "Caricamento…" : "Carica altre"}</Text>
+            </Pressable>
+          ) : null}
         </View>
       ) : null}
     </PageContainer>

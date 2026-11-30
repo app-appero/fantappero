@@ -10,6 +10,7 @@ lineup — mirroring "Copia formazione precedente".
 from __future__ import annotations
 
 import re
+from collections import Counter
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
@@ -36,6 +37,7 @@ from mail.capture import get_captured_emails
 from sports_data.catalog.models import Club, SportSeason
 from sports_data.fixtures.models import Fixture
 from sports_data.listone.models import RoleAssignment
+from sports_data.predicted.models import PredictedLineupPlayer, PredictedLineupSnapshot
 from sports_data.roster.models import Athlete
 
 
@@ -625,12 +627,26 @@ def test_apply_best_lineup_never_promotes_a_locked_bench_player(
     assert str(locked_bench.id) not in draft["starterAthleteIds"]
     assert str(locked_bench.id) in draft["benchAthleteIds"]
 
-    # L'ordine relativo di chi era già in panchina e vi resta non cambia:
-    # solo chi arriva nuovo in panchina (ex titolare retrocesso) si accoda.
+    # Il bloccato tiene il suo posto e chi lo precede non cambia (davanti a un bloccato non si
+    # entra e non si esce); i primi 10 restano in quota 1P·3D·3C·3A. Prima un panchinaro dei
+    # primi 10 promosso titolare faceva scalare la panchina e al 10° posto saliva il primo della
+    # tribuna, qualunque ruolo avesse (qui 2P·4D·2C·2A): bozza non salvabile (e2e 20/11).
     confirmed_bench_ids = [str(athlete.id) for athlete in bench]
-    carried = [aid for aid in draft["benchAthleteIds"] if aid in set(confirmed_bench_ids)]
-    expected_order = [aid for aid in confirmed_bench_ids if aid in set(draft["benchAthleteIds"])]
-    assert carried == expected_order
+    locked_index = confirmed_bench_ids.index(str(locked_bench.id))
+    assert draft["benchAthleteIds"][: locked_index + 1] == confirmed_bench_ids[: locked_index + 1]
+    role_of = {str(athlete.id): role for role, athletes in grouped.items() for athlete in athletes}
+    first_ten = Counter(role_of[athlete_id] for athlete_id in draft["benchAthleteIds"][:10])
+    assert first_ten == Counter({"P": 1, "D": 3, "C": 3, "A": 3})
+    saved = client.put(
+        f"/leagues/{league_id}/turni/{fantasy_round.id}/formazione",
+        headers=headers,
+        json={
+            "module": draft["module"],
+            "starterAthleteIds": draft["starterAthleteIds"],
+            "benchAthleteIds": draft["benchAthleteIds"],
+        },
+    )
+    assert saved.status_code == 200, saved.json()
 
 
 def test_saving_is_not_blocked_by_a_role_reclassified_after_kickoff(
@@ -689,3 +705,229 @@ def test_saving_is_not_blocked_by_a_role_reclassified_after_kickoff(
         },
     )
     assert response.status_code == 200, response.json()
+
+
+def _seed_predicted_absences(
+    db_session: Session,
+    *,
+    round_id: UUID,
+    absences: list[tuple[Athlete, bool, str]],
+) -> None:
+    """Formazione probabile validata con gli assenti dati: (atleta, blocca la scelta, etichetta)."""
+    fixture_id = db_session.scalars(
+        select(FantasyRoundFixture.fixture_id).where(FantasyRoundFixture.round_id == round_id)
+    ).one()
+    snapshot = PredictedLineupSnapshot(
+        fixture_id=fixture_id,
+        fotmob_match_id=None,
+        lineup_type="predicted",
+        source="fotmob",
+        reliability="validated",
+        warning_codes=[],
+        fetched_at=datetime.now(UTC) - timedelta(hours=1),
+        home_formation="4-3-3",
+        players=[
+            PredictedLineupPlayer(
+                athlete_id=athlete.id,
+                side="home",
+                display_name=athlete.canonical_name,
+                is_starter=False,
+                is_unavailable=True,
+                unavailability_type="injury" if blocks else "doubtful",
+                unavailability_label=label,
+                blocks_selection=blocks,
+                sort_order=index,
+            )
+            for index, (athlete, blocks, label) in enumerate(absences, start=1)
+        ],
+    )
+    db_session.add(snapshot)
+    db_session.commit()
+
+
+def _first_by_id(athletes: list[Athlete]) -> Athlete:
+    """Il preferito della formula a parità di segnali (ordine per id, `ai_selection._sort_key`)."""
+    return min(athletes, key=lambda athlete: str(athlete.id))
+
+
+def test_apply_best_lineup_never_fields_a_player_shown_unavailable(
+    client: TestClient,
+    db_session: Session,
+    competition_ids: list[str],
+) -> None:
+    """Rosario, 27/11 (Lega Tester, turno europeo): dopo «Applica formazione migliore» in campo
+    c'erano Muñoz e Schlotterbeck, grigi. La formula guardava solo `Athlete.injured` e la
+    partita nel turno, non le assenze della formazione probabile che sito e app mostrano in
+    grigio. Qui il difensore e il centrocampista che la formula sceglierebbe per primi sono
+    assenti (uno certo, uno in dubbio): restano in panchina, al loro posto entrano i
+    disponibili dello stesso ruolo."""
+    token, _ = _register_and_login(client, "apply.best.unavailable@example.com")
+    league_id = _create_league(client, token, competition_ids, "Lega Applica Migliore Grigi")
+    fantasy_round, home_club_id = _create_round(
+        db_session,
+        league_id,
+        cutoff=datetime.now(UTC) + timedelta(hours=4),
+        id_offset=2_565_000,
+        competition_ids=competition_ids,
+    )
+    grouped = _seed_roster_athletes(db_session, id_offset=2_560_000, club_id=home_club_id)
+    _fill_validated_roster(db_session, league_id, grouped)
+    defender = _first_by_id(grouped["D"])
+    midfielder = _first_by_id(grouped["C"])
+    headers = {"Authorization": f"Bearer {token}"}
+    url = f"/leagues/{league_id}/turni/{fantasy_round.id}/formazione/migliore"
+
+    # Senza assenze la formula li sceglie: è proprio il caso segnalato.
+    before = client.post(url, headers=headers)
+    assert before.status_code == 200, before.json()
+    assert str(defender.id) in before.json()["draft"]["starterAthleteIds"]
+    assert str(midfielder.id) in before.json()["draft"]["starterAthleteIds"]
+
+    _seed_predicted_absences(
+        db_session,
+        round_id=fantasy_round.id,
+        absences=[(defender, True, "Infortunato"), (midfielder, False, "In dubbio")],
+    )
+
+    response = client.post(url, headers=headers)
+    assert response.status_code == 200, response.json()
+    body = response.json()
+    starters = body["draft"]["starterAthleteIds"]
+    assert len(starters) == 11
+    assert str(defender.id) not in starters
+    assert str(midfielder.id) not in starters
+    # Restano in rosa: in panchina, non spariti.
+    assert {str(defender.id), str(midfielder.id)} <= set(body["draft"]["benchAthleteIds"])
+    role_by_id = {
+        str(athlete.id): role for role, athletes in grouped.items() for athlete in athletes
+    }
+    assert [role_by_id[athlete_id] for athlete_id in starters] == (
+        ["P"] + ["D"] * 4 + ["C"] * 3 + ["A"] * 3
+    )
+    # Stessa regola del grigio in campo: il contesto li manda come indisponibili.
+    hints = {row["athleteId"]: row["probableHint"] for row in body["roster"]}
+    assert hints[str(defender.id)] == "unavailable"
+    assert hints[str(midfielder.id)] == "unavailable"
+    assert all(hints[athlete_id] != "unavailable" for athlete_id in starters)
+    # 1.5: il campo nuovo distingue il «in dubbio» (arancione) dall'assente certo (grigio).
+    doubts = {row["athleteId"]: row.get("probableDoubt") for row in body["roster"]}
+    assert doubts[str(midfielder.id)] is True
+    assert doubts[str(defender.id)] is False
+    assert all(doubts[athlete_id] is False for athlete_id in starters)
+
+
+def test_apply_best_lineup_says_which_roles_lack_available_players(
+    client: TestClient,
+    db_session: Session,
+    competition_ids: list[str],
+) -> None:
+    """Se senza gli indisponibili il modulo non si completa, la formula non riempie il buco
+    con un grigio: rifiuta e dice quanti disponibili mancano per ruolo, senza toccare la bozza.
+
+    Dalla 1.5 gli «in dubbio» possono coprire un buco (ultima risorsa): qui gli assenti sono
+    tutti certi, quindi il messaggio resta quello di prima."""
+    token, _ = _register_and_login(client, "apply.best.unavailable-short@example.com")
+    league_id = _create_league(client, token, competition_ids, "Lega Applica Migliore Corta")
+    fantasy_round, home_club_id = _create_round(
+        db_session,
+        league_id,
+        cutoff=datetime.now(UTC) + timedelta(hours=4),
+        id_offset=2_575_000,
+        competition_ids=competition_ids,
+    )
+    grouped = _seed_roster_athletes(db_session, id_offset=2_570_000, club_id=home_club_id)
+    _fill_validated_roster(db_session, league_id, grouped)
+    # 11 difensori, 8 assenti certi: ne restano 3 per un 4-3-3.
+    _seed_predicted_absences(
+        db_session,
+        round_id=fantasy_round.id,
+        absences=[(athlete, True, "Infortunato") for athlete in grouped["D"][:8]],
+    )
+    headers = {"Authorization": f"Bearer {token}"}
+
+    response = client.post(
+        f"/leagues/{league_id}/turni/{fantasy_round.id}/formazione/migliore",
+        headers=headers,
+    )
+    assert response.status_code == 400
+    body = response.json()
+    assert body["code"] == "ai_lineup_incomplete"
+    assert "4-3-3" in body["message"]
+    assert "1 difensore" in body["message"]
+    assert "indisponibili" in body["message"].lower()
+
+    context = client.get(
+        f"/leagues/{league_id}/turni/{fantasy_round.id}/formazione",
+        headers=headers,
+    )
+    assert context.status_code == 200
+    assert context.json()["draft"] is None
+
+
+def test_apply_best_lineup_uses_a_doubtful_player_only_as_last_resort(
+    client: TestClient,
+    db_session: Session,
+    competition_ids: list[str],
+) -> None:
+    """Rosario, 28/11 (1.5): un «in dubbio» può giocare. La formula lo usa solo se nel suo
+    ruolo non c'è più un disponibile e solo per completare il modulo; gli assenti certi
+    restano fuori. Qui degli 11 difensori 6 sono assenti certi, 2 in dubbio e 3 disponibili: per il
+    4-3-3 entrano i 3 disponibili e un solo «in dubbio», mai un assente certo."""
+    token, _ = _register_and_login(client, "apply.best.doubtful@example.com")
+    league_id = _create_league(client, token, competition_ids, "Lega Applica Migliore Dubbi")
+    fantasy_round, home_club_id = _create_round(
+        db_session,
+        league_id,
+        cutoff=datetime.now(UTC) + timedelta(hours=4),
+        id_offset=2_595_000,
+        competition_ids=competition_ids,
+    )
+    grouped = _seed_roster_athletes(db_session, id_offset=2_590_000, club_id=home_club_id)
+    _fill_validated_roster(db_session, league_id, grouped)
+    defenders = sorted(grouped["D"], key=lambda athlete: str(athlete.id))
+    # I primi per la formula (a parità di segnali vince l'id) sono gli «in dubbio» e i certi:
+    # senza la regola nuova entrerebbero prima dei disponibili.
+    doubtful = defenders[:2]
+    certain = defenders[2:8]
+    available = defenders[8:]
+    _seed_predicted_absences(
+        db_session,
+        round_id=fantasy_round.id,
+        absences=[
+            *((athlete, False, "Doubtful") for athlete in doubtful),
+            *((athlete, True, "Infortunato") for athlete in certain),
+        ],
+    )
+    headers = {"Authorization": f"Bearer {token}"}
+
+    response = client.post(
+        f"/leagues/{league_id}/turni/{fantasy_round.id}/formazione/migliore",
+        headers=headers,
+    )
+    assert response.status_code == 200, response.json()
+    body = response.json()
+    starters = set(body["draft"]["starterAthleteIds"])
+    assert len(starters) == 11
+    fielded = starters & {str(athlete.id) for athlete in grouped["D"]}
+    assert len(fielded) == 4
+    assert {str(athlete.id) for athlete in available} <= fielded
+    assert len(fielded & {str(athlete.id) for athlete in doubtful}) == 1
+    assert not fielded & {str(athlete.id) for athlete in certain}
+    # L'«in dubbio» rimasto fuori sta in panchina, davanti agli assenti certi dello stesso ruolo.
+    bench = body["draft"]["benchAthleteIds"]
+    left_out = next(str(a.id) for a in doubtful if str(a.id) not in starters)
+    assert bench.index(left_out) < min(bench.index(str(athlete.id)) for athlete in certain)
+
+    # Compatibilità: per l'app 1.4 l'«in dubbio» resta "unavailable" (grigio) e selezionabile.
+    rows = {row["athleteId"]: row for row in body["roster"]}
+    for athlete in doubtful:
+        row = rows[str(athlete.id)]
+        assert row["probableHint"] == "unavailable"
+        assert row["probableAbsence"] == "other"
+        assert row["selectionBlocked"] is False
+        assert row["probableDoubt"] is True
+    for athlete in certain:
+        row = rows[str(athlete.id)]
+        assert row["probableHint"] == "unavailable"
+        assert row["probableAbsence"] == "injured"
+        assert row["probableDoubt"] is False

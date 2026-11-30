@@ -8,8 +8,11 @@ from uuid import UUID
 
 from pydantic import Field
 
+from app.text_validation import AthleteNameStr, NoNulStr
 from auth.schemas import ApiModel
 from database.enums import LeagueState
+from market.gate import MarketBlockedReason
+from market.valuation_schemas import AthleteSeasonAverageResponse
 
 
 class LeagueSummaryResponse(ApiModel):
@@ -88,12 +91,22 @@ class LeagueDetailResponse(ApiModel):
     state: str
     viewer_role: str | None = Field(default=None, alias="viewerRole")
     market_open: bool = Field(alias="marketOpen", default=True)
+    # Decisione del 20/11: il mercato si apre solo a lega al completo (iscritti = partecipanti
+    # del regolamento). ``marketBlockedReason`` è ``None`` quando il mercato è attivo.
+    member_count: int = Field(alias="memberCount", default=0)
+    participant_count: int | None = Field(alias="participantCount", default=None)
+    league_full: bool = Field(alias="leagueFull", default=False)
+    market_blocked_reason: MarketBlockedReason | None = Field(
+        alias="marketBlockedReason", default=None
+    )
+    # Inviti nominativi che tengono un posto (in attesa, non scaduti): «3/4 · 1 invito in attesa».
+    pending_invite_count: int = Field(alias="pendingInviteCount", default=0)
     competitions: list[CompetitionSummaryResponse] = Field(default_factory=list)
     rules: LeagueRulesResponse | None = None
 
 
 class CreateLeagueRequest(ApiModel):
-    name: str = Field(min_length=1, max_length=120)
+    name: NoNulStr = Field(min_length=1, max_length=120)
     season_year: int = Field(alias="seasonYear")
     competition_ids: list[UUID] = Field(min_length=3, alias="competitionIds")
 
@@ -104,7 +117,9 @@ class UpdateLeagueRulesRequest(ApiModel):
     roster: LeagueRosterConfig
     total_credits: int = Field(alias="totalCredits")
     min_fixtures_per_round: int | None = Field(default=None, alias="minFixturesPerRound")
-    turn_coverage_threshold: float | None = Field(default=None, alias="turnCoverageThreshold")
+    turn_coverage_threshold: float | None = Field(
+        default=None, alias="turnCoverageThreshold", allow_inf_nan=False
+    )
     lineup_lock_margin_minutes: int | None = Field(default=None, alias="lineupLockMarginMinutes")
     minutes_threshold: int | None = Field(default=None, alias="minutesThreshold")
     max_automatic_substitutions: int | None = Field(default=None, alias="maxAutomaticSubstitutions")
@@ -143,8 +158,9 @@ class LeagueAdminPanelResponse(ApiModel):
     message: str
     rules: LeagueRulesResponse
     lifecycle: LeagueLifecycleResponse
-    # True dopo almeno un salvataggio esplicito del regolamento: sblocca
-    # la tab Inviti in Amministrazione (EP13 setup a tappe).
+    # True dopo almeno un salvataggio esplicito del regolamento, o a lega
+    # avviata (attiva, conclusa, archiviata; Rosario 22/11): sblocca la tab
+    # Inviti in Amministrazione (EP13 setup a tappe).
     configuration_saved: bool = Field(alias="configurationSaved")
 
 
@@ -214,8 +230,10 @@ class PendingInviteCountResponse(ApiModel):
 class FantasyCoachDirectoryItem(ApiModel):
     user_id: str = Field(alias="userId")
     display_name: str = Field(alias="displayName")
-    # L'email non è mai esposta nell'elenco: tutti gli utenti della piattaforma sono
-    # candidati e la directory è raggiungibile da chiunque crei una lega.
+    # Per l'operatore sempre; per l'admin della lega solo se il fantallenatore è iscritto o
+    # ha un invito nominativo della lega in corso o con risposta; `null` in tutti gli altri
+    # casi (`can_see_coach_email`, decisione del 20/11). La ricerca per email resta esclusa (N2).
+    email: str | None = None
     avatar_url: str | None = Field(default=None, alias="avatarUrl")
     nickname: str | None = None
     user_type: Literal["human", "ai"] = Field(alias="userType")
@@ -228,6 +246,10 @@ class FantasyCoachDirectoryItem(ApiModel):
     named_invite_status: Literal["pending", "accepted", "declined", "revoked", "expired"] | None = (
         Field(default=None, alias="namedInviteStatus")
     )
+    # Id dell'invito a cui si riferisce `namedInviteStatus` (nullo quando lo
+    # stato è nullo): con stato `pending` permette all'admin di revocarlo.
+    # Facoltativo, per non rompere i client che non lo conoscono.
+    named_invite_id: str | None = Field(default=None, alias="namedInviteId")
     # Preview storico (EP13-P06): solo fatti osservabili. `None` quando il
     # dato non esiste — non va reso come zero.
     member_since: str | None = Field(default=None, alias="memberSince")
@@ -250,8 +272,8 @@ class CoachPlacementResponse(ApiModel):
 class FantasyCoachProfileResponse(ApiModel):
     """Profilo storico limitato, accessibile a qualunque membro della lega.
 
-    ``email`` è ``null`` per chi non amministra la lega (vedi
-    ``NamedLeagueInviteService.coach_profile``).
+    ``email`` segue la stessa regola della directory (vedi ``can_see_coach_email``):
+    ``null`` per il partecipante normale e, per l'admin, per chi non ha legami con la lega.
     """
 
     user_id: str = Field(alias="userId")
@@ -339,6 +361,36 @@ class LeagueCalendarResponse(ApiModel):
     summary: LeagueCalendarSummaryResponse
 
 
+class LeagueCalendarActionRequest(ApiModel):
+    """Corpo facoltativo di «Genera» e «Conferma» calendario.
+
+    ``force`` salta solo il prerequisito sulle rose (rose non in regola, per esempio oltre
+    quota dopo un cambio di ruolo nel listone); gli altri restano bloccanti. Stessi permessi
+    dell'azione: amministratore di lega o operatore.
+    """
+
+    force: bool = False
+
+
+class CalendarRosterTeamIssuesResponse(ApiModel):
+    """Una squadra con la rosa non pronta per il calendario e i problemi in breve."""
+
+    team_id: str | None = Field(default=None, alias="teamId")
+    team_name: str = Field(alias="teamName")
+    issues: list[str]
+    #: True se la squadra non può schierare la formazione finché la rosa non è sistemata
+    #: (slot vuoti, meno di 3 campionati, squadra mancante). Con i soli esuberi di ruolo è
+    #: False: si schiera senza di loro.
+    lineup_blocked: bool = Field(default=False, alias="lineupBlocked")
+
+
+class LeagueCalendarRosterCheckResponse(ApiModel):
+    """Verifica delle rose prima di generare o confermare il calendario."""
+
+    valid: bool
+    teams: list[CalendarRosterTeamIssuesResponse]
+
+
 class H2HMatchupScoreResponse(ApiModel):
     """Risultato H2H persistito sullo slot (EP07-05), esposto in lettura matchday."""
 
@@ -413,7 +465,7 @@ class H2HCalendarResponse(ApiModel):
 
 class H2HPlayerScoreResponse(ApiModel):
     athlete_id: str = Field(alias="athleteId")
-    name: str
+    name: AthleteNameStr
     photo_url: str | None = Field(default=None, alias="photoUrl")
     role: Literal["P", "D", "C", "A"]
     fantasy_score: float | None = Field(default=None, alias="fantasyScore")
@@ -430,6 +482,12 @@ class H2HPlayerScoreResponse(ApiModel):
     substituted_in_minute: int | None = Field(default=None, alias="substitutedInMinute")
     is_effective_starter: bool = Field(alias="isEffectiveStarter")
     is_bench: bool = Field(alias="isBench")
+    # Sostituzioni automatiche a turno concluso: sul titolare uscito chi è
+    # entrato al suo posto, sul panchinaro entrato il titolare che sostituisce.
+    replaced_by_athlete_id: str | None = Field(default=None, alias="replacedByAthleteId")
+    replaced_by_name: str | None = Field(default=None, alias="replacedByName")
+    entered_for_athlete_id: str | None = Field(default=None, alias="enteredForAthleteId")
+    entered_for_name: str | None = Field(default=None, alias="enteredForName")
     probable_hint: Literal["starter", "bench", "unavailable"] | None = Field(
         default=None,
         alias="probableHint",
@@ -439,6 +497,8 @@ class H2HPlayerScoreResponse(ApiModel):
         default=None,
         alias="probableAbsence",
     )
+    # 1.5: assenza «in dubbio», stesso significato del campo di Formazione.
+    probable_doubt: bool = Field(default=False, alias="probableDoubt")
     selection_blocked: bool = Field(default=False, alias="selectionBlocked")
 
 
@@ -470,6 +530,9 @@ class H2HMatchupDetailResponse(ApiModel):
     )
     live: bool
     is_bye: bool = Field(alias="isBye")
+    # Tutte le partite del turno finite (sostituzioni automatiche applicate):
+    # una squadra senza formazione fa 0 punti, non «deve ancora schierarla».
+    round_concluded: bool = Field(default=False, alias="roundConcluded")
     home: H2HSideLineupResponse
     away: H2HSideLineupResponse | None = None
     result: H2HMatchupScoreResponse | None = None
@@ -591,7 +654,7 @@ class LeagueListoneOverrideResponse(ApiModel):
 
 class LeagueListoneEntryResponse(ApiModel):
     athlete_id: str = Field(alias="athleteId")
-    canonical_name: str = Field(alias="canonicalName")
+    canonical_name: AthleteNameStr = Field(alias="canonicalName")
     photo_url: str | None = Field(default=None, alias="photoUrl")
     season_year: int = Field(alias="seasonYear")
     official_role: Literal["P", "D", "C", "A"] = Field(alias="officialRole")
@@ -600,13 +663,25 @@ class LeagueListoneEntryResponse(ApiModel):
     mapping_version: str = Field(alias="mappingVersion")
     club_id: str | None = Field(default=None, alias="clubId")
     club_name: str | None = Field(default=None, alias="clubName")
+    # Campionato del club nella stagione della lega, fra quelli scelti dalla lega: serve ai
+    # filtri «Campionato» e «Squadra» della ricerca in Rosa (Rosario, 21/11). `None` se il
+    # calciatore non ha club o il club non è in un campionato della lega in quella stagione.
+    competition_id: str | None = Field(default=None, alias="competitionId")
+    competition_name: str | None = Field(default=None, alias="competitionName")
     override: LeagueListoneOverrideResponse | None = None
+    #: Valore di mercato in crediti di questa lega (budget della lega, almeno 1); ``None`` se il
+    #: calciatore non è nel listone della stagione. Prezzo consigliato, non un minimo (1.3).
+    market_value: int | None = Field(default=None, alias="marketValue")
+    #: Media stagionale (in corso se ha almeno un voto, altrimenti la scorsa, es. «25/26»).
+    season_average: AthleteSeasonAverageResponse | None = Field(default=None, alias="seasonAverage")
 
 
 class SetLeagueRoleOverrideRequest(ApiModel):
     role: Literal["P", "D", "C", "A"]
+    # Facoltativo: il turno corrente lo calcola il server; un valore più avanti rimanda
+    # l'override, uno indietro non lo anticipa (QA 20-21/11).
     current_round: int | None = Field(default=None, ge=0, alias="currentRound")
-    reason: str | None = Field(default=None, max_length=240)
+    reason: NoNulStr | None = Field(default=None, max_length=240)
 
 
 class LeagueListoneRefreshCounters(ApiModel):
@@ -619,6 +694,10 @@ class LeagueListoneRefreshCounters(ApiModel):
     listone_updated: int = Field(alias="listoneUpdated")
     listone_unchanged: int = Field(alias="listoneUnchanged")
     listone_skipped_unmapped: int = Field(alias="listoneSkippedUnmapped")
+    #: Ruoli che il fornitore cambierebbe ma che restano quelli del listone (congelati).
+    role_changes_skipped: int = Field(default=0, alias="roleChangesSkipped")
+    #: Calciatori tolti dal listone (non più in una rosa del fornitore), release 1.4.
+    listone_removed: int = Field(default=0, alias="listoneRemoved")
     catalog_synced: bool = Field(alias="catalogSynced")
 
 

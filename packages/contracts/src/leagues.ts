@@ -1,5 +1,7 @@
 /** League configuration contracts (EP03-02). */
 
+import type { AthleteCareerRow, AthleteMarketFields } from "./athleteValue.js";
+
 export type LeagueState =
   | "draft"
   | "configuring"
@@ -135,6 +137,59 @@ export function describeLeagueLifecycleStep(lifecycle: LeagueLifecycle): LeagueL
   };
 }
 
+/**
+ * Dove porta il «Prossimo passo» della home lega. Web e app lo traducono nella loro pagina
+ * (link con `?lega=` sul web, schermata sull'app).
+ */
+export type LeagueNextStepTarget = "admin" | "roster" | "auction" | "formation" | "standings";
+
+export interface LeagueNextStep {
+  title: string;
+  actionLabel: string;
+  target: LeagueNextStepTarget;
+}
+
+/**
+ * «Prossimo passo» della home lega secondo la fase (QA 19-20/11): mentre la lega è in
+ * configurazione «Imposta la formazione» non ha senso, la formazione si imposta solo a
+ * stagione avviata.
+ */
+export function leagueHomeNextStep(
+  state: LeagueState,
+  options: { isAdmin: boolean },
+): LeagueNextStep {
+  switch (state) {
+    case "draft":
+    case "configuring":
+      return options.isAdmin
+        ? {
+            title: "Completa la configurazione",
+            actionLabel: "Vai all'amministrazione",
+            target: "admin",
+          }
+        : {
+            title: "Attendi l'avvio della stagione",
+            actionLabel: "Guarda la tua rosa",
+            target: "roster",
+          };
+    case "auction":
+      return { title: "Partecipa all'asta", actionLabel: "Vai all'asta", target: "auction" };
+    case "active":
+      return {
+        title: "Imposta la formazione",
+        actionLabel: "Vai alla formazione",
+        target: "formation",
+      };
+    case "concluded":
+    case "archived":
+      return {
+        title: "Guarda la classifica finale",
+        actionLabel: "Vai alla classifica",
+        target: "standings",
+      };
+  }
+}
+
 /** Etichetta del link "vai a sistemare" mostrato accanto a ogni blocker. */
 export const LEAGUE_LIFECYCLE_ACTION_HINT_LABEL: Record<LeagueLifecycleActionHint, string> = {
   rules: "Vai al regolamento",
@@ -174,6 +229,16 @@ export function orderLeagueSetupBlockers(
     ...blocker,
     actionable: blocker.code === firstCode,
   }));
+}
+
+/**
+ * «Serve ancora 1 iscritto», «Servono ancora 3 iscritti»: quanti partecipanti mancano a
+ * «Partecipanti» del regolamento (avviso «Numero partecipanti non allineato», web e app).
+ * Senza punto finale: il chiamante aggiunge «.» o «, oppure abbassa…». Prima diceva
+ * «Servono ancora 1 iscritti» (QA notturna 23→24/11).
+ */
+export function missingMembersLabel(missing: number): string {
+  return missing === 1 ? "Serve ancora 1 iscritto" : `Servono ancora ${missing} iscritti`;
 }
 
 /** Competition available in the MVP catalog. */
@@ -225,6 +290,11 @@ export interface LeagueRules {
   lineupLockMarginMinutes: number;
   /** Minutes required for a statistical vote (1–30, default 15). */
   minutesThreshold: number;
+  /**
+   * Cambi automatici dalla panchina (0–5, standard 5). Il backend lo manda sempre; facoltativo
+   * qui solo per i dati di prova più vecchi. Si legge in «Regolamento» (FAQ 1.4).
+   */
+  maxAutomaticSubstitutions?: number;
   /** Credit refund percent for a voluntary release (0–100, EP08-04). */
   voluntaryReleaseRefundPercent: number;
   /** Credit refund percent for a release on exit from all five leagues (0–100, EP08-04). */
@@ -242,6 +312,14 @@ export interface LeagueDetail {
   state: LeagueState;
   viewerRole: "member" | "league_admin" | null;
   marketOpen: boolean;
+  /** Iscritti alla lega (decisione del 20/11: il mercato si apre solo a lega al completo). */
+  memberCount?: number;
+  /** Partecipanti previsti dal regolamento. */
+  participantCount?: number | null;
+  leagueFull?: boolean;
+  marketBlockedReason?: import("./market.js").MarketBlockedReason | null;
+  /** Inviti nominativi in attesa e non scaduti: tengono un posto, «3/4 · 1 invito in attesa». */
+  pendingInviteCount?: number;
   competitions: CompetitionSummary[];
   rules: LeagueRules | null;
 }
@@ -272,7 +350,7 @@ export interface LeagueAdminPanel {
   message: string;
   rules: LeagueRules;
   lifecycle: LeagueLifecycle;
-  /** True dopo almeno un salvataggio esplicito del regolamento. */
+  /** True dopo almeno un salvataggio esplicito del regolamento, o a lega avviata (attiva o oltre). */
   configurationSaved: boolean;
 }
 
@@ -356,6 +434,13 @@ export interface FantasyCoachDirectoryItem {
   userId: string;
   displayName: string;
   nickname?: string | null;
+  /**
+   * Per l'operatore sempre; per l'admin della lega solo se il fantallenatore
+   * è iscritto o ha un invito nominativo della lega in corso o con risposta;
+   * `null` negli altri casi (decisione del 20/11). Assente sulle fixture demo
+   * e sui backend precedenti.
+   */
+  email?: string | null;
   avatarUrl: string | null;
   userType: import("./profile.js").UserType;
   availableForInvites: boolean;
@@ -365,6 +450,12 @@ export interface FantasyCoachDirectoryItem {
   emailVerified?: boolean;
   isSelf?: boolean;
   namedInviteStatus: NamedLeagueInviteStatus | null;
+  /**
+   * Id dell'invito a cui si riferisce `namedInviteStatus`, `null` quando lo
+   * stato è `null`. Con stato `pending` serve a «Annulla invito». Facoltativo:
+   * assente sulle fixture demo e sui backend precedenti.
+   */
+  namedInviteId?: string | null;
   /** Anzianità in forma `MM/AAAA`; `null` se sconosciuta (EP13-P06). */
   memberSince: string | null;
   concludedLeagues: number;
@@ -388,7 +479,7 @@ export interface FantasyCoachProfile {
   userId: string;
   displayName: string;
   nickname?: string | null;
-  /** Visibile solo a chi amministra la lega (EP13-P06bis); `null` per gli altri. */
+  /** Stessa regola di `FantasyCoachDirectoryItem.email` (EP13-P06bis); `null` per gli altri. */
   email?: string | null;
   avatarUrl: string | null;
   userType: import("./profile.js").UserType;
@@ -519,6 +610,31 @@ export interface LeagueCalendar {
   summary: { message: string };
 }
 
+/** Una squadra con la rosa non in regola per il calendario H2H (es. «Attaccanti 11 su 10»). */
+export interface CalendarRosterTeamIssues {
+  teamId: string | null;
+  teamName: string;
+  issues: string[];
+  /**
+   * La squadra non può schierare la formazione finché la rosa non è sistemata (slot vuoti,
+   * meno di 3 campionati, squadra mancante). Con i soli esuberi di ruolo è `false`: si
+   * schiera senza di loro.
+   */
+  lineupBlocked: boolean;
+}
+
+/** `GET /leagues/{id}/amministrazione/calendario/rose`: rose da sistemare prima del calendario. */
+export interface LeagueCalendarRosterCheck {
+  valid: boolean;
+  teams: CalendarRosterTeamIssues[];
+}
+
+/**
+ * Codice d'errore di «Genera/Conferma calendario» con rose non in regola. Il corpo dell'errore
+ * ha anche `teams: CalendarRosterTeamIssues[]`; si può ripetere con `{ force: true }`.
+ */
+export const CALENDAR_ROSTERS_INVALID_CODE = "league_rosters_invalid";
+
 export type FantasyRole = "P" | "D" | "C" | "A";
 
 /** Risultato H2H persistito sullo slot (EP07-05), lettura matchday. */
@@ -608,6 +724,15 @@ export interface H2HPlayerScore {
   kickoffAt?: string | null;
   isEffectiveStarter: boolean;
   isBench: boolean;
+  /**
+   * Sostituzione automatica a turno concluso (tutte le partite finite): sul titolare
+   * S.V. uscito chi è entrato al suo posto, sul panchinaro entrato il titolare che
+   * sostituisce. Assenti finché il turno è in corso o da un backend più vecchio.
+   */
+  replacedByAthleteId?: string | null;
+  replacedByName?: string | null;
+  enteredForAthleteId?: string | null;
+  enteredForName?: string | null;
   /** Minuto in cui il calciatore è uscito / entrato nella partita reale. */
   substitutedOutMinute?: number | null;
   substitutedInMinute?: number | null;
@@ -615,6 +740,8 @@ export interface H2HPlayerScore {
   probableHint?: "starter" | "bench" | "unavailable" | null;
   probableNote?: string | null;
   probableAbsence?: "suspended" | "injured" | "other" | null;
+  /** 1.5: assente «in dubbio» (può giocare), come in Formazione. */
+  probableDoubt?: boolean;
   selectionBlocked?: boolean;
 }
 
@@ -643,6 +770,11 @@ export interface H2HMatchupDetail {
   europeanTurnStatus: "scheduled" | "open" | "locked" | "skipped" | null;
   live: boolean;
   isBye: boolean;
+  /**
+   * Tutte le partite del turno finite (sostituzioni automatiche applicate); assente da
+   * un backend più vecchio.
+   */
+  roundConcluded?: boolean;
   home: H2HSideLineup;
   away: H2HSideLineup | null;
   result: H2HMatchupScore | null;
@@ -655,7 +787,8 @@ export interface LeagueListoneOverride {
   reason: string | null;
 }
 
-export interface LeagueListoneEntry {
+/** `marketValue` e `seasonAverage` (1.3): vedi `AthleteMarketFields`. */
+export interface LeagueListoneEntry extends AthleteMarketFields {
   athleteId: string;
   canonicalName: string;
   photoUrl: string | null;
@@ -666,6 +799,13 @@ export interface LeagueListoneEntry {
   mappingVersion: string;
   clubId: string | null;
   clubName: string | null;
+  /**
+   * Campionato del club nella stagione della lega, fra quelli scelti dalla lega (filtri
+   * «Campionato» e «Squadra» della ricerca in Rosa, 21/11). `null` senza club o fuori dai
+   * campionati della lega; assente da un backend più vecchio.
+   */
+  competitionId?: string | null;
+  competitionName?: string | null;
   override: LeagueListoneOverride | null;
 }
 
@@ -695,7 +835,7 @@ export interface AthleteCardAssignment {
 }
 
 /** Scheda calciatore: anagrafica provider e associazione di lega. */
-export interface AthleteCard {
+export interface AthleteCard extends AthleteMarketFields {
   athleteId: string;
   providerId: number;
   canonicalName: string;
@@ -720,6 +860,12 @@ export interface AthleteCard {
   seasonStats?: AthleteCardSeasonStats | null;
   /** Voto attuale, solo se la partita del calciatore è in corso. */
   live?: AthleteCardLive | null;
+  /**
+   * Storico (1.3): le due stagioni passate e quella in corso, dalla più recente; una riga per
+   * club + competizione (un trasferimento a metà stagione dà due righe). Assente da un backend
+   * più vecchio.
+   */
+  career?: AthleteCareerRow[];
 }
 
 export interface AthleteCardSeasonStats {
@@ -745,6 +891,10 @@ export interface LeagueListoneRefreshCounters {
   listoneUpdated: number;
   listoneUnchanged: number;
   listoneSkippedUnmapped: number;
+  /** Ruoli che il fornitore cambierebbe ma che restano quelli del listone (congelati). */
+  roleChangesSkipped: number;
+  /** Calciatori tolti dal listone (release 1.4; assente dai server più vecchi). */
+  listoneRemoved?: number;
   catalogSynced: boolean;
 }
 
@@ -796,6 +946,13 @@ export interface RosterCompositionIssue {
   message: string;
 }
 
+/** Un ruolo sotto la quota della lega: quanti calciatori ci sono e quanti ne prevede (1.5). */
+export interface RosterUnderQuotaRole {
+  role: FantasyRole;
+  count: number;
+  quota: number;
+}
+
 export interface RosterComposition {
   status: RosterCompositionStatus | string;
   filledSlots: number;
@@ -805,6 +962,11 @@ export interface RosterComposition {
   limits: RosterCompositionLimits;
   counts: RosterCompositionCounts;
   issues: RosterCompositionIssue[];
+  /**
+   * Ruoli sotto la quota della lega (es. 9 Centrocampisti su 11), anche a rosa alla misura: solo
+   * un avviso in Rosa. Assente sui server più vecchi.
+   */
+  underQuotaRoles?: RosterUnderQuotaRole[];
 }
 
 export interface FantasyRosterSlot {
@@ -881,7 +1043,12 @@ export type CreditLedgerReason =
   | "initial_allocation"
   | "admin_adjustment"
   | "roster_purchase"
-  | "roster_release_refund";
+  | "roster_release_refund"
+  | "market_auction_win"
+  | "market_waiver_acquisition"
+  | "market_release_refund"
+  | "market_trade_credits_sent"
+  | "market_trade_credits_received";
 
 export interface CreditAccount {
   fantasyTeamId: string;
@@ -918,7 +1085,7 @@ export interface AdminCreditMovementRequest {
 /** CSV roster import with preview (EP05-04 / FR-ROS-03). */
 export type RosterImportStatus = "draft" | "confirmed";
 
-export type RosterImportRowStatus = "ok" | "error" | "ambiguous";
+export type RosterImportRowStatus = "ok" | "error" | "ambiguous" | "skipped";
 
 export interface RosterImportIssue {
   code: string;
@@ -930,6 +1097,10 @@ export interface RosterImportAthleteCandidate {
   athleteId: string;
   providerId: number;
   canonicalName: string;
+  /** Ruolo nella lega (P/D/C/A): con squadra e campionato distingue gli omonimi. */
+  role?: FantasyRole | string | null;
+  clubName?: string | null;
+  competitionName?: string | null;
 }
 
 export interface RosterImportRow {
@@ -955,15 +1126,80 @@ export interface RosterImportPreview {
   originalFilename: string | null;
   canConfirm: boolean;
   rowCount: number;
+  /** Righe con errori bloccanti. I nomi ambigui non sono errori: stanno in `ambiguousCount`. */
   errorCount: number;
+  /**
+   * Righe con un nome di più calciatori, da risolvere scegliendo il candidato in conferma.
+   * Assente nelle risposte dei server precedenti: si ricava dalle righe.
+   */
+  ambiguousCount?: number;
   warningCount: number;
   rows: RosterImportRow[];
   confirmedAt: string | null;
+  /** Solo import massivo: fogli senza allenatore corrispondente, ignorati. */
+  skippedSheets?: string[];
 }
 
 export interface RosterImportResolution {
   rowNumber: number;
   athleteId: string;
+}
+
+const ROSTER_IMPORT_ROLE_LABEL: Record<FantasyRole, string> = {
+  P: "Portiere",
+  D: "Difensore",
+  C: "Centrocampista",
+  A: "Attaccante",
+};
+
+/** Righe ancora da risolvere (nome di più calciatori). */
+export function rosterImportAmbiguousRows(preview: RosterImportPreview): RosterImportRow[] {
+  return preview.rows.filter((row) => row.status === "ambiguous");
+}
+
+/** Numero di nomi ambigui: dal server, oppure contati sulle righe. */
+export function rosterImportAmbiguousCount(preview: RosterImportPreview): number {
+  return typeof preview.ambiguousCount === "number"
+    ? preview.ambiguousCount
+    : rosterImportAmbiguousRows(preview).length;
+}
+
+/**
+ * Ruolo, squadra e campionato di un candidato, per scegliere fra omonimi
+ * (QA 19-20/11: "toni fernandez" finiva in silenzio su uno dei due Toni Fernández).
+ * Es. "Centrocampista · Barcelona · La Liga".
+ */
+export function describeRosterImportCandidate(candidate: RosterImportAthleteCandidate): string {
+  const role = candidate.role
+    ? (ROSTER_IMPORT_ROLE_LABEL[candidate.role as FantasyRole] ?? candidate.role)
+    : null;
+  const parts = [role, candidate.clubName, candidate.competitionName]
+    .map((part) => (part ?? "").trim())
+    .filter((part) => part.length > 0);
+  return parts.length > 0 ? parts.join(" · ") : `#${candidate.providerId}`;
+}
+
+/**
+ * Si può confermare se c'è almeno una riga da importare e nessun errore, e ogni
+ * nome ambiguo ha il suo calciatore scelto. Le righe ignorate non bloccano.
+ */
+export function canConfirmRosterImport(
+  preview: RosterImportPreview | null,
+  resolutions: Readonly<Record<number, string>>,
+): boolean {
+  if (!preview || preview.status !== "draft") {
+    return false;
+  }
+  const resolved = (row: RosterImportRow) =>
+    row.status === "ambiguous" &&
+    row.candidates.some((candidate) => candidate.athleteId === resolutions[row.rowNumber]);
+  const importable = preview.rows.some((row) => row.status === "ok" || resolved(row));
+  if (!importable || preview.errorCount > 0) {
+    return false;
+  }
+  return preview.rows.every(
+    (row) => row.status === "ok" || row.status === "skipped" || resolved(row),
+  );
 }
 
 export interface RosterImportConfirmRequest {
@@ -980,7 +1216,9 @@ export interface RosterImportConfirmResult {
 }
 
 /** Roster ownership history and turn snapshots (EP05-06). */
-export type RosterOwnershipSource = "manual" | "csv_import" | "admin";
+
+/** Origine del possesso, come `RosterOwnershipSource` del backend: `market` copre aste, buste e scambi. */
+export type RosterOwnershipSource = "manual" | "csv_import" | "admin" | "market";
 
 export interface RosterOwnershipInterval {
   id: string;

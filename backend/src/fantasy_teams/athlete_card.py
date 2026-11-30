@@ -4,11 +4,12 @@ from __future__ import annotations
 
 from uuid import UUID
 
-from sqlalchemy import or_, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
 from auth.exceptions import ValidationAuthError
 from authorization.context import LeagueAccess
+from fantasy_ratings.config import DEFAULT_FORMULA_VERSION
 from fantasy_ratings.models import PlayerMatchRating
 from fantasy_teams.models import FantasyRosterSlot
 from fantasy_teams.schemas import (
@@ -20,8 +21,13 @@ from fantasy_teams.schemas import (
     AthleteCardTransferResponse,
 )
 from fantasy_turns.readiness import FINISHED_FIXTURE_STATUSES, LIVE_FIXTURE_STATUSES
+from market.valuation_service import build_career, load_market_info
 from sports_data.catalog.models import Club
 from sports_data.fixtures.models import Fixture, PlayerMatchStat
+from sports_data.listone.generate import (
+    _pick_membership_per_athlete,
+    latest_transfer_destinations,
+)
 from sports_data.listone.models import LeagueRoleOverride, RoleAssignment
 from sports_data.roster.models import Athlete, SquadMembership, Transfer
 
@@ -94,10 +100,7 @@ def get_athlete_card(
         .options(selectinload(FantasyRosterSlot.fantasy_team))
     )
 
-    current = next(
-        (row for row in memberships if row.is_active),
-        memberships[0] if memberships else None,
-    )
+    current = _current_membership(session, athlete.id, memberships, season_year)
     official_role = role_row.role.value if role_row is not None else None
     effective_role = override.role.value if override is not None else official_role
     position_raw = (
@@ -111,6 +114,17 @@ def get_athlete_card(
         athlete.id,
         current.sport_season_id if current is not None else None,
         league_access.league.id,
+    )
+    market = load_market_info(
+        session,
+        league_id=league_access.league.id,
+        athlete_ids=[athlete.id],
+        league=league_access.league,
+    ).get(athlete.id)
+    career = build_career(
+        session,
+        athlete_provider_id=athlete.provider_id,
+        current_season_year=season_year,
     )
 
     return AthleteCardResponse(
@@ -153,6 +167,9 @@ def get_athlete_card(
         ],
         seasonStats=season_stats,
         live=live,
+        marketValue=market.market_value if market is not None else None,
+        seasonAverage=market.season_average if market is not None else None,
+        career=career,
         transfers=[
             AthleteCardTransferResponse(
                 transferDate=row.transfer_date.isoformat(),
@@ -163,6 +180,43 @@ def get_athlete_card(
             for row in transfers
         ],
     )
+
+
+def _current_membership(
+    session: Session,
+    athlete_id: UUID,
+    memberships: list[SquadMembership],
+    season_year: int,
+) -> SquadMembership | None:
+    """La membership della scheda (club, numero, statistiche): la stessa scelta del listone.
+
+    QA notte 24-25/11: con più membership attive (prestito, rientro, cessione) la scheda
+    prendeva la prima in ordine casuale e mostrava un altro club (Aitor Fernández «Villarreal»
+    nella scheda, «Osasuna» nel listone). Come ``pick_active_memberships``: fra le attive della
+    stagione della lega vince il club d'arrivo dell'ultimo trasferimento, poi la rosa del
+    fornitore, poi una posizione con ruolo, a parità la più recente. Senza attive in quella
+    stagione si guarda l'ultima stagione con membership attive, come prima.
+    """
+    active = [row for row in memberships if row.is_active]
+    if not active:
+        return memberships[0] if memberships else None
+    candidates = [
+        row
+        for row in active
+        if row.sport_season is not None and row.sport_season.year == season_year
+    ]
+    if not candidates:
+        latest_year = max(row.sport_season.year if row.sport_season else 0 for row in active)
+        candidates = [
+            row
+            for row in active
+            if (row.sport_season.year if row.sport_season else 0) == latest_year
+        ]
+    candidates.sort(key=lambda row: row.updated_at, reverse=True)
+    current_clubs = (
+        latest_transfer_destinations(session, [athlete_id]) if len(candidates) > 1 else {}
+    )
+    return _pick_membership_per_athlete(candidates, current_clubs)[athlete_id]
 
 
 def _int(value: object) -> int:
@@ -205,22 +259,41 @@ def _season_stats(
     if not counted:
         return None, None
     fixture_ids = [fixture.id for _, fixture in counted]
-    fantasy_by_fixture = {
-        row.fixture_id: row.fantasy_score
-        for row in session.scalars(
-            select(PlayerMatchRating).where(
-                PlayerMatchRating.athlete_id == athlete_id,
-                PlayerMatchRating.fixture_id.in_(fixture_ids),
-                or_(
-                    PlayerMatchRating.league_id == league_id,
-                    PlayerMatchRating.league_id.is_(None),
-                ),
-                PlayerMatchRating.fantasy_score.is_not(None),
-            )
-        ).all()
-    }
+    # Fantavoto e voto di FantApperò per partita, dalla stessa lettura. «Media voto» è la media
+    # dei NOSTRI voti (`display`, formula in uso), non di quelli del fornitore: come il listone e
+    # la riga della stagione in corso della carriera (3.15, QA del 28/11). Un solo voto per
+    # partita: il più alto fra TUTTE le righe (lega, altre leghe, globale), come fanno la carriera
+    # (`aggregate_current_season`) e il listone: così la scheda, il listone e la carriera dicono
+    # lo stesso numero (QA del 30/11: Mbappé «Media voto» 8,5 nella scheda e 7,88 nel listone).
+    # Il voto LIVE (partita in corso) resta quello della lega della scheda o globale.
+    fantasy_by_fixture: dict[UUID, float] = {}
+    vote_by_fixture: dict[UUID, float] = {}
+    live_fantasy_by_fixture: dict[UUID, float] = {}
+    for rating_row in session.scalars(
+        select(PlayerMatchRating).where(
+            PlayerMatchRating.athlete_id == athlete_id,
+            PlayerMatchRating.fixture_id.in_(fixture_ids),
+        )
+    ).all():
+        if rating_row.formula_version != DEFAULT_FORMULA_VERSION:
+            continue
+        if rating_row.fantasy_score is not None:
+            if rating_row.fantasy_score > fantasy_by_fixture.get(
+                rating_row.fixture_id, float("-inf")
+            ):
+                fantasy_by_fixture[rating_row.fixture_id] = rating_row.fantasy_score
+            if rating_row.league_id in (league_id, None) and (
+                rating_row.fantasy_score
+                > live_fantasy_by_fixture.get(rating_row.fixture_id, float("-inf"))
+            ):
+                live_fantasy_by_fixture[rating_row.fixture_id] = rating_row.fantasy_score
+        if rating_row.display is not None and rating_row.display > vote_by_fixture.get(
+            rating_row.fixture_id, float("-inf")
+        ):
+            vote_by_fixture[rating_row.fixture_id] = rating_row.display
     matches = goals = assists = 0
     ratings: list[float] = []
+    fantasy_scores: list[float] = []
     live: AthleteCardLiveResponse | None = None
     for stat, fixture in counted:
         statistics = stat.stats_json if isinstance(stat.stats_json, dict) else {}
@@ -228,7 +301,7 @@ def _season_stats(
         status = (fixture.status_short or "").upper()
         if status in LIVE_FIXTURE_STATUSES:
             if live is None and (stat.minutes or 0) > 0:
-                fantasy = fantasy_by_fixture.get(fixture.id)
+                fantasy = live_fantasy_by_fixture.get(fixture.id)
                 live = AthleteCardLiveResponse(
                     score=fantasy if fantasy is not None else _rating(stat.provider_rating),
                     isFantasy=fantasy is not None,
@@ -239,10 +312,14 @@ def _season_stats(
         matches += 1
         goals += _int(goal_block.get("total"))
         assists += _int(goal_block.get("assists"))
-        rating = _rating(stat.provider_rating)
+        rating = vote_by_fixture.get(fixture.id)
         if rating is not None:
             ratings.append(rating)
-    fantasy_scores = [v for k, v in fantasy_by_fixture.items() if v is not None]
+        # La «Media fantacalcio» conta solo le partite finite con minuti, come «Media voto» e la
+        # carriera: il fantapunteggio provvisorio di una partita in corso resta nel «voto live».
+        fantasy = fantasy_by_fixture.get(fixture.id)
+        if fantasy is not None:
+            fantasy_scores.append(fantasy)
     return (
         AthleteCardSeasonStatsResponse(
             matches=matches,

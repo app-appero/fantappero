@@ -50,6 +50,10 @@ EVENT_DEFINITIONS: tuple[NotificationEventDefinition, ...] = (
     ),
     NotificationEventDefinition("calciatori.infortunio", EVENT_CATEGORY_CALCIATORI, "Infortunio"),
     NotificationEventDefinition("calciatori.squalifica", EVENT_CATEGORY_CALCIATORI, "Squalifica"),
+    # Release 1.5 (Rosario 29/11): le formazioni ufficiali delle partite con calciatori in rosa.
+    NotificationEventDefinition(
+        "calciatori.formazioni_ufficiali", EVENT_CATEGORY_CALCIATORI, "Formazioni ufficiali"
+    ),
     NotificationEventDefinition("sistema.scambi", EVENT_CATEGORY_SISTEMA, "Scambi"),
     NotificationEventDefinition("sistema.asta", EVENT_CATEGORY_SISTEMA, "Asta"),
     NotificationEventDefinition("sistema.formazione", EVENT_CATEGORY_SISTEMA, "Formazione"),
@@ -60,6 +64,10 @@ EVENT_DEFINITIONS: tuple[NotificationEventDefinition, ...] = (
     NotificationEventDefinition("sistema.turno_aperto", EVENT_CATEGORY_SISTEMA, "Turno aperto"),
     NotificationEventDefinition(
         "sistema.avvisi_operatori", EVENT_CATEGORY_SISTEMA, "Avvisi operatori"
+    ),
+    # Release 1.4 (Rosario 23/11): l'operatore annuncia una nuova versione dell'app.
+    NotificationEventDefinition(
+        "sistema.versione_app", EVENT_CATEGORY_SISTEMA, "Nuova versione dell'app"
     ),
 )
 
@@ -74,25 +82,35 @@ EVENT_DEFINITION_BY_KEY: dict[str, NotificationEventDefinition] = {
 EVENT_KEY_BY_TEMPLATE_KEY: dict[str, str] = {
     "risultati.gol": "calciatori.gol",
     "risultati.assist": "calciatori.assist",
+    # «Gol annullato» / «Assist annullato» (VAR, fuorigioco): stessi interruttori di «Gol» e
+    # «Assist», nessuna voce nuova nelle impostazioni (Rosario 28/11).
+    "risultati.gol_annullato": "calciatori.gol",
+    "risultati.assist_annullato": "calciatori.assist",
     "risultati.ammonizione": "calciatori.ammonizione",
     "risultati.espulsione": "calciatori.espulsione",
     "risultati.sostituzione": "calciatori.sostituzione",
     "risultati.infortunio": "calciatori.infortunio",
     "risultati.squalifica": "calciatori.squalifica",
+    "risultati.formazioni_ufficiali": "calciatori.formazioni_ufficiali",
     "mercato.scambio": "sistema.scambi",
+    "mercato.sostituto_scambio": "sistema.scambi",
     "mercato.esito_busta": "sistema.asta",
     "mercato.asta_live_iniziata": "sistema.asta",
     "mercato.asta_live_aggiudicato": "sistema.asta",
     "mercato.asta_live_sorpassato": "sistema.asta",
     "mercato.asta_live_scambio_richiesto": "sistema.asta",
+    "mercato.asta_live_perso": "sistema.asta",
     "lega.nuovo_membro": "sistema.lega",
+    "lega.al_completo": "sistema.lega",
     "lega.attivata": "sistema.lega",
+    "lega.eliminata": "sistema.lega",
     "turni.aperto": "sistema.turno_aperto",
     "formazione.scadenza_turno": "sistema.formazione",
     "formazione.blocco_imminente": "sistema.formazione",
     "risultati.omologazione": "sistema.turno_omologato",
     "risultati.correzione": "sistema.turno_omologato",
     "sistema.generico": "sistema.avvisi_operatori",
+    "sistema.versione_app": "sistema.versione_app",
 }
 
 

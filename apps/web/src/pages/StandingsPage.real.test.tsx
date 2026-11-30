@@ -166,6 +166,72 @@ describe("StandingsPage real session", () => {
     }
   });
 
+  it("podium shows «7V 3N 1P · GF:GS 21:12» instead of the number of matches (29/11)", async () => {
+    // Decisione di Rosario 29/11: il podio dice vinte, pareggiate e perse. «gara/gare» (QA 28/11,
+    // «1 gare») non compare più; `countWithNoun` resta nei contratti con il suo test.
+    fetchLeagueStandingsMock.mockResolvedValue([
+      { ...STANDINGS[0], played: 11, won: 7, drawn: 3, lost: 1, fantasyGoalsFor: 21, fantasyGoalsAgainst: 12 },
+      { ...STANDINGS[1], played: 2, won: 0, drawn: 0, lost: 2 },
+    ]);
+    fetchMyFantasyTeamMock.mockResolvedValue({
+      id: "team-mine",
+      leagueId: "league-1",
+      membershipId: "m-1",
+      userId: "user-1",
+      userType: "human",
+      name: "La mia squadra",
+      rosterSize: 35,
+      filledSlots: 35,
+      compositionStatus: "validated",
+      composition: null,
+      slots: [],
+    });
+
+    const { html, unmount } = await renderAppAt("/classifica");
+    try {
+      expect(html).toContain('data-testid="standings-podium"');
+      expect(html).toContain("7V 3N 1P · GF:GS 21:12");
+      // Squadra senza punti: gli zeri si vedono, non spariscono.
+      expect(html).toContain("0V 0N 2P · GF:GS 3:4");
+      expect(html).not.toMatch(/\d+ gar[ae] · GF:GS/);
+    } finally {
+      unmount();
+    }
+  });
+
+  it("table has columns G V N P Pt and phone cards show V · N · P instead of «Gare» (29/11)", async () => {
+    fetchLeagueStandingsMock.mockResolvedValue(STANDINGS);
+    fetchMyFantasyTeamMock.mockResolvedValue({
+      id: "team-mine",
+      leagueId: "league-1",
+      membershipId: "m-1",
+      userId: "user-1",
+      userType: "human",
+      name: "La mia squadra",
+      rosterSize: 35,
+      filledSlots: 35,
+      compositionStatus: "validated",
+      composition: null,
+      slots: [],
+    });
+
+    const { html, unmount } = await renderAppAt("/classifica");
+    try {
+      const heads = [...html.slice(html.indexOf('class="fa-table-wrap"')).matchAll(/<th[^>]*>(.*?)<\/th>/g)].map(
+        (match) => match[1]!.replace(/<[^>]+>/g, ""),
+      );
+      expect(heads.slice(0, 7)).toEqual(["Pos.", "Allenatore", "G", "V", "N", "P", "Pt"]);
+      expect(html).toContain('aria-label="Vinte" title="Vinte"');
+      // Schede (telefono): «V · N · P» al posto di «Gare», con l'etichetta per lo screen reader.
+      expect(html).not.toContain("<dt>Gare</dt>");
+      expect(html).toContain("<dt>V · N · P</dt>");
+      expect(html).toContain('aria-label="2 vinte, 0 pareggiate, 0 perse"');
+      expect(html).toContain('aria-label="1 vinta, 0 pareggiate, 1 persa"');
+    } finally {
+      unmount();
+    }
+  });
+
   it("shows empty state when standings have not been computed yet", async () => {
     fetchLeagueStandingsMock.mockResolvedValue([]);
     fetchMyFantasyTeamMock.mockResolvedValue({

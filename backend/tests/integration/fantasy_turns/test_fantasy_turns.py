@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import random
 import re
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
@@ -406,7 +407,35 @@ def test_exclude_before_open_and_reject_after_open(
     excluded_body = excluded.json()
     assert excluded_body["excludedCount"] == 1
     assert excluded_body["turn"]["fixtureCount"] == created.json()["fixtureCount"] - 1
-    assert "ricalcol" in excluded_body["message"].lower()
+    # La lega non ha calendario: nessun ricalcolo tentato né segnalato come fallito (QA 20-21/11;
+    # prima: «Partita esclusa. Il ricalcolo non è riuscito: Calendario di lega non trovato.»).
+    assert excluded_body["message"] == "Partita esclusa."
+    assert excluded_body["recalculated"] is False
+    assert excluded_body["recalculationSkipped"] is True
+
+    def exclude(fid: str):
+        return client.post(
+            f"/leagues/{league_id}/turni/{round_id}/escludi-fixture",
+            headers={"Authorization": f"Bearer {token}"},
+            json={"fixtureId": fid},
+        )
+
+    # 12 partite, minimo 10: dopo la seconda esclusione la terza è rifiutata.
+    assert exclude(str(fixture_ids[1])).status_code == 200
+    below = exclude(str(fixture_ids[2]))
+    assert below.status_code == 400
+    assert below.json()["code"] == "turn_below_min_fixtures"
+
+    # La partita esclusa si può rimettere nel turno.
+    reincluded = client.post(
+        f"/leagues/{league_id}/turni/{round_id}/reincludi-fixture",
+        headers={"Authorization": f"Bearer {token}"},
+        json={"fixtureId": str(fixture_ids[1])},
+    )
+    assert reincluded.status_code == 200, reincluded.text
+    assert reincluded.json()["turn"]["fixtureCount"] == created.json()["fixtureCount"] - 1
+    assert reincluded.json()["message"] == "Partita rimessa nel turno."
+    assert reincluded.json()["recalculationSkipped"] is True
 
     _promote_to_operator(db_session, user_id)
     opened = client.post(
@@ -419,7 +448,7 @@ def test_exclude_before_open_and_reject_after_open(
     rejected = client.post(
         f"/leagues/{league_id}/turni/{round_id}/escludi-fixture",
         headers={"Authorization": f"Bearer {token}"},
-        json={"fixtureId": str(fixture_ids[1])},
+        json={"fixtureId": str(fixture_ids[3])},
     )
     assert rejected.status_code == 400
     assert rejected.json()["code"] == "turn_already_open"
@@ -561,6 +590,100 @@ def test_ensure_sincronizza_creates_and_is_idempotent(
     assert second.json()["duplicates"] >= 1
 
 
+def test_sincronizza_opens_an_existing_scheduled_turn_within_the_horizon(
+    client: TestClient,
+    db_session: Session,
+    competition_ids: list[str],
+) -> None:
+    """QA 19-20/11: in una lega appena attivata «sincronizza» non apriva il turno vicino
+    (entro 14 giorni), che si è aperto solo con l'omologazione del precedente. I turni nati
+    prima senza apertura (task iniziale della lega, ``auto_open=False``) restavano
+    ``scheduled``: sincronizza li trovava già esistenti e non provava ad aprirli.
+    Regola del 16/11: si aprono da soli entro 14 giorni; quelli lontani restano programmati."""
+    token, _ = _register_and_login(client, "turn.ensure.existing@example.com")
+    league_id = _create_league(client, token, competition_ids, "Lega Turno Esistente")
+    _set_min_fixtures(db_session, league_id, 10)
+    today = datetime.now(UTC).date()
+    days_until_saturday = (5 - today.weekday()) % 7
+    saturday = today + timedelta(days=days_until_saturday or 7)
+    near_kickoff = datetime(saturday.year, saturday.month, saturday.day, 15, 0, tzinfo=UTC)
+    far_kickoff = near_kickoff + timedelta(weeks=5)
+    _seed_weekend_fixtures(
+        db_session,
+        competition_ids,
+        count=10,
+        kickoff=near_kickoff,
+        id_offset=987_000,
+        league_id=league_id,
+    )
+    _seed_weekend_fixtures(
+        db_session,
+        competition_ids,
+        count=10,
+        kickoff=far_kickoff,
+        id_offset=988_000,
+        league_id=league_id,
+        clubs_offset=987_000,
+    )
+
+    # Turni creati senza aprirli, come fa il task iniziale della lega.
+    headers = {"Authorization": f"Bearer {token}"}
+    round_ids = {}
+    for label, kickoff in (("near", near_kickoff), ("far", far_kickoff)):
+        created = client.post(
+            f"/leagues/{league_id}/turni",
+            headers=headers,
+            json={"kind": "weekend", "anchorDate": kickoff.strftime("%Y-%m-%d")},
+        )
+        assert created.status_code == 201, created.json()
+        assert created.json()["status"] == "scheduled"
+        round_ids[label] = created.json()["id"]
+
+    synced = client.post(f"/leagues/{league_id}/turni/sincronizza", headers=headers)
+    assert synced.status_code == 200
+    assert synced.json()["opened"] >= 1
+
+    def status(round_id: str) -> str:
+        detail = client.get(f"/leagues/{league_id}/turni/{round_id}", headers=headers)
+        assert detail.status_code == 200
+        return detail.json()["status"]
+
+    assert status(round_ids["near"]) == "open"
+    assert status(round_ids["far"]) == "scheduled"
+
+    db_session.expire_all()
+    opened_audit = [
+        row
+        for row in db_session.scalars(
+            select(LeagueAuditEvent).where(
+                LeagueAuditEvent.league_id == UUID(league_id),
+                LeagueAuditEvent.action == LeagueAuditAction.FANTASY_TURN_OPENED,
+            )
+        ).all()
+        if (row.details or {}).get("roundId") == round_ids["near"]
+    ]
+    assert len(opened_audit) == 1
+    assert opened_audit[0].details["trigger"] == "schedule"
+
+    # Idempotente: una seconda sincronizzazione non riapre né apre quello lontano.
+    again = client.post(f"/leagues/{league_id}/turni/sincronizza", headers=headers)
+    assert again.status_code == 200
+    assert status(round_ids["near"]) == "open"
+    assert status(round_ids["far"]) == "scheduled"
+
+
+def _future_saturday() -> datetime:
+    """Un sabato alle 16:00 UTC nei prossimi anni, scelto a caso.
+
+    I test non dipendono dalla data di oggi, e due test (o due prove) non condividono lo stesso
+    weekend: le partite di prova restano nel database e entrerebbero nel turno dell'altro.
+    """
+    day = datetime.now(UTC).replace(hour=16, minute=0, second=0, microsecond=0) + timedelta(
+        weeks=random.randint(3, 150)
+    )
+    return day + timedelta(days=(5 - day.weekday()) % 7)
+
+
 def test_recalculate_cutoff_does_not_move_later_after_elapsed_postponement(
     client: TestClient,
     db_session: Session,
@@ -570,9 +693,9 @@ def test_recalculate_cutoff_does_not_move_later_after_elapsed_postponement(
     league_id = _create_league(client, token, competition_ids, "Lega Rinvii")
     _set_min_fixtures(db_session, league_id, 10)
     rome = ZoneInfo("Europe/Rome")
-    first_kickoff_utc = datetime(2026, 10, 17, 16, 0, tzinfo=UTC)
-    first_kickoff_rome = datetime(2026, 10, 17, 18, 0, tzinfo=rome)
-    assert first_kickoff_rome.astimezone(UTC) == first_kickoff_utc
+    first_kickoff_utc = _future_saturday()
+    first_kickoff_rome = first_kickoff_utc.astimezone(rome)
+    anchor = first_kickoff_utc.strftime("%Y-%m-%d")
     fixture_ids = _seed_weekend_fixtures(
         db_session,
         competition_ids,
@@ -589,11 +712,11 @@ def test_recalculate_cutoff_does_not_move_later_after_elapsed_postponement(
     created = client.post(
         f"/leagues/{league_id}/turni",
         headers={"Authorization": f"Bearer {token}"},
-        json={"kind": "weekend", "anchorDate": "2026-10-17"},
+        json={"kind": "weekend", "anchorDate": anchor},
     )
     assert created.status_code == 201
     round_id = created.json()["id"]
-    assert created.json()["cutoffAt"].startswith("2026-10-17T16:00:00")
+    assert created.json()["cutoffAt"].startswith(f"{anchor}T16:00:00")
 
     fixture = db_session.get(Fixture, fixture_ids[0])
     assert fixture is not None
@@ -747,7 +870,8 @@ def test_kickoff_time_shift_before_elapsed_can_delay_cutoff(
     token, user_id = _register_and_login(client, "turn.timeshift.before@example.com")
     league_id = _create_league(client, token, competition_ids, "Lega Orario Prima")
     _set_min_fixtures(db_session, league_id, 10)
-    first_kickoff = datetime(2026, 11, 7, 16, 0, tzinfo=UTC)
+    first_kickoff = _future_saturday()
+    anchor = first_kickoff.strftime("%Y-%m-%d")
     fixture_ids = _seed_weekend_fixtures(
         db_session,
         competition_ids,
@@ -760,11 +884,11 @@ def test_kickoff_time_shift_before_elapsed_can_delay_cutoff(
     created = client.post(
         f"/leagues/{league_id}/turni",
         headers={"Authorization": f"Bearer {token}"},
-        json={"kind": "weekend", "anchorDate": "2026-11-07"},
+        json={"kind": "weekend", "anchorDate": anchor},
     )
     assert created.status_code == 201
     round_id = created.json()["id"]
-    assert created.json()["cutoffAt"].startswith("2026-11-07T16:00:00")
+    assert created.json()["cutoffAt"].startswith(f"{anchor}T16:00:00")
 
     db_session.expire_all()
     for fixture_id in fixture_ids:
@@ -784,7 +908,7 @@ def test_kickoff_time_shift_before_elapsed_can_delay_cutoff(
     body = recalculated.json()
     ours = _owned_fixture_rows(body, fixture_ids)
     assert len(ours) == 10
-    assert body["cutoffAt"].startswith("2026-11-07T18:00:00")
+    assert body["cutoffAt"].startswith(f"{anchor}T18:00:00")
     assert all(row["lockLatchedAt"] is None for row in ours)
 
 
@@ -1021,3 +1145,46 @@ def test_prune_invalid_rounds_removes_phantom_turns_and_renumbers(
     assert [row.number for row in remaining] == [1, 2]
     assert db_session.get(FantasyRound, phantom_1.id) is None
     assert db_session.get(FantasyRound, phantom_2.id) is None
+
+
+def test_turn_list_exposes_the_first_lock_before_kickoff(
+    client: TestClient,
+    db_session: Session,
+    competition_ids: list[str],
+) -> None:
+    """`firstLockAt` = primo calcio d'inizio meno il margine di lega (decisione del 16/11): le app
+    lo usano per dire «In corso» a turno aperto e già bloccato, non «Prossimo» (QA 20-21/11)."""
+    token, _ = _register_and_login(client, "turn.first.lock@example.com")
+    league_id = _create_league(client, token, competition_ids, "Lega Primo Blocco")
+    _set_min_fixtures(db_session, league_id, 10)
+    rules = db_session.scalars(
+        select(LeagueRules).where(LeagueRules.league_id == UUID(league_id))
+    ).one()
+    rules.lineup_lock_margin_minutes = 20
+    db_session.commit()
+    saturday = _future_saturday()
+    _seed_weekend_fixtures(
+        db_session,
+        competition_ids,
+        count=12,
+        kickoff=saturday,
+        id_offset=989_000,
+        league_id=league_id,
+    )
+    created = client.post(
+        f"/leagues/{league_id}/turni",
+        headers={"Authorization": f"Bearer {token}"},
+        json={"kind": "weekend", "anchorDate": saturday.date().isoformat()},
+    )
+    assert created.status_code == 201, created.text
+
+    listed = client.get(f"/leagues/{league_id}/turni", headers={"Authorization": f"Bearer {token}"})
+    assert listed.status_code == 200
+    turn = next(item for item in listed.json() if item["id"] == created.json()["id"])
+    cutoff = datetime.fromisoformat(turn["cutoffAt"])
+    assert datetime.fromisoformat(turn["firstLockAt"]) == cutoff - timedelta(minutes=20)
+    detail = client.get(
+        f"/leagues/{league_id}/turni/{turn['id']}", headers={"Authorization": f"Bearer {token}"}
+    )
+    assert detail.status_code == 200
+    assert detail.json()["firstLockAt"] == turn["firstLockAt"]

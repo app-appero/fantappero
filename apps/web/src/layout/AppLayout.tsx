@@ -8,6 +8,7 @@ import {
   SidebarNav,
   type NavLinkAnchorProps,
 } from "@fantappero/ui";
+import { pendingInvitesA11yLabel } from "@fantappero/contracts";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useLocation } from "../router/simpleRouter";
 import { useAuth } from "../auth/AuthContext";
@@ -23,6 +24,7 @@ import {
 } from "../navigation/navConfig";
 import {
   IconCart,
+  IconHelp,
   IconLayout,
   IconMenu,
   IconMessage,
@@ -36,6 +38,7 @@ import { NotificationCenter } from "../notifications/NotificationCenter";
 import { ImpersonationBanner } from "../auth/ImpersonationBanner";
 import { rememberLastAppPath } from "../feedback/lastPage";
 import { SkipLink } from "./SkipLink";
+import { TradeReplacementProvider } from "../market/TradeReplacementContext";
 
 const APP_ICONS: Record<string, ReactNode> = {
   "league-hub": <IconTrophy />,
@@ -46,6 +49,7 @@ const APP_ICONS: Record<string, ReactNode> = {
   "market-hub": <IconCart />,
   formation: <IconLayout />,
   feedback: <IconMessage />,
+  faq: <IconHelp />,
   profile: <IconUser />,
 };
 
@@ -258,7 +262,7 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
     badgeCount: item.id === "received-invites" ? pendingInvites : undefined,
     badgeLabel:
       item.id === "received-invites" && pendingInvites > 0
-        ? `${pendingInvites} inviti in attesa di risposta`
+        ? pendingInvitesA11yLabel(pendingInvites)
         : undefined,
   }));
   const navGroups = resolveNavGroups();
@@ -355,6 +359,7 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
               <LockCountdown
                 state={countdown.state}
                 nextLockAt={countdown.nextLockAt}
+                roundStatus={countdown.roundStatus}
                 onExpire={refetchCountdown}
               />
             </div>
@@ -416,7 +421,8 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
           </NavDrawer>
         }
       >
-        {children}
+        {/* 1.5: sostituto dopo uno scambio sbilanciato, aperto da solo una volta per sessione. */}
+        <TradeReplacementProvider>{children}</TradeReplacementProvider>
       </AppShell>
     </>
   );
@@ -486,6 +492,7 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
             <LockCountdown
               state={countdown.state}
               nextLockAt={countdown.nextLockAt}
+              roundStatus={countdown.roundStatus}
               onExpire={refetchCountdown}
             />
           </div>

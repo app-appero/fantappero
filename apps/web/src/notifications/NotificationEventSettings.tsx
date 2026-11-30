@@ -18,11 +18,13 @@ const EVENT_GLYPH: Record<string, string> = {
   "calciatori.sostituzione": "🔁",
   "calciatori.infortunio": "🩹",
   "calciatori.squalifica": "⛔",
+  "calciatori.formazioni_ufficiali": "📋",
   "sistema.scambi": "⇄",
   "sistema.asta": "🔨",
   "sistema.formazione": "⏰",
   "sistema.turno_omologato": "🏁",
   "sistema.avvisi_operatori": "📣",
+  "sistema.versione_app": "📲",
 };
 
 /** Centro notifiche personale: ogni evento, canali in-app e push separati. */

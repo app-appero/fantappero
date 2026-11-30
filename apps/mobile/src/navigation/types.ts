@@ -38,18 +38,28 @@ export type MarketParams = WireframeParams & {
   scambio?: string;
 };
 
+/** Apertura da una notifica d'asta: sceglie la scheda «Buste chiuse» o «Live». */
+export type AuctionParams = WireframeParams & {
+  modalita?: "buste" | "live";
+};
+
 /** Dettaglio partita del turno europeo (EP13-P04). */
 export type FixtureDetailParams = {
   turnId: string;
   fixtureId: string;
 };
 
+/** Apertura dalla notifica «Scegli il sostituto dopo lo scambio» (1.5): apre la scelta. */
+export type RosterParams = WireframeParams & {
+  sostituto?: string;
+};
+
 export type AppTabParamList = {
   Matchday: WireframeParams | undefined;
   Standings: WireframeParams | undefined;
-  Roster: WireframeParams | undefined;
+  Roster: RosterParams | undefined;
   Formation: WireframeParams | undefined;
-  Auction: WireframeParams | undefined;
+  Auction: AuctionParams | undefined;
   Waiver: WireframeParams | undefined;
   Market: MarketParams | undefined;
   Profile: undefined;
@@ -69,6 +79,8 @@ export type RootStackParamList = {
   ReceivedInvites: ReceivedInvitesParams | undefined;
   Notifications: undefined;
   Feedback: undefined;
+  /** «Domande frequenti» (1.4); `domanda` apre subito quella risposta. */
+  Faq: { domanda?: string } | undefined;
   Privacy: undefined;
   ManagerDirectory: undefined;
   CoachProfile: { userId: string; leagueId?: string };
@@ -87,6 +99,7 @@ export type AdminStackParamList = {
   AdminNotifications: WireframeParams | undefined;
   AdminEmail: WireframeParams | undefined;
   AdminFeedback: WireframeParams | undefined;
+  AdminAppVersion: WireframeParams | undefined;
 };
 
 declare global {

@@ -9,6 +9,7 @@ import re
 from dataclasses import dataclass, field
 from uuid import UUID
 
+from app.text_folding import repair_provider_text, strip_accents
 from auth.exceptions import ValidationAuthError
 
 CSV_TEMPLATE_HEADERS = ("squadra", "provider_id", "nome", "crediti")
@@ -48,6 +49,10 @@ class AthleteCandidate:
     athlete_id: str
     provider_id: int
     canonical_name: str
+    # Ruolo, squadra e campionato servono a scegliere fra omonimi (QA 19-20/11).
+    role: str | None = None
+    club_name: str | None = None
+    competition_name: str | None = None
 
 
 @dataclass
@@ -88,6 +93,25 @@ def normalize_header(value: str) -> str:
     return _HEADER_ALIASES.get(cleaned, cleaned)
 
 
+_CSV_DELIMITERS = (",", ";", "\t")
+
+
+def detect_csv_delimiter(text: str) -> str:
+    """Virgola, punto e virgola o tabulazione, riconosciuti dall'intestazione.
+
+    Decisione 15 (18/11): Excel in italiano salva i CSV con il punto e virgola.
+    Vince il separatore che, applicato alla prima riga, dà tutte le colonne del
+    modello; se nessuno ci riesce resta la virgola (e l'errore d'intestazione).
+    """
+    first_line = next((line for line in text.splitlines() if line.strip()), "")
+    required = set(CSV_TEMPLATE_HEADERS)
+    for delimiter in _CSV_DELIMITERS:
+        cells = next(csv.reader([first_line], delimiter=delimiter, skipinitialspace=True), [])
+        if required.issubset({normalize_header(cell) for cell in cells}):
+            return delimiter
+    return ","
+
+
 def parse_roster_csv(data: bytes) -> list[ParsedCsvRow]:
     if not data:
         raise ValidationAuthError("Il file CSV è vuoto.", code="csv_empty")
@@ -98,7 +122,9 @@ def parse_roster_csv(data: bytes) -> list[ParsedCsvRow]:
         )
 
     text = _decode_csv(data)
-    reader = csv.DictReader(io.StringIO(text), skipinitialspace=True)
+    reader = csv.DictReader(
+        io.StringIO(text), skipinitialspace=True, delimiter=detect_csv_delimiter(text)
+    )
     if reader.fieldnames is None:
         raise ValidationAuthError(
             "Intestazione CSV mancante. Scarica il modello ufficiale.",
@@ -138,6 +164,9 @@ def parse_roster_csv(data: bytes) -> list[ParsedCsvRow]:
         if provider_raw:
             try:
                 provider_id = int(provider_raw)
+                if abs(provider_id) > _INT32_MAX:
+                    provider_id = None
+                    raw["_provider_id_invalid"] = provider_raw
             except ValueError:
                 raw["_provider_id_invalid"] = provider_raw
 
@@ -145,6 +174,9 @@ def parse_roster_csv(data: bytes) -> list[ParsedCsvRow]:
         if crediti_raw:
             try:
                 crediti = int(crediti_raw)
+                if abs(crediti) > _INT32_MAX:
+                    crediti = None
+                    raw["_crediti_invalid"] = crediti_raw
             except ValueError:
                 raw["_crediti_invalid"] = crediti_raw
 
@@ -167,7 +199,16 @@ def parse_roster_csv(data: bytes) -> list[ParsedCsvRow]:
     return rows
 
 
+_INT32_MAX = 2**31 - 1
+
+
 def _decode_csv(data: bytes) -> str:
+    if b"\x00" in data:
+        # Il byte NUL non è testo valido e Postgres lo rifiuta: meglio un 400 che un 500.
+        raise ValidationAuthError(
+            "Il file contiene caratteri non validi.",
+            code="csv_invalid_encoding",
+        )
     if data.startswith(b"\xef\xbb\xbf"):
         data = data[3:]
     for encoding in ("utf-8", "utf-8-sig", "cp1252", "latin-1"):
@@ -186,7 +227,17 @@ def normalize_team_key(name: str) -> str:
 
 
 def normalize_athlete_name(name: str) -> str:
-    return re.sub(r"\s+", " ", name.strip().casefold())
+    """Chiave di confronto dei nomi: minuscole, senza accenti, spazi singoli.
+
+    Senza accenti anche le lettere che `casefold` scompone (la İ turca diventa
+    "i" + punto combinante): "E. İlkhan" e "e. ilkhan" sono lo stesso nome,
+    come "Dembélé" e "Dembele" (QA 18/11). Anche le lettere che non si
+    scompongono, come la ı turca senza punto: "A. Bayindir" trova "A. Bayındır"
+    (QA 19-20/11). Prima di tutto si ripara la codifica rovinata ("JovanoviÄ\\x87" è
+    "Jovanović", QA 20-21/11), che dopo `casefold` non si riconosce più, e si decodificano i
+    riferimenti dell'HTML: "D. O&apos;Shea" salvato così trova "D. O'Shea" (QA 21/11).
+    """
+    return re.sub(r"\s+", " ", strip_accents(repair_provider_text(name).casefold())).strip()
 
 
 _INITIAL_CANONICAL = re.compile(r"^[^\W\d_]\.\s+(.+)$", re.UNICODE)
@@ -207,10 +258,6 @@ def surname_lookup_keys(canonical_name: str, last_name: str | None = None) -> se
             keys.add(normalize_athlete_name(parts[-1]))
     keys.discard("")
     return keys
-
-
-def like_literal(value: str) -> str:
-    return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
 
 def select_name_matches[T](
@@ -264,6 +311,9 @@ def preview_row_to_dict(row: PreviewRow) -> dict[str, object]:
                 "athleteId": candidate.athlete_id,
                 "providerId": candidate.provider_id,
                 "canonicalName": candidate.canonical_name,
+                "role": candidate.role,
+                "clubName": candidate.club_name,
+                "competitionName": candidate.competition_name,
             }
             for candidate in row.candidates
         ],
@@ -303,11 +353,18 @@ def preview_row_from_dict(payload: dict[str, object]) -> PreviewRow:
                 athlete_id=str(item["athleteId"]),
                 provider_id=int(item["providerId"]),
                 canonical_name=str(item["canonicalName"]),
+                role=_optional_str(item.get("role")),
+                club_name=_optional_str(item.get("clubName")),
+                competition_name=_optional_str(item.get("competitionName")),
             )
             for item in candidates_raw
             if isinstance(item, dict)
         ],
     )
+
+
+def _optional_str(value: object) -> str | None:
+    return str(value) if value else None
 
 
 def apply_resolutions(

@@ -1,3 +1,5 @@
+import { foldSearchText } from "../../utils/searchText";
+import { filterListoneEntries, NO_LISTONE_PLACE_FILTERS } from "@fantappero/contracts";
 import type {
   CreditAccount,
   CreditLedgerList,
@@ -5,7 +7,9 @@ import type {
   FantasyTeam,
   FantasyTeamSummary,
   LeagueListoneEntry,
+  ListonePlaceFilters,
   RosterOccupancyEntry,
+  RosterOwnershipSource,
 } from "@fantappero/contracts";
 import { parseWireframeStateFromSearch } from "../../wireframes/useWireframeState";
 import {
@@ -65,7 +69,39 @@ export function reasonLabel(reason: string): string {
   if (reason === "roster_release_refund") {
     return "Rimborso rosa";
   }
+  if (reason === "market_auction_win") {
+    return "Asta vinta";
+  }
+  if (reason === "market_waiver_acquisition") {
+    return "Acquisto da svincolati";
+  }
+  if (reason === "market_release_refund") {
+    return "Rimborso svincolo";
+  }
+  if (reason === "market_trade_credits_sent") {
+    return "Crediti inviati per scambio";
+  }
+  if (reason === "market_trade_credits_received") {
+    return "Crediti ricevuti da scambio";
+  }
   return reason;
+}
+
+const OWNERSHIP_SOURCE_LABEL: Record<RosterOwnershipSource, string> = {
+  manual: "Inserimento manuale",
+  csv_import: "Importazione da file",
+  admin: "Assegnazione admin",
+  market: "Mercato",
+};
+
+/**
+ * Etichetta italiana dell'origine di un possesso nello storico della rosa (QA 19-20/11: si
+ * vedeva il codice, «market» o «csv_import»). Un codice nuovo non ancora tradotto mostra «Altro».
+ */
+export function ownershipSourceLabel(source: string): string {
+  return Object.prototype.hasOwnProperty.call(OWNERSHIP_SOURCE_LABEL, source)
+    ? OWNERSHIP_SOURCE_LABEL[source as RosterOwnershipSource]
+    : "Altro";
 }
 
 export function formatLedgerDate(iso: string): string {
@@ -82,15 +118,16 @@ export function formatLedgerDate(iso: string): string {
   });
 }
 
+/**
+ * Movimenti dal più recente. Il server li manda dal più vecchio, già nell'ordine in cui il
+ * saldo si è mosso: a parità di orario (stesso millisecondo) si tiene quell'ordine, rovesciato.
+ * Prima a parità si ordinava per id, che è casuale.
+ */
 export function sortLedgerNewestFirst(entries: CreditLedgerList["entries"]) {
-  return [...entries].sort((left, right) => {
-    const leftTime = Date.parse(left.createdAt);
-    const rightTime = Date.parse(right.createdAt);
-    if (leftTime !== rightTime) {
-      return rightTime - leftTime;
-    }
-    return right.id.localeCompare(left.id);
-  });
+  return entries
+    .map((entry, index) => ({ entry, index, time: Date.parse(entry.createdAt) }))
+    .sort((left, right) => right.time - left.time || right.index - left.index)
+    .map(({ entry }) => entry);
 }
 
 export function formatLedgerEntry(entry: CreditLedgerList["entries"][number]): string {
@@ -100,32 +137,24 @@ export function formatLedgerEntry(entry: CreditLedgerList["entries"][number]): s
   return `${formatLedgerDate(entry.createdAt)} · ${reasonLabel(entry.reason)}${detail}: ${sign}${entry.amount} → saldo ${entry.balanceAfter}`;
 }
 
-export function filterByTab(entries: LeagueListoneEntry[], tab: RoleTab): LeagueListoneEntry[] {
-  if (tab === "all") {
-    return entries;
-  }
-  return entries.filter((entry) => entry.effectiveRole === tab);
-}
-
+/**
+ * Listone filtrato per ruolo, testo, «Solo disponibili», campionato e squadra. La logica è
+ * quella condivisa con l'app (`filterListoneEntries` in `@fantappero/contracts`), con la
+ * ricerca senza accenti e con la codifica riparata del sito (`utils/searchText.ts`).
+ */
 export function filterListone(
   entries: LeagueListoneEntry[],
   tab: RoleTab,
   query: string,
   onlyFree = false,
   ownedAthleteIds?: ReadonlySet<string>,
+  place: ListonePlaceFilters = NO_LISTONE_PLACE_FILTERS,
 ): LeagueListoneEntry[] {
-  const normalized = query.trim().toLocaleLowerCase("it-IT");
-  const hideOwned = onlyFree && normalized.length === 0;
-  return filterByTab(entries, tab).filter((entry) => {
-    if (hideOwned && ownedAthleteIds?.has(entry.athleteId)) {
-      return false;
-    }
-    if (!normalized) {
-      return true;
-    }
-    const haystack = `${entry.canonicalName} ${entry.clubName ?? ""}`.toLocaleLowerCase("it-IT");
-    return haystack.includes(normalized);
-  });
+  return filterListoneEntries(
+    entries,
+    { role: tab, query, onlyFree, competitionId: place.competitionId, clubId: place.clubId },
+    { fold: foldSearchText, ownedAthleteIds },
+  );
 }
 
 export function buildOwnership(entries: RosterOccupancyEntry[]): Map<string, AthleteOwnership> {

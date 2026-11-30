@@ -1,15 +1,17 @@
 import { lazyStyles } from "../theme/lazyStyles";
-import { formatFantasyPoints } from "@fantappero/contracts";
+import { avatarInitials, formatFantasyPoints } from "@fantappero/contracts";
 import type { FantasyCoachProfile } from "@fantappero/contracts";
 import { theme } from "@fantappero/ui/theme";
 import { useNavigation, useRoute, type RouteProp } from "@react-navigation/core";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { useCallback, useState } from "react";
-import { Image, Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 import { fetchCoachProfile } from "../api/managerInvites";
+import { AvatarWithFallback } from "../components/AvatarWithFallback";
 import { UiStatePanel } from "../components/UiStatePanel";
 import { useScreenData } from "../hooks/useScreenData";
 import { PageContainer } from "../layout/PageContainer";
+import { visibleCoachEmail } from "../leagues/coachEmail";
 import type { RootStackParamList } from "../navigation/types";
 import { getApiErrorMessage, useAuthSession } from "../session/DemoSessionContext";
 import { resolveAvatarUrl } from "../utils/avatar";
@@ -54,6 +56,8 @@ export function CoachProfileScreen() {
   const { refreshing, onRefresh } = useScreenData(load);
 
   const avatarSrc = profile ? resolveAvatarUrl(profile.avatarUrl) : null;
+  // Arriva solo all'admin della lega e all'operatore: per gli altri è null.
+  const email = profile ? visibleCoachEmail(profile) : null;
 
   return (
     <PageContainer
@@ -83,17 +87,25 @@ export function CoachProfileScreen() {
       {!loading && !loadError && profile ? (
         <View style={styles.card} testID="coach-profile">
           <View style={styles.header}>
-            {avatarSrc ? (
-              <Image source={{ uri: avatarSrc }} style={styles.avatarImage} />
-            ) : (
-              <View style={styles.avatarPlaceholder}>
-                <Text style={styles.avatarInitial}>{profile.displayName.charAt(0)}</Text>
-              </View>
-            )}
+            {/* Se la foto non si carica (es. 404) restano le iniziali, non un cerchio vuoto. */}
+            <AvatarWithFallback
+              src={avatarSrc}
+              style={styles.avatarImage}
+              fallback={
+                <View style={styles.avatarPlaceholder}>
+                  <Text style={styles.avatarInitial}>{avatarInitials(profile.displayName)}</Text>
+                </View>
+              }
+            />
             <View style={styles.headerText}>
               <Text style={styles.name}>{profile.nickname?.trim() || profile.displayName}</Text>
               {profile.nickname?.trim() ? (
                 <Text style={styles.realName}>{profile.displayName}</Text>
+              ) : null}
+              {email ? (
+                <Text style={styles.realName} testID="coach-profile-email">
+                  {email}
+                </Text>
               ) : null}
               <View style={styles.badgeRow}>
                 <View style={styles.badge}>

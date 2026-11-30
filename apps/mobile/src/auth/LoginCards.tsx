@@ -1,4 +1,5 @@
-import { LOGIN_CARDS, LOGIN_SHOWCASE_LEAGUES } from "@fantappero/contracts";
+import { lazyStyles } from "../theme/lazyStyles";
+import { firstGrapheme, LOGIN_CARDS, LOGIN_SHOWCASE_LEAGUES } from "@fantappero/contracts";
 import { theme } from "@fantappero/ui/theme";
 import { StyleSheet, Text, View } from "react-native";
 
@@ -6,33 +7,39 @@ const { colors, spacing } = theme;
 
 const TONE: Record<(typeof LOGIN_CARDS)[number]["tone"], string> = { blue: "#1F4FC0", violet: "#5B34B8", pink: "#B82C60" };
 
-/** Accesso solo Google: tre carte giocatore a ventaglio, titolo e sigle dei 5 campionati. */
-export function LoginCards({ firstName }: { firstName?: string }) {
+/**
+ * Accesso: tre carte giocatore a ventaglio, titolo e sigle dei 5 campionati.
+ * `compact` (scheda con email aperta) toglie carte e sigle e lascia il titolo, così il modulo
+ * sta nello schermo di un telefono.
+ */
+export function LoginCards({ firstName, compact = false }: { firstName?: string; compact?: boolean }) {
   return (
     <View style={styles.wrap} testID="login-showcase">
-      <View style={styles.stage} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-        {LOGIN_CARDS.map((card, index) => (
-          <View key={card.name} style={[styles.card, { backgroundColor: TONE[card.tone] }, CARD_POS[index]]}>
-            <View style={styles.top}>
-              <Text style={styles.vote}>{card.vote}</Text>
-              <View style={styles.code}>
-                <Text style={styles.codeLabel}>{card.code}</Text>
+      {compact ? null : (
+        <View style={styles.stage} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" testID="login-showcase-cards">
+          {LOGIN_CARDS.map((card, index) => (
+            <View key={card.name} style={[styles.card, { backgroundColor: TONE[card.tone] }, CARD_POS[index]]}>
+              <View style={styles.top}>
+                <Text style={styles.vote}>{card.vote}</Text>
+                <View style={styles.code}>
+                  <Text style={styles.codeLabel}>{card.code}</Text>
+                </View>
+              </View>
+              <View style={styles.initialWrap}>
+                <Text style={styles.initial}>{firstGrapheme(card.name)}</Text>
+              </View>
+              <View style={styles.foot}>
+                <View style={styles.role}>
+                  <Text style={styles.roleLabel}>{card.role}</Text>
+                </View>
+                <Text style={styles.name} numberOfLines={1}>
+                  {card.name}
+                </Text>
               </View>
             </View>
-            <View style={styles.initialWrap}>
-              <Text style={styles.initial}>{card.name.charAt(0)}</Text>
-            </View>
-            <View style={styles.foot}>
-              <View style={styles.role}>
-                <Text style={styles.roleLabel}>{card.role}</Text>
-              </View>
-              <Text style={styles.name} numberOfLines={1}>
-                {card.name}
-              </Text>
-            </View>
-          </View>
-        ))}
-      </View>
+          ))}
+        </View>
+      )}
       <Text style={styles.title}>
         {firstName ? (
           <>
@@ -45,13 +52,15 @@ export function LoginCards({ firstName }: { firstName?: string }) {
         )}
       </Text>
       <Text style={styles.sub}>Serie A, Premier, LaLiga, Bundesliga e Ligue 1 in una sola lega.</Text>
-      <View style={styles.codes}>
-        {LOGIN_SHOWCASE_LEAGUES.map((league) => (
-          <View key={league.code} style={styles.codeChip}>
-            <Text style={styles.codeChipLabel}>{league.code}</Text>
-          </View>
-        ))}
-      </View>
+      {compact ? null : (
+        <View style={styles.codes}>
+          {LOGIN_SHOWCASE_LEAGUES.map((league) => (
+            <View key={league.code} style={styles.codeChip}>
+              <Text style={styles.codeChipLabel}>{league.code}</Text>
+            </View>
+          ))}
+        </View>
+      )}
     </View>
   );
 }
@@ -62,7 +71,9 @@ const CARD_POS = [
   { right: 0, top: 38, transform: [{ rotate: "9deg" }], zIndex: 2 },
 ];
 
-const styles = StyleSheet.create({
+// Colori letti a ogni cambio di tema: con StyleSheet.create statico lo sfondo
+// restava quello dell'avvio e i testi del tema chiaro sparivano (QA 18/11).
+const styles = lazyStyles(() => StyleSheet.create({
   wrap: { gap: spacing.sm, marginTop: spacing.sm },
   stage: { height: 228, marginBottom: spacing.sm },
   card: {
@@ -90,4 +101,4 @@ const styles = StyleSheet.create({
   codes: { flexDirection: "row", gap: 8, marginTop: 2 },
   codeChip: { backgroundColor: "rgba(255,255,255,0.1)", borderRadius: 6, paddingHorizontal: 8, paddingVertical: 3 },
   codeChipLabel: { color: colors.foreground, fontSize: 11, fontWeight: "800", letterSpacing: 0.8 },
-});
+}));
