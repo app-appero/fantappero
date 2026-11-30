@@ -309,6 +309,50 @@ def test_owner_gets_one_notice_with_starters_bench_and_not_called_up(
     )
 
 
+def test_tap_opens_the_real_match_in_the_european_turn(
+    client: TestClient,
+    db_session: Session,
+    competition_ids: list[str],
+    athletes: dict[int, Athlete],
+) -> None:
+    """30/11 (Rosario): «Formazioni ufficiali» porta alla partita vera nel turno europeo,
+    non allo scontro diretto. Senza turno resta «/turni» (test qui sopra)."""
+    _seed_catalog(db_session)
+    fixture = _calendar(db_session)
+    _squads(db_session, fixture, athletes)
+    owner = _owner(
+        client, db_session, competition_ids, "lin-link@example.com", [athletes[AGUERD]]
+    )
+    now = datetime.now(UTC)
+    fantasy_round = FantasyRound(
+        league_id=owner.league_id,
+        number=1,
+        kind=FantasyTurnKind.WEEKEND,
+        window_start_at=now - timedelta(days=1),
+        window_end_at=now + timedelta(days=1),
+        status=FantasyTurnStatus.OPEN,
+        generated_at=now,
+    )
+    db_session.add(fantasy_round)
+    db_session.flush()
+    db_session.add(
+        FantasyRoundFixture(
+            round_id=fantasy_round.id,
+            league_id=owner.league_id,
+            fixture_id=fixture.id,
+            observed_kickoff_at=fixture.kickoff_at,
+        )
+    )
+    db_session.commit()
+
+    _sync(db_session, lineups=_lineups())
+
+    (note,) = _notes(db_session, owner)
+    assert note.deep_link == (
+        f"/turni/{fantasy_round.id}/partite/{fixture.id}?lega={owner.league_id}"
+    )
+
+
 def test_user_without_players_in_the_match_gets_nothing(
     client: TestClient,
     db_session: Session,

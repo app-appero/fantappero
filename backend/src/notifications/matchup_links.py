@@ -61,6 +61,46 @@ def matchup_deep_link(slot_id: UUID | str) -> str:
     return f"/turni/scontro/{slot_id}"
 
 
+def fixture_deep_link(round_id: UUID | str, fixture_id: UUID | str) -> str:
+    """Deep link alla partita reale dentro il suo turno europeo (30/11, Rosario).
+
+    È lo stesso percorso della pagina «Dettaglio partita» del sito
+    (``/turni/:turnId/partite/:fixtureId``): l'app apre la schermata ``FixtureDetail``.
+    ``round_id`` è il turno europeo (``FantasyRound``), ``fixture_id`` la partita vera."""
+    return f"/turni/{round_id}/partite/{fixture_id}"
+
+
+def resolve_fixture_deep_link(
+    session: Session,
+    *,
+    team_id: UUID,
+    fixture_id: UUID | None,
+    fallback: str = DEFAULT_FALLBACK_DEEP_LINK,
+) -> str:
+    """Deep link alla partita reale ``fixture_id`` nel turno europeo della lega di ``team_id``.
+
+    Per le notifiche che parlano della partita e non dello scontro (oggi «Formazioni
+    ufficiali»): chi le riceve si aspetta di vedere le formazioni vere. Se la partita non è
+    in nessun turno della lega (o manca un pezzo) torna ``fallback``: mai un'eccezione."""
+    if fixture_id is None:
+        return fallback
+    try:
+        team = session.get(FantasyTeam, team_id)
+        if team is None:
+            return fallback
+        round_id = session.scalar(
+            select(FantasyRoundFixture.round_id).where(
+                FantasyRoundFixture.league_id == team.league_id,
+                FantasyRoundFixture.fixture_id == fixture_id,
+                FantasyRoundFixture.excluded_at.is_(None),
+            )
+        )
+    except Exception:
+        logger.warning("fixture_deep_link_resolution_failed", exc_info=True)
+        return fallback
+    return fixture_deep_link(round_id, fixture_id) if round_id is not None else fallback
+
+
 def resolve_matchup_deep_link(
     session: Session,
     *,

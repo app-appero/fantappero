@@ -4,6 +4,8 @@ import type { AdminStackParamList, AppTabParamList, RootStackParamList } from ".
 export type NotificationRoute =
   | { kind: "stack"; name: keyof RootStackParamList; params?: Record<string, string> }
   | { kind: "matchup"; slotId: string }
+  // Partita reale nel suo turno europeo («Formazioni ufficiali», 1.5): schermata FixtureDetail.
+  | { kind: "fixture"; turnId: string; fixtureId: string }
   | { kind: "tab"; screen: keyof AppTabParamList; params?: Record<string, string> }
   | { kind: "admin"; screen: keyof AdminStackParamList }
   // Link esterno da aprire nel browser: il download della nuova versione dell'app (1.4).
@@ -113,6 +115,15 @@ export function resolveNotificationRoute(
     const matchup = /^\/turni\/scontro\/([^/]+)\/?$/.exec(path);
     if (matchup?.[1]) {
       return { kind: "matchup", slotId: decodeURIComponent(matchup[1]) };
+    }
+    // «/turni/<turno>/partite/<partita>»: la partita vera dentro il turno europeo (30/11, Rosario).
+    const fixture = /^\/turni\/([^/]+)\/partite\/([^/]+)\/?$/.exec(path);
+    if (fixture?.[1] && fixture[2]) {
+      return {
+        kind: "fixture",
+        turnId: decodeURIComponent(fixture[1]),
+        fixtureId: decodeURIComponent(fixture[2]),
+      };
     }
     if (/^\/mercato/.test(path)) {
       return { kind: "tab", screen: "Roster" };

@@ -15,7 +15,12 @@ from uuid import uuid4
 import pytest
 
 from notifications import matchup_links
-from notifications.matchup_links import matchup_deep_link, resolve_matchup_deep_link
+from notifications.matchup_links import (
+    fixture_deep_link,
+    matchup_deep_link,
+    resolve_fixture_deep_link,
+    resolve_matchup_deep_link,
+)
 
 
 def test_matchup_deep_link_format() -> None:
@@ -121,3 +126,46 @@ def test_exception_is_swallowed_and_falls_back() -> None:
     session.get.side_effect = RuntimeError("boom")
     link = resolve_matchup_deep_link(session, team_id=uuid4(), fixture_id=uuid4())
     assert link == "/turni"
+
+
+# --- Link alla partita reale (30/11, Rosario): «Formazioni ufficiali» -------------------
+
+
+def test_fixture_deep_link_format() -> None:
+    round_id, fixture_id = uuid4(), uuid4()
+    assert fixture_deep_link(round_id, fixture_id) == f"/turni/{round_id}/partite/{fixture_id}"
+
+
+def test_fixture_link_resolves_the_round_of_the_league() -> None:
+    team_id, fixture_id, round_id = uuid4(), uuid4(), uuid4()
+    session = MagicMock()
+    session.get.return_value = SimpleNamespace(league_id=uuid4())
+    session.scalar.return_value = round_id
+    assert (
+        resolve_fixture_deep_link(session, team_id=team_id, fixture_id=fixture_id)
+        == f"/turni/{round_id}/partite/{fixture_id}"
+    )
+
+
+def test_fixture_link_without_fixture_team_or_round_falls_back() -> None:
+    session = MagicMock()
+    assert resolve_fixture_deep_link(session, team_id=uuid4(), fixture_id=None) == "/turni"
+    session.get.assert_not_called()
+
+    session = MagicMock()
+    session.get.return_value = None
+    assert resolve_fixture_deep_link(session, team_id=uuid4(), fixture_id=uuid4()) == "/turni"
+
+    session = MagicMock()
+    session.get.return_value = SimpleNamespace(league_id=uuid4())
+    session.scalar.return_value = None
+    assert (
+        resolve_fixture_deep_link(session, team_id=uuid4(), fixture_id=uuid4(), fallback="/x")
+        == "/x"
+    )
+
+
+def test_fixture_link_swallows_errors() -> None:
+    session = MagicMock()
+    session.get.side_effect = RuntimeError("db giù")
+    assert resolve_fixture_deep_link(session, team_id=uuid4(), fixture_id=uuid4()) == "/turni"

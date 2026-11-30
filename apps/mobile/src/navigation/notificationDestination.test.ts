@@ -144,6 +144,36 @@ test("il deep link di un evento calciatore apre lo scontro tra fantallenatori", 
   assert.deepEqual(resolveNotificationRoute({ title: "Gol", deepLink: "/turni" }), { kind: "tab", screen: "Matchday" });
 });
 
+test("«Formazioni ufficiali»: il deep link della partita apre il dettaglio partita del turno europeo", () => {
+  assert.deepEqual(
+    resolveNotificationRoute({
+      title: "Formazioni ufficiali: Inter–Genoa",
+      deepLink: "/turni/round-1/partite/fixture-9?lega=league-1",
+    }),
+    { kind: "fixture", turnId: "round-1", fixtureId: "fixture-9" },
+  );
+  // Senza partita (nessun turno della lega) resta la scheda Turni; lo scontro resta lo scontro.
+  assert.deepEqual(
+    resolveNotificationRoute({ title: "Formazioni ufficiali: Inter–Genoa", deepLink: "/turni?lega=league-1" }),
+    { kind: "tab", screen: "Matchday" },
+  );
+  assert.deepEqual(
+    resolveNotificationRoute({ title: "Gol", deepLink: "/turni/scontro/slot-1?lega=league-1" }),
+    { kind: "matchup", slotId: "slot-1" },
+  );
+});
+
+test("il tocco sulla partita di un'altra lega cambia prima la lega, poi apre la partita", () => {
+  const plan = planNotificationOpen(
+    { title: "Formazioni ufficiali: Inter–Genoa", deepLink: "/turni/round-1/partite/fixture-9?lega=league-2" },
+    { activeLeagueId: "league-1", leagues: [{ id: "league-1" }, { id: "league-2" }] },
+  );
+  assert.deepEqual(plan, {
+    route: { kind: "fixture", turnId: "round-1", fixtureId: "fixture-9" },
+    switchToLeagueId: "league-2",
+  });
+});
+
 test("la notifica di una nuova segnalazione apre la schermata operatore", () => {
   assert.deepEqual(
     resolveNotificationRoute({ title: "Nuovo bug da Mario", deepLink: "/admin/feedback" }),
