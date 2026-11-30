@@ -8,6 +8,7 @@ progressivo su quelli generati prima (EP07-05).
 from __future__ import annotations
 
 from collections import defaultdict
+from collections.abc import Iterable
 from datetime import UTC, datetime
 from uuid import UUID
 
@@ -68,6 +69,8 @@ def get_h2h_calendar(
         ).all()
     }
     rounds_by_number = rounds_by_h2h_number(session, league_id=league_id, calendar=calendar)
+    # Mosse usate: UNA query per tutti i turni del calendario (non una per turno né per scontro).
+    moves_by_round = _moves_by_round(session, rounds_by_number.values())
 
     rounds_map: dict[int, list[LeagueCalendarSlot]] = defaultdict(list)
     for slot in calendar.slots:
@@ -117,7 +120,7 @@ def get_h2h_calendar(
             homologation = fantasy_round.homologation_status.value
             live_team_ids = _live_team_ids_for_round(session, fantasy_round)
 
-        moves_by_team = _moves_by_team(session, fantasy_round)
+        moves_by_team = None if fantasy_round is None else moves_by_round.get(fantasy_round.id)
         matchups: list[H2HCalendarMatchupResponse] = []
         for slot in sorted(rounds_map[round_number], key=lambda row: row.slot_index):
             home = slot.home_membership
@@ -384,21 +387,52 @@ def _score_payload(slot: LeagueCalendarSlot) -> H2HMatchupScoreResponse | None:
     )
 
 
-def _moves_by_team(session: Session, fantasy_round: FantasyRound | None) -> dict[UUID, int] | None:
-    """Mosse tattiche usate per squadra nel turno; None se il turno non è ancora iniziato.
+# Stati del turno per cui lo scontro mostra le mosse: aperto alle formazioni o già chiuso.
+# Un turno «programmato» (non ancora aperto) o saltato non ha formazioni: nessun badge.
+# Il turno aperto va incluso: il blocco di un calciatore scatta prima dell'orario di chiusura
+# del turno (margine di blocco della lega) e da lì le mosse possono già essere registrate.
+_MOVES_VISIBLE_STATUSES = frozenset({"open", "locked"})
 
-    Le mosse esistono solo dopo il primo blocco: prima sarebbero sempre 0 e non dicono nulla,
-    quindi il badge compare solo a turno iniziato (e mai per un turno saltato).
+
+def _moves_by_round(
+    session: Session, rounds: Iterable[FantasyRound | None]
+) -> dict[UUID, dict[UUID, int]]:
+    """Mosse tattiche usate: turno -> (squadra -> numero), con UNA sola query per tutti i turni.
+
+    Compaiono solo i turni aperti o chiusi (`_MOVES_VISIBLE_STATUSES`): per gli altri (programmato,
+    saltato) manca la chiave e i campi dello scontro restano null. In un turno visibile una squadra
+    senza formazione salvata (o con formazione automatica mai rielaborata) non ha righe: vale 0.
+    Per squadra e turno c'è una sola `LineupSubmission` (vincolo unico) e le sue mosse sono righe di
+    `tactical_moves` (al massimo 3, vincolo sulla sequenza).
     """
-    if fantasy_round is None or _effective_turn_status(fantasy_round) not in {"open", "locked"}:
-        return None
+    visible = {
+        row.id
+        for row in rounds
+        if row is not None and _effective_turn_status(row) in _MOVES_VISIBLE_STATUSES
+    }
+    if not visible:
+        return {}
+    result: dict[UUID, dict[UUID, int]] = {round_id: {} for round_id in visible}
     rows = session.execute(
-        select(LineupSubmission.fantasy_team_id, func.count(TacticalMove.id))
+        select(
+            LineupSubmission.round_id,
+            LineupSubmission.fantasy_team_id,
+            func.count(TacticalMove.id),
+        )
         .join(TacticalMove, TacticalMove.submission_id == LineupSubmission.id, isouter=True)
-        .where(LineupSubmission.round_id == fantasy_round.id)
-        .group_by(LineupSubmission.fantasy_team_id)
+        .where(LineupSubmission.round_id.in_(visible))
+        .group_by(LineupSubmission.round_id, LineupSubmission.fantasy_team_id)
     ).all()
-    return {team_id: int(count) for team_id, count in rows}
+    for round_id, team_id, count in rows:
+        result[round_id][team_id] = int(count)
+    return result
+
+
+def _moves_by_team(session: Session, fantasy_round: FantasyRound | None) -> dict[UUID, int] | None:
+    """Mosse usate per squadra in un turno; None se il turno non le mostra (`_moves_by_round`)."""
+    if fantasy_round is None:
+        return None
+    return _moves_by_round(session, [fantasy_round]).get(fantasy_round.id)
 
 
 def _effective_turn_status(fantasy_round: FantasyRound) -> str:
