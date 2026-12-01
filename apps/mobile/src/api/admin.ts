@@ -41,7 +41,17 @@ import type {
   AdminUser,
   PaginatedAdminLeagues,
   PaginatedAdminUsers,
+  RatingFormulaList,
+  RecalcRoundList,
+  RoundRecalcJob,
+  RoundRecalcLog,
+  RoundRecalcProgress,
+  RoundRecalcRequest,
+  RoundRecalcResult,
 } from "@fantappero/contracts";
+import { ROUND_RECALC_PATHS, roundRecalcProgressPath } from "@fantappero/contracts";
+import { pollRoundRecalc } from "../admin/roundRecalcJob";
+import { ROUND_RECALC_LOG_LIMIT, appendQuery } from "../admin/roundRecalcSelection";
 import { pollTurniBatch } from "../admin/turniBatch";
 import { apiRequest } from "./client";
 
@@ -539,6 +549,74 @@ export async function repairHistoricalRounds(
       setTimeout(resolve, pollIntervalMs);
     });
   }
+}
+
+// --- «Ricalcola turno» con una formula a scelta (1.6): patto in `@fantappero/contracts` (`roundRecalc.ts`) ---
+
+/** Le formule dei voti disponibili (nessuna si cancella; una sola è quella dei turni nuovi). */
+export function fetchRatingFormulas(accessToken: string): Promise<RatingFormulaList> {
+  return apiRequest<RatingFormulaList>(ROUND_RECALC_PATHS.formulas, { accessToken });
+}
+
+/** I turni da scegliere: con `leagueId` quelli di una lega, senza i turni di tutte le leghe attive. */
+export function fetchRecalcRounds(
+  accessToken: string,
+  leagueId?: string | null,
+): Promise<RecalcRoundList> {
+  return apiRequest<RecalcRoundList>(appendQuery(ROUND_RECALC_PATHS.rounds, { leagueId }), {
+    accessToken,
+  });
+}
+
+export function startRoundRecalc(
+  accessToken: string,
+  body: RoundRecalcRequest,
+): Promise<RoundRecalcJob> {
+  return apiRequest<RoundRecalcJob>(ROUND_RECALC_PATHS.start, {
+    accessToken,
+    method: "POST",
+    body,
+  });
+}
+
+export function fetchRoundRecalcProgress(
+  accessToken: string,
+  jobId: string,
+): Promise<RoundRecalcProgress> {
+  return apiRequest<RoundRecalcProgress>(roundRecalcProgressPath(jobId), { accessToken });
+}
+
+/** Ultimi ricalcoli, dal più recente; con `leagueId` solo quelli della lega. */
+export function fetchRoundRecalcLog(
+  accessToken: string,
+  options: { leagueId?: string | null; limit?: number } = {},
+): Promise<RoundRecalcLog> {
+  return apiRequest<RoundRecalcLog>(
+    appendQuery(ROUND_RECALC_PATHS.log, {
+      leagueId: options.leagueId,
+      limit: options.limit ?? ROUND_RECALC_LOG_LIMIT,
+    }),
+    { accessToken },
+  );
+}
+
+/** Avvia il ricalcolo e lo segue fino alla fine (vedi `pollRoundRecalc`). */
+export function recalculateRounds(
+  accessToken: string,
+  body: RoundRecalcRequest,
+  options?: {
+    onProgress?: (progress: RoundRecalcProgress) => void;
+    pollIntervalMs?: number;
+  },
+): Promise<RoundRecalcResult> {
+  return pollRoundRecalc(
+    {
+      start: (request) => startRoundRecalc(accessToken, request),
+      fetch: (jobId) => fetchRoundRecalcProgress(accessToken, jobId),
+    },
+    body,
+    options,
+  );
 }
 
 export function fetchTestMode(accessToken: string): Promise<AdminTestMode> {
