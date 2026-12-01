@@ -36,7 +36,7 @@ Il tag si crea **dopo** aver verificato il rilascio, non prima.
   prebuild di `build:android:pilota` li scrive nell'APK e l'app li legge da lì. Con lo stesso
   versionCode Android non installa l'APK come aggiornamento e l'avviso non funziona.
 - Usati finora: versionCode `1` per pilota-1 e pilota-1.1 (versione `0.0.0`), `3` per pilota-1.2
-  (versione `1.2.0`), `4` per pilota-1.3 (versione `1.3.0`), `5` per pilota-1.4 (versione `1.4.0`), `6` per pilota-1.5 (versione `1.5.0`). Il prossimo APK parte da `7`.
+  (versione `1.2.0`), `4` per pilota-1.3 (versione `1.3.0`), `5` per pilota-1.4 (versione `1.4.0`), `6` per pilota-1.5 (versione `1.5.0`). Dal 1/12 su `main` l'app è `1.6.0` con versionCode `7` (APK dev e prossimo pilota-1.6); il successivo parte da `8`.
 - Pubblicato l'APK (Drive, gruppo WhatsApp), l'operatore apre nel pannello operatore la voce di
   menù «Versione app» (dalla 1.4, sul sito `/admin/versione-app` o nell'app; prima era in fondo
   alla prima pagina del sito) e scrive versione, versionCode e link: chi ha un'app più vecchia
