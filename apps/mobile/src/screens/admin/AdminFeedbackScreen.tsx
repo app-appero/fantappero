@@ -73,6 +73,8 @@ function ReportCard({
   onExpired: () => void;
 }) {
   const [note, setNote] = useState(report.operatorNote ?? "");
+  // Scheda compatta: nota, allegati e azioni si aprono con «Dettagli».
+  const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -107,14 +109,18 @@ function ReportCard({
         </Pressable>
       ) : null}
       <Text style={styles.meta}>{formatDate(report.createdAt)}</Text>
-      <Text style={local.message}>{report.message}</Text>
+      <Text style={local.message} numberOfLines={open ? undefined : 2}>
+        {report.message}
+      </Text>
 
       {[
         ["Pagina", report.pageContext],
         ["Piattaforma", report.platform],
         ["Versione", report.appVersion],
         ["Dispositivo", report.userAgent],
-      ].map(([label, value]) =>
+      ]
+        .filter(([label]) => open || label === "Pagina" || label === "Piattaforma")
+        .map(([label, value]) =>
         value ? (
           <Text key={label} style={styles.meta}>
             {label}: {value}
@@ -122,6 +128,17 @@ function ReportCard({
         ) : null,
       )}
 
+      <Pressable
+        accessibilityRole="button"
+        accessibilityState={{ expanded: open }}
+        onPress={() => setOpen((value) => !value)}
+        style={local.toggle}
+        testID={`feedback-admin-toggle-${report.id}`}
+      >
+        <Text style={local.toggleLabel}>{open ? "Chiudi dettagli ▲" : "Dettagli, nota e azioni ▼"}</Text>
+      </Pressable>
+      {open ? (
+        <>
       {report.attachments.map((attachment) => {
         const url = buildApiUrl(attachment.url);
         return attachment.kind === "image" ? (
@@ -190,6 +207,8 @@ function ReportCard({
       >
         <Text style={local.dangerLabel}>Elimina</Text>
       </Pressable>
+        </>
+      ) : null}
     </View>
   );
 }
@@ -471,6 +490,8 @@ export function AdminFeedbackScreen() {
 const local = lazyStyles(() =>
   StyleSheet.create({
     count: { color: colors.foreground, fontWeight: typography.fontWeight.semibold },
+    toggle: { minHeight: 44, justifyContent: "center" },
+    toggleLabel: { color: colors.brand, fontWeight: typography.fontWeight.semibold },
     filters: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm },
     chip: {
       minHeight: 40,
