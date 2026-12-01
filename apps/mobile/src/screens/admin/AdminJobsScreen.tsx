@@ -105,6 +105,8 @@ export function AdminJobsScreen() {
   const { accessToken } = useAuthSession();
   const [jobs, setJobs] = useState<SystemJob[]>([]);
   const [drafts, setDrafts] = useState<Record<string, { amount: string; unit: IntervalUnit }>>({});
+  // Job compatti: descrizione e frequenza si aprono con «Dettagli e frequenza».
+  const [openJobs, setOpenJobs] = useState<Record<string, boolean>>({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [busyKey, setBusyKey] = useState<string | null>(null);
@@ -323,6 +325,7 @@ export function AdminJobsScreen() {
           ? jobs.map((job) => {
               const draft = drafts[job.key] ?? splitInterval(job.intervalSeconds);
               const busy = busyKey === job.key;
+              const open = Boolean(openJobs[job.key]);
               return (
                 <View
                   key={job.key}
@@ -337,7 +340,7 @@ export function AdminJobsScreen() {
                           {job.enabled ? "Attivo" : "Spento"}
                         </Text>
                       </View>
-                      <Text style={styles.meta}>{job.description}</Text>
+                      {open ? <Text style={styles.meta}>{job.description}</Text> : null}
                     </View>
                     <Switch
                       value={job.enabled}
@@ -361,7 +364,7 @@ export function AdminJobsScreen() {
                       </Text>
                     </View>
                   </View>
-                  {job.enabled ? (
+                  {job.enabled && open ? (
                     <View style={local.bar}>
                       <View style={[local.barFill, { width: `${progressPercent(job)}%` }]} />
                     </View>
@@ -390,6 +393,17 @@ export function AdminJobsScreen() {
                       </Text>
                     ) : null}
                   </View>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityState={{ expanded: open }}
+                    onPress={() => setOpenJobs((current) => ({ ...current, [job.key]: !current[job.key] }))}
+                    style={local.toggle}
+                    testID={`admin-job-toggle-${job.key}`}
+                  >
+                    <Text style={local.toggleLabel}>{open ? "Nascondi dettagli ▲" : "Dettagli e frequenza ▼"}</Text>
+                  </Pressable>
+                  {open ? (
+                    <>
                   <Text style={local.timeLabel}>Ogni</Text>
                   <TextInput
                     style={styles.input}
@@ -425,6 +439,8 @@ export function AdminJobsScreen() {
                   >
                     <Text style={styles.buttonLabel}>Salva frequenza</Text>
                   </Pressable>
+                    </>
+                  ) : null}
                 </View>
               );
             })
@@ -441,6 +457,8 @@ export function AdminJobsScreen() {
 }
 
 const local = lazyStyles(() => StyleSheet.create({
+  toggle: { minHeight: 44, justifyContent: "center" },
+  toggleLabel: { color: colors.brand, fontWeight: "700" },
   tiles: {
     flexDirection: "row",
     flexWrap: "wrap",
