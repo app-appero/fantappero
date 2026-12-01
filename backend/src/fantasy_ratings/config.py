@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 from dataclasses import dataclass, replace
 from typing import Any, Literal
 
@@ -206,6 +207,99 @@ BETA_V0_1: dict[str, Any] = {
 }
 
 
+#: Seconda formula (1/12/2026, richiesta di Rosario): la «variante C» della simulazione
+#: (`simulation.py`) portata nel motore dei voti. Stessi pesi per ruolo di `beta-v0.1`, più le
+#: regole di `variant_rules.py` (precisione dei passaggi rispetto a un perno, risultato della
+#: squadra, malus di gioco, tetto +2,0). NON è la formula predefinita: si applica solo con
+#: «Ricalcola turno». Il perno della precisione dei passaggi è FISSO (0,82 per difensori e
+#: centrocampisti), non calcolato dai dati: è un parametro di configurazione da ritarare con le
+#: mediane vere.
+BETA_V0_2_VERSION = "beta-v0.2"
+BETA_V0_2: dict[str, Any] = {
+    **copy.deepcopy(BETA_V0_1),
+    "version": BETA_V0_2_VERSION,
+    "card": "1.6",
+    "stricter_rules": {
+        "variant": "c",
+        "pass_accuracy_pivots": {"D": 0.82, "C": 0.82},
+    },
+}
+
+#: Le configurazioni note, per versione. Una versione che non è qui non si può calcolare.
+FORMULA_CONFIGS: dict[str, dict[str, Any]] = {
+    DEFAULT_FORMULA_VERSION: BETA_V0_1,
+    BETA_V0_2_VERSION: BETA_V0_2,
+}
+
+
+@dataclass(frozen=True)
+class FormulaInfo:
+    """Una formula per le persone (elenco del pannello operatore, futura scelta della lega)."""
+
+    version: str
+    label: str
+    description: str
+    #: Data di creazione `AAAA-MM-GG`.
+    introduced_on: str
+
+
+#: Il registro delle formule: nessuna formula si cancella, ogni lega potrà sceglierne una.
+FORMULA_REGISTRY: tuple[FormulaInfo, ...] = (
+    FormulaInfo(
+        version=DEFAULT_FORMULA_VERSION,
+        label="Formula attuale",
+        description=(
+            "Il voto parte da 6 e sale o scende con le statistiche della partita, "
+            "arrotondato al mezzo punto."
+        ),
+        introduced_on="2026-11-12",
+    ),
+    FormulaInfo(
+        version=BETA_V0_2_VERSION,
+        label="Nuova formula (variante C)",
+        description=(
+            "Più severa: i passaggi contano solo se sopra la media, pesa il risultato della "
+            "squadra e dribbling subiti, duelli persi e rigori causati tolgono punti."
+        ),
+        introduced_on="2026-12-01",
+    ),
+)
+
+
+class UnknownFormulaError(ValueError):
+    """La versione chiesta non è nel registro."""
+
+    def __init__(self, version: str) -> None:
+        super().__init__(f"Formula sconosciuta: {version}")
+        self.version = version
+
+
+def known_formula_versions() -> tuple[str, ...]:
+    return tuple(info.version for info in FORMULA_REGISTRY)
+
+
+def formula_config_for_version(version: str) -> FormulaConfig:
+    """La configurazione di una versione del registro (`UnknownFormulaError` se non c'è)."""
+    raw = FORMULA_CONFIGS.get(version)
+    if raw is None:
+        raise UnknownFormulaError(version)
+    return load_formula_config(raw)
+
+
+def list_formulas() -> list[dict[str, Any]]:
+    """Le formule del registro, nell'ordine di creazione, come le legge il pannello operatore."""
+    return [
+        {
+            "version": info.version,
+            "label": info.label,
+            "description": info.description,
+            "introducedOn": info.introduced_on,
+            "isDefault": info.version == DEFAULT_FORMULA_VERSION,
+        }
+        for info in FORMULA_REGISTRY
+    ]
+
+
 @dataclass(frozen=True)
 class ComponentSpec:
     id: str
@@ -229,6 +323,24 @@ class ComponentSpec:
 
 
 @dataclass(frozen=True)
+class StricterRules:
+    """Parametri di configurazione delle regole più severe (`variant_rules.py`, variante C).
+
+    Gli altri coefficienti stanno in `variant_rules.py`, uguali a quelli della simulazione: qui c'è
+    solo ciò che l'operatore potrà ritarare, cioè il perno della precisione dei passaggi per ruolo.
+    """
+
+    variant: str
+    pass_accuracy_pivots: dict[str, float]
+
+    def as_dict(self) -> dict[str, Any]:
+        return {
+            "variant": self.variant,
+            "pass_accuracy_pivots": dict(self.pass_accuracy_pivots),
+        }
+
+
+@dataclass(frozen=True)
 class FormulaConfig:
     version: str
     card: str
@@ -242,6 +354,8 @@ class FormulaConfig:
     excluded_stat_paths: tuple[str, ...]
     position_map: dict[str, RoleCode]
     roles: dict[RoleCode, tuple[ComponentSpec, ...]]
+    #: Solo per `beta-v0.2`: assente (`None`) nella formula di oggi, il cui snapshot non cambia.
+    stricter_rules: StricterRules | None = None
 
     def components_for(self, role: RoleCode) -> tuple[ComponentSpec, ...]:
         return self.roles[role]
@@ -250,7 +364,7 @@ class FormulaConfig:
         return replace(self, minutes_threshold=coerce_minutes_threshold(minutes_threshold))
 
     def as_dict(self) -> dict[str, Any]:
-        return {
+        payload = {
             "version": self.version,
             "card": self.card,
             "base": self.base,
@@ -267,6 +381,9 @@ class FormulaConfig:
                 for role, specs in self.roles.items()
             },
         }
+        if self.stricter_rules is not None:
+            payload["stricter_rules"] = self.stricter_rules.as_dict()
+        return payload
 
 
 def default_formula_config() -> FormulaConfig:
@@ -326,7 +443,27 @@ def _from_dict(raw: dict[str, Any], *, source: str) -> FormulaConfig:
         excluded_stat_paths=tuple(raw.get("excluded_stat_paths") or ()),
         position_map=position_map,  # type: ignore[arg-type]
         roles=roles,
+        stricter_rules=_stricter_rules(raw.get("stricter_rules"), source=source),
     )
+
+
+def _stricter_rules(raw: Any, *, source: str) -> StricterRules | None:
+    if raw is None:
+        return None
+    if not isinstance(raw, dict) or raw.get("variant") != "c":
+        raise ValueError(f"stricter_rules.variant must be 'c' in {source}")
+    pivots_raw = raw.get("pass_accuracy_pivots")
+    if not isinstance(pivots_raw, dict):
+        raise ValueError(f"stricter_rules.pass_accuracy_pivots must be a mapping in {source}")
+    pivots: dict[str, float] = {}
+    for role in ("D", "C"):
+        if role not in pivots_raw:
+            raise ValueError(f"stricter_rules.pass_accuracy_pivots missing role {role} in {source}")
+        value = float(pivots_raw[role])
+        if not 0.0 < value < 1.0:
+            raise ValueError(f"pass accuracy pivot for {role} must be between 0 and 1 in {source}")
+        pivots[role] = value
+    return StricterRules(variant="c", pass_accuracy_pivots=pivots)
 
 
 def _component(raw: dict[str, Any], *, role: str, source: str) -> ComponentSpec:

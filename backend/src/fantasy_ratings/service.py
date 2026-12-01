@@ -32,6 +32,7 @@ from fantasy_ratings.mapping import (
     event_bonus_counts,
     inputs_from_fixture_stats,
     own_goal_counts_by_provider_id,
+    team_goals_for_against,
 )
 from fantasy_ratings.models import PlayerMatchRating
 from fantasy_ratings.schemas import ComputeRatingsResponse, PlayerMatchRatingResponse
@@ -213,7 +214,13 @@ def compute_fixture_ratings(
             kept_ids: set[int] = set()
             formula_snapshot = formula.as_dict()
             for player, stat in zip(inputs, stats, strict=True):
-                rating = compute_rating(player, formula)
+                goals_for, goals_against = team_goals_for_against(fixture, stat.club_id)
+                rating = compute_rating(
+                    player,
+                    formula,
+                    team_goals_for=goals_for,
+                    team_goals_against=goals_against,
+                )
                 bonus_input = bonus_input_from_stat(
                     fixture=fixture,
                     stat=stat,

@@ -17,6 +17,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from database.enums import FantasyRole
+from fantasy_ratings.config import DEFAULT_FORMULA_VERSION
 from fantasy_ratings.models import PlayerMatchRating
 from fantasy_teams.models import FantasyRosterSlot
 from sports_data.catalog.models import Club
@@ -87,6 +88,9 @@ def build_athlete_features(
         .join(Fixture, Fixture.id == PlayerMatchRating.fixture_id)
         .where(
             PlayerMatchRating.athlete_id == athlete_id,
+            # Le medie voto restano sulla formula predefinita (con più formule salvate ogni
+            # partita avrebbe più voti): «Ricalcola turno» non le cambia.
+            PlayerMatchRating.formula_version == DEFAULT_FORMULA_VERSION,
             PlayerMatchRating.eligible.is_(True),
             Fixture.kickoff_at.is_not(None),
             Fixture.kickoff_at < as_of,

@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 
 from ai_assistant.feature_store import build_athlete_features
 from database.enums import FantasyRole
+from fantasy_ratings.config import DEFAULT_FORMULA_VERSION
 from fantasy_ratings.models import PlayerMatchRating
 from leagues.models.competition import Competition
 from sports_data.catalog.models import Club, SportSeason
@@ -68,13 +69,14 @@ def _rating(
     *,
     display: float,
     minutes: int,
+    formula_version: str = DEFAULT_FORMULA_VERSION,
 ) -> None:
     db_session.add(
         PlayerMatchRating(
             fixture_id=fixture.id,
             athlete_id=athlete.id,
             athlete_provider_id=athlete.provider_id,
-            formula_version="v1",
+            formula_version=formula_version,
             role=FantasyRole.A,
             minutes=minutes,
             eligible=True,
@@ -172,3 +174,35 @@ def test_features_report_free_agent_status_when_league_given(
 
 def test_features_none_for_unknown_athlete(db_session: Session) -> None:
     assert build_athlete_features(db_session, UUID(int=0), as_of=datetime.now(UTC)) is None
+
+
+def test_features_use_only_the_default_formula_even_with_ratings_of_a_newer_one(
+    db_session: Session, competition_id: UUID
+) -> None:
+    """«Ricalcola turno» salva anche voti di `beta-v0.2`: le medie restano sulla predefinita."""
+    season = _season(db_session, competition_id)
+    home = Club(provider_id=910011, name="Club Formula Home")
+    away = Club(provider_id=910012, name="Club Formula Away")
+    db_session.add_all([home, away])
+    db_session.flush()
+    athlete = Athlete(provider_id=920011, canonical_name="Doppia Formula", injured=False)
+    db_session.add(athlete)
+    db_session.flush()
+    as_of = datetime(2026, 3, 1, tzinfo=UTC)
+    fixture = _fixture(
+        db_session,
+        season,
+        home,
+        away,
+        provider_id=930011,
+        kickoff_at=as_of - timedelta(days=3),
+        status_short="FT",
+    )
+    _rating(db_session, fixture, athlete, display=7.5, minutes=90)
+    _rating(db_session, fixture, athlete, display=6.0, minutes=90, formula_version="beta-v0.2")
+    db_session.commit()
+
+    features = build_athlete_features(db_session, athlete.id, as_of=as_of)
+
+    assert features is not None
+    assert features.recent_ratings == (7.5,)
