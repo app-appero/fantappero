@@ -9,6 +9,7 @@ import { LeagueSelector, type LeagueOption } from "../components/LeagueSelector"
 import { NavIcon } from "../navigation/NavIcons";
 import { notificationsBellLabel } from "./notificationLabels";
 import { useAppTheme } from "../theme/AppTheme";
+import { HIT_SLOP_CHIP, HIT_SLOP_ICON } from "./touchTarget";
 
 const { colors, spacing, typography, radius } = theme;
 
@@ -91,6 +92,7 @@ export function AppHeader({
                 accessibilityRole="button"
                 accessibilityLabel="Crea o unisciti a una lega"
                 onPress={() => setLeagueMenuOpen(true)}
+                hitSlop={HIT_SLOP_ICON}
                 style={styles.addLeagueButton}
                 testID="header-add-league"
               >
@@ -124,6 +126,7 @@ export function AppHeader({
           accessibilityRole="button"
           accessibilityLabel={isAdmin ? "FantApperò operazioni" : "FantApperò, home"}
           onPress={onBrandPress}
+          hitSlop={HIT_SLOP_CHIP}
           style={[styles.brandButton, !isAdmin && styles.brandButtonApp]}
           testID="app-brand-button"
         >
@@ -144,6 +147,7 @@ export function AppHeader({
             accessibilityRole="button"
             accessibilityLabel={`Profilo di ${userDisplayName}`}
             onPress={onProfilePress}
+            hitSlop={HIT_SLOP_ICON}
             style={styles.profileButton}
             testID="header-profile-button"
           >
@@ -156,6 +160,7 @@ export function AppHeader({
             accessibilityRole="button"
             accessibilityLabel={notificationsBellLabel(unreadNotifications)}
             onPress={onNotificationsPress}
+            hitSlop={HIT_SLOP_ICON}
             style={styles.profileButton}
             testID="header-notifications-button"
           >
@@ -177,7 +182,8 @@ export function AppHeader({
               accessibilityRole="button"
               accessibilityLabel="Torna all'app"
               onPress={onBackToAppPress}
-              style={styles.linkButton}
+              hitSlop={HIT_SLOP_ICON}
+            style={styles.linkButton}
             >
               <Text style={styles.linkText}>App</Text>
             </Pressable>
@@ -197,7 +203,8 @@ export function AppHeader({
               accessibilityRole="button"
               accessibilityLabel="Esci"
               onPress={onLogoutPress}
-              style={styles.linkButton}
+              hitSlop={HIT_SLOP_ICON}
+            style={styles.linkButton}
               testID="logout-button"
             >
               <Text style={styles.linkText}>Esci</Text>

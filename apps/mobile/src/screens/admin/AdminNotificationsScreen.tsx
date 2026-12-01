@@ -13,7 +13,8 @@ import {
   type TestSampleItem,
   usersLabel,
 } from "@fantappero/contracts";
-import { theme } from "@fantappero/ui/theme";
+import { getActiveColorScheme, theme } from "@fantappero/ui/theme";
+import { switchTrackColors } from "../../theme/switchColors";
 import { useCallback, useEffect, useState } from "react";
 import { Pressable, StyleSheet, Switch, Text, View } from "react-native";
 import {
@@ -32,6 +33,7 @@ import { UiStatePanel } from "../../components/UiStatePanel";
 import { PageContainer } from "../../layout/PageContainer";
 import { lazyStyles } from "../../theme/lazyStyles";
 import { getApiErrorMessage, useAuthSession } from "../../session/DemoSessionContext";
+import { HIT_SLOP_CHIP } from "../../layout/touchTarget";
 
 type Tab = "nuova" | "test" | "storico";
 type RecipientFilter = "all" | "push" | "noPush" | "operators";
@@ -43,6 +45,7 @@ const { colors, spacing, radius } = theme;
 export function Pill({ label, on, onPress, testID }: { label: string; on: boolean; onPress: () => void; testID?: string }) {
   return (
     <Pressable
+      hitSlop={HIT_SLOP_CHIP}
       onPress={onPress}
       style={[styles.pill, on && styles.pillOn]}
       accessibilityState={{ selected: on }}
@@ -372,11 +375,11 @@ function ComposeTab({ accessToken, myId }: { accessToken: string; myId: string |
         </HScroll>
         <View style={styles.between}>
           <Text style={styles.strong}>Push sul telefono</Text>
-          <Switch value={push} onValueChange={setPush} trackColor={{ true: colors.brand, false: colors.border }} thumbColor="#ffffff" testID="admin-notifications-push" />
+          <Switch value={push} onValueChange={setPush} trackColor={switchTrackColors(getActiveColorScheme(), colors, colors.brand)} thumbColor="#ffffff" testID="admin-notifications-push" />
         </View>
         <View style={styles.between}>
           <Text style={styles.strong}>Email</Text>
-          <Switch value={email} onValueChange={setEmail} trackColor={{ true: colors.brand, false: colors.border }} thumbColor="#ffffff" testID="admin-notifications-email" />
+          <Switch value={email} onValueChange={setEmail} trackColor={switchTrackColors(getActiveColorScheme(), colors, colors.brand)} thumbColor="#ffffff" testID="admin-notifications-email" />
         </View>
       </View>
       <View style={styles.card}>

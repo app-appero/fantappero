@@ -28,6 +28,7 @@ import { PageContainer } from "../layout/PageContainer";
 import { getApiErrorMessage, useAuthSession } from "../session/DemoSessionContext";
 import type { RootStackParamList } from "../navigation/types";
 import { lazyStyles } from "../theme/lazyStyles";
+import { HIT_SLOP_CHIP } from "../layout/touchTarget";
 
 const { colors, spacing, typography, radius } = theme;
 
@@ -171,6 +172,7 @@ export function FeedbackScreen() {
       <View style={styles.categoryRow}>
         {FEEDBACK_CATEGORIES.map((value) => (
           <Pressable
+            hitSlop={HIT_SLOP_CHIP}
             key={value}
             accessibilityRole="button"
             accessibilityState={{ selected: category === value }}
@@ -217,6 +219,7 @@ export function FeedbackScreen() {
 
       <Text style={styles.label}>Immagine o video (facoltativo)</Text>
       <Pressable
+        hitSlop={HIT_SLOP_CHIP}
         accessibilityRole="button"
         onPress={() => void onPick()}
         disabled={sending || picked.length >= FEEDBACK_MAX_ATTACHMENTS}

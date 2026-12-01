@@ -1,6 +1,7 @@
 import { lazyStyles } from "../theme/lazyStyles";
 import { theme } from "@fantappero/ui/theme";
 import { Pressable, ScrollView, StyleSheet, Text } from "react-native";
+import { HIT_SLOP_CHIP } from "../layout/touchTarget";
 
 const { colors, spacing, typography, radius } = theme;
 
@@ -40,6 +41,7 @@ export function ScreenTabs({
         const disabled = disabledIds.includes(item.id);
         return (
           <Pressable
+            hitSlop={HIT_SLOP_CHIP}
             key={item.id}
             accessibilityRole="tab"
             accessibilityLabel={item.accessibilityLabel}

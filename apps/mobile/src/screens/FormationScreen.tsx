@@ -99,6 +99,7 @@ import { doubtNoteText, italianAbsenceText } from "@fantappero/contracts";
 import { isProbableDoubt } from "./formation/pitchHalo";
 import { STARTERS_COUNTER_COLOR_TOKEN, startersCounterTone } from "./formation/startersCounter";
 import { BenchRoleDot } from "./formation/BenchRoleDot";
+import { HIT_SLOP_CHIP } from "../layout/touchTarget";
 
 const { colors, spacing, typography, radius } = theme;
 
@@ -1551,6 +1552,7 @@ export function FormationScreen() {
         <View style={styles.modules} testID="formation-module">
           {APPROVED_MODULES.map((code) => (
             <Pressable
+              hitSlop={HIT_SLOP_CHIP}
               key={code}
               accessibilityRole="button"
               accessibilityLabel={blockedModules.has(code) ? `${code}, bloccato` : code}
@@ -2044,6 +2046,7 @@ export function FormationScreen() {
               <Text style={styles.toolTitle}>Schiera per un altro fantallenatore</Text>
               <View style={styles.row}>
                 <Pressable
+                  hitSlop={HIT_SLOP_CHIP}
                   accessibilityRole="button"
                   disabled={busy || loading}
                   onPress={() => void selectTeam("")}
@@ -2054,6 +2057,7 @@ export function FormationScreen() {
                 </Pressable>
                 {teams.map((team) => (
                   <Pressable
+                    hitSlop={HIT_SLOP_CHIP}
                     key={team.id}
                     accessibilityRole="button"
                     disabled={busy || loading}

@@ -15,7 +15,7 @@ import { fetchLeagueStandings, fetchMyFantasyTeam } from "../api/leagues";
 import { TeamAvatar } from "../components/TeamAvatar";
 import { UiStatePanel } from "../components/UiStatePanel";
 import { useScreenData } from "../hooks/useScreenData";
-import { standingRecordColors } from "../leagues/standingRecordColors";
+import { standingPodiumFirstRankColor, standingRecordColors } from "../leagues/standingRecordColors";
 import { statLabelForWidth } from "../leagues/standingLabels";
 import { PageContainer } from "../layout/PageContainer";
 import type { RootStackParamList } from "../navigation/types";
@@ -254,7 +254,7 @@ function StandingsTableBlock({
                   row.isCurrentUser ? styles.podiumCurrent : null,
                 ]}
               >
-                <Text style={[styles.podiumRank, isFirst ? styles.podiumRankFirst : null]}>
+                <Text style={[styles.podiumRank, isFirst ? { color: standingPodiumFirstRankColor(getActiveColorScheme()) } : null]}>
                   {row.position}°
                 </Text>
                 <TeamAvatar
@@ -381,9 +381,6 @@ const styles = lazyStyles(() => StyleSheet.create({
     fontSize: typography.fontSize.xl,
     fontStyle: "italic",
     fontWeight: "800",
-  },
-  podiumRankFirst: {
-    color: "#ffd23f",
   },
   podiumName: {
     width: "100%",

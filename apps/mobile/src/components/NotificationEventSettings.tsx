@@ -1,5 +1,6 @@
 import type { NotificationEventPreference } from "@fantappero/contracts";
-import { theme } from "@fantappero/ui/theme";
+import { getActiveColorScheme, theme } from "@fantappero/ui/theme";
+import { switchTrackColors } from "../theme/switchColors";
 import { useCallback, useEffect, useState } from "react";
 import { Pressable, StyleSheet, Switch, Text, View } from "react-native";
 import { fetchNotificationPreferences, updateNotificationPreference } from "../api/notifications";
@@ -139,7 +140,7 @@ export function NotificationEventSettings() {
                   <Switch
                     value={row.inAppEnabled}
                     onValueChange={(on) => void change([{ eventKey: row.eventKey, inAppEnabled: on }])}
-                    trackColor={{ true: colors.brand, false: colors.border }}
+                    trackColor={switchTrackColors(getActiveColorScheme(), colors, colors.brand)}
                     thumbColor="#ffffff"
                     testID={`notif-event-${row.eventKey}-inapp`}
                   />
@@ -148,7 +149,7 @@ export function NotificationEventSettings() {
                   <Switch
                     value={row.pushEnabled}
                     onValueChange={(on) => void change([{ eventKey: row.eventKey, pushEnabled: on }])}
-                    trackColor={{ true: colors.brand, false: colors.border }}
+                    trackColor={switchTrackColors(getActiveColorScheme(), colors, colors.brand)}
                     thumbColor="#ffffff"
                     testID={`notif-event-${row.eventKey}-push`}
                   />
