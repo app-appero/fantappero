@@ -12367,3 +12367,291 @@ html:has(.fa-formation-layout__actions) {
 #fixture-lineups {
   scroll-margin-top: 6rem;
 }
+/* ── Design beta · Turni: scontri a pagine o in lista, giornate a chip (telefono) ─── */
+.fa-h2h-roundchips,
+.fa-h2h-viewtoggle,
+.fa-h2h-dots,
+.fa-h2h-seeall {
+  display: none;
+}
+
+@media (max-width: 40rem) {
+  .fa-matchday-toolbar .fa-field,
+  .fa-matchday-toolbar__meta {
+    display: none;
+  }
+
+  .fa-h2h-roundchips {
+    display: flex;
+    gap: 8px;
+    overflow-x: auto;
+    padding: 2px 0 10px;
+    scroll-snap-type: x proximity;
+  }
+
+  .fa-h2h-roundchips__chip {
+    flex: 0 0 auto;
+    scroll-snap-align: center;
+    min-height: 2.75rem;
+    padding: 0 16px;
+    border-radius: 999px;
+    border: 1px solid var(--fa-color-border);
+    background: color-mix(in srgb, var(--fa-color-foreground) 6%, transparent);
+    color: var(--fa-color-foreground-muted);
+    font: inherit;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+
+  .fa-h2h-roundchips__chip--active {
+    background: var(--fa-gradient-accent, linear-gradient(135deg, #3560f0, #7a4dff));
+    color: #fff;
+    border-color: transparent;
+  }
+
+  .fa-h2h-viewtoggle {
+    display: inline-flex;
+    margin: 2px 0 10px;
+  }
+
+  .fa-h2h-matchups,
+  .fa-matchday-round,
+  .fa-matchday-h2h {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  /* A · pagine: una card per volta, si sfoglia di lato */
+  .fa-matchday-matchups--pages {
+    display: flex;
+    flex-direction: row;
+    flex-wrap: nowrap;
+    gap: 12px;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    padding-bottom: 8px;
+  }
+
+  .fa-matchday-matchups--pages > .fa-matchday-matchup {
+    flex: 0 0 84%;
+    scroll-snap-align: center;
+    min-width: 0;
+  }
+
+  .fa-h2h-dots {
+    display: flex;
+    gap: 6px;
+    justify-content: center;
+    margin: 2px 0 6px;
+  }
+
+  .fa-h2h-dots i {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: color-mix(in srgb, var(--fa-color-foreground) 28%, transparent);
+  }
+
+  .fa-h2h-dots .fa-h2h-dots__on {
+    width: 20px;
+    border-radius: 4px;
+    background: var(--fa-color-accent);
+  }
+
+  .fa-h2h-seeall {
+    display: block;
+    width: 100%;
+    min-height: 2.75rem;
+    border: 0;
+    background: transparent;
+    color: var(--fa-color-accent);
+    font: inherit;
+    font-weight: 700;
+  }
+
+  /* B · lista: card basse, senza data né riquadro punti */
+  .fa-h2h-matchups--list .fa-matchday-matchups {
+    gap: 10px;
+  }
+
+  .fa-h2h-matchups--list .fa-match-card__context,
+  .fa-h2h-matchups--list .fa-h2h-score,
+  .fa-h2h-matchups--list .fa-match-card__kickoff {
+    display: none;
+  }
+
+  .fa-h2h-matchups--list .fa-match-card .fa-card__body {
+    padding: 12px 14px;
+  }
+
+  .fa-h2h-matchups--list .fa-match-card__teams {
+    margin-bottom: 6px;
+    align-items: flex-start;
+  }
+
+  .fa-h2h-matchups--list .fa-match-card__footer {
+    justify-content: center;
+  }
+
+  .fa-h2h-matchups--list .fa-match-card__score {
+    font-size: 1.6rem;
+  }
+}
+
+/* ── Design beta · Scontro diretto: le due squadre a pagine affiancate (telefono) ─── */
+.fa-sidepager {
+  display: none;
+}
+
+@media (max-width: 40rem) {
+  [data-testid="matchup-result-summary"] {
+    padding: 12px 16px;
+  }
+
+  [data-testid="matchup-result-summary"] > p {
+    display: none;
+  }
+
+  [data-testid="matchup-result-summary"] dl {
+    display: flex;
+    gap: 18px;
+    justify-content: center;
+    margin: 0;
+  }
+
+  .fa-sidepager {
+    display: flex;
+    gap: 8px;
+    margin: 6px 0 10px;
+    position: sticky;
+    top: 0;
+    z-index: 5;
+  }
+
+  .fa-sidepager__tab {
+    flex: 1 1 0;
+    min-width: 0;
+    min-height: 2.75rem;
+    padding: 0 8px;
+    border-radius: 999px;
+    border: 1px solid var(--fa-color-border);
+    background: var(--fa-color-background-elevated);
+    color: var(--fa-color-foreground-muted);
+    font: inherit;
+    font-weight: 700;
+    font-size: 0.875rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .fa-sidepager__tab--active {
+    background: var(--fa-gradient-accent, linear-gradient(135deg, #3560f0, #7a4dff));
+    color: #fff;
+    border-color: transparent;
+  }
+
+  [data-testid="matchup-detail"],
+  [data-testid="matchup-detail"] .fa-page-container__body {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  [data-testid="matchup-detail"] .fa-pitch-row {
+    display: flex;
+    flex-direction: row;
+    flex-wrap: nowrap;
+    gap: 12px;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    padding-bottom: 10px;
+    max-width: 100%;
+  }
+
+  [data-testid="matchup-detail"] .fa-pitch-row > section {
+    flex: 0 0 86%;
+    min-width: 0;
+    scroll-snap-align: center;
+  }
+
+  /* Panchina e tribuna: due colonne che scorrono di lato invece di una lista lunga. */
+  [data-testid="matchup-detail"] .fa-pitch-row .fa-mlist {
+    display: grid;
+    grid-auto-flow: column;
+    grid-template-rows: repeat(5, auto);
+    grid-auto-columns: 80%;
+    gap: 8px;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    padding-bottom: 6px;
+  }
+
+  [data-testid="matchup-detail"] .fa-pitch-row .fa-mlist > li {
+    scroll-snap-align: start;
+  }
+
+  [data-testid="matchup-detail"] .fa-pitch-row .fa-mtabs__hint {
+    display: none;
+  }
+}
+
+/* ── Design beta · Formazione: schede (Campo · Titolari · Panchina · Tribuna) ─── */
+.fa-formation-tabs {
+  display: none;
+}
+
+@media (max-width: 40rem) {
+  .fa-formation-tabs {
+    display: flex;
+    gap: 6px;
+    padding: 4px;
+    margin: 4px 0 12px;
+    border-radius: 999px;
+    border: 1px solid var(--fa-color-border);
+    background: color-mix(in srgb, var(--fa-color-foreground) 7%, transparent);
+    position: sticky;
+    top: 0;
+    z-index: 6;
+    backdrop-filter: blur(8px);
+  }
+
+  .fa-formation-tabs__tab {
+    flex: 1 1 0;
+    min-height: 2.75rem;
+    border: 0;
+    border-radius: 999px;
+    background: transparent;
+    color: var(--fa-color-foreground-muted);
+    font: inherit;
+    font-weight: 700;
+    font-size: 0.8125rem;
+    white-space: nowrap;
+  }
+
+  .fa-formation-tabs__tab small {
+    margin-left: 3px;
+    opacity: 0.75;
+    font-weight: 600;
+  }
+
+  .fa-formation-tabs__tab--active {
+    background: var(--fa-gradient-accent, linear-gradient(135deg, #3560f0, #7a4dff));
+    color: #fff;
+  }
+
+  /* Una parte per volta. */
+  .fa-formation-layout--tab-campo [data-testid="formation-starters"],
+  .fa-formation-layout--tab-campo [data-testid="formation-bench-order"],
+  .fa-formation-layout--tab-titolari .fa-formation-legend,
+  .fa-formation-layout--tab-titolari .fa-formation-layout__pitch,
+  .fa-formation-layout--tab-titolari [data-testid="formation-bench-order"],
+  .fa-formation-layout--tab-panchina .fa-formation-legend,
+  .fa-formation-layout--tab-panchina .fa-formation-layout__pitch-row,
+  .fa-formation-layout--tab-panchina .fa-formation-layout__benches > :nth-child(2),
+  .fa-formation-layout--tab-tribuna .fa-formation-legend,
+  .fa-formation-layout--tab-tribuna .fa-formation-layout__pitch-row,
+  .fa-formation-layout--tab-tribuna .fa-formation-layout__benches > :nth-child(1) {
+    display: none;
+  }
+}
+

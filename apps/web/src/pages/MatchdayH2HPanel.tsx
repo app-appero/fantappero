@@ -16,7 +16,7 @@ import {
   Select,
   UiStatePanel,
 } from "@fantappero/ui";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link } from "../router/simpleRouter";
 import { resolveAvatarUrl } from "../utils/avatar";
 
@@ -205,6 +205,103 @@ function H2HScoreLines({
 }
 
 /** Tab Calendario fantallenatori — una giornata alla volta via tendina. */
+type H2HView = "pages" | "list";
+const H2H_VIEW_KEY = "fantappero.h2hView";
+
+function loadH2HView(): H2HView {
+  try {
+    return localStorage.getItem(H2H_VIEW_KEY) === "list" ? "list" : "pages";
+  } catch {
+    return "pages";
+  }
+}
+
+/** Telefono: scelta tra scontri a pagine (da sfogliare) e lista compatta; si ricorda per utente. */
+function H2HViewToggle({ view, onChange }: { view: H2HView; onChange: (next: H2HView) => void }) {
+  return (
+    <div className="fa-mview fa-h2h-viewtoggle" role="group" aria-label="Vista scontri" data-testid="h2h-view-toggle">
+      {(
+        [
+          ["pages", "▭ Pagine"],
+          ["list", "≡ Lista"],
+        ] as const
+      ).map(([id, label]) => (
+        <button
+          key={id}
+          type="button"
+          aria-pressed={view === id}
+          className={`fa-mview__btn${view === id ? " fa-mview__btn--active" : ""}`}
+          onClick={() => onChange(id)}
+          data-testid={`h2h-view-${id}`}
+        >
+          {label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** Giornate come chip che scorrono di lato (telefono); il menu a tendina resta per i computer. */
+function H2HRoundChips({
+  rounds,
+  active,
+  onSelect,
+}: {
+  rounds: readonly { roundNumber: number }[];
+  active: number | null;
+  onSelect: (roundNumber: number) => void;
+}) {
+  const activeRef = useRef<HTMLButtonElement | null>(null);
+  useEffect(() => {
+    activeRef.current?.scrollIntoView?.({ block: "nearest", inline: "center" });
+  }, [active]);
+  return (
+    <div className="fa-h2h-roundchips" role="group" aria-label="Giornate" data-testid="h2h-round-chips">
+      {rounds.map((round) => (
+        <button
+          key={round.roundNumber}
+          ref={round.roundNumber === active ? activeRef : null}
+          type="button"
+          aria-pressed={round.roundNumber === active}
+          className={`fa-h2h-roundchips__chip${round.roundNumber === active ? " fa-h2h-roundchips__chip--active" : ""}`}
+          onClick={() => onSelect(round.roundNumber)}
+        >
+          G{round.roundNumber}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** Puntini sotto la striscia di scontri a pagine: seguono lo scorrimento laterale. */
+function H2HPagedMatchups({ children, count }: { children: ReactNode; count: number }) {
+  const ref = useRef<HTMLDivElement | null>(null);
+  const [index, setIndex] = useState(0);
+  const onScroll = () => {
+    const el = ref.current;
+    if (!el || el.children.length === 0) {
+      return;
+    }
+    const first = el.children[0] as HTMLElement;
+    const step = first.offsetWidth + 12;
+    setIndex(Math.max(0, Math.min(count - 1, Math.round(el.scrollLeft / Math.max(step, 1)))));
+  };
+  return (
+    <>
+      <div className="fa-matchday-matchups fa-matchday-matchups--pages" ref={ref} onScroll={onScroll}>
+        {children}
+      </div>
+      {count > 1 ? (
+        <div className="fa-h2h-dots" aria-hidden="true">
+          {Array.from({ length: count }, (_, i) => (
+            <i key={i} className={i === index ? "fa-h2h-dots__on" : ""} />
+          ))}
+        </div>
+      ) : null}
+    </>
+  );
+}
+
 export function MatchdayH2HPanel({
   calendar,
   loading,
@@ -216,6 +313,15 @@ export function MatchdayH2HPanel({
   const [selectedRound, setSelectedRound] = useState<number | null>(() =>
     calendar ? resolveDefaultH2HRound(calendar) : null,
   );
+  const [view, setView] = useState<H2HView>(loadH2HView);
+  const chooseView = (next: H2HView) => {
+    setView(next);
+    try {
+      localStorage.setItem(H2H_VIEW_KEY, next);
+    } catch {
+      /* preferenza solo comoda: senza archivio resta quella della sessione */
+    }
+  };
 
   useEffect(() => {
     if (!calendar || calendar.rounds.length === 0) {
@@ -318,6 +424,12 @@ export function MatchdayH2HPanel({
             disponibili come storico.
           </p>
         </div>
+        <H2HRoundChips
+          rounds={calendar.rounds}
+          active={activeRoundNumber}
+          onSelect={setSelectedRound}
+        />
+        <H2HViewToggle view={view} onChange={chooseView} />
         <Select
           label="Giornata"
           options={roundOptions}
@@ -364,10 +476,25 @@ export function MatchdayH2HPanel({
               testId="h2h-round-before-creation"
             />
           ) : (
-            <div className="fa-matchday-matchups">
-              {activeRound.matchups.map((matchup) => (
-                <MatchupRow key={matchup.slotId} matchup={matchup} />
-              ))}
+            <div className={`fa-h2h-matchups fa-h2h-matchups--${view}`}>
+              {view === "pages" ? (
+                <H2HPagedMatchups count={activeRound.matchups.length}>
+                  {activeRound.matchups.map((matchup) => (
+                    <MatchupRow key={matchup.slotId} matchup={matchup} />
+                  ))}
+                </H2HPagedMatchups>
+              ) : (
+                <div className="fa-matchday-matchups">
+                  {activeRound.matchups.map((matchup) => (
+                    <MatchupRow key={matchup.slotId} matchup={matchup} />
+                  ))}
+                </div>
+              )}
+              {view === "pages" && activeRound.matchups.length > 1 ? (
+                <button type="button" className="fa-h2h-seeall" onClick={() => chooseView("list")}>
+                  Vedi tutti gli scontri della giornata ({activeRound.matchups.length}) ›
+                </button>
+              ) : null}
             </div>
           )}
         </section>

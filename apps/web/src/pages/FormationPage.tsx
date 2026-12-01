@@ -774,6 +774,8 @@ export function FormationPage() {
   /** Quale salvataggio è in corso: mostra il caricamento sul tasto giusto. */
   const [pendingAction, setPendingAction] = useState<"save" | "draft" | "reset" | null>(null);
   const [bestModalOpen, setBestModalOpen] = useState(false);
+  // Telefono: una parte alla volta (campo, titolari, panchina, tribuna).
+  const [formTab, setFormTab] = useState<"campo" | "titolari" | "panchina" | "tribuna">("campo");
   const [bestMode, setBestMode] = useState<"keep_module" | "best_module">("keep_module");
   const [clearModalOpen, setClearModalOpen] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(() =>
@@ -2339,7 +2341,10 @@ export function FormationPage() {
       ) : null}
 
       {!showForbidden && !loading && !loadError && context ? (
-        <div data-testid="wireframe-formation-success" className="fa-formation-layout">
+        <div
+          data-testid="wireframe-formation-success"
+          className={`fa-formation-layout fa-formation-layout--tab-${formTab}`}
+        >
           {movesDocked ? (
             <div className="fa-moves-dock" style={{ top: dockTop }} data-testid="formation-moves-dock">
               <span className="fa-moves-dock__lock" aria-hidden="true">🔒</span>
@@ -2816,6 +2821,30 @@ export function FormationPage() {
                 Mossa in bozza → {Math.min(movesUsed + 1, maxMoves)}/{maxMoves}
               </Badge>
             ) : null}
+          </div>
+
+          <div className="fa-formation-tabs" role="tablist" aria-label="Parte della formazione" data-testid="formation-tabs">
+            {(
+              [
+                ["campo", "Campo", null],
+                ["titolari", "Titolari", 11],
+                ["panchina", "Panchina", benchActive],
+                ["tribuna", "Tribuna", tribunaIds.length],
+              ] as const
+            ).map(([id, label, count]) => (
+              <button
+                key={id}
+                type="button"
+                role="tab"
+                aria-selected={formTab === id}
+                className={`fa-formation-tabs__tab${formTab === id ? " fa-formation-tabs__tab--active" : ""}`}
+                onClick={() => setFormTab(id)}
+                data-testid={`formation-tab-${id}`}
+              >
+                {label}
+                {count != null ? <small>{count}</small> : null}
+              </button>
+            ))}
           </div>
 
           <div className="fa-formation-legend" data-testid="formation-legend" aria-label="Legenda formazioni probabili">
