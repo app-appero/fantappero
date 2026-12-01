@@ -11361,3 +11361,295 @@ body:has(.fa-listone-refresh-bar) .fa-page-container {
     width: 100%;
   }
 }
+
+/* ── «Ricalcola turno» (pannello operatore, 1.6) ───────────────────────── */
+
+.fa-recalc-dialog {
+  width: min(100%, 44rem);
+}
+
+.fa-recalc {
+  display: grid;
+  gap: var(--fa-space-md);
+  min-width: 0;
+}
+
+.fa-recalc__scope {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.fa-recalc__scope-label,
+.fa-recalc__hint,
+.fa-recalc__count {
+  color: var(--fa-color-foreground-muted);
+}
+
+.fa-recalc__hint {
+  margin: 0;
+  font-size: var(--fa-text-sm);
+}
+
+.fa-recalc__count {
+  font-size: var(--fa-text-sm);
+}
+
+.fa-recalc__fieldset {
+  display: grid;
+  gap: var(--fa-space-sm);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.fa-recalc__fieldset > legend {
+  margin-bottom: var(--fa-space-xs);
+  padding: 0;
+  font-weight: 600;
+}
+
+.fa-recalc__toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--fa-space-sm) var(--fa-space-md);
+}
+
+/* Scheda di una formula e riga di un turno: stessa forma, scelta evidente (bordo e fondo), focus visibile. */
+.fa-recalc-card,
+.fa-recalc-round__label {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--fa-space-sm);
+  min-height: 2.75rem;
+  min-width: 0;
+  padding: 0.75rem;
+  border: 1px solid var(--fa-color-border);
+  border-radius: var(--fa-radius-lg);
+  cursor: pointer;
+}
+
+.fa-recalc-card:hover,
+.fa-recalc-round__label:hover {
+  border-color: var(--fa-color-border-strong);
+}
+
+.fa-recalc-card:has(input:checked),
+.fa-recalc-round__label:has(input:checked) {
+  border-color: var(--fa-color-accent);
+  box-shadow: inset 0 0 0 1px var(--fa-color-accent);
+  background: color-mix(in srgb, var(--fa-color-accent) 8%, transparent);
+}
+
+.fa-recalc-card:has(input:focus-visible),
+.fa-recalc-round__label:has(input:focus-visible) {
+  box-shadow: var(--fa-shadow-focus);
+}
+
+.fa-recalc-card input,
+.fa-recalc-round__label input {
+  flex: 0 0 auto;
+  width: 1.25rem;
+  height: 1.25rem;
+  margin: 0.125rem 0 0;
+  accent-color: var(--fa-color-accent);
+  cursor: inherit;
+}
+
+.fa-recalc-card__body,
+.fa-recalc-round__text {
+  display: grid;
+  justify-items: start;
+  gap: 0.25rem;
+  min-width: 0;
+}
+
+.fa-recalc-card__title,
+.fa-recalc-round__line {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.fa-recalc-card__description {
+  color: var(--fa-color-foreground-muted);
+  font-size: var(--fa-text-sm);
+  overflow-wrap: anywhere;
+}
+
+.fa-recalc__rounds,
+.fa-recalc__log-list {
+  display: grid;
+  gap: var(--fa-space-xs);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fa-recalc-round__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--fa-space-xs) var(--fa-space-sm);
+}
+
+/* Turno che non si può ricalcolare: riga grigia, bordo tratteggiato, motivo in chiaro (non solo colore). */
+.fa-recalc-round--blocked .fa-recalc-round__label {
+  border-style: dashed;
+  background: transparent;
+  box-shadow: none;
+  cursor: not-allowed;
+}
+
+.fa-recalc-round--blocked .fa-recalc-round__line {
+  color: var(--fa-color-foreground-muted);
+  font-weight: 500;
+}
+
+.fa-recalc-round__blocked {
+  color: var(--fa-color-foreground-muted);
+  font-size: var(--fa-text-sm);
+  overflow-wrap: anywhere;
+}
+
+.fa-recalc__notice {
+  margin: 0;
+  padding: var(--fa-space-sm) var(--fa-space-md);
+  border-left: 3px solid var(--fa-color-warning);
+  border-radius: var(--fa-radius-md);
+  background: color-mix(in srgb, var(--fa-color-warning) 12%, transparent);
+  color: var(--fa-color-foreground);
+  font-size: var(--fa-text-sm);
+  overflow-wrap: anywhere;
+}
+
+.fa-recalc__submit {
+  display: grid;
+  justify-items: start;
+  gap: var(--fa-space-xs);
+}
+
+.fa-recalc__submit .fa-btn,
+.fa-recalc-dialog .fa-modal__footer .fa-btn {
+  min-width: 0;
+  padding-block: 0.5rem;
+  white-space: normal;
+  text-align: center;
+}
+
+.fa-recalc__outcome {
+  display: grid;
+  gap: var(--fa-space-sm);
+  min-width: 0;
+}
+
+/* Vuoto resta nella pagina (così lo screen reader annuncia l'esito quando arriva) ma non occupa spazio. */
+.fa-recalc__outcome:empty {
+  margin-top: calc(-1 * var(--fa-space-md));
+}
+
+.fa-recalc__outcome:focus-visible {
+  outline: none;
+  box-shadow: var(--fa-shadow-focus);
+  border-radius: var(--fa-radius-md);
+}
+
+.fa-recalc__errors {
+  display: grid;
+  gap: var(--fa-space-xs);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fa-recalc__errors li {
+  padding: var(--fa-space-xs) var(--fa-space-sm);
+  border-left: 3px solid var(--fa-color-danger);
+  border-radius: var(--fa-radius-md);
+  background: color-mix(in srgb, var(--fa-color-foreground) 5%, transparent);
+  font-size: var(--fa-text-sm);
+  overflow-wrap: anywhere;
+}
+
+.fa-recalc__log {
+  display: grid;
+  gap: var(--fa-space-sm);
+  padding-top: var(--fa-space-md);
+  border-top: 1px solid var(--fa-color-border);
+}
+
+.fa-recalc__log-title {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.fa-recalc-log-entry {
+  display: grid;
+  justify-items: start;
+  gap: 0.25rem;
+  min-width: 0;
+  padding: var(--fa-space-sm) var(--fa-space-md);
+  border: 1px solid var(--fa-color-border);
+  border-radius: var(--fa-radius-lg);
+}
+
+.fa-recalc-log-entry__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--fa-space-xs) var(--fa-space-sm);
+  width: 100%;
+}
+
+.fa-recalc-log-entry__head strong {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.fa-recalc-log-entry__line {
+  margin: 0;
+  color: var(--fa-color-foreground-muted);
+  font-size: var(--fa-text-sm);
+  overflow-wrap: anywhere;
+}
+
+.fa-recalc-log-entry > .fa-btn {
+  margin-top: var(--fa-space-xs);
+  padding-block: 0.5rem;
+  white-space: normal;
+  text-align: center;
+}
+
+.fa-recalc-dialog .fa-modal__footer {
+  flex-wrap: wrap;
+}
+
+/* Telefono (360px): finestra a tutta larghezza, bottoni a tutta larghezza uno sotto l'altro. */
+@media (max-width: 640px) {
+  .fa-recalc-dialog .fa-modal__body {
+    padding: var(--fa-space-sm) var(--fa-space-md);
+  }
+
+  .fa-recalc__submit {
+    justify-items: stretch;
+  }
+
+  .fa-recalc__submit .fa-btn,
+  .fa-recalc__toolbar .fa-btn,
+  .fa-recalc-log-entry > .fa-btn,
+  .fa-recalc-dialog .fa-modal__footer .fa-btn {
+    width: 100%;
+  }
+
+  .fa-recalc-log-entry {
+    justify-items: stretch;
+  }
+}
+
+/* «Ricalcola turno» fra i comandi di ogni lega: su telefono occupa tutta la riga (il nome è lungo). */
+@media (max-width: 640px) {
+  [data-testid="admin-turni-table"] td > .fa-ds-showcase__row > [data-testid^="admin-turni-round-recalc-"] {
+    grid-column: 1 / -1;
+  }
+}

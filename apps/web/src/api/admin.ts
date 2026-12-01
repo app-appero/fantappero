@@ -50,7 +50,17 @@ import type {
   AppVersionInfo,
   AppVersionSaveResult,
 } from "@fantappero/contracts";
-import { apiRequest } from "./client";
+import { ROUND_RECALC_PATHS, roundRecalcProgressPath } from "@fantappero/contracts";
+import type {
+  RatingFormulaList,
+  RecalcRoundList,
+  RoundRecalcJob,
+  RoundRecalcLog,
+  RoundRecalcProgress,
+  RoundRecalcRequest,
+  RoundRecalcResult,
+} from "@fantappero/contracts";
+import { ApiError, apiRequest } from "./client";
 
 export function fetchSystemJobs(accessToken: string): Promise<SystemJob[]> {
   return apiRequest<SystemJob[]>("/admin/job", { accessToken });
@@ -548,6 +558,105 @@ export async function repairHistoricalRounds(
       window.setTimeout(resolve, pollIntervalMs);
     });
   }
+}
+
+/** «Ricalcola turno» (1.6): le formule dei voti disponibili (nessuna si cancella). */
+export function fetchRatingFormulas(accessToken: string): Promise<RatingFormulaList> {
+  return apiRequest<RatingFormulaList>(ROUND_RECALC_PATHS.formulas, { accessToken });
+}
+
+/**
+ * «Ricalcola turno» (1.6): i turni fra cui scegliere. Con `leagueId` un turno per riga di quella
+ * lega; senza, i turni di tutte le leghe attive raggruppati per finestra reale di partite.
+ */
+export function fetchRecalcRounds(
+  accessToken: string,
+  leagueId?: string | null,
+): Promise<RecalcRoundList> {
+  const params = new URLSearchParams();
+  if (leagueId) {
+    params.set("leagueId", leagueId);
+  }
+  const qs = params.toString();
+  return apiRequest<RecalcRoundList>(`${ROUND_RECALC_PATHS.rounds}${qs ? `?${qs}` : ""}`, {
+    accessToken,
+  });
+}
+
+/** «Ricalcola turno» (1.6): mette in coda il ricalcolo (422 se manca il motivo; 409 se già in corso). */
+export function startRoundRecalc(
+  accessToken: string,
+  body: RoundRecalcRequest,
+): Promise<RoundRecalcJob> {
+  return apiRequest<RoundRecalcJob>(ROUND_RECALC_PATHS.start, {
+    accessToken,
+    method: "POST",
+    body,
+  });
+}
+
+export function fetchRoundRecalcProgress(
+  accessToken: string,
+  jobId: string,
+): Promise<RoundRecalcProgress> {
+  return apiRequest<RoundRecalcProgress>(roundRecalcProgressPath(encodeURIComponent(jobId)), {
+    accessToken,
+  });
+}
+
+/**
+ * «Ricalcola turno» (1.6): avvia il lavoro e lo segue fino alla fine, come «Ricalcola storico».
+ * Se il lavoro fallisce lancia un errore con il messaggio del server (così la finestra lo mostra).
+ */
+export async function recalcRounds(
+  accessToken: string,
+  body: RoundRecalcRequest,
+  options?: {
+    onProgress?: (progress: RoundRecalcProgress) => void;
+    pollIntervalMs?: number;
+  },
+): Promise<RoundRecalcResult> {
+  const started = await startRoundRecalc(accessToken, body);
+  if (!started.jobId) {
+    throw new Error("Ricalcolo avviato ma senza jobId. Ricarica la pagina e riprova.");
+  }
+  const pollIntervalMs = options?.pollIntervalMs ?? 800;
+  for (;;) {
+    const progress = await fetchRoundRecalcProgress(accessToken, started.jobId);
+    options?.onProgress?.(progress);
+    if (progress.status === "completed") {
+      if (!progress.result) {
+        throw new Error("Ricalcolo completato senza risultato.");
+      }
+      return progress.result;
+    }
+    if (progress.status === "failed") {
+      throw new ApiError(
+        progress.message || "Ricalcolo del turno non riuscito.",
+        500,
+        progress.errorCode || "round_recalc_failed",
+      );
+    }
+    await new Promise((resolve) => {
+      window.setTimeout(resolve, pollIntervalMs);
+    });
+  }
+}
+
+/** «Registro dei ricalcoli» (1.6): gli ultimi, dal più recente; con `leagueId` solo quelli della lega. */
+export function fetchRoundRecalcLog(
+  accessToken: string,
+  leagueId?: string | null,
+  limit = 10,
+): Promise<RoundRecalcLog> {
+  const params = new URLSearchParams();
+  if (leagueId) {
+    params.set("leagueId", leagueId);
+  }
+  params.set("limit", String(limit));
+  return apiRequest<RoundRecalcLog>(`${ROUND_RECALC_PATHS.log}?${params.toString()}`, {
+    accessToken,
+  });
 }
 
 /** Versione dell'app Android annunciata nell'app (avviso «nuova versione disponibile»). */
