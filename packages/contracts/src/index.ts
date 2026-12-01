@@ -441,6 +441,7 @@ export {
   clearLineupKeepingLocked,
   clearLineupSuccessMessage,
   formationLineupBench,
+  baselineLineupBench,
   orderBenchForActiveRoles,
   restoreBenchActiveRoles,
   MAX_TACTICAL_MOVES,

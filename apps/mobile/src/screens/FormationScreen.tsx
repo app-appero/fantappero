@@ -27,6 +27,7 @@ import {
   moveBenchToIndex,
   orderBenchForActiveRoles,
   orderedBenchFromRoster,
+  baselineLineupBench,
   preserveLockedStarters,
   TURN_DISPLAY_LABEL,
   resolveDefaultEuropeanTurn,
@@ -504,9 +505,18 @@ export function FormationScreen() {
   const unsavedChangeCount = (() => {
     const template = starterTemplate(savedEditor.module);
     const savedStarters = template.map((_, index) => savedEditor.starters[index] ?? "");
+    // Il confronto è con la formazione salvata passata dallo stesso percorso di quella mostrata
+    // (1/12): senza formazione salvata, o con calciatori arrivati dopo, l'editor intatto contava
+    // «1 modifica non salvata» perché la formazione mostrata ha tutta la rosa in panchina.
+    const baselineBench = baselineLineupBench({
+      rosterAthleteIds: withoutRoleQuotaExcess(roster.map((row) => row.athleteId), roster),
+      starterIds: savedStarters,
+      savedBench: savedEditor.bench,
+      isBlocked: playerBlocked,
+    });
     if (
       lineupSignature({ module: moduleCode, starterIds: displayStarters, benchIds: lineupBench }) ===
-      lineupSignature({ module: savedEditor.module, starterIds: savedStarters, benchIds: savedEditor.bench })
+      lineupSignature({ module: savedEditor.module, starterIds: savedStarters, benchIds: baselineBench })
     ) {
       return 0;
     }

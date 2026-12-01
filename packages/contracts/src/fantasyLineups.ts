@@ -607,6 +607,30 @@ export function formationLineupBench(input: {
   ];
 }
 
+/**
+ * Panchina di CONFRONTO per «modifiche non salvate» (Rosario, 1/12): la formazione salvata (o la
+ * bozza) passata dallo STESSO percorso della formazione mostrata (`orderedBenchFromRoster` e
+ * `formationLineupBench`). Senza questo, chi apre un turno senza formazione salvata, o con
+ * calciatori arrivati in rosa dopo l'ultimo salvataggio, vedeva «1 modifica non salvata» senza
+ * aver toccato niente: la formazione mostrata ha tutta la rosa in panchina, quella salvata no.
+ *
+ * `rosterAthleteIds` è la rosa senza chi è in esubero di ruolo; `starterIds` i titolari salvati;
+ * `savedBench` la panchina salvata (anche vuota).
+ */
+export function baselineLineupBench(input: {
+  rosterAthleteIds: readonly string[];
+  starterIds: readonly string[];
+  savedBench: readonly string[];
+  isBlocked: (athleteId: string) => boolean;
+}): string[] {
+  return formationLineupBench({
+    orderedBench: orderedBenchFromRoster(input.rosterAthleteIds, input.starterIds, input.savedBench),
+    savedBench: input.savedBench,
+    placedBench: input.savedBench,
+    isBlocked: input.isBlocked,
+  });
+}
+
 /** Esito di «Svuota formazione» (`clearLineupKeepingLocked`). */
 export interface ClearedLineup {
   /** Gli slot del modulo: restano solo i titolari bloccati, nel loro slot; gli altri sono vuoti. */
