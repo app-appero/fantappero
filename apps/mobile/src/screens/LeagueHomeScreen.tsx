@@ -12,13 +12,14 @@ import { theme } from "@fantappero/ui/theme";
 import { useNavigation, useRoute, type RouteProp } from "@react-navigation/core";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { useCallback, useEffect, useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import {
   fetchLeague,
   fetchLeagueCalendar,
   fetchLeagueMembersPublic,
 } from "../api/leagues";
 import { LeagueBreadcrumb } from "../components/PageBreadcrumb";
+import { PagedStrip } from "../components/PagedStrip";
 import { ScreenTabs } from "../components/ScreenTabs";
 import { TeamAvatar } from "../components/TeamAvatar";
 import { UiStatePanel } from "../components/UiStatePanel";
@@ -277,6 +278,9 @@ export function LeagueHomeScreen() {
             </FadedScroll>
           )}
 
+          <PagedStrip testID="league-home-sections">
+            <View style={styles.sectionPage}>
+          <Text style={styles.heading}>Regolamento</Text>
           {league.rules ? (
             <Pressable
               accessibilityRole="button"
@@ -327,6 +331,8 @@ export function LeagueHomeScreen() {
             />
           )}
 
+            </View>
+            <View style={styles.sectionPage}>
           <Text style={styles.heading}>Calendario</Text>
           {calendar ? (
             <UiStatePanel
@@ -344,8 +350,12 @@ export function LeagueHomeScreen() {
             />
           )}
 
+            </View>
+          </PagedStrip>
+
           <Text style={styles.heading}>Prossime fasi</Text>
           <Text style={styles.body}>Funzioni di gioco disponibili dalla prossima fase.</Text>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.linksRow}>
           <Pressable
             accessibilityRole="button"
             style={styles.ghostButton}
@@ -362,6 +372,7 @@ export function LeagueHomeScreen() {
           >
             <Text style={styles.ghostLabel}>Vai ai turni</Text>
           </Pressable>
+          </ScrollView>
         </View>
       ) : null}
     </PageContainer>
@@ -475,6 +486,8 @@ const styles = lazyStyles(() => StyleSheet.create({
     color: colors.foregroundMuted,
     fontSize: typography.fontSize.xs,
   },
+  sectionPage: { gap: spacing.sm },
+  linksRow: { gap: spacing.sm, paddingRight: spacing.md },
   // Scelta di stile 12a: fila di avatar che scorre di lato; il nome va a capo, mai tagliato.
   memberStrip: {
     flexDirection: "row",
