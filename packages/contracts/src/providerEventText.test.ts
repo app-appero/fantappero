@@ -14,6 +14,10 @@ describe("eventi VAR in italiano (QA 28/11, N6)", () => {
       ["Penalty cancelled", "Rigore annullato"],
       ["Card upgrade", "Cartellino cambiato"],
       ["Red card cancelled", "Rosso annullato"],
+      // Corsa notturna 1/12: frasi viste sulla cronologia di partite vere.
+      ["Card upgrade confirmed", "Cartellino cambiato"],
+      ["Original decision changed", "Decisione cambiata"],
+      ["Penalty awarded", "Rigore assegnato"],
     ];
     for (const [english, italian] of cases) {
       assert.equal(italianVarEventText(english), italian, english);

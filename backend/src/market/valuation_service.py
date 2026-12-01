@@ -632,6 +632,20 @@ def _round(value: float | None) -> float | None:
     return round(float(value), valuation.SEASON_AVERAGE_DECIMALS) if value is not None else None
 
 
+def _is_youth_or_reserve_row(row: AthleteSeasonStat) -> bool:
+    """Stessa regola del listone («valore» e media): giovanili, riserve, femminili e seconde
+    squadre non sono campionato senior. I nostri dati (partite del catalogo) mai."""
+    if row.source == SOURCE_FANTAPPERO:
+        return False
+    kind = competition_kind(
+        int(row.competition_provider_id or 0),
+        {},
+        competition_name=row.competition_name,
+        club_name=row.club_name,
+    )
+    return kind == COMPETITION_TYPE_YOUTH
+
+
 def build_career(
     session: Session,
     *,
@@ -694,6 +708,7 @@ def build_career(
                     yellowCards=row.yellow_cards,
                     redCards=row.red_cards,
                     cleanSheets=row.clean_sheets,
+                    isYouthOrReserve=_is_youth_or_reserve_row(row),
                 )
             )
     return career

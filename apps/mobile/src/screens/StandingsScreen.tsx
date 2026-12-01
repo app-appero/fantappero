@@ -168,10 +168,13 @@ export function StandingsScreen() {
 
 /** In classifica si vede solo il nickname (se manca, il nome; in ultimo la squadra). */
 function Stat({ label, value, tone }: { label: string; value: string; tone?: "danger" }) {
+  // «Gol subiti» (1/12): il rosa chiaro del tema scuro era quasi illeggibile su bianco (2,2:1, 1,5:1
+  // sulla scheda «tu»). Stessa tavolozza delle perse di «V · N · P», con almeno 4,5:1 in entrambi i temi.
+  const dangerColor = tone === "danger" ? standingRecordColors(getActiveColorScheme()).lost : null;
   return (
     <View style={styles.stat}>
       <Text style={styles.statLabel} numberOfLines={1}>{label}</Text>
-      <Text style={[styles.statValue, tone === "danger" ? styles.statValueDanger : null]} numberOfLines={1}>
+      <Text style={[styles.statValue, dangerColor ? { color: dangerColor } : null]} numberOfLines={1}>
         {value}
       </Text>
     </View>
@@ -438,9 +441,6 @@ const styles = lazyStyles(() => StyleSheet.create({
     color: colors.foreground,
     fontSize: 14,
     fontWeight: "700",
-  },
-  statValueDanger: {
-    color: "#FF8FA8",
   },
   row: {
     gap: 0,

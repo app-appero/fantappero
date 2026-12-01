@@ -50,3 +50,7 @@ class AthleteCareerRowResponse(ApiModel):
     red_cards: int | None = Field(default=None, alias="redCards")
     #: Porte inviolate: solo portieri e solo dalla stagione in corso (``null`` altrimenti).
     clean_sheets: int | None = Field(default=None, alias="cleanSheets")
+    #: Riga di una competizione giovanile, di riserve o femminile, o di una seconda squadra (per
+    #: esempio Everton U21). Il listone non la conta nella media; la scheda neppure per la «Media
+    #: 25/26» di ripiego (corsa notturna 1/12).
+    is_youth_or_reserve: bool = Field(default=False, alias="isYouthOrReserve")

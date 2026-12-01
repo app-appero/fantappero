@@ -383,3 +383,16 @@ def test_youth_and_reserve_rows_are_excluded_but_stay_in_the_career(
     ]
     career = build_career(session, athlete_provider_id=921_008, current_season_year=SEASON)
     assert sorted(row.competition_name for row in career) == ["Serie A", "Serie C"]
+
+    # Corsa notturna 1/12: la riga giovanile/di riserva è marcata, così la scheda non la usa per
+    # la «Media 25/26» di ripiego (il listone non la conta); le altre no.
+    youth = build_career(session, athlete_provider_id=921_007, current_season_year=SEASON)
+    assert [(row.competition_name, row.is_youth_or_reserve) for row in youth] == [
+        ("UEFA Youth League", True)
+    ]
+    # La riga di Serie C è quella di «Juventus Next Gen» (seconda squadra): marcata come riserva.
+    assert sorted((row.competition_name, row.is_youth_or_reserve) for row in career) == [
+        ("Serie A", False),
+        ("Serie C", True),
+    ]
+    assert youth[0].model_dump(by_alias=True)["isYouthOrReserve"] is True
