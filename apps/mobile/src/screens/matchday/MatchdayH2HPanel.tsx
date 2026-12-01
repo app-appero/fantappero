@@ -12,7 +12,10 @@ import {
 import { theme } from "@fantappero/ui/theme";
 import { useEffect, useMemo, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
-import { OptionPicker } from "../../components/OptionPicker";
+import { ChipBar, type ChipItem } from "../../components/ChipBar";
+import { PagedStrip } from "../../components/PagedStrip";
+import { SegmentedToggle } from "../../components/SegmentedToggle";
+import { loadViewPreference, saveViewPreference } from "../../storage/viewPreference";
 import { StatusBadge } from "../../components/StatusBadge";
 import { MovesBadge } from "../../components/MovesBadge";
 import { TeamAvatar } from "../../components/TeamAvatar";
@@ -116,12 +119,18 @@ function MovesFor({ used, max }: { used?: number | null; max?: number | null }) 
   return value ? <MovesBadge used={value.used} max={value.max} /> : null;
 }
 
+type H2HView = "pages" | "list";
+const H2H_VIEWS = ["pages", "list"] as const;
+
 function MatchupRow({
   matchup,
   onOpenMatchup,
+  compact = false,
 }: {
   matchup: H2HCalendarMatchup;
   onOpenMatchup: (slotId: string) => void;
+  /** Vista «Lista»: senza il riquadro Gol fantasy / Punti, per vedere più scontri insieme. */
+  compact?: boolean;
 }) {
   const homeName =
     matchup.homeNickname?.trim() || matchup.homeDisplayName || matchup.homeTeamName || "Fantallenatore";
@@ -194,7 +203,7 @@ function MatchupRow({
           textColor={colors.accentContrast}
         />
       </View>
-      <H2HScoreLines display={display} slotId={matchup.slotId} />
+      {compact ? null : <H2HScoreLines display={display} slotId={matchup.slotId} />}
     </Pressable>
   );
 }
@@ -213,6 +222,23 @@ export function MatchdayH2HPanel({
   const [selectedRound, setSelectedRound] = useState<number | null>(() =>
     calendar ? resolveDefaultH2HRound(calendar) : null,
   );
+  // «Pagine» (si sfoglia di lato) o «Lista» (compatta): si ricorda sul dispositivo.
+  const [view, setView] = useState<H2HView>("pages");
+  useEffect(() => {
+    let alive = true;
+    void loadViewPreference("h2h", H2H_VIEWS, "pages").then((stored) => {
+      if (alive) {
+        setView(stored);
+      }
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
+  const chooseView = (next: H2HView) => {
+    setView(next);
+    void saveViewPreference("h2h", next);
+  };
 
   useEffect(() => {
     if (!calendar || calendar.rounds.length === 0) {
@@ -285,24 +311,20 @@ export function MatchdayH2HPanel({
     );
   }
 
-  const roundOptions = calendar.rounds.map((round) => {
-    if (round.beforeLeagueCreation) {
-      return {
-        value: String(round.roundNumber),
-        label: `Giornata ${round.roundNumber} · lega creata dopo`,
-      };
-    }
+  const roundChips: ChipItem[] = calendar.rounds.map((round) => {
     const played = round.matchups.filter((matchup) => !matchup.isBye);
     const finals = played.filter((matchup) => matchup.result?.resultFinal).length;
-    const suffix =
-      round.homologationStatus === "homologated"
-        ? " · storico"
+    const detail = round.beforeLeagueCreation
+      ? "lega creata dopo"
+      : round.homologationStatus === "homologated"
+        ? "storico"
         : finals > 0
-          ? ` · ${finals}/${played.length} finali`
+          ? `${finals}/${played.length} finali`
           : "";
     return {
-      value: String(round.roundNumber),
-      label: `Giornata ${round.roundNumber}${suffix}`,
+      id: String(round.roundNumber),
+      label: `G${round.roundNumber}`,
+      accessibilityLabel: `Giornata ${round.roundNumber}${detail ? ` · ${detail}` : ""}`,
     };
   });
 
@@ -313,20 +335,21 @@ export function MatchdayH2HPanel({
           {calendar.roundCount} giornate · {calendar.matchupCount} scontri
           {calendar.byeCount > 0 ? ` · ${calendar.byeCount} riposi` : ""}
         </Text>
-        <Text style={styles.hint}>
-          Seleziona una giornata per vedere gli scontri. Le giornate già concluse restano
-          disponibili come storico.
-        </Text>
-        <OptionPicker
-          label="Giornata"
-          options={roundOptions}
-          value={activeRoundNumber != null ? String(activeRoundNumber) : ""}
-          onChange={(value) => setSelectedRound(Number(value))}
-          // Il menu si apre sulla prossima giornata da disputare, non su
-          // quella al momento selezionata: `value` può essere uno storico
-          // che l'utente sta solo consultando.
-          scrollToValue={String(resolveDefaultH2HRound(calendar))}
+        <ChipBar
+          items={roundChips}
+          activeId={activeRoundNumber != null ? String(activeRoundNumber) : ""}
+          onSelect={(id) => setSelectedRound(Number(id))}
           testID="h2h-round-select"
+        />
+        <SegmentedToggle
+          options={[
+            { id: "pages", label: "▭ Pagine" },
+            { id: "list", label: "≡ Lista" },
+          ]}
+          activeId={view}
+          onSelect={chooseView}
+          accessibilityLabel="Vista scontri"
+          testID="h2h-view-toggle"
         />
         <View style={styles.badgeRow}>
           {calendar.live ? (
@@ -366,11 +389,38 @@ export function MatchdayH2HPanel({
               testID="h2h-round-before-creation"
             />
           ) : (
-            <View style={styles.stack}>
-              {activeRound.matchups.map((matchup) => (
-                <MatchupRow key={matchup.slotId} matchup={matchup} onOpenMatchup={onOpenMatchup} />
-              ))}
-            </View>
+            view === "pages" ? (
+              <View style={styles.stack}>
+                <PagedStrip testID="h2h-pages">
+                  {activeRound.matchups.map((matchup) => (
+                    <MatchupRow key={matchup.slotId} matchup={matchup} onOpenMatchup={onOpenMatchup} />
+                  ))}
+                </PagedStrip>
+                {activeRound.matchups.length > 1 ? (
+                  <Pressable
+                    style={styles.secondaryButton}
+                    onPress={() => chooseView("list")}
+                    accessibilityRole="button"
+                    testID="h2h-see-all"
+                  >
+                    <Text style={styles.secondaryLabel}>
+                      Vedi tutti gli scontri della giornata ({activeRound.matchups.length})
+                    </Text>
+                  </Pressable>
+                ) : null}
+              </View>
+            ) : (
+              <View style={styles.stack}>
+                {activeRound.matchups.map((matchup) => (
+                  <MatchupRow
+                    key={matchup.slotId}
+                    matchup={matchup}
+                    onOpenMatchup={onOpenMatchup}
+                    compact
+                  />
+                ))}
+              </View>
+            )
           )}
         </View>
       ) : null}
