@@ -27,7 +27,38 @@ import unicodedata
 from dataclasses import dataclass, field
 from typing import Any
 
-from fantasy_ratings.formula import _dig, _numeric, _pass_accuracy, round_to_step
+from fantasy_ratings.formula import round_to_step
+
+# Le regole delle varianti stanno in `variant_rules.py` (le usa anche il motore di `beta-v0.2`):
+# qui si rieseguono con i perni osservati. I nomi restano importabili da questo modulo.
+from fantasy_ratings.variant_rules import (  # noqa: F401
+    ACCURACY_COEFF,
+    ACCURACY_COMPONENT_ID,
+    ACCURACY_FALLBACK_PIVOT,
+    ACCURACY_MAX_ABS,
+    ACCURACY_MIN_PASSES,
+    ACCURACY_ROLES,
+    CONCEDED_MANY_PENALTY,
+    CONCEDED_MANY_ROLES,
+    CONCEDED_MANY_THRESHOLD,
+    DRIBBLED_PAST_COEFF,
+    DRIBBLED_PAST_MAX,
+    DRIBBLED_PAST_ROLES,
+    DUELS_LOST_COEFF,
+    DUELS_LOST_MAX,
+    DUELS_LOST_ROLES,
+    PENALTY_COMMITTED_COEFF,
+    PENALTY_COMMITTED_MAX,
+    POSITIVE_STATS_CAP,
+    RESULT_MIN_MINUTES,
+    RESULT_ONE_GOAL,
+    RESULT_TWO_GOALS,
+    clamp,
+    pass_accuracy_ratio,
+    stat,
+    team_result_modifier_for,
+    variant_parts,
+)
 
 VARIANTS: tuple[str, ...] = ("v1", "a", "b", "c")
 VARIANT_LABEL: dict[str, str] = {
@@ -41,34 +72,6 @@ BASE = 6.0
 CLAMP_MIN = 3.0
 CLAMP_MAX = 10.0
 DISPLAY_STEP = 0.5
-
-# --- Variante A: passaggi -------------------------------------------------------------
-ACCURACY_COMPONENT_ID = "pass_accuracy"
-ACCURACY_ROLES = ("D", "C")
-ACCURACY_MIN_PASSES = 20
-ACCURACY_COEFF = 2.0
-ACCURACY_MAX_ABS = 0.5
-#: Se i dati non bastano per calcolare la mediana, valore di ripiego.
-ACCURACY_FALLBACK_PIVOT = 0.82
-
-# --- Variante B: risultato ------------------------------------------------------------
-RESULT_MIN_MINUTES = 30
-RESULT_ONE_GOAL = 0.25
-RESULT_TWO_GOALS = 0.5
-CONCEDED_MANY_THRESHOLD = 3
-CONCEDED_MANY_PENALTY = -0.25
-CONCEDED_MANY_ROLES = ("P", "D")
-
-# --- Variante C: malus di gioco e tetto -----------------------------------------------
-DRIBBLED_PAST_COEFF = -0.06
-DRIBBLED_PAST_MAX = 0.5
-DRIBBLED_PAST_ROLES = ("D", "C")
-DUELS_LOST_COEFF = -0.03
-DUELS_LOST_MAX = 0.6
-DUELS_LOST_ROLES = ("D", "C", "A")
-PENALTY_COMMITTED_COEFF = -0.5
-PENALTY_COMMITTED_MAX = 1.0
-POSITIVE_STATS_CAP = 2.0
 
 
 @dataclass(frozen=True)
@@ -111,18 +114,15 @@ def _shown(result: SimResult) -> float:
 
 
 def _clamp(value: float, lo: float, hi: float) -> float:
-    return max(lo, min(hi, value))
+    return clamp(value, lo, hi)
 
 
 def _stat(stats: dict[str, Any], path: str) -> float:
-    return _numeric(_dig(stats, path))
+    return stat(stats, path)
 
 
 def _accuracy(row: SimRow) -> float | None:
-    total = _stat(row.statistics, "passes.total")
-    if total <= 0:
-        return None
-    return _pass_accuracy(row.statistics, "passes.accuracy", "passes.total")
+    return pass_accuracy_ratio(row.statistics)
 
 
 def observed_pivots(rows: list[SimRow]) -> dict[str, float]:
@@ -148,15 +148,7 @@ def _round_display(raw: float) -> float:
 
 def team_result_modifier(row: SimRow) -> float:
     """Modifica del risultato (variante B): 0 se manca il risultato o ha giocato poco."""
-    if row.team_goals_for is None or row.team_goals_against is None:
-        return 0.0
-    if (row.minutes or 0) < RESULT_MIN_MINUTES:
-        return 0.0
-    diff = row.team_goals_for - row.team_goals_against
-    if diff == 0:
-        return 0.0
-    magnitude = RESULT_ONE_GOAL if abs(diff) == 1 else RESULT_TWO_GOALS
-    return magnitude if diff > 0 else -magnitude
+    return team_result_modifier_for(row.minutes, row.team_goals_for, row.team_goals_against)
 
 
 def simulate(row: SimRow, variant: str, pivots: dict[str, float]) -> SimResult:
@@ -173,60 +165,17 @@ def simulate(row: SimRow, variant: str, pivots: dict[str, float]) -> SimResult:
             parts=tuple((key, value) for key, value in row.components.items()),
         )
 
-    parts: list[tuple[str, float]] = []
-    components = dict(row.components)
-
-    # A: la precisione dei passaggi di oggi viene sostituita da quella rispetto alla mediana.
-    if row.role in ACCURACY_ROLES and ACCURACY_COMPONENT_ID in components:
-        components.pop(ACCURACY_COMPONENT_ID)
-        accuracy = _accuracy(row)
-        replacement = 0.0
-        if accuracy is not None and _stat(row.statistics, "passes.total") >= ACCURACY_MIN_PASSES:
-            pivot = pivots.get(row.role, ACCURACY_FALLBACK_PIVOT)
-            replacement = _clamp(
-                ACCURACY_COEFF * (accuracy - pivot), -ACCURACY_MAX_ABS, ACCURACY_MAX_ABS
-            )
-        components["pass_accuracy_vs_median"] = replacement
-
-    # C: malus di gioco in più.
-    if variant == "c":
-        stats = row.statistics
-        if row.role in DRIBBLED_PAST_ROLES:
-            components["dribbled_past"] = _clamp(
-                DRIBBLED_PAST_COEFF * _stat(stats, "dribbles.past"),
-                -DRIBBLED_PAST_MAX,
-                0.0,
-            )
-        if row.role in DUELS_LOST_ROLES:
-            lost = max(0.0, _stat(stats, "duels.total") - _stat(stats, "duels.won"))
-            components["duels_lost"] = _clamp(DUELS_LOST_COEFF * lost, -DUELS_LOST_MAX, 0.0)
-        committed = _stat(stats, "penalty.committed") or _stat(stats, "penalty.commited")
-        if committed > 0:
-            components["penalty_committed"] = _clamp(
-                PENALTY_COMMITTED_COEFF * committed, -PENALTY_COMMITTED_MAX, 0.0
-            )
-        # Tetto alle statistiche positive sommate.
-        positive = sum(value for value in components.values() if value > 0)
-        if positive > POSITIVE_STATS_CAP:
-            scale = POSITIVE_STATS_CAP / positive
-            for key, value in list(components.items()):
-                if value > 0:
-                    components[key] = value * scale
-
-    parts.extend(components.items())
-
-    # B: risultato della squadra (anche in C).
-    if variant in ("b", "c"):
-        result = team_result_modifier(row)
-        if (
-            row.role in CONCEDED_MANY_ROLES
-            and row.team_goals_against is not None
-            and row.team_goals_against >= CONCEDED_MANY_THRESHOLD
-            and (row.minutes or 0) >= RESULT_MIN_MINUTES
-        ):
-            result += CONCEDED_MANY_PENALTY
-        if result:
-            parts.append(("team_result", result))
+    # A, B e C: le stesse funzioni del motore di `beta-v0.2` (`variant_rules.variant_parts`).
+    parts = variant_parts(
+        variant,
+        role=row.role,
+        components=row.components,
+        stats=row.statistics,
+        minutes=row.minutes,
+        goals_for=row.team_goals_for,
+        goals_against=row.team_goals_against,
+        pivots=pivots,
+    )
 
     raw = BASE + sum(value for _, value in parts)
     display = _round_display(raw)

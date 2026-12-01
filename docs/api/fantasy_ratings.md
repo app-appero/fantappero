@@ -67,8 +67,46 @@ malus già salvati. La squadra del calciatore viene dalle sue statistiche di par
 (`player_match_stats.club_id`): il riepilogo salvato col voto non ha `team_provider_id`.
 
 Prima misura sulle 20 partite vere del corpus offline (523 voti): oggi media 6,94, il 68% dei voti è ≥ 7
-e nessuno ≤ 5,5; variante C: media 6,29, ≥ 7 20%, ≤ 5,5 16%. Cambiare la formula davvero richiede una
-nuova versione (`beta-v0.2`) che parta da un turno preciso, senza ricalcolare i turni già omologati.
+e nessuno ≤ 5,5; variante C: media 6,29, ≥ 7 20%, ≤ 5,5 16%. La variante C è diventata la formula
+`beta-v0.2` (sezione sotto), che si applica turno per turno con «Ricalcola turno» e si può togliere.
+
+## Registro delle formule e `beta-v0.2` (1.6, 1/12/2026)
+
+Le formule note sono nel registro di `fantasy_ratings/config.py` (`FORMULA_REGISTRY`, `FORMULA_CONFIGS`); nessuna si
+cancella. `GET /admin/formule` (permesso `global:operate`) le elenca con `version`, `label`, `description`,
+`introducedOn` e `isDefault`.
+
+| Versione | Nome | Creata il | Predefinita |
+| --- | --- | --- | --- |
+| `beta-v0.1` | Formula attuale | 12/11/2026 | **sì**: è quella dei turni nuovi |
+| `beta-v0.2` | Nuova formula (variante C) | 01/12/2026 | no: si applica solo con «Ricalcola turno» |
+
+`default_formula_config()` resta `beta-v0.1`. `beta-v0.2` ha gli stessi pesi per ruolo di `beta-v0.1` più le regole
+della variante C, che stanno in funzioni pure condivise con la simulazione (`fantasy_ratings/variant_rules.py`):
+`stricter_formula.py` le applica ai componenti del motore (`formula.compute_rating`), la simulazione le richiama con i
+perni osservati, quindi i due non possono divergere.
+
+| Regola di `beta-v0.2` | Valore |
+| --- | --- |
+| Precisione dei passaggi (D e C) | `2,0 × (precisione − perno)`, tetto ±0,5, solo con almeno 20 passaggi; sostituisce `pass_accuracy` di oggi |
+| **Perno** | **fisso 0,82** per D e C, nella configurazione (`stricter_rules.pass_accuracy_pivots`), non calcolato dai dati |
+| Risultato della squadra | ±0,25 con 1 gol di scarto, ±0,5 con 2 o più, almeno 30 minuti; P/D −0,25 in più con 3+ gol subiti. Solo a partita finita con risultato noto |
+| Malus di gioco | dribbling subiti −0,06 (max 0,5, D/C), duelli persi −0,03 (max 0,6, D/C/A), rigore causato −0,5 (max 1,0) |
+| Tetto | le statistiche positive sommate non superano +2,0 (si riducono in proporzione) |
+
+Il voto salvato con `beta-v0.2` ha `formula_version = "beta-v0.2"`, lo snapshot `formula_json` con `stricter_rules`
+e i componenti `pass_accuracy_vs_median`, `dribbled_past`, `duels_lost`, `penalty_committed`, `team_result`; resta
+ricostruibile come `clamp(base + Σ contributi)`. Il motore calcola le due versioni **una accanto all'altra**: la
+chiave unica di `player_match_ratings` include `formula_version`, quindi scrivere `beta-v0.2` non tocca i voti di
+`beta-v0.1` (e viceversa). Test «d'oro»: stessi voti di `simulate(row, "c", pivots)` con gli stessi perni.
+
+**Quale formula vale per un turno**: `fantasy_ratings.round_formula.formula_version_for_round(session, turno)` — turno
+omologato → la sua `homologation_formula_version`, altrimenti la predefinita. Da lì passano la somma dei punti degli
+scontri (`leagues.scoring_service`), i punteggi del turno (`fantasy_ratings.round_scores`), le formazioni effettive
+(`fantasy_lineups.substitution_service`) e l'omologazione. Restano sulla formula predefinita le medie voto delle schede
+calciatore, le formazioni IA, le statistiche della stagione (`current_season`), la funzione di contesto dell'assistente
+(`ai_assistant.feature_store`) e l'impronta dei dati del valore di mercato. In futuro la formula scelta da una lega si
+aggiunge solo in quella funzione. Come si applica a un turno e come si torna indietro: [`round_recalc.md`](./round_recalc.md).
 
 ## Bonus e malus `bonus-beta-v0.1` (FR-SCO-02)
 
@@ -108,7 +146,8 @@ Ogni voto persistito contiene inoltre:
 
 | Tabella | Vincoli | Note |
 | --- | --- | --- |
-| `player_match_ratings` | unique `(fixture_id, athlete_provider_id, formula_version)` | Upsert idempotente per hash stats; colonne bonus/malus aggiunte in EP07-03 |
+| `player_match_ratings` | unique `(fixture_id, athlete_provider_id, formula_version)` | Upsert idempotente per hash stats; colonne bonus/malus aggiunte in EP07-03; le righe di `beta-v0.1` e `beta-v0.2` convivono |
+| `round_formula_recalcs` | — | Registro di «Ricalcola turno» (1.6): una riga per turno di lega, vedi [`round_recalc.md`](./round_recalc.md) |
 
 ## API (permesso `global:operate`)
 
@@ -116,6 +155,7 @@ Ogni voto persistito contiene inoltre:
 | --- | --- | --- |
 | `POST` | `/fantasy-ratings/compute` | Calcola e persiste i voti di una fixture |
 | `GET` | `/fantasy-ratings/fixtures/{fixtureId}` | Elenco voti con formula, input e componenti |
+| `GET` | `/admin/formule` | Registro delle formule (`beta-v0.1`, `beta-v0.2`) |
 
 Body compute (uno dei due campi):
 

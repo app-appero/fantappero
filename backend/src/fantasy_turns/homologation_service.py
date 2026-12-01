@@ -23,7 +23,7 @@ from database.enums import (
     LeagueState,
     NotificationCategory,
 )
-from fantasy_ratings.config import default_formula_config
+from fantasy_ratings.round_formula import formula_version_for_round
 from fantasy_turns.models import FantasyRound
 from fantasy_turns.readiness import evaluate_round_readiness
 from leagues.calendar_round_mapping import is_pre_creation_placeholder
@@ -66,6 +66,9 @@ def homologate_round(
     actor_id: UUID | None,
     automatic: bool = False,
     before_league_creation: bool | None = None,
+    formula_version: str | None = None,
+    notify: bool = True,
+    source: str | None = None,
 ) -> HomologationResult:
     """Omologa un turno: richiede tutte le partite terminate (dato reale finale).
 
@@ -77,6 +80,14 @@ def homologate_round(
     ``before_league_creation``: turno segnaposto iniziato prima della creazione della lega
     (nessuno scontro diretto). ``None`` = da ricavare qui. Annota l'audit e non notifica
     nessuno (``_notifies_homologation``); in una lega non attiva non si notifica comunque.
+
+    ``formula_version``: la formula dei voti con cui si chiude il turno (da registrare in
+    ``homologation_formula_version``). ``None`` = quella del turno (``formula_version_for_round``,
+    oggi la predefinita). Solo «Ricalcola turno» (1.6) ne passa una scelta dall'operatore.
+
+    ``notify=False`` (solo «Ricalcola turno»): nessuna notifica di omologazione e nessuna apertura
+    del turno successivo (che a sua volta notifica): si rifà un calcolo vecchio, non si va avanti.
+    ``source`` sostituisce l'origine scritta nell'audit.
     """
     fantasy_round = session.get(FantasyRound, round_id)
     if fantasy_round is None:
@@ -97,7 +108,8 @@ def homologate_round(
         )
 
     now = datetime.now(UTC)
-    formula_version = default_formula_config().version
+    if formula_version is None:
+        formula_version = formula_version_for_round(session, fantasy_round)
     outcome = session.execute(
         update(FantasyRound)
         .where(
@@ -128,12 +140,12 @@ def homologate_round(
             details={
                 "roundId": str(round_id),
                 "formulaVersion": formula_version,
-                "source": "automatic_live_pipeline" if automatic else "manual_operator",
+                "source": source or ("automatic_live_pipeline" if automatic else "manual_operator"),
                 **({"beforeLeagueCreation": True} if before_league_creation else {}),
             },
         )
     )
-    if _notifies_homologation(
+    if notify and _notifies_homologation(
         session, league_id=fantasy_round.league_id, before_league_creation=before_league_creation
     ):
         notifications = NotificationService(session)
@@ -155,14 +167,15 @@ def homologate_round(
     # (EP-turni-automazione): l'apertura non aspetta più il giro orario del
     # cron, scatta qui — sia che l'omologazione sia manuale sia automatica,
     # perché questo è l'unico punto di ingresso per entrambe.
-    from fantasy_turns.service import FantasyTurnService
+    if notify:
+        from fantasy_turns.service import FantasyTurnService
 
-    FantasyTurnService(session).try_open_next_round(
-        league_id=fantasy_round.league_id,
-        current_number=fantasy_round.number,
-        actor_id=actor_id,
-    )
-    session.flush()
+        FantasyTurnService(session).try_open_next_round(
+            league_id=fantasy_round.league_id,
+            current_number=fantasy_round.number,
+            actor_id=actor_id,
+        )
+        session.flush()
 
     # Se questa omologazione completa tutte le giornate H2H, chiudi la stagione.
     from leagues.season_conclude import try_conclude_league_if_season_complete
@@ -188,6 +201,7 @@ def apply_round_correction(
     round_id: UUID,
     actor_id: UUID,
     reason: str,
+    notify: bool = True,
 ) -> HomologationResult:
     """Riapre un turno omologato per un ricalcolo controllato (FR-OMO-01 §Eccezioni).
 
@@ -196,6 +210,9 @@ def apply_round_correction(
     / compute_round_effective_lineups / compute_round_results tornano ad
     essere ammesse. Il turno resta "provvisorio" finche' un nuovo
     ``homologate_round`` non lo richiude esplicitamente.
+
+    ``notify=False`` (solo «Ricalcola turno», 1.6): nessuna notifica «Correzione» agli iscritti.
+    «Ricalcola storico» e la correzione puntuale restano con ``notify=True`` come sempre.
     """
     cleaned_reason = reason.strip()
     if not cleaned_reason:
@@ -248,22 +265,23 @@ def apply_round_correction(
             },
         )
     )
-    corrected_homologation = (
-        previous_homologated_at.isoformat() if previous_homologated_at else "na"
-    )
-    notifications = NotificationService(session)
-    for _, user_id in user_ids_for_league(session, fantasy_round.league_id):
-        notifications.create_notification(
-            user_id=user_id,
-            category=NotificationCategory.RISULTATI,
-            template_key="risultati.correzione",
-            template_version=1,
-            params={
-                "round_number": fantasy_round.number,
-                **league_params(session, fantasy_round.league_id),
-            },
-            dedup_key=f"round_correction:{round_id}:{corrected_homologation}:{user_id}",
+    if notify:
+        corrected_homologation = (
+            previous_homologated_at.isoformat() if previous_homologated_at else "na"
         )
+        notifications = NotificationService(session)
+        for _, user_id in user_ids_for_league(session, fantasy_round.league_id):
+            notifications.create_notification(
+                user_id=user_id,
+                category=NotificationCategory.RISULTATI,
+                template_key="risultati.correzione",
+                template_version=1,
+                params={
+                    "round_number": fantasy_round.number,
+                    **league_params(session, fantasy_round.league_id),
+                },
+                dedup_key=f"round_correction:{round_id}:{corrected_homologation}:{user_id}",
+            )
     session.flush()
     return HomologationResult(
         round_id=round_id,

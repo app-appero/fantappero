@@ -14,10 +14,11 @@ from uuid import UUID
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session, selectinload
 
-from fantasy_ratings.config import default_formula_config
+from fantasy_ratings.config import DEFAULT_FORMULA_VERSION
 from fantasy_ratings.models import PlayerMatchRating
+from fantasy_ratings.round_formula import formula_version_for_round
 from fantasy_turns.live_view import RawTimelineEvent, substitution_minutes
-from fantasy_turns.models import FantasyRoundFixture
+from fantasy_turns.models import FantasyRound, FantasyRoundFixture
 from fantasy_turns.readiness import FINISHED_FIXTURE_STATUSES
 from sports_data.fixtures.models import Fixture, MatchEvent, PlayerMatchStat
 from sports_data.roster.models import SquadMembership
@@ -119,7 +120,13 @@ def compute_round_athlete_scores(
     *,
     league_id: UUID,
 ) -> dict[UUID, RoundAthleteScore]:
-    version = default_formula_config().version
+    # La formula del turno: quella con cui è stato omologato, se lo è (`formula_version_for_round`).
+    fantasy_round = session.get(FantasyRound, round_id)
+    version = (
+        formula_version_for_round(session, fantasy_round)
+        if fantasy_round is not None
+        else DEFAULT_FORMULA_VERSION
+    )
     fixtures = list(
         session.scalars(
             select(Fixture)
