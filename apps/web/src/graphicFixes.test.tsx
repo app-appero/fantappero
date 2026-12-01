@@ -192,12 +192,14 @@ describe("bersagli da 44px (verifica grafica 1/12)", () => {
     expect(trigger).toContain("min-height: 2.75rem");
     const badge = /\.fa-notification-center__badge\s*\{([^}]*)\}/.exec(stylesCss)?.[1] ?? "";
     expect(badge).toContain("font-size: 0.625rem");
-    expect(badge).toContain("right: -0.125rem");
+    expect(badge).toContain("top: -0.25rem");
+    expect(badge).toContain("right: -0.25rem");
   });
 
   it("a telefono link e nomi dei giocatori crescono col padding e il margine negativo lo annulla", () => {
     const phone = mediaBlock(stylesCss, "max-width: 767px");
     const names = /\n\s*\.fa-athlete-name\s*\{([^}]*)\}/.exec(phone)?.[1] ?? "";
+    expect(names).toContain("box-sizing: content-box");
     expect(names).toContain("padding-block: 14px");
     expect(names).toContain("margin-block: -14px");
     for (const selector of [

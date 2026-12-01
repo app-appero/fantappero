@@ -2335,8 +2335,8 @@ a.fa-member-list__identity:focus-visible {
   /* Piccolo, nell'angolo in alto a destra e fuori dal disegno della campanella: il «99+» non la copre
      più (verifica grafica 1/12). */
   position: absolute;
-  top: 0.125rem;
-  right: -0.125rem;
+  top: -0.25rem;
+  right: -0.25rem;
   min-width: 1rem;
   padding: 0 0.25rem;
   border-radius: 999px;
@@ -10988,8 +10988,24 @@ body:has(.fa-listone-refresh-bar) .fa-page-container {
    quindi il testo non si sposta di un pixel. A 768 px e oltre non cambia nulla. */
 @media (max-width: 767px) {
   .fa-athlete-name {
+    /* content-box: i nomi della Rosa hanno un'altezza massima (max-height, righe tagliate): con il
+       box di default il padding la mangiava tutta e il testo spariva. */
+    box-sizing: content-box;
     padding-block: 14px;
     margin-block: -14px;
+  }
+
+  /* Dove il nome ha già una misura sua (listone del pannello: 44px) o un margine in alto di 1px
+     (listone della Rosa) il riquadro non cresce o tiene quel margine: stessa pagina di prima. */
+  [data-testid^="admin-listone-table-"] .fa-athlete-name {
+    box-sizing: border-box;
+    padding-block: 0;
+    margin-block: 0;
+  }
+
+  .fa-roster-table--listone .fa-roster-col--name .fa-athlete-name {
+    margin-top: -13px;
+    margin-bottom: -14px;
   }
 
   .fa-auth-layout__forgot a,
