@@ -84,7 +84,7 @@ describe("classifica app: V · N · P al posto di «Gare» (29/11)", () => {
 
   it("«Gol subiti» usa i colori delle perse, quindi leggibile anche nel tema chiaro (1/12)", () => {
     assert.ok(
-      /const dangerColor = tone === "danger" \? standingRecordColors\(getActiveColorScheme\(\)\)\.lost : null;/.test(screen),
+      /case "gs":\s+return \{ text: String\(row\.fantasyGoalsAgainst\), color: palette\.lost \};/.test(screen),
       "«Gol subiti» deve prendere il colore da standingRecordColors",
     );
     assert.ok(!/statValueDanger/.test(screen), "il vecchio colore fisso non deve tornare");
