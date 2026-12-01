@@ -28,6 +28,7 @@ import { BenchTabs, MatchupPlayerRow, RosterVersus, SideMovesBadge, kickoffCount
 import { fetchH2HMatchup } from "../api/leagues";
 import { PitchView } from "../components/match/PitchView";
 import { probableTone } from "./formation/FormationParts";
+import { PagedStrip } from "../components/PagedStrip";
 import { StatusBadge } from "../components/StatusBadge";
 import { UiStatePanel } from "../components/UiStatePanel";
 import { PageContainer } from "../layout/PageContainer";
@@ -75,6 +76,66 @@ function outcomeLabel(outcome: "home" | "away" | "draw" | null): string {
     return "Pareggio";
   }
   return "Esito non disponibile";
+}
+
+/**
+ * Le due squadre sono due pagine affiancate (si sfoglia di lato) con un selettore in alto:
+ * per confrontarle non serve più scorrere su e giù.
+ */
+function SidePager({ detail }: { detail: H2HMatchupDetail }) {
+  const [active, setActive] = useState(0);
+  const [target, setTarget] = useState<number | undefined>(undefined);
+  const concluded = isMatchupRoundConcluded(detail);
+  const away = detail.away;
+  if (!away) {
+    return (
+      <View style={styles.sides}>
+        <SideBlock side={detail.home} title="home" roundConcluded={concluded} />
+      </View>
+    );
+  }
+  const labelOf = (side: H2HSideLineup) => {
+    const module = sideModuleLabel(side);
+    return `${side.teamName ?? side.displayName}${module ? ` · ${module}` : ""}`;
+  };
+  return (
+    <View style={styles.sides}>
+      <View style={styles.pagerTabs} accessibilityRole="tablist" testID="matchup-side-pager">
+        {[detail.home, away].map((side, index) => (
+          <Pressable
+            key={index}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: active === index }}
+            onPress={() => {
+              setActive(index);
+              setTarget(index);
+            }}
+            style={[styles.pagerTab, active === index ? styles.pagerTabActive : null]}
+            testID={`matchup-side-tab-${index}`}
+          >
+            <Text
+              numberOfLines={1}
+              style={[styles.pagerTabLabel, active === index ? styles.pagerTabLabelActive : null]}
+            >
+              {labelOf(side)}
+            </Text>
+          </Pressable>
+        ))}
+      </View>
+      <PagedStrip
+        hideDots
+        targetIndex={target}
+        onIndexChange={(index) => {
+          setActive(index);
+          setTarget(undefined);
+        }}
+        testID="matchup-sides-strip"
+      >
+        <SideBlock side={detail.home} title="home" roundConcluded={concluded} />
+        <SideBlock side={away} title="away" roundConcluded={concluded} />
+      </PagedStrip>
+    </View>
+  );
 }
 
 type MatchupView = "campo" | "affiancata";
@@ -301,10 +362,6 @@ export function MatchupDetailScreen() {
           ) : (
             <>
               <View style={styles.stack} testID="matchup-result-summary">
-                <Text style={styles.body}>
-                  {detail.home.teamName ?? detail.home.displayName} contro{" "}
-                  {detail.away?.teamName ?? detail.away?.displayName ?? "Avversario"}
-                </Text>
                 <View style={styles.scoreBox} testID="matchup-result-score">
                   <View style={styles.scoreRow}>
                     <Text style={styles.scoreTerm}>{H2H_GOALS_LABEL}</Text>
@@ -350,12 +407,7 @@ export function MatchupDetailScreen() {
               {view === "affiancata" && detail.away ? (
                 <RosterVersus home={detail.home} away={detail.away} />
               ) : (
-              <View style={styles.sides}>
-                <SideBlock side={detail.home} title="home" roundConcluded={isMatchupRoundConcluded(detail)} />
-                {detail.away ? (
-                  <SideBlock side={detail.away} title="away" roundConcluded={isMatchupRoundConcluded(detail)} />
-                ) : null}
-              </View>
+              <SidePager detail={detail} />
               )}
             </>
           )}
@@ -366,6 +418,25 @@ export function MatchupDetailScreen() {
 }
 
 const styles = lazyStyles(() => StyleSheet.create({
+  pagerTabs: { flexDirection: "row", gap: spacing.sm },
+  pagerTab: {
+    flex: 1,
+    minHeight: 44,
+    paddingHorizontal: spacing.sm,
+    borderRadius: radius.pill,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.backgroundElevated,
+    justifyContent: "center",
+  },
+  pagerTabActive: { backgroundColor: colors.brand, borderColor: colors.brand },
+  pagerTabLabel: {
+    color: colors.foregroundMuted,
+    fontSize: typography.fontSize.sm,
+    fontWeight: "700",
+    textAlign: "center",
+  },
+  pagerTabLabelActive: { color: colors.onBrand },
   scoreBox: {
     gap: spacing.xs,
     borderWidth: 1,
