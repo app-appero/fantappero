@@ -10,7 +10,7 @@ import { getActiveColorScheme, theme } from "@fantappero/ui/theme";
 import { useNavigation } from "@react-navigation/core";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { useCallback, useMemo, useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { fetchLeagueStandings, fetchMyFantasyTeam } from "../api/leagues";
 import { TeamAvatar } from "../components/TeamAvatar";
 import { UiStatePanel } from "../components/UiStatePanel";
@@ -271,63 +271,161 @@ function StandingsTableBlock({
         </View>
       ) : null}
 
-      <View style={styles.listHead}>
-        <Text style={styles.meta}>Pos. · Allenatore</Text>
-        <Text style={styles.meta}>Punti classifica</Text>
-      </View>
+      <StandingsGrid rows={rows} onManagerPress={onManagerPress} />
+    </View>
+  );
+}
 
-      <View style={styles.list} testID="standings-table">
+const ROW_H = 52;
+const COLS: Array<{ key: string; label: string; width: number }> = [
+  { key: "pt", label: "Pt", width: 52 },
+  { key: "g", label: "G", width: 40 },
+  { key: "v", label: "V", width: 40 },
+  { key: "n", label: "N", width: 40 },
+  { key: "p", label: "P", width: 40 },
+  { key: "gf", label: "GF", width: 48 },
+  { key: "gs", label: "GS", width: 48 },
+  { key: "fp", label: "Fantapunti", width: 96 },
+];
+
+/**
+ * Classifica a tabella: la colonna dell'allenatore resta ferma a sinistra e le statistiche
+ * (Pt, G, V, N, P, GF, GS, Fantapunti) scorrono di lato, una riga per squadra.
+ */
+function StandingsGrid({
+  rows,
+  onManagerPress,
+}: {
+  rows: Array<LeagueStanding & { isCurrentUser: boolean }>;
+  onManagerPress?: (managerUserId: string) => void;
+}) {
+  const palette = standingRecordColors(getActiveColorScheme());
+  const cell = (row: LeagueStanding, key: string): { text: string; color?: string } => {
+    switch (key) {
+      case "pt":
+        return { text: String(row.points) };
+      case "g":
+        return { text: String(row.played) };
+      case "v":
+        return { text: standingRecordCount(row.won), color: palette.won };
+      case "n":
+        return { text: standingRecordCount(row.drawn), color: palette.drawn };
+      case "p":
+        return { text: standingRecordCount(row.lost), color: palette.lost };
+      case "gf":
+        return { text: String(row.fantasyGoalsFor) };
+      case "gs":
+        return { text: String(row.fantasyGoalsAgainst), color: palette.lost };
+      default:
+        return { text: formatFantasyPoints(row.fantasyPointsFor) };
+    }
+  };
+  return (
+    <View style={styles.grid} testID="standings-table">
+      <View>
+        <View style={[styles.gridHeadCell, styles.gridLeftHead]}>
+          <Text style={styles.gridHeadText}>Pos. · Allenatore</Text>
+        </View>
         {rows.map((row) => {
           const label = standingLabel(row);
-          const body = (
+          const inner = (
             <>
-            <View style={styles.rowTop}>
               <Text style={styles.rowPos}>{row.position}</Text>
               <TeamAvatar
                 name={row.managerNickname ?? row.managerDisplayName ?? row.teamName}
                 avatarUrl={row.managerAvatarUrl}
-                size={40}
+                size={30}
               />
-              <Text style={[styles.rowName, onManagerPress ? styles.teamNameLink : null]} numberOfLines={1}>
+              <Text style={[styles.gridName, onManagerPress ? styles.teamNameLink : null]} numberOfLines={1}>
                 {label}
               </Text>
-              <View style={styles.rowPoints}>
-                <Text style={styles.rowPointsValue}>{row.points}</Text>
-                <Text style={styles.rowPointsUnit}>PUNTI</Text>
-              </View>
-            </View>
-            <View style={styles.statsRow}>
-              <RecordStat row={row} />
-              <Stat label="Gol fatti" value={String(row.fantasyGoalsFor)} />
-              <Stat label="Gol subiti" value={String(row.fantasyGoalsAgainst)} tone="danger" />
-              <Stat label="Fantapunti" value={formatFantasyPoints(row.fantasyPointsFor)} />
-            </View>
-          </>
-        );
-          const rowStyle = [styles.row, row.isCurrentUser ? styles.rowCurrent : null];
+            </>
+          );
+          const style = [styles.gridLeftCell, row.isCurrentUser ? styles.rowCurrent : null];
           return onManagerPress ? (
             <Pressable
               key={row.fantasyTeamId}
               accessibilityRole="button"
               accessibilityLabel={`Apri il profilo di ${label}`}
               onPress={() => onManagerPress(row.managerUserId)}
-              style={rowStyle}
+              style={style}
               testID={`standings-manager-${row.fantasyTeamId}`}
             >
-              {body}
+              {inner}
             </Pressable>
           ) : (
-            <View key={row.fantasyTeamId} style={rowStyle} testID={row.isCurrentUser ? "standings-row-current" : undefined}>
-              {body}
+            <View key={row.fantasyTeamId} style={style} testID={row.isCurrentUser ? "standings-row-current" : undefined}>
+              {inner}
             </View>
           );
         })}
       </View>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.gridScroll}>
+        <View>
+          <View style={styles.gridRow}>
+            {COLS.map((col) => (
+              <View key={col.key} style={[styles.gridHeadCell, { width: col.width }]}>
+                <Text style={styles.gridHeadText}>{col.label}</Text>
+              </View>
+            ))}
+          </View>
+          {rows.map((row) => (
+            <View
+              key={row.fantasyTeamId}
+              style={[styles.gridRow, styles.gridBodyRow, row.isCurrentUser ? styles.rowCurrent : null]}
+              accessible
+              accessibilityLabel={`${standingLabel(row)}: ${row.points} punti, ${standingRecordA11yLabel(row)}`}
+            >
+              {COLS.map((col) => {
+                const value = cell(row, col.key);
+                return (
+                  <View key={col.key} style={[styles.gridCell, { width: col.width }]}>
+                    <Text
+                      style={[styles.gridCellText, col.key === "pt" ? styles.gridPoints : null, value.color ? { color: value.color } : null]}
+                      numberOfLines={1}
+                    >
+                      {value.text}
+                    </Text>
+                  </View>
+                );
+              })}
+            </View>
+          ))}
+        </View>
+      </ScrollView>
     </View>
   );
 }
 
 const styles = lazyStyles(() => StyleSheet.create({
+  grid: {
+    flexDirection: "row",
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: radius.lg,
+    backgroundColor: colors.backgroundElevated,
+    overflow: "hidden",
+  },
+  gridScroll: { flex: 1 },
+  gridLeftHead: { width: 176, alignItems: "flex-start", paddingLeft: spacing.sm },
+  gridLeftCell: {
+    width: 176,
+    height: ROW_H,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.sm,
+    paddingLeft: spacing.sm,
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
+  },
+  gridName: { flex: 1, color: colors.foreground, fontSize: typography.fontSize.sm, fontWeight: "700" },
+  gridRow: { flexDirection: "row" },
+  gridBodyRow: { borderTopWidth: 1, borderTopColor: colors.border },
+  gridHeadCell: { height: 36, justifyContent: "center", alignItems: "center" },
+  gridHeadText: { color: colors.foregroundMuted, fontSize: 11, fontWeight: "600", letterSpacing: 0.5 },
+  gridCell: { height: ROW_H, justifyContent: "center", alignItems: "center" },
+  gridCellText: { color: colors.foreground, fontSize: typography.fontSize.sm, fontWeight: "600" },
+  gridPoints: { fontSize: typography.fontSize.md, fontWeight: "800" },
   meta: {
     color: colors.foregroundMuted,
     fontSize: typography.fontSize.sm,
