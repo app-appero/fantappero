@@ -95,8 +95,9 @@ export function PageContainer({
 /**
  * Con la tastiera aperta: spazio in fondo alla pagina e scorrimento fino al campo con il fuoco
  * (la finestra non si ridimensiona da sola: vedi `keyboardScroll.ts`). Senza tastiera non cambia nulla.
+ * Esportata perché anche le finestre a tutto schermo con campi (es. «Ricalcola turno») la usano.
  */
-function useKeyboardAwareScroll(
+export function useKeyboardAwareScroll(
   forwardedRef: Ref<ScrollViewInstance> | undefined,
   onScroll: PageContainerProps["onScroll"],
 ) {
