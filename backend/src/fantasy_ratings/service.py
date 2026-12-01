@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
@@ -164,6 +165,42 @@ class FantasyRatingService:
             minutes_threshold=minutes_threshold,
         )
         return [_to_response(row, overlay_threshold=overlay, config=self._config) for row in rows]
+
+
+def fixtures_with_saved_ratings(
+    session: Session,
+    *,
+    fixture_ids: Iterable[UUID],
+    formula_version: str,
+    league_id: UUID | None,
+) -> set[UUID]:
+    """Le partite che hanno GIÀ almeno un voto salvato di quella formula, per quella lega.
+
+    Le righe di lega (`league_id` valorizzato) e quelle globali (`league_id` vuoto) sono due
+    insiemi separati, come in `compute_fixture_ratings` e come le leggono i punteggi
+    (`leagues.scoring_service`, `fantasy_ratings.round_scores`): con `league_id` si guardano solo le
+    righe di QUELLA lega. Serve a «Ricalcola turno»: i voti già salvati di una formula non si
+    rifanno, così tornare a una formula precedente riporta gli stessi voti di prima anche se le
+    statistiche nel frattempo sono cambiate. Una sola lettura per tutte le partite.
+    """
+    ids = list(dict.fromkeys(fixture_ids))
+    if not ids:
+        return set()
+    return set(
+        session.scalars(
+            select(PlayerMatchRating.fixture_id)
+            .where(
+                PlayerMatchRating.fixture_id.in_(ids),
+                PlayerMatchRating.formula_version == formula_version,
+                (
+                    PlayerMatchRating.league_id == league_id
+                    if league_id is not None
+                    else PlayerMatchRating.league_id.is_(None)
+                ),
+            )
+            .distinct()
+        ).all()
+    )
 
 
 def compute_fixture_ratings(

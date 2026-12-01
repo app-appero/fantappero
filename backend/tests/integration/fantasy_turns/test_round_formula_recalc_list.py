@@ -128,8 +128,9 @@ def test_with_a_league_there_is_one_row_per_round_and_without_leagues_rows_are_g
     assert by_round[skipped.id].can_recalc is False
     assert by_round[skipped.id].blocked_reason == "Turno saltato: non ha partite da ricalcolare."
     assert by_round[skipped.id].formula_version is None
-    # Dal più recente.
-    assert [row.round_ids[0] for row in own] == [skipped.id, first.id]
+    # Prima il turno ricalcolabile, poi quello grigio (anche se il grigio è più recente).
+    assert by_round[skipped.id].window_start > by_round[first.id].window_start
+    assert [row.round_ids[0] for row in own] == [first.id, skipped.id]
 
     # Tutte le leghe attive: lo stesso turno reale (stesse partite) è UNA riga con i due turni.
     grouped = list_recalc_rounds(db_session)
@@ -142,6 +143,15 @@ def test_with_a_league_there_is_one_row_per_round_and_without_leagues_rows_are_g
     assert real_turn.formula_version == V1 and real_turn.status == "homologated"
     assert real_turn.window_start <= real_turn.window_end
     assert any(skipped.id in row.round_ids for row in grouped)
+    # Ordine: prima TUTTI i ricalcolabili, poi gli altri; ognuno dei due gruppi dal più recente.
+    flags = [row.can_recalc for row in grouped]
+    assert flags == sorted(flags, reverse=True) and True in flags and False in flags
+    for recalculable in (True, False):
+        starts = [row.window_start for row in grouped if row.can_recalc is recalculable]
+        assert starts == sorted(starts, reverse=True)
+    skipped_row = next(row for row in grouped if skipped.id in row.round_ids)
+    assert skipped_row.window_start > real_turn.window_start
+    assert grouped.index(real_turn) < grouped.index(skipped_row)
     # Una riga sola per finestra: nessun turno compare due volte.
     all_ids = [round_id for row in grouped for round_id in row.round_ids]
     assert len(all_ids) == len(set(all_ids))

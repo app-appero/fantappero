@@ -549,7 +549,7 @@ def recalc_rounds_formula_task(
         release_lock,
     )
     from fantasy_turns.round_formula_recalc_progress import save_progress as save_recalc_progress
-    from fantasy_turns.round_formula_recalc_service import recalc_rounds_formula
+    from fantasy_turns.round_formula_recalc_service import progress_message, recalc_rounds_formula
 
     settings = get_api_settings()
     engine = create_engine_from_url(settings.database_url)
@@ -567,7 +567,7 @@ def recalc_rounds_formula_task(
         )
 
     def on_progress(done: int, total: int) -> None:
-        publish(max(1, int(95 * done / max(total, 1))), f"Turni ricalcolati: {done} su {total}…")
+        publish(max(1, int(95 * done / max(total, 1))), progress_message(done, total))
 
     try:
         publish(1, "Ricalcolo turno avviato…")
@@ -580,17 +580,13 @@ def recalc_rounds_formula_task(
                 reason=reason,
                 on_progress=on_progress,
             )
-        message = (
-            f"Turni considerati: {result.rounds_considered}, ricalcolati: "
-            f"{result.rounds_recalculated}, falliti: {result.rounds_failed}."
-        )
         save_recalc_progress(
             RoundFormulaRecalcProgress(
                 job_id=job_id,
                 status="completed",
                 percent=100,
                 stage="completed",
-                message=message,
+                message=result.summary(),
                 result=result.as_dict(),
             )
         )

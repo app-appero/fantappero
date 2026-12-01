@@ -48,15 +48,14 @@ class RoundRecalcRequest(ApiModel):
     round_ids: list[UUID] = Field(alias="roundIds", min_length=1, max_length=500)
     formula_version: str = Field(alias="formulaVersion", min_length=1, max_length=32)
     # Niente NUL né surrogati nel motivo (come per la correzione di un turno, QA 19/11).
-    reason: NoNulStr = Field(min_length=1, max_length=1000)
+    # Vuoto, mancante o di soli spazi NON si ferma qui (sarebbe «Dati non validi: reason.»): lo
+    # rifiuta il percorso con il messaggio italiano `recalc_reason_required`.
+    reason: NoNulStr = Field(default="", max_length=1000)
 
     @field_validator("reason")
     @classmethod
-    def _reason_not_blank(cls, value: str) -> str:
-        cleaned = value.strip()
-        if not cleaned:
-            raise ValueError("Indica il motivo del ricalcolo.")
-        return cleaned
+    def _reason_trimmed(cls, value: str) -> str:
+        return value.strip()
 
 
 class RoundRecalcJobResponse(ApiModel):

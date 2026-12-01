@@ -18,7 +18,12 @@ Codice: `backend/src/fantasy_ratings/` (formule, motore, `round_formula.py`), `b
    simulazione (`fantasy_ratings/simulation.py`) portata nel motore dei voti. **La nuova formula NON diventa quella
    predefinita**: si applica solo con «Ricalcola turno».
 2. **I voti di ogni formula restano salvati** uno accanto all'altro (`player_match_ratings.formula_version`). Tornare
-   indietro = rifare il ricalcolo con la formula precedente.
+   indietro = rifare il ricalcolo con la formula precedente, e **il ritorno riusa i voti già salvati** di quella
+   formula: non li rifà dalle statistiche di adesso (che dopo il calcolo originale possono essere cambiate). Voti,
+   punti, risultati e classifica tornano ESATTAMENTE quelli di prima (stesso valore e stesso `updated_at`). Si
+   calcolano solo le partite che non hanno ancora voti di quella formula (la prima andata con una formula nuova).
+   `refresh_ratings` (per rifare comunque i voti) esiste **solo nel servizio**, per uso interno: non è nell'API né nel
+   lavoro Celery. Dettagli sotto, in «Il ritorno riusa i voti salvati».
 3. **Una sola funzione decide la formula di un turno**: `formula_version_for_round(session, fantasy_round)`
    (turno omologato → la sua `homologation_formula_version`; altrimenti la formula predefinita). Oggi non c'è nessuna
    scelta per lega, ma tutti i punti che mostrano o sommano voti di un turno passano da lì, così in futuro basta
@@ -51,10 +56,16 @@ dichiarati PRIMA di `/turni/ricalcolo/{jobId}` (altrimenti «turni» e «registr
 - `GET /admin/turni/ricalcolo/turni?leagueId=`: elenco dei turni da scegliere. Con `leagueId` una riga per turno;
   senza, i turni delle leghe attive raggruppati per finestra reale di partite (una riga = stesso turno reale,
   `roundIds` di tutte le leghe, `leaguesCount`, `formulaVersion` = `"mixed"` se le leghe differiscono). Ordine:
-  dal più recente. `calculatedAt` = ultima omologazione/ricalcolo. Dettagli nelle «Scelte del server».
+  **prima i turni ricalcolabili (`canRecalc=true`), poi gli altri (grigi), ognuno dei due gruppi dal più recente**
+  (finestra di partite, dalla più recente). Così i turni futuri grigi non coprono quelli che si possono ricalcolare.
+  `calculatedAt` = ultima omologazione/ricalcolo. Dettagli nelle «Scelte del server».
 - `POST /admin/turni/ricalcolo` `{roundIds, formulaVersion, reason}` → `{jobId, status, message}` (task Celery con
-  progresso, come «Ricalcola storico»). Errori: 422 se motivo vuoto o fatto di soli spazi, nessun turno, un id non
-  valido o di un turno che non esiste (`round_not_found`), formula sconosciuta (`unknown_formula`); 409 se un altro
+  progresso, come «Ricalcola storico»). Il messaggio dice il numero con singolare e plurale giusti («Ricalcolo avviato
+  per 1 turno.», «… per 2 turni.»; lo stesso nell'avanzamento e nel risultato: «1 turno considerato: 1 ricalcolato,
+  0 falliti.»). Errori: 422 se il motivo è vuoto, mancante o fatto di soli spazi, con `message` «Indica il motivo del
+  ricalcolo.» e `code` `recalc_reason_required` (stesso formato `{message, code}` degli altri 422 del percorso, non il
+  generico «Dati non validi: reason.»); 422 se nessun turno o un id non valido (validazione, `validation_error`), un
+  turno che non esiste (`round_not_found`), formula sconosciuta (`unknown_formula`); 409 se un altro
   ricalcolo è in corso (`round_recalc_already_running`); 503 se Redis non risponde (`round_recalc_lock_unavailable`);
   502 se il lavoro non si riesce a mettere in coda.
 - `GET /admin/turni/ricalcolo/{jobId}`: progresso e risultato (`roundsConsidered`, `roundsRecalculated`,
@@ -71,8 +82,11 @@ Una sottotransazione per turno di lega (`recalc_round_formula`, dentro `recalc_r
 
 1. blocca la riga del turno (`FOR UPDATE`, come il calcolo normale) e controlla che sia ricalcolabile;
 2. se è omologato: `apply_round_correction(reason, notify=False)` (audit con motivo, nessuna notifica «Correzione»);
-3. `compute_fixture_ratings(config=formula scelta, league_id=lega)` per ogni partita del turno con statistiche: voti
-   **per lega** (come il calcolo normale), idempotente per versione, i voti delle altre formule non si toccano;
+3. voti delle partite del turno con la formula scelta, **per lega** (come il calcolo normale): per ogni partita che ha
+   statistiche e NON ha ancora righe `PlayerMatchRating` di quella lega e di quella formula si chiama
+   `compute_fixture_ratings(config=formula scelta, league_id=lega)`; le partite che le hanno GIÀ si usano così come
+   sono, senza ricalcolare né sovrascrivere (vedi «Il ritorno riusa i voti salvati»). I voti delle altre formule, a
+   cominciare da quella di partenza, non si toccano mai;
 4. `compute_round_effective_lineups(formula_version=…)` e `compute_round_results(formula_version=…)` (aggiorna anche la
    classifica della lega); un turno segnaposto «Lega creata dopo questo turno» salta i risultati (non ha scontri);
 5. `homologate_round(formula_version=…, notify=False)`: scrive `homologation_formula_version`, audit con origine
@@ -84,6 +98,33 @@ prima, risultati e classifica invariati, nessun voto nuovo scritto). Il fallimen
 
 Un turno che dopo il ricalcolo non si può richiudere (uno scontro senza formazione) è un fallimento: il ricalcolo non
 inventa formazioni (per quello c'è «Ricalcola storico»).
+
+### Il ritorno riusa i voti salvati
+
+Difetto trovato in prova sul dev (turno 12 di una lega QA, andata `beta-v0.2`, ritorno `beta-v0.1`): al ritorno il
+servizio rifaceva anche i voti `beta-v0.1` dalle statistiche e dagli eventi di adesso, cambiati dopo il calcolo
+originale, e sovrascriveva quelli salvati: 2 scontri su 4 con punti diversi di 0,5 e 4 squadre con fantapunti diversi in
+classifica. Ora la regola è questa:
+
+- **Chi ha già i voti non li rifà.** Per ogni partita del turno si guarda se esistono righe `PlayerMatchRating` con
+  quella partita, quella formula e QUELLA lega (le righe di lega e quelle globali, `league_id` vuoto, sono due insiemi
+  separati, come in `compute_fixture_ratings` e nelle letture dei punteggi). Se ci sono, restano com'erano: stessi
+  valori e stesso `updated_at`. Funzione: `fantasy_ratings.service.fixtures_with_saved_ratings`.
+- **Si calcolano solo le partite senza voti di quella formula**: la prima andata con una formula nuova, oppure una
+  partita aggiunta al turno dopo. Il registro lo dice nel messaggio («Voti: 1 partita calcolata, 1 riusata.»).
+- **I voti della formula di partenza non si toccano mai.**
+- **Il resto del ricalcolo legge solo i voti salvati**: le formazioni effettive (`compute_round_effective_lineups`: chi
+  ha giocato = righe `eligible` di quella formula), i punti e i risultati degli scontri (`compute_round_results`: somma
+  dei `fantasy_score`), la classifica (rifatta dagli scontri chiusi) e l'omologazione non ricalcolano nessun voto. Con
+  gli stessi voti e le stesse formazioni di partenza i punti dopo il ritorno sono quelli di prima dell'andata.
+- **`refresh_ratings: bool = False`** (parametro di `recalc_rounds_formula` e `recalc_round_formula`, SOLO uso interno):
+  con `True` i voti si ricalcolano sempre dalle statistiche di adesso, come faceva il ricalcolo prima di questa regola.
+  Non è esposto da `POST /admin/turni/ricalcolo` né dal lavoro Celery `fantasy_turns.recalc_rounds_formula`: ovunque
+  vale `False`.
+- Per rifare i voti dalle statistiche di adesso resta «Ricalcola storico» (e la correzione puntuale del turno), che non
+  sono cambiati.
+- Limite noto: se di un turno esistono solo voti globali (nessuna riga di quella lega, caso che il calcolo normale del
+  turno non produce) la formula si calcola per la lega la prima volta e da lì in poi i suoi voti restano fissi.
 
 ### Nessuna notifica
 
@@ -120,7 +161,8 @@ se Redis non risponde: 503 (senza blocco non si esclude il doppio lancio). Non s
 ### Elenco dei turni e raggruppamento
 
 - **Con `leagueId`**: una riga per turno di quella lega (di qualunque stato della lega, anche conclusa), chiave
-  `round:<id>`, ordinata dal più recente. Compaiono anche i turni saltati (grigi, con il motivo).
+  `round:<id>`. Compaiono anche i turni saltati o non ancora giocati (grigi, con il motivo). Ordine: prima i turni
+  ricalcolabili, poi i grigi, ognuno dei due gruppi dal più recente.
 - **Senza `leagueId`**: i turni delle leghe **attive**, raggruppati per **finestra reale di partite**: primo e ultimo
   calcio d'inizio delle partite (non escluse) del turno, al minuto. Una riga = chiave `window:<inizio>_<fine>` con i
   `roundIds` di tutte le leghe che hanno quel turno reale. È il raggruppamento più semplice e robusto perché non
@@ -130,7 +172,8 @@ se Redis non risponde: 503 (senza blocco non si esclude il doppio lancio). Non s
 - **Riga di gruppo**: `canRecalc` solo se lo sono tutti i suoi turni (`blockedReason` = il primo motivo trovato);
   `status` = quello del turno meno avanzato (`skipped` < `upcoming` < `open` < `in_progress` < `provisional` <
   `homologated`); `formulaVersion` = la formula comune dei turni omologati, `null` se nessuno lo è, `"mixed"` se
-  differiscono (anche un turno omologato accanto a uno non omologato); `roundNumber` = il numero se è uguale in tutte
+  differiscono (anche un turno omologato accanto a uno non omologato); le righe sono ordinate come sopra (prima le
+  ricalcolabili, poi le grigi, ognuno dei due gruppi dal più recente); `roundNumber` = il numero se è uguale in tutte
   le leghe, altrimenti `null` con `label` «Turno 12/13»; `calculatedAt` = il più recente fra omologazione e
   ricalcolo; `windowStart`/`windowEnd` = primo/ultimo calcio d'inizio.
 - Una lega che si conclude (ultimo turno omologato, dopo un ricalcolo o no) sparisce dall'elenco «tutte le leghe»

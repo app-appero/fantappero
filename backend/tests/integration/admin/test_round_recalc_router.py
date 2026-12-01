@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterator
+from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
 import pytest
@@ -21,8 +22,14 @@ from tests.integration.fantasy_turns.test_round_formula_recalc import (
     _state,
 )
 
-from database.enums import FantasyRoundHomologationStatus, LeagueState
+from database.enums import (
+    FantasyRoundHomologationStatus,
+    FantasyTurnKind,
+    FantasyTurnStatus,
+    LeagueState,
+)
 from database.session import create_session_factory
+from fantasy_turns.models import FantasyRound
 from fantasy_turns.round_formula_recalc_progress import acquire_lock, release_lock
 from leagues.models.league import League
 
@@ -142,9 +149,21 @@ def test_post_validates_reason_formula_rounds_and_round_ids(
         "formulaVersion": "beta-v0.2",
         "reason": "Prova della variante C",
     }
-    for reason in ("", "   ", "\n\t"):
-        response = _post(client, headers, {**good, "reason": reason})
-        assert response.status_code == 422, (reason, response.text)
+    # Motivo vuoto, di soli spazi o mancante: stesso messaggio italiano e stesso formato degli
+    # altri 422 di questo percorso (`message` e `code`, nient'altro).
+    no_reason = {key: value for key, value in good.items() if key != "reason"}
+    for body in (
+        {**good, "reason": ""},
+        {**good, "reason": "   "},
+        {**good, "reason": "\n\t"},
+        no_reason,
+    ):
+        response = _post(client, headers, body)
+        assert response.status_code == 422, (body, response.text)
+        assert response.json() == {
+            "message": "Indica il motivo del ricalcolo.",
+            "code": "recalc_reason_required",
+        }
     assert _post(client, headers, {**good, "roundIds": []}).status_code == 422
     assert _post(client, headers, {**good, "roundIds": ["non-un-uuid"]}).status_code == 422
     unknown_formula = _post(client, headers, {**good, "formulaVersion": "beta-v9.9"})
@@ -180,6 +199,7 @@ def test_recalc_job_changes_the_round_with_no_notification_and_can_be_undone(
     assert started.status_code == 200, started.text
     job = started.json()
     assert set(job) == {"jobId", "status", "message"} and job["status"] == "queued"
+    assert job["message"] == "Ricalcolo avviato per 1 turno."
 
     # In test Celery gira subito (eager): il lavoro è già finito.
     progress = client.get(f"/admin/turni/ricalcolo/{job['jobId']}", headers=headers)
@@ -187,6 +207,7 @@ def test_recalc_job_changes_the_round_with_no_notification_and_can_be_undone(
     body = progress.json()
     assert set(body) == PROGRESS_KEYS
     assert body["status"] == "completed" and body["percent"] == 100
+    assert body["message"] == "1 turno considerato: 1 ricalcolato, 0 falliti."
     assert set(body["result"]) == RESULT_KEYS
     assert body["result"] == {
         "leagues": 1,
@@ -349,3 +370,81 @@ def test_unfinished_round_ends_in_errors_with_fixed_keys_and_the_log(
     ).json()["entries"]
     assert entry["status"] == "failed" and entry["roundId"] == str(fantasy_round.id)
     assert "partite in corso" in entry["message"]
+
+
+def test_job_messages_use_singular_and_plural_for_the_number_of_rounds(
+    client: TestClient, db_session: Session
+) -> None:
+    headers = _operator_headers(client, db_session, "ricalcolo-turno.plurale@example.com")
+    first = _calculated_round(db_session)
+    second = _calculated_round(db_session)
+    started = _post(
+        client,
+        headers,
+        {
+            "roundIds": [str(first.id), str(second.id)],
+            "formulaVersion": "beta-v0.2",
+            "reason": "Due turni insieme",
+        },
+    )
+    assert started.status_code == 200, started.text
+    assert started.json()["message"] == "Ricalcolo avviato per 2 turni."
+    progress = client.get(
+        f"/admin/turni/ricalcolo/{started.json()['jobId']}", headers=headers
+    ).json()
+    assert progress["status"] == "completed"
+    assert progress["message"] == "2 turni considerati: 2 ricalcolati, 0 falliti."
+    assert progress["result"]["roundsRecalculated"] == 2
+
+
+def test_list_puts_the_recalculable_rounds_first_then_the_grey_ones(
+    client: TestClient, db_session: Session
+) -> None:
+    """Prima i turni con `canRecalc=true` (dal più recente), poi gli altri (dal più recente)."""
+    headers = _operator_headers(client, db_session, "ricalcolo-turno.ordine@example.com")
+    fantasy_round = _calculated_round(db_session)
+    league_id = fantasy_round.league_id
+    now = datetime.now(UTC)
+    # Turni futuri saltati (grigi), tutti PIÙ recenti di quello giocato.
+    for number in (2, 3, 4):
+        db_session.add(
+            FantasyRound(
+                league_id=league_id,
+                number=number,
+                kind=FantasyTurnKind.WEEKEND,
+                window_start_at=now + timedelta(days=7 * number),
+                window_end_at=now + timedelta(days=7 * number + 3),
+                status=FantasyTurnStatus.SKIPPED,
+                generated_at=now,
+            )
+        )
+    db_session.commit()
+
+    def check(rounds: list[dict]) -> None:
+        flags = [item["canRecalc"] for item in rounds]
+        assert flags == sorted(flags, reverse=True), flags
+        for recalculable in (True, False):
+            starts = [item["windowStart"] for item in rounds if item["canRecalc"] is recalculable]
+            assert starts == sorted(starts, reverse=True)
+
+    own = client.get(
+        "/admin/turni/ricalcolo/turni", headers=headers, params={"leagueId": str(league_id)}
+    ).json()["rounds"]
+    assert [item["label"] for item in own] == ["Turno 1", "Turno 4", "Turno 3", "Turno 2"]
+    assert [item["canRecalc"] for item in own] == [True, False, False, False]
+    check(own)
+
+    # Senza `leagueId` (leghe attive): la lega di prova si era conclusa da sola, la si riattiva.
+    db_session.expire_all()
+    league = db_session.get(League, league_id)
+    assert league is not None
+    league.state = LeagueState.ACTIVE
+    db_session.commit()
+    everywhere = client.get("/admin/turni/ricalcolo/turni", headers=headers).json()["rounds"]
+    assert any(item["canRecalc"] for item in everywhere)
+    assert any(not item["canRecalc"] for item in everywhere)
+    check(everywhere)
+    mine = [
+        index for index, item in enumerate(everywhere) if str(fantasy_round.id) in item["roundIds"]
+    ]
+    assert len(mine) == 1 and everywhere[mine[0]]["canRecalc"] is True

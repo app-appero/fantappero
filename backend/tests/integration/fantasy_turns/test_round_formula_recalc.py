@@ -2,12 +2,16 @@
 
 from __future__ import annotations
 
+import copy
+import hashlib
+import inspect
+import json
 from collections.abc import Iterator
 from contextlib import contextmanager
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import pytest
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 from tests.integration.database.helpers import create_engine_for_url
 from tests.integration.leagues.test_scoring_service import (
@@ -25,9 +29,10 @@ from fantasy_ratings.config import UnknownFormulaError
 from fantasy_ratings.models import PlayerMatchRating
 from fantasy_ratings.round_formula import formula_version_for_round
 from fantasy_ratings.round_scores import compute_round_athlete_scores
-from fantasy_ratings.service import compute_fixture_ratings
+from fantasy_ratings.service import compute_fixture_ratings, fixtures_with_saved_ratings
+from fantasy_turns import round_formula_recalc_service as recalc_service
 from fantasy_turns.homologation_service import apply_round_correction
-from fantasy_turns.models import FantasyRound
+from fantasy_turns.models import FantasyRound, FantasyRoundFixture
 from fantasy_turns.round_calculation_service import calculate_league_round
 from fantasy_turns.round_formula_recalc_service import (
     list_recalc_log,
@@ -38,7 +43,7 @@ from leagues.models.league_calendar import LeagueCalendar, LeagueCalendarSlot
 from leagues.models.league_standing import LeagueStanding
 from notifications.models import Notification
 from notifications.recipients import user_ids_for_league
-from sports_data.fixtures.models import Fixture
+from sports_data.fixtures.models import Fixture, PlayerMatchStat
 
 V1 = "beta-v0.1"
 V2 = "beta-v0.2"
@@ -448,3 +453,342 @@ def test_a_finished_round_never_homologated_can_be_recalculated(db_session: Sess
     assert done.homologation_formula_version == V2
     (entry,) = list_recalc_log(db_session, league_id=fantasy_round.league_id)
     assert (entry.from_version, entry.to_version) == (None, V2)
+
+
+# ---------------------------------------------------------------------------
+# Il ritorno riusa i voti già salvati (1.6, prova sul dev: turno 12 della lega QA)
+# ---------------------------------------------------------------------------
+
+#: Difensore del West Ham (titolare): 4 contrasti nella partita vera.
+TACKLER = 2284
+EXTRA_TACKLES = 10
+#: Difensore del West Ham che resta in campo solo 5 minuti: sotto la soglia di lega (15), senza
+#: voto, e il suo posto passa al panchinaro.
+SHORT_PLAYER = 1231
+
+
+@contextmanager
+def _statistics_changed(db_session: Session) -> Iterator[None]:
+    """Dopo l'omologazione le statistiche della partita cambiano (come in prova sul dev).
+
+    Tutti quelli che hanno giocato fanno 10 contrasti in più e un titolare del West Ham risulta
+    in campo solo 5 minuti: se i voti si rifacessero dalle statistiche di adesso, quelli di
+    `beta-v0.1` (e le formazioni effettive) cambierebbero. A fine prova torna tutto com'era.
+    """
+    fixture = _fixture(db_session)
+    stats = list(
+        db_session.scalars(select(PlayerMatchStat).where(PlayerMatchStat.fixture_id == fixture.id))
+    )
+    original = {
+        stat.id: (stat.minutes, copy.deepcopy(stat.stats_json), stat.stats_hash) for stat in stats
+    }
+    for stat in stats:
+        if (stat.minutes or 0) < 15:
+            continue
+        changed = copy.deepcopy(stat.stats_json)
+        tackles = dict(changed.get("tackles") or {})
+        tackles["total"] = int(tackles.get("total") or 0) + EXTRA_TACKLES
+        changed["tackles"] = tackles
+        stat.stats_json = changed
+        if stat.athlete_provider_id == SHORT_PLAYER:
+            stat.minutes = 5
+        stat.stats_hash = hashlib.sha256(
+            json.dumps(changed, sort_keys=True).encode() + str(stat.minutes).encode()
+        ).hexdigest()
+    db_session.commit()
+    try:
+        yield
+    finally:
+        db_session.rollback()
+        for stat in db_session.scalars(
+            select(PlayerMatchStat).where(PlayerMatchStat.fixture_id == fixture.id)
+        ):
+            stat.minutes, stat.stats_json, stat.stats_hash = original[stat.id]
+        db_session.commit()
+
+
+def _effective(db_session: Session, round_id: UUID) -> list:
+    db_session.expire_all()
+    return sorted(
+        (str(row.fantasy_team_id), row.effective_starter_ids, row.substitutions_json)
+        for row in db_session.scalars(
+            select(EffectiveLineup).where(EffectiveLineup.round_id == round_id)
+        )
+    )
+
+
+def _scores(db_session: Session, fantasy_round: FantasyRound) -> dict:
+    return {
+        athlete_id: (score.fantasy_score, score.base_score)
+        for athlete_id, score in compute_round_athlete_scores(
+            db_session, fantasy_round.id, league_id=fantasy_round.league_id
+        ).items()
+    }
+
+
+def _rating_statistics(db_session: Session, league_id: UUID, version: str, athlete: int) -> dict:
+    db_session.expire_all()
+    row = db_session.scalars(
+        select(PlayerMatchRating).where(
+            PlayerMatchRating.league_id == league_id,
+            PlayerMatchRating.formula_version == version,
+            PlayerMatchRating.athlete_provider_id == athlete,
+        )
+    ).one()
+    return row.input_json["statistics"]
+
+
+def test_going_back_reuses_the_saved_ratings_even_if_the_statistics_changed_in_the_meantime(
+    db_session: Session,
+) -> None:
+    """Il difetto della prova sul dev: al ritorno i voti `beta-v0.1` venivano rifatti dalle
+    statistiche di adesso e punti e classifica non erano più quelli di prima."""
+    fantasy_round = _calculated_round(db_session)
+    league_id = fantasy_round.league_id
+    actor = _operator(db_session)
+
+    base_ratings = _ratings(db_session, league_id, V1)
+    base_slot = _slot_state(db_session, league_id)
+    base_standings = _standings(db_session, league_id)
+    base_effective = _effective(db_session, fantasy_round.id)
+    base_scores = _scores(db_session, fantasy_round)
+    assert base_ratings and base_slot[5] is True and base_standings
+    assert _rating_statistics(db_session, league_id, V1, TACKLER)["tackles"]["total"] == 4
+
+    with _statistics_changed(db_session):
+        # Andata: i voti nuovi (`beta-v0.2`) si calcolano dalle statistiche di adesso.
+        forward = recalc_rounds_formula(
+            db_session,
+            round_ids=[fantasy_round.id],
+            formula_version=V2,
+            actor_id=actor,
+            reason="Prova della variante C",
+        )
+        assert forward.rounds_recalculated == 1 and forward.errors == []
+        assert _rating_statistics(db_session, league_id, V2, TACKLER)["tackles"]["total"] == 14
+        v2_ratings = _ratings(db_session, league_id, V2)
+        assert v2_ratings and _ratings(db_session, league_id, V1) == base_ratings
+        assert _slot_state(db_session, league_id)[:2] != base_slot[:2]
+
+        # Ritorno: i voti `beta-v0.1` salvati sono IDENTICI (valori e `updated_at`)...
+        back = recalc_rounds_formula(
+            db_session,
+            round_ids=[fantasy_round.id],
+            formula_version=V1,
+            actor_id=actor,
+            reason="Si torna alla formula attuale",
+        )
+        assert back.rounds_recalculated == 1 and back.errors == []
+        assert _ratings(db_session, league_id, V1) == base_ratings
+        assert _rating_statistics(db_session, league_id, V1, TACKLER)["tackles"]["total"] == 4
+        # ...e con loro punti, risultati, classifica e formazioni effettive.
+        assert _slot_state(db_session, league_id) == base_slot
+        assert _standings(db_session, league_id) == base_standings
+        assert _effective(db_session, fantasy_round.id) == base_effective
+        assert _scores(db_session, fantasy_round) == base_scores
+        # I voti della formula appena lasciata restano salvati, com'erano.
+        assert _ratings(db_session, league_id, V2) == v2_ratings
+
+    # Il registro dice che il ritorno ha riusato i voti, senza calcolare nessuna partita.
+    last = list_recalc_log(db_session, league_id=league_id)[0]
+    assert (last.from_version, last.to_version, last.status) == (V2, V1, "ok")
+    assert "Voti: 0 partite calcolate, 1 riusata." in (last.message or "")
+
+
+def test_refresh_ratings_recalculates_the_saved_ratings_from_the_current_statistics(
+    db_session: Session,
+) -> None:
+    fantasy_round = _calculated_round(db_session)
+    league_id = fantasy_round.league_id
+    actor = _operator(db_session)
+    fixture = _fixture(db_session)
+    base_ratings = _ratings(db_session, league_id, V1)
+    base_slot = _slot_state(db_session, league_id)
+
+    with _statistics_changed(db_session):
+        # Senza `refresh_ratings` (predefinito) i voti salvati restano com'erano.
+        plain = recalc_rounds_formula(
+            db_session,
+            round_ids=[fantasy_round.id],
+            formula_version=V1,
+            actor_id=actor,
+            reason="Stessa formula, voti riusati",
+        )
+        assert plain.rounds_recalculated == 1
+        assert _ratings(db_session, league_id, V1) == base_ratings
+        assert _slot_state(db_session, league_id) == base_slot
+
+        # Con `refresh_ratings=True` si ricalcolano sempre dalle statistiche di adesso.
+        fresh = recalc_rounds_formula(
+            db_session,
+            round_ids=[fantasy_round.id],
+            formula_version=V1,
+            actor_id=actor,
+            reason="Voti rifatti dalle statistiche di adesso",
+            refresh_ratings=True,
+        )
+        assert fresh.rounds_recalculated == 1 and fresh.errors == []
+        refreshed = _ratings(db_session, league_id, V1)
+        assert set(refreshed) == set(base_ratings) and refreshed != base_ratings
+        assert _rating_statistics(db_session, league_id, V1, TACKLER)["tackles"]["total"] == 14
+        # Il difensore con 10 contrasti in più ha un voto diverso.
+        assert refreshed[(fixture.id, TACKLER)][0] != base_ratings[(fixture.id, TACKLER)][0]
+        assert _slot_state(db_session, league_id)[:2] != base_slot[:2]
+
+    last = list_recalc_log(db_session, league_id=league_id)[0]
+    assert "Voti: 1 partita calcolata, 0 riusate." in (last.message or "")
+
+
+def test_refresh_ratings_is_internal_only_and_off_by_default() -> None:
+    from admin.round_recalc_schemas import RoundRecalcRequest
+    from fantasy_turns.tasks import recalc_rounds_formula_task
+
+    for function in (recalc_service.recalc_rounds_formula, recalc_service.recalc_round_formula):
+        assert inspect.signature(function).parameters["refresh_ratings"].default is False
+    assert "refresh_ratings" not in inspect.signature(recalc_rounds_formula_task.run).parameters
+    assert not any("refresh" in name.lower() for name in RoundRecalcRequest.model_fields)
+    assert not any(
+        "refresh" in str(field.alias).lower() for field in RoundRecalcRequest.model_fields.values()
+    )
+
+
+@contextmanager
+def _second_match(db_session: Session, fantasy_round: FantasyRound) -> Iterator[Fixture]:
+    """Una seconda partita nel turno (copia della prima, senza nessun voto di lega).
+
+    Serve a vedere il caso misto: una partita con i voti già salvati e una senza. A fine prova la
+    partita copiata sparisce.
+    """
+    original = _fixture(db_session)
+    clone = Fixture(
+        provider_id=original.provider_id + 900_000_000,
+        sport_season_id=original.sport_season_id,
+        home_club_id=original.home_club_id,
+        away_club_id=original.away_club_id,
+        kickoff_at=original.kickoff_at,
+        status_short=original.status_short,
+        status_elapsed=original.status_elapsed,
+        home_goals=original.home_goals,
+        away_goals=original.away_goals,
+        round_label=original.round_label,
+    )
+    db_session.add(clone)
+    db_session.flush()
+    for stat in db_session.scalars(
+        select(PlayerMatchStat).where(PlayerMatchStat.fixture_id == original.id)
+    ).all():
+        db_session.add(
+            PlayerMatchStat(
+                fixture_id=clone.id,
+                athlete_id=stat.athlete_id,
+                athlete_provider_id=stat.athlete_provider_id,
+                club_id=stat.club_id,
+                minutes=stat.minutes,
+                position_raw=stat.position_raw,
+                is_substitute=stat.is_substitute,
+                provider_rating=stat.provider_rating,
+                stats_json=copy.deepcopy(stat.stats_json),
+                stats_hash=stat.stats_hash,
+            )
+        )
+    db_session.add(
+        FantasyRoundFixture(
+            round_id=fantasy_round.id, league_id=fantasy_round.league_id, fixture_id=clone.id
+        )
+    )
+    db_session.commit()
+    clone_id = clone.id
+    try:
+        yield clone
+    finally:
+        db_session.rollback()
+        db_session.execute(
+            delete(FantasyRoundFixture).where(FantasyRoundFixture.fixture_id == clone_id)
+        )
+        db_session.execute(delete(Fixture).where(Fixture.id == clone_id))
+        db_session.commit()
+
+
+def test_only_the_matches_without_ratings_of_the_chosen_formula_are_calculated(
+    db_session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fantasy_round = _calculated_round(db_session)
+    league_id = fantasy_round.league_id
+    actor = _operator(db_session)
+    first = _fixture(db_session)
+    base_slot = _slot_state(db_session, league_id)
+
+    calls: list[UUID] = []
+    real = recalc_service.compute_fixture_ratings
+
+    def spy(session: Session, *, fixture_id: UUID, **kwargs: object):
+        calls.append(fixture_id)
+        return real(session, fixture_id=fixture_id, **kwargs)
+
+    monkeypatch.setattr(recalc_service, "compute_fixture_ratings", spy)
+
+    def recalc(version: str, reason: str) -> None:
+        calls.clear()
+        result = recalc_rounds_formula(
+            db_session,
+            round_ids=[fantasy_round.id],
+            formula_version=version,
+            actor_id=actor,
+            reason=reason,
+        )
+        assert result.rounds_recalculated == 1 and result.errors == []
+
+    with _second_match(db_session, fantasy_round) as second:
+        both = [first.id, second.id]
+        # Chi ha già i voti salvati: solo le righe di QUELLA lega e di QUELLA formula contano.
+        assert fixtures_with_saved_ratings(
+            db_session, fixture_ids=both, formula_version=V1, league_id=league_id
+        ) == {first.id}
+        for version, league in ((V2, league_id), (V1, uuid4())):
+            assert (
+                fixtures_with_saved_ratings(
+                    db_session, fixture_ids=both, formula_version=version, league_id=league
+                )
+                == set()
+            )
+        # I voti globali (senza lega) sono un altro insieme: esistono per la prima partita.
+        assert fixtures_with_saved_ratings(
+            db_session, fixture_ids=both, formula_version=V1, league_id=None
+        ) == {first.id}
+        assert (
+            fixtures_with_saved_ratings(
+                db_session, fixture_ids=[], formula_version=V1, league_id=league_id
+            )
+            == set()
+        )
+        first_v1 = {
+            key: value
+            for key, value in _ratings(db_session, league_id, V1).items()
+            if key[0] == first.id
+        }
+        assert first_v1
+
+        # Prima andata con la formula nuova: nessuna partita ha i suoi voti, si calcolano tutte.
+        recalc(V2, "Prima andata")
+        assert sorted(calls) == sorted(both)
+        v2_ratings = _ratings(db_session, league_id, V2)
+        assert {key[0] for key in v2_ratings} == set(both)
+
+        # Ritorno: la prima partita ha già i voti `beta-v0.1` e resta com'è; la seconda no, e si
+        # calcola (prima volta con questa formula per quella partita).
+        recalc(V1, "Ritorno")
+        assert calls == [second.id]
+        v1_after = _ratings(db_session, league_id, V1)
+        assert {key: v1_after[key] for key in first_v1} == first_v1
+        assert {key[0] for key in v1_after} == set(both)
+        last = list_recalc_log(db_session, league_id=league_id)[0]
+        assert "Voti: 1 partita calcolata, 1 riusata." in (last.message or "")
+
+        # Di nuovo avanti: ora tutte e due le partite hanno i voti `beta-v0.2`, niente da calcolare.
+        recalc(V2, "Di nuovo avanti")
+        assert calls == []
+        assert _ratings(db_session, league_id, V2) == v2_ratings
+        # Le due partite sono la stessa partita: i punti non cambiano né si raddoppiano.
+        recalc(V1, "Ancora indietro")
+        assert calls == []
+        assert _slot_state(db_session, league_id) == base_slot

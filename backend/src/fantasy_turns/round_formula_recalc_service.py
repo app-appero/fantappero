@@ -1,13 +1,19 @@
 """«Ricalcola turno» con una formula a scelta, reversibile (1.6, richiesta di Rosario, 1/12/2026).
 
-Per ogni turno di lega scelto: riapre (se omologato), rifà i voti delle partite del turno con la
-formula scelta, le formazioni effettive, i risultati degli scontri e richiude il turno con quella
-formula. I voti delle altre formule restano salvati (`player_match_ratings.formula_version`):
-tornare indietro vuol dire rifare il ricalcolo con la formula precedente, e i punti tornano
-esattamente quelli di prima (stesse statistiche, stessi voti).
+Per ogni turno di lega scelto: riapre (se omologato), prepara i voti delle partite del turno con
+la formula scelta, rifà le formazioni effettive e i risultati degli scontri e richiude il turno con
+quella formula. I voti delle altre formule restano salvati
+(`player_match_ratings.formula_version`): tornare indietro vuol dire rifare il ricalcolo con la
+formula precedente, e voti, punti, risultati e classifica tornano ESATTAMENTE quelli di prima.
 
 Regole:
 
+- **I voti già salvati si riusano, non si rifanno**: per ogni partita del turno, se la lega ha già
+  i voti salvati della formula scelta, restano com'erano (valori e `updated_at`), anche se le
+  statistiche o gli eventi nel frattempo sono cambiati. Si calcolano solo le partite che non li
+  hanno ancora (la PRIMA volta con una formula nuova). I voti della formula di partenza non si
+  toccano mai. `refresh_ratings=True` (solo uso interno: non è esposto né dall'API né dal lavoro
+  Celery) li ricalcola sempre dalle statistiche di adesso.
 - **Nessuna notifica**: né «Correzione» né «Turno omologato», né l'apertura del turno dopo
   (`notify=False` di `apply_round_correction` e `homologate_round`). «Ricalcola storico» e le
   correzioni puntuali non cambiano.
@@ -42,7 +48,7 @@ from database.enums import (
 )
 from fantasy_lineups.substitution_service import compute_round_effective_lineups
 from fantasy_ratings.config import formula_config_for_version
-from fantasy_ratings.service import compute_fixture_ratings
+from fantasy_ratings.service import compute_fixture_ratings, fixtures_with_saved_ratings
 from fantasy_turns.homologation_service import apply_round_correction, homologate_round
 from fantasy_turns.models import FantasyRound, FantasyRoundFixture, RoundFormulaRecalc
 from fantasy_turns.readiness import FINISHED_FIXTURE_STATUSES
@@ -271,7 +277,10 @@ def _round_label(numbers: list[int]) -> str:
 
 
 def list_recalc_rounds(session: Session, *, league_id: UUID | None = None) -> list[RecalcRoundRow]:
-    """I turni da scegliere per «Ricalcola turno», dal più recente.
+    """I turni da scegliere per «Ricalcola turno».
+
+    Ordine: prima i turni ricalcolabili (`can_recalc`), poi gli altri (grigi, con il motivo);
+    ognuno dei due gruppi dal più recente.
 
     - Con ``league_id``: una riga per turno di quella lega (di qualunque stato della lega).
     - Senza: i turni delle leghe ATTIVE, raggruppati per finestra reale di partite, cioè
@@ -353,13 +362,25 @@ def list_recalc_rounds(session: Session, *, league_id: UUID | None = None) -> li
                 calculated_at=max(moments) if moments else None,
             )
         )
-    out.sort(key=lambda row: (row.window_start, row.key), reverse=True)
+    # Prima i turni ricalcolabili, poi gli altri (grigi): ognuno dei due gruppi dal più recente.
+    out.sort(key=lambda row: (row.can_recalc, row.window_start, row.key), reverse=True)
     return out
 
 
 # ---------------------------------------------------------------------------
 # Ricalcolo
 # ---------------------------------------------------------------------------
+
+
+def count_label(count: int, one: str, many: str) -> str:
+    """«1 turno», «2 turni» (e «0 turni»): il numero con il nome al singolare o al plurale."""
+    return f"{count} {one if count == 1 else many}"
+
+
+def progress_message(done: int, total: int) -> str:
+    """Avanzamento del lavoro: «Elaborato 1 turno su 3…», «Elaborati 2 turni su 3…»."""
+    verb = "Elaborato" if done == 1 else "Elaborati"
+    return f"{verb} {count_label(done, 'turno', 'turni')} su {total}…"
 
 
 @dataclass
@@ -369,6 +390,14 @@ class RoundFormulaRecalcResult:
     rounds_recalculated: int = 0
     rounds_failed: int = 0
     errors: list[dict[str, str]] = field(default_factory=list)
+
+    def summary(self) -> str:
+        """Il messaggio di fine lavoro: «2 turni considerati: 1 ricalcolato, 1 fallito.»"""
+        return (
+            f"{count_label(self.rounds_considered, 'turno considerato', 'turni considerati')}: "
+            f"{count_label(self.rounds_recalculated, 'ricalcolato', 'ricalcolati')}, "
+            f"{count_label(self.rounds_failed, 'fallito', 'falliti')}."
+        )
 
     def as_dict(self) -> dict[str, object]:
         return {
@@ -404,12 +433,19 @@ def recalc_round_formula(
     formula_version: str,
     actor_id: UUID,
     reason: str,
+    refresh_ratings: bool = False,
 ) -> RoundRecalcOutcome:
     """Ricalcola UN turno di lega con la formula scelta. Non fa commit: lo fa il chiamante.
 
     Solleva `RoundRecalcRefusedError` se il turno non è ricalcolabile e `ValidationAuthError` se
     qualche passo lo rifiuta; in entrambi i casi chiamarla dentro una sottotransazione
     (`recalc_rounds_formula`) lascia il turno com'era.
+
+    I voti già salvati della formula scelta per la lega (partita per partita) NON si rifanno:
+    tornare a una formula precedente riporta esattamente i voti, i punti e la classifica di prima,
+    anche se le statistiche nel frattempo sono cambiate. Si calcolano solo le partite senza voti
+    di quella formula. Con `refresh_ratings=True` (solo uso interno) si ricalcolano sempre dalle
+    statistiche di adesso.
     """
     config = formula_config_for_version(formula_version)
     fantasy_round = session.execute(
@@ -434,8 +470,12 @@ def recalc_round_formula(
             session, round_id=round_id, actor_id=actor_id, reason=reason, notify=False
         )
 
-    # 2. Voti delle partite del turno con la formula scelta (idempotente, per versione: i voti
-    #    delle altre formule non si toccano). Per lega, come il calcolo normale del turno.
+    # 2. Voti delle partite del turno con la formula scelta, per lega come il calcolo normale del
+    #    turno. Quelli GIÀ salvati di quella formula si riusano così come sono (valori e
+    #    `updated_at`): non si rifanno dalle statistiche di adesso, che possono essere cambiate
+    #    dopo il calcolo originale. Si calcolano solo le partite che non li hanno (la prima volta
+    #    con una formula nuova). I voti delle altre formule, compresa quella di partenza, non si
+    #    toccano mai.
     fixture_ids = _active_fixture_ids(session, round_id)
     with_stats = set(
         session.scalars(
@@ -444,11 +484,24 @@ def recalc_round_formula(
             .distinct()
         ).all()
     )
+    saved = (
+        set()
+        if refresh_ratings
+        else fixtures_with_saved_ratings(
+            session,
+            fixture_ids=fixture_ids,
+            formula_version=formula_version,
+            league_id=league_id,
+        )
+    )
+    computed_count = 0
     for fixture_id in fixture_ids:
-        if fixture_id in with_stats:
+        if fixture_id in with_stats and fixture_id not in saved:
             compute_fixture_ratings(
                 session, fixture_id=fixture_id, config=config, league_id=league_id
             )
+            computed_count += 1
+    reused_count = len(saved)
     session.flush()
 
     # 3. Formazioni effettive e 4. risultati degli scontri, con la stessa formula.
@@ -465,7 +518,10 @@ def recalc_round_formula(
                 code="round_recalc_not_final",
             )
         changed = scoring.counters.created + scoring.counters.updated
-        scoring_note = f" {changed} scontri aggiornati, {scoring.counters.unchanged} invariati."
+        scoring_note = (
+            f" {count_label(changed, 'scontro aggiornato', 'scontri aggiornati')}, "
+            f"{count_label(scoring.counters.unchanged, 'invariato', 'invariati')}."
+        )
 
     # 5. Richiude il turno con quella formula, senza notifiche.
     homologate_round(
@@ -478,9 +534,13 @@ def recalc_round_formula(
         notify=False,
         source=AUDIT_SOURCE,
     )
+    ratings_note = (
+        f" Voti: {count_label(computed_count, 'partita calcolata', 'partite calcolate')}, "
+        f"{count_label(reused_count, 'riusata', 'riusate')}."
+    )
     return RoundRecalcOutcome(
         from_version=from_version,
-        message=f"Ricalcolato con {formula_version}.{scoring_note}",
+        message=f"Ricalcolato con {formula_version}.{ratings_note}{scoring_note}",
     )
 
 
@@ -504,6 +564,7 @@ def recalc_rounds_formula(
     actor_id: UUID,
     reason: str,
     on_progress: Callable[[int, int], None] | None = None,
+    refresh_ratings: bool = False,
 ) -> RoundFormulaRecalcResult:
     """Ricalcola i turni scelti; un turno che fallisce non ferma gli altri.
 
@@ -511,6 +572,9 @@ def recalc_rounds_formula(
     in `errors` e nel registro come `failed`. Il commit per turno rilascia i blocchi sulle righe e
     non perde il lavoro già fatto se il lavoro si interrompe. `formula_version` deve essere nota
     (`UnknownFormulaError` altrimenti, prima di toccare qualunque turno).
+
+    `refresh_ratings` (solo uso interno, mai esposto da API o lavoro Celery): vedi
+    `recalc_round_formula`. Di norma i voti già salvati della formula scelta si riusano.
     """
     formula_config_for_version(formula_version)  # formula sconosciuta: niente parte
     cleaned_reason = reason.strip()
@@ -564,6 +628,7 @@ def recalc_rounds_formula(
                     formula_version=formula_version,
                     actor_id=actor_id,
                     reason=cleaned_reason,
+                    refresh_ratings=refresh_ratings,
                 )
                 session.add(
                     RoundFormulaRecalc(

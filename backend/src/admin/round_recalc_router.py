@@ -46,7 +46,11 @@ from fantasy_turns.round_formula_recalc_progress import (
     release_lock,
     save_progress,
 )
-from fantasy_turns.round_formula_recalc_service import list_recalc_log, list_recalc_rounds
+from fantasy_turns.round_formula_recalc_service import (
+    count_label,
+    list_recalc_log,
+    list_recalc_rounds,
+)
 from observability.logging import get_logger
 
 router = APIRouter(prefix="/admin", tags=["admin"])
@@ -135,10 +139,22 @@ def start_round_recalc(
 ) -> RoundRecalcJobResponse | JSONResponse:
     """Ricalcola i turni scelti con la formula scelta (lavoro in coda, come «Ricalcola storico»).
 
-    422 se la formula non esiste o un turno non esiste (il motivo vuoto e l'elenco vuoto sono
-    già 422 dalla validazione); 409 se un altro ricalcolo è in corso. I turni con partite non
-    finite non si ricalcolano: finiscono in `errors` del risultato (e nel registro come falliti).
+    422 se il motivo è vuoto o fatto di soli spazi (`recalc_reason_required`), se la formula non
+    esiste o un turno non esiste (l'elenco vuoto è già 422 dalla validazione); 409 se un altro
+    ricalcolo è in corso. I turni con partite non finite non si ricalcolano: finiscono in `errors`
+    del risultato (e nel registro come falliti).
+
+    I voti già salvati della formula scelta si riusano (il ritorno a una formula precedente riporta
+    gli stessi punti di prima): `refresh_ratings` del servizio NON è esposto da questo percorso.
     """
+    if not body.reason.strip():
+        return JSONResponse(
+            status_code=422,
+            content={
+                "message": "Indica il motivo del ricalcolo.",
+                "code": "recalc_reason_required",
+            },
+        )
     if body.formula_version not in known_formula_versions():
         return JSONResponse(
             status_code=422,
@@ -216,7 +232,7 @@ def start_round_recalc(
     return RoundRecalcJobResponse(
         jobId=job_id,
         status="queued",
-        message=f"Ricalcolo avviato per {len(round_ids)} turni.",
+        message=f"Ricalcolo avviato per {count_label(len(round_ids), 'turno', 'turni')}.",
     )
 
 
