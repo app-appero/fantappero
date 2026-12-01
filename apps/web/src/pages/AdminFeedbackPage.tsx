@@ -79,6 +79,8 @@ function ReportCard({
   onExpired: () => void;
 }) {
   const [note, setNote] = useState(report.operatorNote ?? "");
+  // Telefono: scheda compatta; si apre toccando l'intestazione o il messaggio.
+  const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -101,7 +103,10 @@ function ReportCard({
 
   const noteChanged = note.trim() !== (report.operatorNote ?? "");
   return (
-    <article className="fa-feedback-admin__card" data-testid={`feedback-admin-${report.id}`}>
+    <article
+      className={`fa-feedback-admin__card${open ? " fa-feedback-admin__card--open" : ""}`}
+      data-testid={`feedback-admin-${report.id}`}
+    >
       <header className="fa-feedback-admin__head">
         <span className={`fa-feedback__status fa-feedback__status--${report.status}`}>
           {FEEDBACK_STATUS_LABEL[report.status]}
@@ -125,6 +130,15 @@ function ReportCard({
       </header>
 
       <p className="fa-feedback-admin__message">{report.message}</p>
+      <button
+        type="button"
+        className="fa-feedback-admin__toggle"
+        aria-expanded={open}
+        onClick={() => setOpen((value) => !value)}
+        data-testid={`feedback-admin-toggle-${report.id}`}
+      >
+        {open ? "Chiudi dettagli ▲" : "Dettagli, nota e azioni ▼"}
+      </button>
 
       <dl className="fa-feedback-admin__meta">
         {report.pageContext ? (
@@ -316,6 +330,22 @@ export function AdminFeedbackPage() {
       title="Segnalazioni degli utenti"
       header={<Breadcrumb items={[{ label: "Pannello", href: "/admin" }, { label: "Segnalazioni" }]} />}
     >
+      <div className="fa-feedback-admin__chips" role="group" aria-label="Stato" data-testid="feedback-admin-chips">
+        {FILTER_OPTIONS.map((option) => (
+          <button
+            key={option.value || "all"}
+            type="button"
+            aria-pressed={filter === option.value}
+            className={`fa-feedback-admin__chip${filter === option.value ? " fa-feedback-admin__chip--active" : ""}`}
+            onClick={() => {
+              setFilter(option.value as FeedbackStatus | "");
+              setPage(1);
+            }}
+          >
+            {option.label}
+          </button>
+        ))}
+      </div>
       <div className="fa-feedback-admin__toolbar">
         <Select
           label="Stato"

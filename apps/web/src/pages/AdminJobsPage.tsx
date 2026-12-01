@@ -127,6 +127,8 @@ export function AdminJobsPage() {
   const [runBusy, setRunBusy] = useState<string | null>(null);
   const [runReport, setRunReport] = useState<RunReport | null>(null);
   const [drafts, setDrafts] = useState<Record<string, { amount: string; unit: IntervalUnit }>>({});
+  // Telefono: job compatti; i dettagli (descrizione e frequenza) si aprono toccando «Dettagli».
+  const [openJobs, setOpenJobs] = useState<Record<string, boolean>>({});
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [rowBusy, setRowBusy] = useState<string | null>(null);
@@ -362,7 +364,7 @@ export function AdminJobsPage() {
                   <article
                     key={job.key}
                     data-testid={`admin-job-${job.key}`}
-                    className={job.enabled ? "fa-job" : "fa-job fa-job--off"}
+                    className={`${job.enabled ? "fa-job" : "fa-job fa-job--off"}${openJobs[job.key] ? " fa-job--open" : ""}`}
                   >
                     <header className="fa-job__head">
                       <div>
@@ -383,6 +385,15 @@ export function AdminJobsPage() {
                         testId={`admin-job-enabled-${job.key}`}
                       />
                     </header>
+                    <button
+                      type="button"
+                      className="fa-job__toggle"
+                      aria-expanded={Boolean(openJobs[job.key])}
+                      onClick={() => setOpenJobs((current) => ({ ...current, [job.key]: !current[job.key] }))}
+                      data-testid={`admin-job-toggle-${job.key}`}
+                    >
+                      {openJobs[job.key] ? "Nascondi dettagli ▲" : "Dettagli e frequenza ▼"}
+                    </button>
                     <div className="fa-job__times">
                       <div>
                         <span>Ultima partenza</span>
