@@ -10,12 +10,13 @@ import { theme } from "@fantappero/ui/theme";
 import { useNavigation, useRoute, type RouteProp } from "@react-navigation/core";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { useCallback, useEffect, useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import {
   fetchLeague,
   fetchLeagueCalendar,
   fetchLeagueMembersPublic,
 } from "../api/leagues";
+import { PagedStrip } from "../components/PagedStrip";
 import { ScreenTabs } from "../components/ScreenTabs";
 import { TeamAvatar } from "../components/TeamAvatar";
 import { UiStatePanel } from "../components/UiStatePanel";
@@ -249,21 +250,31 @@ export function LeagueHomeScreen() {
               testID="league-home-members-empty"
             />
           ) : (
-            <View style={styles.card} testID="league-home-members-list">
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.memberStrip}
+              testID="league-home-members-list"
+            >
               {members.map((member) => (
-                <View key={member.userId} style={styles.memberRow}>
-                  <TeamAvatar name={member.displayName} size={40} avatarUrl={member.avatarUrl} />
-                  <View style={styles.memberText}>
-                    <Text style={styles.memberName}>{member.displayName}</Text>
-                    <Text style={styles.body}>
-                      {member.role === "league_admin" ? "Amministratore" : "Partecipante"}
-                    </Text>
-                  </View>
+                <View
+                  key={member.userId}
+                  style={styles.memberChip}
+                  accessible
+                  accessibilityLabel={`${member.displayName}, ${member.role === "league_admin" ? "amministratore" : "partecipante"}`}
+                >
+                  <TeamAvatar name={member.displayName} size={48} avatarUrl={member.avatarUrl} />
+                  <Text style={styles.memberChipName} numberOfLines={1}>
+                    {member.displayName}
+                  </Text>
+                  {member.role === "league_admin" ? <Text style={styles.memberChipRole}>Admin</Text> : null}
                 </View>
               ))}
-            </View>
+            </ScrollView>
           )}
 
+          <PagedStrip testID="league-home-sections">
+            <View style={styles.sectionPage}>
           <Text style={styles.heading}>Regolamento</Text>
           {league.rules ? (
             <View style={styles.card}>
@@ -301,6 +312,8 @@ export function LeagueHomeScreen() {
             />
           )}
 
+            </View>
+            <View style={styles.sectionPage}>
           <Text style={styles.heading}>Calendario</Text>
           {calendar ? (
             <UiStatePanel
@@ -318,8 +331,12 @@ export function LeagueHomeScreen() {
             />
           )}
 
+            </View>
+          </PagedStrip>
+
           <Text style={styles.heading}>Prossime fasi</Text>
           <Text style={styles.body}>Funzioni di gioco disponibili dalla prossima fase.</Text>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.linksRow}>
           <Pressable
             accessibilityRole="button"
             style={styles.ghostButton}
@@ -336,6 +353,7 @@ export function LeagueHomeScreen() {
           >
             <Text style={styles.ghostLabel}>Vai ai turni</Text>
           </Pressable>
+          </ScrollView>
         </View>
       ) : null}
     </PageContainer>
@@ -449,6 +467,12 @@ const styles = lazyStyles(() => StyleSheet.create({
     color: colors.foregroundMuted,
     fontSize: typography.fontSize.xs,
   },
+  sectionPage: { gap: spacing.sm },
+  linksRow: { gap: spacing.sm, paddingRight: spacing.md },
+  memberStrip: { gap: spacing.md, paddingVertical: spacing.xs, paddingRight: spacing.md },
+  memberChip: { width: 76, alignItems: "center", gap: 4 },
+  memberChipName: { color: colors.foreground, fontSize: 12, fontWeight: "600", textAlign: "center" },
+  memberChipRole: { color: colors.foregroundMuted, fontSize: 11 },
   memberRow: {
     flexDirection: "row",
     alignItems: "center",
