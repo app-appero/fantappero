@@ -87,6 +87,7 @@ import {
   clearLineupConfirmMessage,
   clearLineupSuccessMessage,
 } from "./formation/clearLineup";
+import { ChipBar } from "../components/ChipBar";
 import { LockCountdown } from "../components/LockCountdown";
 import { MovedFixturesNotice } from "../components/MovedFixturesNotice";
 import { useMovedFixturesStatus } from "../leagues/useMovedFixtures";
@@ -196,9 +197,10 @@ export function FormationScreen() {
   const [pickerIndex, setPickerIndex] = useState<number | null>(null);
   const [benchPickerIndex, setBenchPickerIndex] = useState<number | null>(null);
   const [toolsOpen, setToolsOpen] = useState(false);
-  const [showAllBench, setShowAllBench] = useState(false);
   /** Panchinaro o tribuna della cui «i» (partita spostata, 1.6) è aperto il testo. */
   const [movedInfoId, setMovedInfoId] = useState<string | null>(null);
+  // Una parte alla volta: Campo, Panchina o Tribuna (barra di schede sotto i moduli).
+  const [formTab, setFormTab] = useState<"campo" | "panchina" | "tribuna">("campo");
 
   const load = useCallback(async () => {
     if (!canView) {
@@ -1713,8 +1715,19 @@ export function FormationScreen() {
           </View>
         ) : null}
 
-        <FormationLegend />
-        <FormationPitch
+        <ChipBar
+          items={[
+            { id: "campo", label: "Campo", count: totalSlots },
+            { id: "panchina", label: "Panchina", count: panchinaIds.length },
+            { id: "tribuna", label: "Tribuna", count: tribunaIds.length },
+          ]}
+          activeId={formTab}
+          onSelect={(id) => setFormTab(id as "campo" | "panchina" | "tribuna")}
+          testID="formation-tabs"
+        />
+
+        {formTab === "campo" ? <FormationLegend /> : null}
+        {formTab === "campo" ? <FormationPitch
           slots={pitchSlots}
           selectedIndex={pickerIndex}
           disabled={!editable && filledCount === 0}
@@ -1728,9 +1741,9 @@ export function FormationScreen() {
             }
             setPickerIndex(index);
           }}
-        />
+        /> : null}
 
-        <View style={styles.benchHead}>
+        {formTab !== "campo" ? <View style={styles.benchHead}>
           <Text style={styles.sectionTitle}>Panchina</Text>
           <Text style={styles.meta} testID="formation-sub-hint">
             {benchActive} posti: 1 portiere, 3 difensori, 3 centrocampisti e 3 attaccanti. Entrano al
@@ -1738,14 +1751,14 @@ export function FormationScreen() {
             scambiarlo con un altro dello stesso ruolo (o, se nei primi 10 manca un ruolo, con chi
             manca). Il nome apre la scheda.
           </Text>
-        </View>
-        {displayBench.length === 0 ? (
+        </View> : null}
+        {formTab !== "campo" ? (displayBench.length === 0 ? (
           <Text style={styles.meta} testID="formation-bench-empty">
             Nessun panchinaro: tutti i calciatori sono titolari.
           </Text>
         ) : (
           <View style={styles.benchList} testID="formation-bench-order">
-            {panchinaIds.map((id, index) => {
+            {(formTab === "panchina" ? panchinaIds : []).map((id, index) => {
               const row = roster.find((r) => r.athleteId === id);
               const name = row?.athleteName ?? id;
               const role = row?.role ?? "?";
@@ -1812,22 +1825,7 @@ export function FormationScreen() {
                 </View>
               );
             })}
-            {tribunaIds.length > 0 ? (
-              <Pressable
-                accessibilityRole="button"
-                onPress={() => setShowAllBench((v) => !v)}
-                style={styles.moreBench}
-                testID="formation-bench-toggle"
-              >
-                <Text style={styles.meta}>
-                  {showAllBench
-                    ? "Nascondi la tribuna"
-                    : `Altri ${tribunaIds.length} in tribuna: restano fuori`}
-                </Text>
-                <Text style={styles.link}>{showAllBench ? "Nascondi" : "Mostra"}</Text>
-              </Pressable>
-            ) : null}
-            {showAllBench
+            {formTab === "tribuna"
               ? tribunaIds.map((id, offset) => {
                   const index = benchActive + offset;
                   const row = roster.find((r) => r.athleteId === id);
@@ -1898,7 +1896,7 @@ export function FormationScreen() {
                 })
               : null}
           </View>
-        )}
+        )) : null}
 
         {actionError ? (
           <Text style={[styles.error, styles.banner]} testID="formation-action-error">
