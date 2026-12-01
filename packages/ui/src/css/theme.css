@@ -159,7 +159,7 @@ body[data-surface="auth"] {
 }
 
 .fa-state-panel--error .fa-state-panel__title {
-  color: var(--fa-color-danger);
+  color: var(--fa-color-danger-text);
 }
 
 /* Nel tema chiaro --fa-color-warning è già l'ambra scuro leggibile (tokens.css). */

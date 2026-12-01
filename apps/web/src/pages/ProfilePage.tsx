@@ -456,7 +456,7 @@ export function ProfilePage() {
                 }
               />
               <div className="fa-profile-avatar__actions">
-                <label className="fa-button fa-button--secondary fa-button--sm">
+                <label className="fa-btn fa-btn--secondary" data-testid="profile-avatar-upload">
                   {avatarUploading ? "Caricamento…" : "Carica avatar"}
                   <input
                     type="file"
@@ -639,7 +639,7 @@ export function ProfilePage() {
               />
               <Button
                 type="button"
-                variant="ghost"
+                variant="danger"
                 disabled={
                   deleting ||
                   isDemoMode ||

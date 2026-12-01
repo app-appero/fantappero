@@ -264,7 +264,10 @@ export function LeagueHomePage() {
           <section className="fa-lhome__hero" aria-labelledby="league-home-context-title">
             <div className="fa-lhome__hero-main">
               <div className="fa-lhome__chips">
-                <span className="fa-lhome__chip fa-lhome__chip--state">
+                <span
+                  className={`fa-lhome__chip fa-lhome__chip--state${league.state === "active" ? " fa-lhome__chip--active" : ""}`}
+                  data-testid="league-home-state-chip"
+                >
                   {leagueStateLabel(league.state)}
                 </span>
                 <span className="fa-lhome__chip">Stagione {league.seasonYear}</span>

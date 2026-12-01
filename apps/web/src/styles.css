@@ -2235,7 +2235,7 @@ a.fa-member-list__identity:focus-visible {
 /* «Svuota formazione» (Rosario, 20/11): contorno e testo rossi, come un'azione che toglie. */
 .fa-btn.fa-formation-clear {
   border-color: color-mix(in srgb, var(--fa-color-danger) 60%, transparent);
-  color: var(--fa-color-danger);
+  color: var(--fa-color-danger-text);
 }
 
 .fa-btn.fa-formation-clear:hover:not(:disabled):not([aria-disabled="true"]) {
@@ -2316,6 +2316,9 @@ a.fa-member-list__identity:focus-visible {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  /* Pulsante da 44px a ogni larghezza (era 26×26 a 768 e 1280, verifica grafica 1/12). */
+  min-width: 2.75rem;
+  min-height: 2.75rem;
   background: none;
   border: none;
   cursor: pointer;
@@ -2329,16 +2332,19 @@ a.fa-member-list__identity:focus-visible {
 }
 
 .fa-notification-center__badge {
+  /* Piccolo, nell'angolo in alto a destra e fuori dal disegno della campanella: il «99+» non la copre
+     più (verifica grafica 1/12). */
   position: absolute;
-  top: 0;
-  right: 0;
-  min-width: 1.1rem;
+  top: 0.125rem;
+  right: -0.125rem;
+  min-width: 1rem;
   padding: 0 0.25rem;
   border-radius: 999px;
   background-color: var(--fa-danger-600);
   color: #ffffff;
-  font-size: var(--fa-text-xs);
-  line-height: 1.1rem;
+  font-size: 0.625rem;
+  font-weight: 700;
+  line-height: 1rem;
   text-align: center;
 }
 
@@ -2374,7 +2380,7 @@ a.fa-member-list__identity:focus-visible {
 }
 
 .fa-notification-center__status--error {
-  color: var(--fa-color-danger);
+  color: var(--fa-color-danger-text);
 }
 
 .fa-notification-center__list {
@@ -3951,6 +3957,7 @@ h2 {
 }
 
 [data-testid="matchup-detail"] .fa-pitch-row > section {
+  min-width: 0;
   padding: var(--fa-space-lg);
   border-radius: var(--fa-radius-xl);
   background: var(--fa-color-background-elevated);
@@ -3974,7 +3981,14 @@ h2 {
   font-weight: 700;
 }
 
-@media (max-width: 767px) {
+/* Il campo ha una larghezza minima (16rem, layout.css): in due colonne a 768 px il secondo usciva
+   dallo schermo (797 su 768, verifica grafica 1/12). Il campo si può restringere, e sotto circa 900 px
+   le due squadre stanno una sotto l'altra. */
+[data-testid="matchup-detail"] .fa-pitch-wrap {
+  min-width: 0;
+}
+
+@media (max-width: 899px) {
   [data-testid="matchup-detail"] .fa-pitch-row {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -4291,13 +4305,24 @@ h2 {
   font-size: 0.85rem;
 }
 
-@media (max-width: 767px) {
+/* Job (verifica grafica 1/12): a 768 px le due colonne erano troppo strette per il titolo da 24px e
+   l'interruttore, e la pagina scorreva di lato (786 su 768); il titolo andava su 3 righe. Una colonna
+   sotto i 1000 px, titolo da 20px, e il titolo può restringersi (e andare a capo) accanto all'interruttore. */
+.fa-job__head > div {
+  min-width: 0;
+}
+
+.fa-job__title {
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 999px) {
   .fa-jobs__grid {
     grid-template-columns: minmax(0, 1fr);
   }
 
   .fa-job__title {
-    font-size: 1.3rem;
+    font-size: 1.25rem;
   }
 }
 
@@ -7597,11 +7622,6 @@ button.fa-starter-row:disabled {
     min-height: 2.75rem;
   }
 
-  .fa-app-header__actions .fa-notification-center__badge {
-    top: 0.125rem;
-    right: 0.125rem;
-  }
-
   .fa-app-header__actions .fa-logout-button {
     min-width: 2.75rem;
     min-height: 2.75rem;
@@ -9715,20 +9735,21 @@ body:has(.fa-listone-refresh-bar) .fa-page-container {
 /* ══ Valore di mercato, media stagionale e carriera (release 1.3, canvas «Proposte 1.3»,
    Rosario 21–22/11) ══════════════════════════════════════════════════════════════════
    In ogni riga del mercato «Valore N» in ambra e la media voto: verde se è della stagione in
-   corso, rossa con la stagione («6,12 · 25/26») se è quella della stagione scorsa. Testo nel
+   corso, grigia con la stagione («6,12 · 25/26») se è quella della stagione scorsa (1/12: era
+   rossa, il colore del pericolo, e il voto sembrava negativo). Testo nel
    colore pieno su un fondo tenue dello stesso colore: almeno 4,5:1 in tutti e due i temi.
    Sotto il prezzo la riga «Valore N: hai solo X crediti». Poi la carriera della scheda
    calciatore e «Storico stagioni» del pannello operatore. Tutto regge a 390px. */
 :root {
   --fa-market-value-color: #ffd166;
   --fa-market-current-color: var(--fa-success-500);
-  --fa-market-previous-color: #ff9a9a;
+  --fa-market-previous-color: var(--fa-color-foreground-muted);
 }
 
 [data-color-scheme="light"] {
   --fa-market-value-color: var(--fa-warning-700);
   --fa-market-current-color: #08765a;
-  --fa-market-previous-color: var(--fa-danger-600);
+  --fa-market-previous-color: var(--fa-color-foreground-muted);
 }
 
 .fa-market-tags {
@@ -10878,8 +10899,8 @@ body:has(.fa-listone-refresh-bar) .fa-page-container {
   }
 
   .fa-app-shell__main {
-    padding-right: calc(var(--fa-space-sm) + env(safe-area-inset-right, 0px));
-    padding-left: calc(var(--fa-space-sm) + env(safe-area-inset-left, 0px));
+    padding-right: calc(var(--fa-space-md) + env(safe-area-inset-right, 0px));
+    padding-left: calc(var(--fa-space-md) + env(safe-area-inset-left, 0px));
   }
 }
 
@@ -10921,6 +10942,38 @@ body:has(.fa-listone-refresh-bar) .fa-page-container {
   padding-right: calc(var(--fa-space-xs) + env(safe-area-inset-right, 0px));
   padding-bottom: calc(var(--fa-space-xs) + env(safe-area-inset-bottom, 0px));
   padding-left: calc(var(--fa-space-xs) + env(safe-area-inset-left, 0px));
+}
+
+/* ══ Bersagli da 44px su telefono (verifica grafica 1/12) ═══════════════════════════
+   Nomi dei giocatori (alti 16-24px), «Password dimenticata?», «informativa privacy», «Torna al login»,
+   «← Indietro» e «Torna ai turni» (17-19px) erano difficili da toccare col dito. Come per il percorso in
+   alto del pannello: il riquadro del link cresce con il padding e il margine negativo lo riporta dov'era,
+   quindi il testo non si sposta di un pixel. A 768 px e oltre non cambia nulla. */
+@media (max-width: 767px) {
+  .fa-athlete-name {
+    padding-block: 14px;
+    margin-block: -14px;
+  }
+
+  .fa-auth-layout__forgot a,
+  .fa-auth-layout__register a,
+  .fa-login-cards__note a,
+  .fa-privacy__back a,
+  [data-testid="fixture-back"],
+  [data-testid="feedback-privacy-link"] {
+    display: inline-block;
+    padding: 14px 6px;
+    margin: -14px -6px;
+  }
+}
+
+/* Barra delle azioni della Formazione: fissa in fondo allo schermo, a 768 e 1280 px copriva la scelta
+   del «Modulo» (verifica grafica 1/12). La pagina la misura (`--fa-formation-bar-h`, FormationPage)
+   e lo scorrimento si ferma sopra di lei: Tab, link interni e «porta in vista» non lasciano più il
+   campo sotto la barra. In fondo alla pagina la barra ha già il suo posto, quindi non serve altro
+   spazio. Senza misura (prima del caricamento) vale un'altezza di riserva. */
+html:has(.fa-formation-layout__actions) {
+  scroll-padding-bottom: calc(var(--fa-formation-bar-h, 8.5rem) + var(--fa-space-md));
 }
 
 /* Barra delle azioni della formazione (Salva, Annulla, ...): sopra l'indicatore Home. */
@@ -11352,7 +11405,7 @@ body:has(.fa-listone-refresh-bar) .fa-page-container {
 }
 
 .fa-job__run-status--failed {
-  color: var(--fa-color-danger);
+  color: var(--fa-color-danger-text);
 }
 
 @media (max-width: 640px) {

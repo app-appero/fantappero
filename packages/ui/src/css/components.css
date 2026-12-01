@@ -152,7 +152,7 @@
 .fa-field__error {
   margin: 0;
   font-size: var(--fa-text-xs);
-  color: var(--fa-color-danger);
+  color: var(--fa-color-danger-text);
 }
 
 .fa-input,
@@ -1221,7 +1221,7 @@ button.fa-pitch-player {
   flex: 1 0 100%;
   margin: 0;
   font-size: var(--fa-text-sm);
-  color: var(--fa-color-danger, var(--fa-danger-600));
+  color: var(--fa-color-danger-text, var(--fa-danger-600));
 }
 
 @media (max-width: 767px) {

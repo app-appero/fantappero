@@ -878,6 +878,28 @@ export function FormationPage() {
   // salvataggio non ancora avvenuto.
   const movesRemaining = context?.tacticalMovesRemaining ?? maxMoves - movesUsed;
 
+  // La barra delle azioni sta fissa in fondo allo schermo: se ne misura l'altezza e la si passa al CSS
+  // (`--fa-formation-bar-h`), che la usa come `scroll-padding-bottom` della pagina. Così il «Modulo» e il
+  // resto, quando ci si arriva con Tab o con un link, si fermano sopra la barra invece di restarle sotto (1/12).
+  const [actionsBar, setActionsBar] = useState<HTMLDivElement | null>(null);
+  useEffect(() => {
+    const bar = actionsBar;
+    if (!bar) {
+      return;
+    }
+    const root = document.documentElement;
+    const publish = () => root.style.setProperty("--fa-formation-bar-h", `${Math.ceil(bar.getBoundingClientRect().height)}px`);
+    publish();
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(publish);
+    observer?.observe(bar);
+    window.addEventListener("resize", publish);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener("resize", publish);
+      root.style.removeProperty("--fa-formation-bar-h");
+    };
+  }, [actionsBar]);
+
   // Quando la riga delle mosse esce dalla vista, mosse e countdown si uniscono in una barra fissa sotto l'header.
   const movesRowRef = useRef<HTMLDivElement | null>(null);
   const [movesDocked, setMovesDocked] = useState(false);
@@ -2343,7 +2365,7 @@ export function FormationPage() {
             </p>
           ) : null}
 
-          <div className="fa-formation-layout__actions">
+          <div className="fa-formation-layout__actions" ref={setActionsBar}>
             {context.copyAvailable ? (
               <Button
                 type="button"

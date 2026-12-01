@@ -52,6 +52,7 @@
   --fa-danger-600: #c92a2a;
   --fa-danger-500: #e03131;
   --fa-danger-400: #f06565;
+  --fa-danger-300: #ff6b6b;
 
   /* Semantic */
   --fa-color-background: var(--fa-pitch-800);
@@ -81,6 +82,10 @@
   --fa-color-success: var(--fa-success-500);
   --fa-color-warning: var(--fa-warning-500);
   --fa-color-danger: var(--fa-danger-500);
+  /* Rosso per il TESTO e i titoli d'errore (1/12): il rosso pieno #e03131 sul fondo scuro faceva
+     3,78:1. Nel tema scuro un rosso più chiaro (almeno 4,5:1 su campo, scheda e pagina), nel
+     chiaro un rosso più scuro. I fondi, i bordi e i pulsanti restano con --fa-color-danger. */
+  --fa-color-danger-text: var(--fa-danger-300);
   --fa-color-focus-ring: var(--fa-electric-300);
 
   /* Typography */
@@ -144,11 +149,14 @@
 
   /* Component semantic aliases */
   --fa-color-input-bg: var(--fa-pitch-900);
-  --fa-color-input-border: var(--fa-color-border);
-  --fa-color-input-border-hover: var(--fa-color-border-strong);
+  /* Bordo dei campi: almeno 3:1 sul fondo (prima 1,4:1 nel tema scuro). */
+  --fa-color-input-border: #66729c;
+  --fa-color-input-border-hover: var(--fa-slate-300);
   --fa-color-input-border-focus: var(--fa-electric-400);
   --fa-color-input-border-error: var(--fa-danger-500);
-  --fa-color-input-placeholder: #ffffff;
+  /* Testo d'esempio: grigio tenue, almeno 4,5:1 sul fondo del campo ma meno forte del testo
+     scritto (prima bianco pieno, più chiaro del testo vero). */
+  --fa-color-input-placeholder: #8a93b0;
   --fa-color-disabled-bg: var(--fa-pitch-700);
   --fa-color-disabled-fg: var(--fa-slate-500);
 
@@ -210,7 +218,10 @@
   /* Anche l'ambra del tema scuro (#e6a700) come testo si leggeva a 1,9-2,1:1: ambra scuro,
      almeno 4,5:1 su fondo, fondo tenue e superficie rialzata (e testo chiaro sopra quando fa da fondo). */
   --fa-color-warning: var(--fa-warning-700);
+  --fa-color-danger-text: var(--fa-danger-600);
   --fa-color-input-bg: #ffffff;
+  --fa-color-input-border: var(--fa-color-border);
+  --fa-color-input-border-hover: var(--fa-color-border-strong);
   --fa-color-input-placeholder: #4f5c78;
   --fa-color-disabled-bg: #dce5eb;
   --fa-color-disabled-fg: #58648a;
