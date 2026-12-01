@@ -187,6 +187,28 @@ describe("athleteAverageView: «Media voto» della scheda (Rosario 29/11, 1.5)",
     assert.equal(view.value, "6,90");
   });
 
+  it("una riga di giovanile o di riserva non dà la «Media 25/26» di ripiego (1/12)", () => {
+    // Everton U21: 6,20 nella scheda mentre il listone non mostrava niente.
+    const youthOnly = athleteAverageView({
+      current: null,
+      career: [careerRow({ clubName: "Everton U21", competitionName: "Premier League 2", averageRating: 6.2, isYouthOrReserve: true })],
+    });
+    assert.equal(youthOnly.kind, "none");
+    assert.equal(youthOnly.value, "—");
+    // Con una stagione senior più vecchia, vale quella e non la giovanile più recente.
+    const withSenior = athleteAverageView({
+      current: null,
+      career: [
+        careerRow({ clubName: "Everton U21", averageRating: 6.2, isYouthOrReserve: true }),
+        careerRow({ seasonYear: 2024, seasonLabel: "24/25", clubName: "Everton", averageRating: 6.9, isYouthOrReserve: false }),
+      ],
+    });
+    assert.equal(withSenior.label, "Media 24/25");
+    assert.equal(withSenior.value, "6,90");
+    // Un server più vecchio non manda il campo: la riga conta come prima.
+    assert.equal(athleteAverageView({ current: null, career: [careerRow({ averageRating: 6.5 })] }).value, "6,50");
+  });
+
   it("la riga della stagione in corso della carriera non conta come «stagione precedente»", () => {
     const view = athleteAverageView({
       current: null,

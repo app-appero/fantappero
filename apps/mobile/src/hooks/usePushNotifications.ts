@@ -154,6 +154,12 @@ export function usePushNotifications(accessToken: string | null | undefined): vo
         void Linking.openURL(route.url).catch(() => undefined);
       } else if (route.kind === "matchup") {
         (navigation as unknown as { navigate: (name: string, params: object) => void }).navigate("MatchupDetail", { slotId: route.slotId });
+      } else if (route.kind === "fixture") {
+        (navigation as unknown as { navigate: (name: string, params: object) => void }).navigate("FixtureDetail", {
+          turnId: route.turnId,
+          fixtureId: route.fixtureId,
+          ...(route.vai ? { vai: route.vai } : {}),
+        });
       } else if (route.kind === "stack") {
         (navigation as unknown as { navigate: (name: string, params?: object) => void }).navigate(route.name, route.params);
       } else if (route.kind === "tab") {

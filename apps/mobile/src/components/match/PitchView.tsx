@@ -137,7 +137,7 @@ function PitchPlayerBody({
 }) {
   const badges = (
     <View style={styles.badgesRow}>
-      <EventBadges badges={player.badges ?? []} size={11} />
+      <EventBadges badges={player.badges ?? []} size={11} wrap />
     </View>
   );
   const card = (
@@ -323,8 +323,10 @@ const styles = lazyStyles(() => StyleSheet.create({
   scoreGk: {
     textAlign: "left",
   },
+  // Le icone non escono dallo slot (60 px): oltre la larghezza vanno a capo, verso il basso.
   badgesRow: {
     minHeight: 12,
+    maxWidth: "100%",
   },
   card: {
     width: 30,

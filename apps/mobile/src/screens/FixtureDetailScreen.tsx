@@ -19,8 +19,8 @@ import { layoutFromGrid, layoutFromRoles, mapFixtureMatchStatus, pitchRoleCodeFr
 import { darkColors, theme } from "@fantappero/ui/theme";
 import { liveStringMap } from "../theme/liveColors";
 import { useRoute, type RouteProp } from "@react-navigation/core";
-import { useCallback, useState, type ReactNode } from "react";
-import { Image, Pressable, StyleSheet, Text, View } from "react-native";
+import { useCallback, useRef, useState, type ReactNode } from "react";
+import { Image, Pressable, StyleSheet, Text, View, type ScrollViewInstance } from "react-native";
 import { fetchFixtureLiveDetail } from "../api/leagues";
 import { AthleteName, useAthleteCard } from "../athletes/AthleteCard";
 import { MatchTimeline, type TimelineEntry } from "../components/match/MatchTimeline";
@@ -30,6 +30,7 @@ import { StatusBadge } from "../components/StatusBadge";
 import { UiStatePanel } from "../components/UiStatePanel";
 import { useScreenData } from "../hooks/useScreenData";
 import { PageContainer } from "../layout/PageContainer";
+import { FIXTURE_FOCUS_LINEUPS, lineupsScrollY } from "./fixtureFocus";
 import { useLiveFixturePolling } from "../matchday/useLiveFixturePolling";
 import type { RootStackParamList } from "../navigation/types";
 import { getApiErrorMessage, useAuthSession } from "../session/DemoSessionContext";
@@ -525,7 +526,20 @@ function buildTimelineEntries(detail: FixtureLiveDetail): TimelineEntry[] {
 export function FixtureDetailScreen() {
   const route = useRoute<RouteProp<RootStackParamList, "FixtureDetail">>();
   const { accessToken, activeLeagueId, can } = useAuthSession();
-  const { turnId, fixtureId } = route.params;
+  const { turnId, fixtureId, vai } = route.params;
+
+  // Da «Formazioni ufficiali» (?vai=formazioni): una sola volta, a pagina disegnata, scorre alle
+  // formazioni in campo. Le posizioni arrivano da onLayout: figli prima, poi la colonna.
+  const pageScrollRef = useRef<ScrollViewInstance>(null);
+  const lineupsYInStack = useRef<number | null>(null);
+  const scrolledToLineups = useRef(false);
+  const scrollToLineups = useCallback((stackY: number) => {
+    if (vai !== FIXTURE_FOCUS_LINEUPS || scrolledToLineups.current || lineupsYInStack.current === null) {
+      return;
+    }
+    scrolledToLineups.current = true;
+    pageScrollRef.current?.scrollTo({ y: lineupsScrollY(stackY, lineupsYInStack.current), animated: true });
+  }, [vai]);
 
   const [detail, setDetail] = useState<FixtureLiveDetail | null>(null);
   const [loading, setLoading] = useState(true);
@@ -584,6 +598,7 @@ export function FixtureDetailScreen() {
       testID="screen-fixture-detail"
       refreshing={refreshing}
       onRefresh={onRefresh}
+      scrollRef={pageScrollRef}
     >
       {loading ? (
         <UiStatePanel
@@ -604,7 +619,11 @@ export function FixtureDetailScreen() {
       ) : null}
 
       {!loading && !loadError && detail ? (
-        <View style={styles.stack} testID="fixture-detail">
+        <View
+          style={styles.stack}
+          testID="fixture-detail"
+          onLayout={(event) => scrollToLineups(event.nativeEvent.layout.y)}
+        >
           <View style={styles.scoreRow}>
             <AvatarImage uri={clubCrestUrl(detail.homeClubName)} style={styles.clubLogo} size={26} />
             <Text style={styles.score} testID="fixture-score">
@@ -644,18 +663,26 @@ export function FixtureDetailScreen() {
             </Text>
           ) : null}
 
-          <LineupBlock
-            lineup={detail.homeLineup}
-            events={detail.events}
-            side="home"
-            unavailable={(detail.unavailablePlayers ?? []).filter((player) => player.side === "home")}
-          />
-          <LineupBlock
-            lineup={detail.awayLineup}
-            events={detail.events}
-            side="away"
-            unavailable={(detail.unavailablePlayers ?? []).filter((player) => player.side === "away")}
-          />
+          <View
+            style={styles.stack}
+            onLayout={(event) => {
+              lineupsYInStack.current = event.nativeEvent.layout.y;
+            }}
+            testID="fixture-lineups"
+          >
+            <LineupBlock
+              lineup={detail.homeLineup}
+              events={detail.events}
+              side="home"
+              unavailable={(detail.unavailablePlayers ?? []).filter((player) => player.side === "home")}
+            />
+            <LineupBlock
+              lineup={detail.awayLineup}
+              events={detail.events}
+              side="away"
+              unavailable={(detail.unavailablePlayers ?? []).filter((player) => player.side === "away")}
+            />
+          </View>
 
           <View style={styles.section}>
             <Text style={styles.heading}>Cronologia</Text>

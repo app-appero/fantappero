@@ -41,15 +41,20 @@ export type EventBadgesProps = {
   badges: readonly MatchBadge[];
   size?: number;
   testID?: string;
+  /**
+   * Va a capo invece di uscire dal contenitore (sul campo: 5 icone o più non stanno nei 60 px dello
+   * slot e finivano oltre il bordo del campo, QA 30/11). Il contenitore deve avere una larghezza massima.
+   */
+  wrap?: boolean;
 };
 
 /** Riga di badge evento con conteggio (`⚽ ×2`), porting mobile di `packages/ui` (§6/§7). */
-export function EventBadges({ badges, size = 14, testID }: EventBadgesProps) {
+export function EventBadges({ badges, size = 14, testID, wrap = false }: EventBadgesProps) {
   if (badges.length === 0) {
     return null;
   }
   return (
-    <View style={styles.row} testID={testID}>
+    <View style={wrap ? [styles.row, styles.rowWrap] : styles.row} testID={testID}>
       {badges.map((badge) => {
         return (
           <View key={badge.kind} style={styles.item} testID={`event-badge-${badge.kind}`}>
@@ -71,6 +76,11 @@ const styles = lazyStyles(() => StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 3,
+  },
+  rowWrap: {
+    flexWrap: "wrap",
+    justifyContent: "center",
+    maxWidth: "100%",
   },
   item: {
     flexDirection: "row",

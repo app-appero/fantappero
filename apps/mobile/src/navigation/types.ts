@@ -47,6 +47,8 @@ export type AuctionParams = WireframeParams & {
 export type FixtureDetailParams = {
   turnId: string;
   fixtureId: string;
+  /** «formazioni»: dalla notifica «Formazioni ufficiali», scorre alle formazioni in campo. */
+  vai?: "formazioni";
 };
 
 /** Apertura dalla notifica «Scegli il sostituto dopo lo scambio» (1.5): apre la scelta. */

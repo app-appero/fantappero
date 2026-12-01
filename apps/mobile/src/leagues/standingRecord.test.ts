@@ -78,9 +78,17 @@ describe("classifica app: V · N · P al posto di «Gare» (29/11)", () => {
     const dark = standingRecordColors("dark");
     assert.equal(dark.won, paletteValue("success500"));
     assert.equal(dark.drawn, paletteValue("slate300"));
-    const danger = /statValueDanger:\s*\{\s*color:\s*"(#[0-9a-fA-F]{6})"/.exec(screen);
-    assert.ok(danger, "colore di «Gol subiti» non trovato");
-    assert.equal(dark.lost, danger[1]!.toLowerCase());
+    // Il rosa di «Gol subiti» (tema scuro) è lo stesso delle perse: sta in un solo posto.
+    assert.equal(dark.lost, "#ff8fa8");
+  });
+
+  it("«Gol subiti» usa i colori delle perse, quindi leggibile anche nel tema chiaro (1/12)", () => {
+    assert.ok(
+      /const dangerColor = tone === "danger" \? standingRecordColors\(getActiveColorScheme\(\)\)\.lost : null;/.test(screen),
+      "«Gol subiti» deve prendere il colore da standingRecordColors",
+    );
+    assert.ok(!/statValueDanger/.test(screen), "il vecchio colore fisso non deve tornare");
+    assert.ok(contrast(rgb(standingRecordColors("light").lost), rgb("#ffffff")) >= 4.5);
   });
 
   it("testo almeno 4,5:1 in tema scuro e chiaro, sulla scheda normale e su quella «tu»", () => {

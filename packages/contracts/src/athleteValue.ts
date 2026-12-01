@@ -70,6 +70,12 @@ export interface AthleteCareerRow {
   redCards: number | null;
   /** Porte inviolate: solo portieri e solo dalla stagione in corso; `null` dove non note. */
   cleanSheets: number | null;
+  /**
+   * Riga di una giovanile, di riserve, femminile o di una seconda squadra (es. Everton U21): non
+   * conta per la «Media 25/26» di ripiego, come il listone. Assente nelle risposte di un server
+   * più vecchio: allora la riga conta come prima.
+   */
+  isYouthOrReserve?: boolean;
 }
 
 /** «25/26» dall'anno d'inizio della stagione (2025). */
@@ -151,7 +157,10 @@ function lastPastSeasonAverage(
 ): { value: number; label: string } | null {
   const rows = (career ?? []).filter(
     (row) =>
-      !row.isCurrent && isUsableAverage(row.averageRating) && (row.appearances == null || row.appearances > 0),
+      !row.isCurrent &&
+      !row.isYouthOrReserve &&
+      isUsableAverage(row.averageRating) &&
+      (row.appearances == null || row.appearances > 0),
   );
   if (rows.length === 0) {
     return null;

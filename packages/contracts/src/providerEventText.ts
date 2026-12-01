@@ -28,6 +28,11 @@ const VAR_EVENTS: Record<string, string> = {
   "penalty cancelled": "Rigore annullato",
   "penalty canceled": "Rigore annullato",
   "card upgrade": "Cartellino cambiato",
+  // Corsa notturna 1/12: restavano in inglese «Card upgrade confirmed» (Sunderland–Tottenham,
+  // Parma–Bologna) e «Original decision changed» (Sevilla–Betis); «Penalty awarded» è lo stesso caso.
+  "card upgrade confirmed": "Cartellino cambiato",
+  "original decision changed": "Decisione cambiata",
+  "penalty awarded": "Rigore assegnato",
   "red card cancelled": "Rosso annullato",
   "red card canceled": "Rosso annullato",
 };
