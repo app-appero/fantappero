@@ -262,6 +262,8 @@ export function RosterFilledSummary({
     purchaseCredits: number,
   ) => void | Promise<void>;
 }) {
+  // Telefono: un reparto alla volta (chip P · D · C · A); su schermi larghi si vedono tutti.
+  const [roleTab, setRoleTab] = useState<FantasyRole | "all">("P");
   const compositionLimits = viewedTeam.composition?.limits;
   const roleLimit = (role: FantasyRole): number | null => {
     if (!compositionLimits) {
@@ -310,7 +312,32 @@ export function RosterFilledSummary({
           ) : null}
         </div>
       ) : null}
-      <div className="fa-roster-role-tables" data-testid="roster-filled-table">
+      <div className="fa-roster-rolechips" role="group" aria-label="Reparto" data-testid="roster-role-chips">
+        <button
+          type="button"
+          aria-pressed={roleTab === "all"}
+          className={`fa-roster-rolechips__chip${roleTab === "all" ? " fa-roster-rolechips__chip--active" : ""}`}
+          onClick={() => setRoleTab("all")}
+        >
+          Tutti {ROLE_SECTION_ORDER.reduce((total, role) => total + filledByRole[role].length, 0)}
+        </button>
+        {ROLE_SECTION_ORDER.map((role) => (
+          <button
+            key={role}
+            type="button"
+            aria-pressed={roleTab === role}
+            className={`fa-roster-rolechips__chip${roleTab === role ? " fa-roster-rolechips__chip--active" : ""}`}
+            onClick={() => setRoleTab(role)}
+            data-testid={`roster-role-chip-${role}`}
+          >
+            {role} {filledByRole[role].length}
+          </button>
+        ))}
+      </div>
+      <div
+        className={`fa-roster-role-tables fa-roster-role-tables--tab-${roleTab}`}
+        data-testid="roster-filled-table"
+      >
         {ROLE_SECTION_ORDER.map((role) => {
           const slots = filledByRole[role];
           const limit = roleLimit(role);

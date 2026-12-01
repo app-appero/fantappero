@@ -11696,3 +11696,106 @@ body:has(.fa-listone-refresh-bar) .fa-page-container {
     display: none;
   }
 }
+
+/* ── Design beta · Rosa: chip per reparto (telefono) ─── */
+.fa-roster-rolechips {
+  display: none;
+}
+
+@media (max-width: 40rem) {
+  .fa-roster-rolechips {
+    display: flex;
+    gap: 8px;
+    overflow-x: auto;
+    padding: 4px 0 12px;
+  }
+
+  .fa-roster-rolechips__chip {
+    flex: 0 0 auto;
+    min-height: 2.75rem;
+    padding: 0 16px;
+    border-radius: 999px;
+    border: 1px solid var(--fa-color-border);
+    background: color-mix(in srgb, var(--fa-color-foreground) 6%, transparent);
+    color: var(--fa-color-foreground-muted);
+    font: inherit;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+
+  .fa-roster-rolechips__chip--active {
+    background: var(--fa-gradient-accent, linear-gradient(135deg, #3560f0, #7a4dff));
+    color: #fff;
+    border-color: transparent;
+  }
+
+  .fa-roster-role-tables--tab-P > section:not([data-testid="roster-filled-table-P"]),
+  .fa-roster-role-tables--tab-D > section:not([data-testid="roster-filled-table-D"]),
+  .fa-roster-role-tables--tab-C > section:not([data-testid="roster-filled-table-C"]),
+  .fa-roster-role-tables--tab-A > section:not([data-testid="roster-filled-table-A"]) {
+    display: none;
+  }
+}
+
+/* ── Design beta · Classifica: tabella che scorre di lato, podio in striscia (telefono) ─── */
+@media (max-width: 40rem) {
+  .fa-standings-cards {
+    display: none;
+  }
+
+  .fa-table-wrap:has(> .fa-standings-desk) {
+    display: block;
+    overflow-x: auto;
+    border: 1px solid var(--fa-color-border);
+    border-radius: 20px;
+  }
+
+  .fa-standings-desk {
+    width: max-content;
+    min-width: 100%;
+    font-size: 0.875rem;
+  }
+
+  .fa-standings-desk th,
+  .fa-standings-desk td {
+    white-space: nowrap;
+    padding: 8px 10px;
+  }
+
+  .fa-standings-desk th:nth-child(1),
+  .fa-standings-desk td:nth-child(1),
+  .fa-standings-desk th:nth-child(2),
+  .fa-standings-desk td:nth-child(2) {
+    position: sticky;
+    z-index: 2;
+    background: var(--fa-color-background-elevated);
+  }
+
+  .fa-standings-desk th:nth-child(1),
+  .fa-standings-desk td:nth-child(1) {
+    left: 0;
+    min-width: 2.25rem;
+    text-align: center;
+  }
+
+  .fa-standings-desk th:nth-child(2),
+  .fa-standings-desk td:nth-child(2) {
+    left: 2.25rem;
+    min-width: 9rem;
+    box-shadow: 6px 0 10px -6px rgba(0, 0, 0, 0.5);
+  }
+
+  .fa-podium {
+    display: flex;
+    flex-direction: row;
+    gap: 8px;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+  }
+
+  .fa-podium > .fa-podium__card {
+    flex: 0 0 62%;
+    scroll-snap-align: center;
+    min-width: 0;
+  }
+}
