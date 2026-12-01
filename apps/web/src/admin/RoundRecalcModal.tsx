@@ -1,6 +1,7 @@
 import {
   CONFIRM_CANCEL_LABEL,
   ROUND_RECALC_REASON_REQUIRED,
+  ROUND_RECALC_TEXTS,
   canSubmitRoundRecalc,
   formatRecalcDate,
   formulaByVersion,
@@ -9,6 +10,8 @@ import {
   recalcRoundLine,
   recalcRoundStatusLabel,
   roundRecalcConfirmation,
+  roundRecalcErrorLine,
+  roundRecalcSubmitLabel,
   type RatingFormulaInfo,
   type RecalcRoundRow,
   type RecalcRoundStatus,
@@ -49,7 +52,8 @@ export type RoundRecalcModalProps = {
 };
 
 const LOG_LIMIT = 10;
-const ALL_LEAGUES_LABEL = "Tutte le leghe attive";
+const T = ROUND_RECALC_TEXTS;
+const ALL_LEAGUES_LABEL = T.scopeAll;
 const NO_SESSION_MESSAGE = "Sessione non disponibile. Accedi di nuovo.";
 
 function statusBadgeVariant(status: RecalcRoundStatus): BadgeVariant {
@@ -81,29 +85,6 @@ function formatWhen(iso: string): string {
     return "–";
   }
   return `${date} ${TIME_FORMAT.format(new Date(iso))}`;
-}
-
-const ERROR_KEY_LABELS: Record<string, string> = {
-  leagueName: "Lega",
-  league: "Lega",
-  roundNumber: "Turno",
-  round: "Turno",
-};
-
-/** Una riga d'errore del lavoro: il patto dice solo «chiave → testo», quindi `Lega: …` e il messaggio in fondo. */
-function recalcErrorLine(error: Record<string, string>): string {
-  const parts: string[] = [];
-  for (const [key, value] of Object.entries(error)) {
-    if (key === "message" || key === "error") {
-      continue;
-    }
-    parts.push(`${ERROR_KEY_LABELS[key] ?? key}: ${value}`);
-  }
-  const message = error.message ?? error.error;
-  if (message) {
-    parts.push(message);
-  }
-  return parts.join(" · ") || "Errore sconosciuto.";
 }
 
 function resultSummary(result: RoundRecalcResult): string {
@@ -345,7 +326,7 @@ export function RoundRecalcModal({ scope, onClose, onChanged }: RoundRecalcModal
     setRunError(null);
     setResult(null);
     setNotice(null);
-    setProgress({ percent: 0, message: "Avvio in corso…" });
+    setProgress({ percent: 0, message: T.startingMessage });
     try {
       const finished = await recalcRounds(
         session.accessToken,
@@ -380,8 +361,8 @@ export function RoundRecalcModal({ scope, onClose, onChanged }: RoundRecalcModal
       }
     : null;
 
-  const title = scope.leagueId ? `Ricalcola turno · ${scopeLabel(scope)}` : "Ricalcola turno";
-  const submitLabel = chosenFormula ? `Ricalcola con ${chosenFormula.label}` : "Ricalcola turno";
+  const title = scope.leagueId ? `${T.windowTitle} · ${scopeLabel(scope)}` : T.windowTitle;
+  const submitLabel = roundRecalcSubmitLabel(chosenFormula);
   const missing: string[] = [];
   if (!chosenFormula) {
     missing.push("una formula");
@@ -411,13 +392,13 @@ export function RoundRecalcModal({ scope, onClose, onChanged }: RoundRecalcModal
             disabled={running}
             data-testid="recalc-close"
           >
-            Chiudi
+            {T.closeLabel}
           </Button>
         }
       >
         <div className="fa-recalc" data-testid="recalc-modal">
           <p className="fa-recalc__scope" data-testid="recalc-scope">
-            <span className="fa-recalc__scope-label">Ambito:</span>{" "}
+            <span className="fa-recalc__scope-label">{T.scopePrefix}</span>{" "}
             <strong>{scopeLabel(workScope)}</strong>
           </p>
           {narrowed ? (
@@ -451,7 +432,7 @@ export function RoundRecalcModal({ scope, onClose, onChanged }: RoundRecalcModal
             </>
           ) : (
             <fieldset className="fa-recalc__fieldset" disabled={running} data-testid="recalc-formulas">
-              <legend>Scegli la formula</legend>
+              <legend>{T.formulaHeading}</legend>
               {formulas === null ? (
                 <UiStatePanel
                   state="loading"
@@ -498,7 +479,7 @@ export function RoundRecalcModal({ scope, onClose, onChanged }: RoundRecalcModal
                         </span>
                         {formula.isDefault ? (
                           <Badge variant="accent" data-testid={`recalc-formula-default-${formula.version}`}>
-                            in uso per i turni nuovi
+                            {T.defaultBadge}
                           </Badge>
                         ) : null}
                       </span>
@@ -510,7 +491,7 @@ export function RoundRecalcModal({ scope, onClose, onChanged }: RoundRecalcModal
           )}
 
           <fieldset className="fa-recalc__fieldset" disabled={running} data-testid="recalc-rounds">
-            <legend>Turni da ricalcolare</legend>
+            <legend>{T.roundsHeading}</legend>
             <div className="fa-recalc__toolbar">
               <Button
                 type="button"
@@ -520,7 +501,7 @@ export function RoundRecalcModal({ scope, onClose, onChanged }: RoundRecalcModal
                 disabled={recalcable.length === 0}
                 data-testid="recalc-select-all"
               >
-                Scegli tutti i ricalcolabili
+                {T.selectAllLabel}
               </Button>
               {selectedKeys.length > 0 ? (
                 <Button
@@ -568,8 +549,8 @@ export function RoundRecalcModal({ scope, onClose, onChanged }: RoundRecalcModal
             {rounds !== null && !roundsError && rounds.length === 0 ? (
               <UiStatePanel
                 state="empty"
-                title="Nessun turno"
-                message="Non ci sono turni da ricalcolare."
+                title={T.roundsEmptyTitle}
+                message={T.roundsEmptyMessage}
                 testId="recalc-rounds-empty"
               />
             ) : null}
@@ -624,18 +605,18 @@ export function RoundRecalcModal({ scope, onClose, onChanged }: RoundRecalcModal
 
           <Textarea
             ref={reasonRef}
-            label="Motivo del ricalcolo"
+            label={T.reasonLabel}
             name="recalc-reason"
             rows={3}
             value={reason}
             onChange={(event) => setReason(event.target.value)}
             disabled={running}
             required
-            placeholder="Es. provo la nuova formula sul turno 13"
+            placeholder={T.reasonPlaceholder}
             hint={
               reason.trim().length === 0
                 ? ROUND_RECALC_REASON_REQUIRED
-                : "Resta nel registro dei ricalcoli con il tuo nome."
+                : T.reasonHint
             }
             data-testid="recalc-reason"
           />
@@ -674,9 +655,9 @@ export function RoundRecalcModal({ scope, onClose, onChanged }: RoundRecalcModal
               <>
                 <UiStatePanel
                   state="loading"
-                  title="Ricalcolo in corso"
+                  title={T.runningTitle}
                   message={
-                    progress ? `${progress.message} (${progress.percent}%)` : "Avvio in corso…"
+                    progress ? `${progress.message} (${progress.percent}%)` : T.startingMessage
                   }
                   testId="recalc-progress"
                 />
@@ -690,14 +671,14 @@ export function RoundRecalcModal({ scope, onClose, onChanged }: RoundRecalcModal
               <>
                 <UiStatePanel
                   state={result.roundsFailed > 0 ? "error" : "success"}
-                  title={result.roundsFailed > 0 ? "Ricalcolo finito con errori" : "Turni ricalcolati"}
+                  title={result.roundsFailed > 0 ? T.doneWithErrorsTitle : T.doneTitle}
                   message={resultSummary(result)}
                   testId="recalc-result"
                 />
                 {result.errors.length > 0 ? (
                   <ul className="fa-recalc__errors" data-testid="recalc-result-errors">
                     {result.errors.map((error, index) => (
-                      <li key={index}>{recalcErrorLine(error)}</li>
+                      <li key={index}>{roundRecalcErrorLine(error)}</li>
                     ))}
                   </ul>
                 ) : null}
@@ -706,7 +687,7 @@ export function RoundRecalcModal({ scope, onClose, onChanged }: RoundRecalcModal
             {!running && runError ? (
               <UiStatePanel
                 state="error"
-                title="Ricalcolo non riuscito"
+                title={T.failedTitle}
                 message={runError}
                 testId="recalc-error"
               />
@@ -715,7 +696,7 @@ export function RoundRecalcModal({ scope, onClose, onChanged }: RoundRecalcModal
 
           <section className="fa-recalc__log" aria-labelledby={logTitleId} data-testid="recalc-log">
             <h3 className="fa-recalc__log-title" id={logTitleId}>
-              Registro dei ricalcoli
+              {T.logHeading}
             </h3>
             <p className="fa-recalc__hint">
               Gli ultimi {LOG_LIMIT} · {scopeLabel(scope)}
@@ -739,8 +720,8 @@ export function RoundRecalcModal({ scope, onClose, onChanged }: RoundRecalcModal
             {log !== null && !logError && log.length === 0 ? (
               <UiStatePanel
                 state="empty"
-                title="Nessun ricalcolo"
-                message="Nessun turno è ancora stato ricalcolato da qui."
+                title={T.logEmptyTitle}
+                message={T.logEmptyMessage}
                 testId="recalc-log-empty"
               />
             ) : null}
@@ -758,7 +739,7 @@ export function RoundRecalcModal({ scope, onClose, onChanged }: RoundRecalcModal
                       <div className="fa-recalc-log-entry__head">
                         <strong>{where}</strong>
                         <Badge variant={entry.status === "ok" ? "success" : "danger"}>
-                          {entry.status === "ok" ? "Riuscito" : "Non riuscito"}
+                          {entry.status === "ok" ? T.statusOk : T.statusFailed}
                         </Badge>
                       </div>
                       <p className="fa-recalc-log-entry__line">
@@ -779,10 +760,10 @@ export function RoundRecalcModal({ scope, onClose, onChanged }: RoundRecalcModal
                           size="sm"
                           disabled={running}
                           onClick={() => void onRevert(entry)}
-                          aria-label={`Torna alla formula precedente · ${where}`}
+                          aria-label={`${T.revertLabel} · ${where}`}
                           data-testid={`recalc-revert-${entry.id}`}
                         >
-                          Torna alla formula precedente
+                          {T.revertLabel}
                         </Button>
                       ) : null}
                     </li>

@@ -10,6 +10,7 @@
 import type {
   RatingFormulaInfo,
   RecalcRoundRow,
+  RoundRecalcError,
   RoundRecalcLogEntry,
   RoundRecalcRequest,
   RoundRecalcResult,
@@ -34,26 +35,31 @@ export const ROUND_RECALC_TEXTS = {
   windowTitle: "Ricalcola turno",
   scopeAll: "Tutte le leghe attive",
   closeLabel: "Chiudi",
-  formulaHeading: "Formula",
+  formulaHeading: "Scegli la formula",
   formulaHint: "Scegli con quale formula rifare i voti. Le formule non si cancellano mai.",
   defaultBadge: "in uso per i turni nuovi",
-  roundsHeading: "Turni",
+  roundsHeading: "Turni da ricalcolare",
   selectAllLabel: "Scegli tutti i ricalcolabili",
-  reasonHeading: "Motivo",
-  reasonPlaceholder: "Perché ricalcoli questi turni? (obbligatorio)",
+  reasonHeading: "Motivo del ricalcolo",
+  reasonPlaceholder: "Es. provo la nuova formula sul turno 13",
+  reasonHint: "Resta nel registro dei ricalcoli con il tuo nome.",
+  scopePrefix: "Ambito:",
+  statusOk: "Riuscito",
+  statusFailed: "Non riuscito",
   reasonLabel: "Motivo del ricalcolo",
-  submitFallbackLabel: "Ricalcola",
+  submitFallbackLabel: "Ricalcola turno",
   logHeading: "Registro dei ricalcoli",
   revertLabel: "Torna alla formula precedente",
   needFormula: "Scegli una formula.",
   needRounds: "Scegli almeno un turno.",
   loadingTitle: "Caricamento in corso",
-  roundsEmptyTitle: "Nessun turno da ricalcolare",
-  roundsEmptyMessage: "Non ci sono ancora turni di cui rifare il calcolo.",
-  logEmptyMessage: "Nessun ricalcolo registrato finora.",
+  roundsEmptyTitle: "Nessun turno",
+  roundsEmptyMessage: "Non ci sono turni da ricalcolare.",
+  logEmptyTitle: "Nessun ricalcolo",
+  logEmptyMessage: "Nessun turno è ancora stato ricalcolato da qui.",
   runningTitle: "Ricalcolo in corso",
-  doneTitle: "Ricalcolo concluso",
-  doneWithErrorsTitle: "Ricalcolo concluso con errori",
+  doneTitle: "Turni ricalcolati",
+  doneWithErrorsTitle: "Ricalcolo finito con errori",
   failedTitle: "Ricalcolo non riuscito",
   startingMessage: "Avvio in corso…",
 } as const;
@@ -247,16 +253,17 @@ export function roundRecalcResultSummary(result: RoundRecalcResult): string {
   );
 }
 
-/** Una riga per ogni errore del lavoro: i valori del dizionario uno dopo l'altro, senza chiavi tecniche. */
-export function roundRecalcErrorLines(errors: ReadonlyArray<Record<string, string>> | null | undefined): string[] {
+/** Una riga per ogni errore del lavoro: «Lega X · turno 13 · motivo» (uguale a `roundRecalcErrorLine` del patto). */
+export function roundRecalcErrorLines(errors: ReadonlyArray<RoundRecalcError> | null | undefined): string[] {
   if (!errors) return [];
-  return errors
-    .map((error) =>
-      Object.values(error)
-        .filter((value) => typeof value === "string" && value.trim().length > 0)
-        .join(" · "),
-    )
-    .filter((line) => line.length > 0);
+  return errors.map((error) => {
+    const parts = [
+      error.leagueName ? `Lega ${error.leagueName}` : "",
+      error.roundNumber ? `turno ${error.roundNumber}` : "",
+      error.message,
+    ].filter((part) => typeof part === "string" && part.length > 0);
+    return parts.join(" · ") || "Errore sconosciuto.";
+  });
 }
 
 /** Titolo del riquadro del risultato: tutto bene oppure con errori. */
@@ -298,7 +305,12 @@ export function recalcLogLines(
     change: `${options.formulaText(entry.fromVersion)} → ${options.formulaText(entry.toVersion)}`,
     by: `${entry.actorName} · ${options.dateTimeText}`,
     reason: entry.reason,
-    outcome: entry.status === "ok" ? "Riuscito" : message ? `Non riuscito: ${message}` : "Non riuscito",
+    outcome:
+      entry.status === "ok"
+        ? ROUND_RECALC_TEXTS.statusOk
+        : message
+          ? `${ROUND_RECALC_TEXTS.statusFailed}: ${message}`
+          : ROUND_RECALC_TEXTS.statusFailed,
     ok: entry.status === "ok",
   };
 }

@@ -1,3 +1,8 @@
+import {
+  ROUND_RECALC_TEXTS as CONTRACT_TEXTS,
+  roundRecalcErrorLine as contractErrorLine,
+  roundRecalcSubmitLabel as contractSubmitLabel,
+} from "../../../../packages/contracts/src/roundRecalc.ts";
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
@@ -113,7 +118,7 @@ describe("Ricalcola turno (app): ambito e nomi dei pulsanti", () => {
 
   it("il pulsante dell'azione dice «Ricalcola con <nome formula>»", () => {
     assert.equal(recalcSubmitLabel(FORMULAS[1]!), "Ricalcola con Nuova formula (variante C)");
-    assert.equal(recalcSubmitLabel(null), "Ricalcola");
+    assert.equal(recalcSubmitLabel(null), "Ricalcola turno");
   });
 });
 
@@ -301,11 +306,11 @@ describe("Ricalcola turno (app): risultato e registro", () => {
   it("il risultato riassume leghe e turni; con errori il titolo lo dice", () => {
     const ok = { leagues: 3, roundsConsidered: 5, roundsRecalculated: 5, roundsFailed: 0, errors: [] };
     assert.equal(roundRecalcResultSummary(ok), "Leghe: 3. Turni considerati: 5, ricalcolati: 5, falliti: 0.");
-    assert.equal(roundRecalcResultTitle(ok), "Ricalcolo concluso");
-    const partial = { ...ok, roundsRecalculated: 4, roundsFailed: 1, errors: [{ league: "Lega Alfa", message: "Voti mancanti" }] };
-    assert.equal(roundRecalcResultTitle(partial), "Ricalcolo concluso con errori");
-    assert.deepEqual(roundRecalcErrorLines(partial.errors), ["Lega Alfa · Voti mancanti"]);
-    assert.deepEqual(roundRecalcErrorLines([{ a: "  " }, {}]), []);
+    assert.equal(roundRecalcResultTitle(ok), "Turni ricalcolati");
+    const partial = { ...ok, roundsRecalculated: 4, roundsFailed: 1, errors: [{ leagueName: "Alfa", roundNumber: "13", message: "Voti mancanti" }] };
+    assert.equal(roundRecalcResultTitle(partial), "Ricalcolo finito con errori");
+    assert.deepEqual(roundRecalcErrorLines(partial.errors), ["Lega Alfa · turno 13 · Voti mancanti"]);
+    assert.deepEqual(roundRecalcErrorLines([{ leagueName: "", roundNumber: "", message: "" }]), ["Errore sconosciuto."]);
     assert.deepEqual(roundRecalcErrorLines(undefined), []);
   });
 
@@ -369,5 +374,32 @@ describe("Ricalcola turno (app): indirizzi con i percorsi del patto", () => {
       appendQuery(ROUND_RECALC_PATHS.log, { leagueId: "a b", limit: ROUND_RECALC_LOG_LIMIT }),
       "/admin/turni/ricalcolo/registro?leagueId=a+b&limit=10",
     );
+  });
+});
+
+describe("Ricalcola turno (app): stessi testi e stessa riga d'errore del patto e del sito", () => {
+  it("ogni testo condiviso del patto è identico a quello dell'app", () => {
+    for (const [key, value] of Object.entries(CONTRACT_TEXTS)) {
+      if (key in ROUND_RECALC_TEXTS) {
+        assert.equal((ROUND_RECALC_TEXTS as Record<string, string>)[key], value, key);
+      }
+    }
+    // Quelli che l'app usa con un altro nome o in un'altra forma.
+    assert.equal(ROUND_RECALC_TEXTS.reasonHeading, CONTRACT_TEXTS.reasonLabel);
+    assert.equal(ROUND_RECALC_TEXTS.logHeading, CONTRACT_TEXTS.logHeading);
+    assert.equal(ROUND_RECALC_TEXTS.revertLabel, CONTRACT_TEXTS.revertLabel);
+    assert.equal(ROUND_RECALC_TEXTS.scopeAll, CONTRACT_TEXTS.scopeAll);
+  });
+
+  it("la riga d'errore dell'app è quella del patto; il pulsante dell'azione anche", () => {
+    const errors = [
+      { leagueName: "Alfa", roundNumber: "13", message: "Voti mancanti" },
+      { leagueName: "", roundNumber: "", message: "" },
+      { leagueName: "Beta", roundNumber: "", message: "Turno non finito" },
+    ];
+    assert.deepEqual(roundRecalcErrorLines(errors), errors.map((error) => contractErrorLine(error)));
+    const formula = { label: "Nuova formula (variante C)" };
+    assert.equal(recalcSubmitLabel(formula), contractSubmitLabel(formula));
+    assert.equal(recalcSubmitLabel(null), contractSubmitLabel(null));
   });
 });

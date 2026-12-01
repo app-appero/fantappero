@@ -92,12 +92,20 @@ export interface RoundRecalcJob {
   message: string;
 }
 
+/** Un turno non ricalcolato: chiavi fisse, `message` in italiano semplice. */
+export interface RoundRecalcError {
+  leagueName: string;
+  /** Numero del turno, scritto come testo. */
+  roundNumber: string;
+  message: string;
+}
+
 export interface RoundRecalcResult {
   leagues: number;
   roundsConsidered: number;
   roundsRecalculated: number;
   roundsFailed: number;
-  errors: Array<Record<string, string>>;
+  errors: RoundRecalcError[];
 }
 
 export interface RoundRecalcProgress {
@@ -117,6 +125,8 @@ export interface RoundRecalcLogEntry {
   actorName: string;
   leagueId: string;
   leagueName: string;
+  /** Il turno di lega ricalcolato (`null` solo se non esiste più): serve a «Torna alla formula precedente». */
+  roundId: string | null;
   roundNumber: number | null;
   /** Formula del turno prima del ricalcolo (`null` se non risultava). */
   fromVersion: string | null;
@@ -189,6 +199,47 @@ export function recalcRoundLine(
       ? `${row.label} · mai calcolato`
       : `${row.label} · calcolato con ${formula}${row.calculatedAt ? ` il ${formatRecalcDate(row.calculatedAt)}` : ""}`;
   return options.showLeagues && row.leaguesCount > 1 ? `${base} · ${row.leaguesCount} leghe` : base;
+}
+
+/** Testi della finestra «Ricalcola turno»: UGUALI sul sito e nell'app. */
+export const ROUND_RECALC_TEXTS = {
+  windowTitle: "Ricalcola turno",
+  scopeAll: "Tutte le leghe attive",
+  scopePrefix: "Ambito:",
+  closeLabel: "Chiudi",
+  formulaHeading: "Scegli la formula",
+  defaultBadge: "in uso per i turni nuovi",
+  roundsHeading: "Turni da ricalcolare",
+  selectAllLabel: "Scegli tutti i ricalcolabili",
+  reasonLabel: "Motivo del ricalcolo",
+  reasonPlaceholder: "Es. provo la nuova formula sul turno 13",
+  reasonHint: "Resta nel registro dei ricalcoli con il tuo nome.",
+  submitFallbackLabel: "Ricalcola turno",
+  startingMessage: "Avvio in corso…",
+  runningTitle: "Ricalcolo in corso",
+  doneTitle: "Turni ricalcolati",
+  doneWithErrorsTitle: "Ricalcolo finito con errori",
+  failedTitle: "Ricalcolo non riuscito",
+  roundsEmptyTitle: "Nessun turno",
+  roundsEmptyMessage: "Non ci sono turni da ricalcolare.",
+  logHeading: "Registro dei ricalcoli",
+  logEmptyTitle: "Nessun ricalcolo",
+  logEmptyMessage: "Nessun turno è ancora stato ricalcolato da qui.",
+  statusOk: "Riuscito",
+  statusFailed: "Non riuscito",
+  revertLabel: "Torna alla formula precedente",
+} as const;
+
+/** Pulsante dell'azione: «Ricalcola con <nome formula>»; senza formula scelta «Ricalcola turno». */
+export function roundRecalcSubmitLabel(formula: { label: string } | null | undefined): string {
+  return formula ? `Ricalcola con ${formula.label}` : ROUND_RECALC_TEXTS.submitFallbackLabel;
+}
+
+/** Una frase per un errore di ricalcolo: «Lega X · turno 13 · motivo». */
+export function roundRecalcErrorLine(error: RoundRecalcError): string {
+  const parts = [error.leagueName ? `Lega ${error.leagueName}` : "", error.roundNumber ? `turno ${error.roundNumber}` : "", error.message]
+    .filter((part) => part.length > 0);
+  return parts.join(" · ") || "Errore sconosciuto.";
 }
 
 export const ROUND_RECALC_REASON_REQUIRED = "Indica il motivo del ricalcolo.";

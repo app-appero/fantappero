@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   ROUND_RECALC_PATHS,
+  ROUND_RECALC_TEXTS,
   canSubmitRoundRecalc,
   formatFormulaDate,
   formatRecalcDate,
@@ -10,7 +11,9 @@ import {
   recalcRoundLine,
   recalcRoundStatusLabel,
   roundRecalcConfirmation,
+  roundRecalcErrorLine,
   roundRecalcProgressPath,
+  roundRecalcSubmitLabel,
   type RatingFormulaInfo,
 } from "./roundRecalc.ts";
 
@@ -84,5 +87,16 @@ describe("Ricalcola turno: testi e regole condivise (sito e app)", () => {
   it("stati del turno in italiano", () => {
     assert.equal(recalcRoundStatusLabel("homologated"), "Omologato");
     assert.equal(recalcRoundStatusLabel("in_progress"), "Partite in corso");
+  });
+
+  it("testi condivisi: pulsante dell'azione e riga di errore", () => {
+    assert.equal(roundRecalcSubmitLabel(formulas[1]!), "Ricalcola con Nuova formula (variante C)");
+    assert.equal(roundRecalcSubmitLabel(null), "Ricalcola turno");
+    assert.equal(ROUND_RECALC_TEXTS.revertLabel, "Torna alla formula precedente");
+    assert.equal(
+      roundRecalcErrorLine({ leagueName: "QA", roundNumber: "13", message: "Turno non finito" }),
+      "Lega QA · turno 13 · Turno non finito",
+    );
+    assert.equal(roundRecalcErrorLine({ leagueName: "", roundNumber: "", message: "" }), "Errore sconosciuto.");
   });
 });

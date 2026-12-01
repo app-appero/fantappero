@@ -138,6 +138,7 @@ function logEntry(overrides: Partial<RoundRecalcLogEntry> = {}): RoundRecalcLogE
     actorName: "Rosario",
     leagueId: "league-1",
     leagueName: "Lega Uno",
+    roundId: "round-13",
     roundNumber: 13,
     fromVersion: "beta-v0.1",
     toVersion: "beta-v0.2",
@@ -633,7 +634,7 @@ describe("AdminTurniPage — «Ricalcola turno» (1.6)", () => {
           roundsFailed: 1,
           errors: [
             { leagueName: "Lega Uno", roundNumber: "12", message: "Mancano i voti di una partita." },
-            { message: "Lavoro interrotto." },
+            { leagueName: "", roundNumber: "", message: "Lavoro interrotto." },
           ],
         }),
       );
@@ -653,7 +654,7 @@ describe("AdminTurniPage — «Ricalcola turno» (1.6)", () => {
         (item) => item.textContent,
       );
       expect(errors).toEqual([
-        "Lega: Lega Uno · Turno: 12 · Mancano i voti di una partita.",
+        "Lega Lega Uno · turno 12 · Mancano i voti di una partita.",
         "Lavoro interrotto.",
       ]);
     });

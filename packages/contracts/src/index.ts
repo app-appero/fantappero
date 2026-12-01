@@ -1083,6 +1083,7 @@ export { italianVarEventText } from "./providerEventText.js";
 export {
   ROUND_RECALC_PATHS,
   ROUND_RECALC_REASON_REQUIRED,
+  ROUND_RECALC_TEXTS,
   canSubmitRoundRecalc,
   formatFormulaDate,
   formatRecalcDate,
@@ -1092,7 +1093,9 @@ export {
   recalcRoundLine,
   recalcRoundStatusLabel,
   roundRecalcConfirmation,
+  roundRecalcErrorLine,
   roundRecalcProgressPath,
+  roundRecalcSubmitLabel,
 } from "./roundRecalc.js";
 export type {
   RatingFormulaInfo,
@@ -1100,6 +1103,7 @@ export type {
   RecalcRoundList,
   RecalcRoundRow,
   RecalcRoundStatus,
+  RoundRecalcError,
   RoundRecalcJob,
   RoundRecalcLog,
   RoundRecalcLogEntry,
