@@ -255,6 +255,21 @@ def team_goals_scored_if_final(fixture: Fixture, club_id: UUID | None) -> int | 
     return None
 
 
+def team_goals_for_against(fixture: Fixture, club_id: UUID | None) -> tuple[int | None, int | None]:
+    """Gol fatti e subiti dalla squadra di ``club_id``, solo a partita finita con risultato noto.
+
+    Serve alla formula `beta-v0.2` (il risultato della squadra pesa sul voto). Durante la partita
+    il risultato può arrivare dopo gli eventi o cambiare: lì non si usa (``(None, None)``).
+    """
+    scored = team_goals_scored_if_final(fixture, club_id)
+    if scored is None:
+        return None, None
+    conceded = team_goals_conceded(fixture, club_id)
+    if conceded is None:
+        return None, None
+    return scored, conceded
+
+
 def goals_conceded_by_club(
     *,
     club_id: UUID | None,

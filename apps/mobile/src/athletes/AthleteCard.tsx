@@ -1,3 +1,4 @@
+import { HIT_SLOP_LINK, HIT_SLOP_NAME } from "../layout/touchTarget";
 import type { AthleteCard } from "@fantappero/contracts";
 import { athleteAverageView, avatarInitials, formatFantasyPoints,
   playerAvatarUrl,
@@ -90,6 +91,7 @@ export function AthleteName({
       style={containerStyle}
       accessibilityRole="button"
       accessibilityLabel={`Apri scheda di ${children}`}
+      hitSlop={HIT_SLOP_NAME}
       onPress={() => card.open(athleteId)}
     >
       <Text
@@ -350,7 +352,7 @@ export function AthleteCardProvider({ children }: { children: ReactNode }) {
           <View style={styles.sheet} testID="athlete-card-modal">
             <View style={styles.header}>
               <Text style={styles.title}>{card?.canonicalName ?? "Calciatore"}</Text>
-              <Pressable accessibilityRole="button" accessibilityLabel="Chiudi" onPress={close}>
+              <Pressable accessibilityRole="button" accessibilityLabel="Chiudi" onPress={close} hitSlop={HIT_SLOP_LINK}>
                 <Text style={styles.close}>Chiudi</Text>
               </Pressable>
             </View>

@@ -58,6 +58,19 @@ a `provisional` in modo atomico e auditato (motivo obbligatorio in
 `compute_round_results` tornano ammesse. Il turno resta `provisional`
 finché un nuovo `homologate_round` non lo richiude esplicitamente.
 
+### Formula e «Ricalcola turno» (1.6)
+
+`homologate_round` scrive in `homologation_formula_version` la formula del turno
+(`fantasy_ratings.round_formula.formula_version_for_round`, oggi la predefinita
+`beta-v0.1`) oppure quella passata con `formula_version`. «Ricalcola turno»
+(vedi [`round_recalc.md`](./round_recalc.md)) riapre un turno omologato con
+`apply_round_correction` e lo richiude con la formula scelta dall'operatore. Per
+non avvisare nessuno, `apply_round_correction` e `homologate_round` hanno il
+parametro `notify` (predefinito `True`): con `notify=False` non partono la
+notifica «Correzione», la notifica «Turno omologato» né l'apertura del turno
+successivo. `source` sostituisce l'origine scritta nell'audit (`formula_recalc`).
+«Ricalcola storico» e la correzione puntuale non cambiano.
+
 ## Entità
 
 `fantasy_rounds` (estesa, EP06-01 + EP07-07): `homologation_status`

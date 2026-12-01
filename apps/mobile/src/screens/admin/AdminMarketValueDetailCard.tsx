@@ -29,6 +29,7 @@ import { UiStatePanel } from "../../components/UiStatePanel";
 import { getApiErrorMessage, useAuthSession } from "../../session/DemoSessionContext";
 import { lazyStyles } from "../../theme/lazyStyles";
 import { foldSearchText } from "../roster/listoneFilter";
+import { HIT_SLOP_CHIP } from "../../layout/touchTarget";
 
 type Row = { label: string; value: (season: AdminMarketValueSeasonDetail) => string };
 
@@ -170,6 +171,7 @@ export function AdminMarketValueDetailCard({
             const selected = detail?.athleteId === entry.athleteId;
             return (
               <Pressable
+                hitSlop={HIT_SLOP_CHIP}
                 key={entry.athleteId}
                 style={[styles.chip, selected && styles.chipActive, loadingId !== null && styles.disabled]}
                 disabled={loadingId !== null}

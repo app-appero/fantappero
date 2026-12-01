@@ -13,6 +13,7 @@ import {
   benchActiveShortfall,
   benchQuotaSwapIds,
   formationLineupBench,
+  baselineLineupBench,
   restoreBenchActiveRoles,
   evaluateProgressiveLock,
   evaluateTacticalMove,
@@ -1079,3 +1080,67 @@ describe("rosa che non può schierare (roster_not_validated, QA 25/11)", () => {
     assert.equal(rosterBlockNotice(undefined), null);
   });
 });
+
+describe("«modifiche non salvate» senza aver toccato niente (Rosario, 1/12)", () => {
+  const roster = ["P1", "D1", "D2", "C1", "A1", "A2"];
+  const noBlock = () => false;
+  const signature = (starters: string[], bench: string[]) => `${starters.join(",")}|${bench.join(",")}`;
+
+  /** La panchina mostrata a editor appena aperto, come in Formazione (app e sito). */
+  function shown(starters: string[], editorBench: string[], saved: string[]): string[] {
+    return formationLineupBench({
+      orderedBench: orderedBenchFromRoster(roster, starters, editorBench),
+      savedBench: saved,
+      placedBench: editorBench,
+      isBlocked: noBlock,
+    });
+  }
+
+  it("turno senza formazione salvata: la panchina di confronto è quella mostrata", () => {
+    const starters = ["", "", "", "", "", ""];
+    const baseline = baselineLineupBench({ rosterAthleteIds: roster, starterIds: starters, savedBench: [], isBlocked: noBlock });
+    // Prima il confronto era con una panchina vuota: «1 modifica non salvata» a editor intatto.
+    assert.equal(signature(starters, shown(starters, [], [])), signature(starters, baseline));
+    assert.deepEqual(baseline, roster);
+  });
+
+  it("formazione salvata completa: confronto uguale, nessuna modifica", () => {
+    const starters = ["P1", "D1", "C1", "A1"];
+    const bench = ["D2", "A2"];
+    const baseline = baselineLineupBench({ rosterAthleteIds: roster, starterIds: starters, savedBench: bench, isBlocked: noBlock });
+    assert.equal(signature(starters, shown(starters, bench, bench)), signature(starters, baseline));
+    assert.deepEqual(baseline, bench);
+  });
+
+  it("calciatore arrivato in rosa dopo il salvataggio: finisce in coda, anche nel confronto", () => {
+    const starters = ["P1", "D1", "C1", "A1"];
+    const savedBench = ["D2"]; // A2 è arrivato dopo
+    const baseline = baselineLineupBench({ rosterAthleteIds: roster, starterIds: starters, savedBench, isBlocked: noBlock });
+    assert.deepEqual(baseline, ["D2", "A2"]);
+    assert.equal(signature(starters, shown(starters, savedBench, savedBench)), signature(starters, baseline));
+  });
+
+  it("una modifica vera resta una modifica: un cambio di titolare o di ordine in panchina", () => {
+    const starters = ["P1", "D1", "C1", "A1"];
+    const bench = ["D2", "A2"];
+    const baseline = baselineLineupBench({ rosterAthleteIds: roster, starterIds: starters, savedBench: bench, isBlocked: noBlock });
+    assert.notEqual(signature(starters, shown(starters, ["A2", "D2"], bench)), signature(starters, baseline));
+    const swapped = ["P1", "D2", "C1", "A1"];
+    assert.notEqual(signature(swapped, shown(swapped, bench, bench)), signature(starters, baseline));
+  });
+
+  it("chi non si può schierare e arriva dopo il salvataggio va in coda, uguale in entrambe", () => {
+    const blocked = (id: string) => id === "A1";
+    const starters = ["P1", "D1", "C1", ""];
+    const baseline = baselineLineupBench({ rosterAthleteIds: roster, starterIds: starters, savedBench: [], isBlocked: blocked });
+    const current = formationLineupBench({
+      orderedBench: orderedBenchFromRoster(roster, starters, []),
+      savedBench: [],
+      placedBench: [],
+      isBlocked: blocked,
+    });
+    assert.deepEqual(current, baseline);
+    assert.equal(baseline[baseline.length - 1], "A1");
+  });
+});
+

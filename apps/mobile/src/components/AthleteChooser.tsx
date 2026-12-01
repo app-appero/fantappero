@@ -10,6 +10,7 @@ import { roleBadgeColors } from "../screens/roster/rosterHelpers";
 import { AppTextInput as TextInput } from "./AppTextInput";
 import { HScroll } from "./HScroll";
 import { PlayerPhotoRing } from "./PlayerPhotoRing";
+import { HIT_SLOP_CHIP } from "../layout/touchTarget";
 
 const PAGE_SIZE = 10;
 const ROLE_PILLS: Array<{ value: "all" | FantasyRole; label: string }> = [
@@ -84,6 +85,7 @@ export function AthleteChooser({
       <HScroll>
         {ROLE_PILLS.map((pill) => (
           <Pressable
+            hitSlop={HIT_SLOP_CHIP}
             key={pill.value}
             style={[styles.pill, role === pill.value && styles.pillActive]}
             onPress={() => setRole(pill.value)}
@@ -140,13 +142,13 @@ export function AthleteChooser({
       </View>
       {pageCount > 1 ? (
         <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
-          <Pressable style={[styles.secondaryButton, { flex: 1 }, safePage === 0 && styles.disabled]} disabled={safePage === 0} onPress={() => setPage(safePage - 1)}>
+          <Pressable hitSlop={HIT_SLOP_CHIP} style={[styles.secondaryButton, { flex: 1 }, safePage === 0 && styles.disabled]} disabled={safePage === 0} onPress={() => setPage(safePage - 1)}>
             <Text style={styles.secondaryButtonLabel}>Precedente</Text>
           </Pressable>
           <Text style={styles.meta}>
             {safePage + 1} / {pageCount}
           </Text>
-          <Pressable style={[styles.secondaryButton, { flex: 1 }, safePage >= pageCount - 1 && styles.disabled]} disabled={safePage >= pageCount - 1} onPress={() => setPage(safePage + 1)}>
+          <Pressable hitSlop={HIT_SLOP_CHIP} style={[styles.secondaryButton, { flex: 1 }, safePage >= pageCount - 1 && styles.disabled]} disabled={safePage >= pageCount - 1} onPress={() => setPage(safePage + 1)}>
             <Text style={styles.secondaryButtonLabel}>Successiva</Text>
           </Pressable>
         </View>

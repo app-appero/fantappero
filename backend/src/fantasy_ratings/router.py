@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from typing import Any
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query
@@ -19,6 +20,7 @@ from fantasy_ratings.schemas import (
     PlayerMatchRatingResponse,
 )
 from fantasy_ratings.service import FantasyRatingService
+from fantasy_ratings.simulation_service import build_simulation_report
 
 router = APIRouter(prefix="/fantasy-ratings", tags=["fantasy-ratings"])
 
@@ -40,6 +42,20 @@ def compute_fixture_ratings_endpoint(
         league_id=body.league_id,
         minutes_threshold=body.minutes_threshold,
     )
+
+
+@router.get("/simulation")
+def rating_simulation(
+    q: str | None = Query(default=None, max_length=80),
+    min_matches: int = Query(default=3, ge=1, le=50, alias="minMatches"),
+    session: Session = Depends(get_db_session),
+    _operator: User = Depends(require_permissions(Permission.GLOBAL_OPERATE)),
+) -> dict[str, Any]:
+    """Simulazione, in sola lettura, di una formula del voto più severa (1/12/2026).
+
+    Non cambia nessun voto: rifà in memoria i voti già calcolati con tre varianti e confronta
+    distribuzioni, calciatori e casi singoli (parametro `q`: nome del calciatore)."""
+    return build_simulation_report(session, query=q, min_matches=min_matches)
 
 
 @router.get("/fixtures/{fixture_id}", response_model=list[PlayerMatchRatingResponse])

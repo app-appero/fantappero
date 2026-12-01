@@ -27,6 +27,7 @@ import {
   moveBenchToIndex,
   orderBenchForActiveRoles,
   orderedBenchFromRoster,
+  baselineLineupBench,
   preserveLockedStarters,
   TURN_DISPLAY_LABEL,
   resolveDefaultEuropeanTurn,
@@ -98,6 +99,7 @@ import { doubtNoteText, italianAbsenceText } from "@fantappero/contracts";
 import { isProbableDoubt } from "./formation/pitchHalo";
 import { STARTERS_COUNTER_COLOR_TOKEN, startersCounterTone } from "./formation/startersCounter";
 import { BenchRoleDot } from "./formation/BenchRoleDot";
+import { HIT_SLOP_CHIP } from "../layout/touchTarget";
 
 const { colors, spacing, typography, radius } = theme;
 
@@ -504,9 +506,18 @@ export function FormationScreen() {
   const unsavedChangeCount = (() => {
     const template = starterTemplate(savedEditor.module);
     const savedStarters = template.map((_, index) => savedEditor.starters[index] ?? "");
+    // Il confronto è con la formazione salvata passata dallo stesso percorso di quella mostrata
+    // (1/12): senza formazione salvata, o con calciatori arrivati dopo, l'editor intatto contava
+    // «1 modifica non salvata» perché la formazione mostrata ha tutta la rosa in panchina.
+    const baselineBench = baselineLineupBench({
+      rosterAthleteIds: withoutRoleQuotaExcess(roster.map((row) => row.athleteId), roster),
+      starterIds: savedStarters,
+      savedBench: savedEditor.bench,
+      isBlocked: playerBlocked,
+    });
     if (
       lineupSignature({ module: moduleCode, starterIds: displayStarters, benchIds: lineupBench }) ===
-      lineupSignature({ module: savedEditor.module, starterIds: savedStarters, benchIds: savedEditor.bench })
+      lineupSignature({ module: savedEditor.module, starterIds: savedStarters, benchIds: baselineBench })
     ) {
       return 0;
     }
@@ -1541,6 +1552,7 @@ export function FormationScreen() {
         <View style={styles.modules} testID="formation-module">
           {APPROVED_MODULES.map((code) => (
             <Pressable
+              hitSlop={HIT_SLOP_CHIP}
               key={code}
               accessibilityRole="button"
               accessibilityLabel={blockedModules.has(code) ? `${code}, bloccato` : code}
@@ -2034,6 +2046,7 @@ export function FormationScreen() {
               <Text style={styles.toolTitle}>Schiera per un altro fantallenatore</Text>
               <View style={styles.row}>
                 <Pressable
+                  hitSlop={HIT_SLOP_CHIP}
                   accessibilityRole="button"
                   disabled={busy || loading}
                   onPress={() => void selectTeam("")}
@@ -2044,6 +2057,7 @@ export function FormationScreen() {
                 </Pressable>
                 {teams.map((team) => (
                   <Pressable
+                    hitSlop={HIT_SLOP_CHIP}
                     key={team.id}
                     accessibilityRole="button"
                     disabled={busy || loading}

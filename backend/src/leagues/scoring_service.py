@@ -19,8 +19,8 @@ from sqlalchemy.orm import Session
 from auth.exceptions import ValidationAuthError
 from database.enums import LineupSlotKind
 from fantasy_lineups.models import EffectiveLineup, LineupPlayer
-from fantasy_ratings.config import default_formula_config
 from fantasy_ratings.models import PlayerMatchRating
+from fantasy_ratings.round_formula import formula_version_for_round
 from fantasy_teams.models import FantasyTeam
 from fantasy_turns.homologation import assert_round_not_homologated
 from fantasy_turns.models import FantasyRound
@@ -70,7 +70,7 @@ def compute_round_results(
     if calendar is None:
         raise ValidationAuthError("Calendario di lega non trovato.", code="calendar_not_found")
 
-    version = formula_version or default_formula_config().version
+    version = formula_version or formula_version_for_round(session, fantasy_round)
     readiness = evaluate_round_readiness(session, round_id=round_id)
     fixture_ids = list(readiness.fixture_ids)
 

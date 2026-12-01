@@ -16,7 +16,8 @@ import {
 } from "@fantappero/contracts";
 import { useCallback, useEffect, useState } from "react";
 import { Pressable, StyleSheet, Switch, Text, View } from "react-native";
-import { theme } from "@fantappero/ui/theme";
+import { getActiveColorScheme, theme } from "@fantappero/ui/theme";
+import { switchTrackColors } from "../../theme/switchColors";
 import { lazyStyles } from "../../theme/lazyStyles";
 import { AppTextInput as TextInput } from "../../components/AppTextInput";
 import { fetchSystemJobs, runAllSystemJobs, runSystemJob, updateSystemJob } from "../../api/admin";
@@ -343,7 +344,7 @@ export function AdminJobsScreen() {
                       value={job.enabled}
                       disabled={busy}
                       onValueChange={() => void onToggle(job)}
-                      trackColor={{ true: colors.brand, false: colors.border }}
+                      trackColor={switchTrackColors(getActiveColorScheme(), colors, colors.brand)}
                       thumbColor="#ffffff"
                       accessibilityLabel={`${job.title}: ${job.enabled ? "attivo" : "spento"}`}
                       testID={`admin-job-enabled-${job.key}`}

@@ -7,7 +7,8 @@ import {
   SNAPSHOT_SECTIONS,
   groupSnapshotByTeam,
 } from "@fantappero/contracts";
-import { theme } from "@fantappero/ui/theme";
+import { getActiveColorScheme, theme } from "@fantappero/ui/theme";
+import { standingRecordColors } from "../../leagues/standingRecordColors";
 import { useMemo, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import { ScreenTabs } from "../../components/ScreenTabs";
@@ -68,7 +69,8 @@ export function RosterHistorySection({
           <View testID="roster-credits-ledger">
             {pagedLedgerEntries.map((entry) => {
               const plus = entry.amount > 0;
-              const tint = plus ? "#34D399" : "#FF6B8A";
+              const ledgerColors = standingRecordColors(getActiveColorScheme());
+              const tint = plus ? ledgerColors.won : ledgerColors.lost;
               const note = entry.note?.trim();
               return (
                 <View key={entry.id} style={styles.moveRow}>

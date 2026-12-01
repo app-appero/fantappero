@@ -23,7 +23,7 @@ from fantasy_teams.models import (
     RosterTurnSnapshot,
     RosterTurnSnapshotEntry,
 )
-from fantasy_turns.models import FantasyRound, FantasyRoundFixture
+from fantasy_turns.models import FantasyRound, FantasyRoundFixture, RoundFormulaRecalc
 from feedback.models import FeedbackAttachment, FeedbackReport
 from leagues.models.competition import Competition
 from leagues.models.league import League
@@ -146,6 +146,7 @@ __all__ = [
     "RosterOwnershipInterval",
     "RosterTurnSnapshot",
     "RosterTurnSnapshotEntry",
+    "RoundFormulaRecalc",
     "SportsDataQualityIssue",
     "SportsDataSyncRetry",
     "SquadMembership",

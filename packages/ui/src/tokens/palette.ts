@@ -55,7 +55,7 @@ export const palette = {
   cloud100: "#e8eef2",
   cloud200: "#dce5eb",
 
-  success600: "#0b8a6b",
+  success600: "#08765a",
   success500: "#3ddc97",
   success400: "#7be8b8",
 

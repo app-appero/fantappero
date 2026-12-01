@@ -29,6 +29,7 @@ from sqlalchemy.orm import Session
 
 from database.enums import FlagScope
 from database.models.infrastructure import SystemFlag
+from fantasy_ratings.config import DEFAULT_FORMULA_VERSION
 from fantasy_ratings.models import PlayerMatchRating
 from fantasy_teams.ledger import resolve_initial_credits
 from fantasy_turns.readiness import FINISHED_FIXTURE_STATUSES
@@ -121,7 +122,14 @@ def data_fingerprint(session: Session, *, season_year: int) -> str:
     """Impronta dei dati che entrano nel calcolo: voti, statistiche, storico, tipi di
     competizione (campionato o coppa), listone."""
     parts: list[str] = [VALUATION_VERSION, str(season_year)]
-    parts += _count_max(session, select(func.count(), func.max(PlayerMatchRating.updated_at)))
+    # Solo i voti della formula predefinita: il valore di mercato non usa le altre formule, e un
+    # «Ricalcola turno» non deve far rifare tutte le valutazioni.
+    parts += _count_max(
+        session,
+        select(func.count(), func.max(PlayerMatchRating.updated_at)).where(
+            PlayerMatchRating.formula_version == DEFAULT_FORMULA_VERSION
+        ),
+    )
     parts += _count_max(session, select(func.count(), func.max(PlayerMatchStat.updated_at)))
     parts += _count_max(
         session,

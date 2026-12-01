@@ -24,6 +24,7 @@ import { TONE_COLOR, probableTone, type ProbableTone } from "../../screens/forma
 import { MovesBadge } from "../MovesBadge";
 import { PlayerPhotoRing } from "../PlayerPhotoRing";
 import { EventBadges } from "./EventBadges";
+import { HIT_SLOP_CHIP } from "../../layout/touchTarget";
 
 const { colors, spacing, typography, radius } = theme;
 
@@ -188,6 +189,7 @@ export function BenchTabs({ side, title, compact }: { side: H2HSideLineup; title
           ] as const
         ).map(([id, label, count]) => (
           <Pressable
+            hitSlop={HIT_SLOP_CHIP}
             key={id}
             accessibilityRole="tab"
             accessibilityState={{ selected: tab === id }}

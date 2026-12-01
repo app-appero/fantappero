@@ -1,3 +1,4 @@
+import { HIT_SLOP_PILL } from "../layout/touchTarget";
 import { DISPLAY_FONT } from "../theme/fonts";
 import { lazyStyles } from "../theme/lazyStyles";
 import { useState, type ReactNode } from "react";
@@ -91,6 +92,7 @@ export function LeagueSelector({
         accessibilityRole="button"
         accessibilityLabel={`${label}: ${current?.label ?? placeholder}. Cambia lega`}
         onPress={() => setOpen(true)}
+        hitSlop={HIT_SLOP_PILL}
         style={styles.pill}
         testID={`${testID}-trigger`}
       >

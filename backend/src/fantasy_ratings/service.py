@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
@@ -32,6 +33,7 @@ from fantasy_ratings.mapping import (
     event_bonus_counts,
     inputs_from_fixture_stats,
     own_goal_counts_by_provider_id,
+    team_goals_for_against,
 )
 from fantasy_ratings.models import PlayerMatchRating
 from fantasy_ratings.schemas import ComputeRatingsResponse, PlayerMatchRatingResponse
@@ -165,6 +167,42 @@ class FantasyRatingService:
         return [_to_response(row, overlay_threshold=overlay, config=self._config) for row in rows]
 
 
+def fixtures_with_saved_ratings(
+    session: Session,
+    *,
+    fixture_ids: Iterable[UUID],
+    formula_version: str,
+    league_id: UUID | None,
+) -> set[UUID]:
+    """Le partite che hanno GIÀ almeno un voto salvato di quella formula, per quella lega.
+
+    Le righe di lega (`league_id` valorizzato) e quelle globali (`league_id` vuoto) sono due
+    insiemi separati, come in `compute_fixture_ratings` e come le leggono i punteggi
+    (`leagues.scoring_service`, `fantasy_ratings.round_scores`): con `league_id` si guardano solo le
+    righe di QUELLA lega. Serve a «Ricalcola turno»: i voti già salvati di una formula non si
+    rifanno, così tornare a una formula precedente riporta gli stessi voti di prima anche se le
+    statistiche nel frattempo sono cambiate. Una sola lettura per tutte le partite.
+    """
+    ids = list(dict.fromkeys(fixture_ids))
+    if not ids:
+        return set()
+    return set(
+        session.scalars(
+            select(PlayerMatchRating.fixture_id)
+            .where(
+                PlayerMatchRating.fixture_id.in_(ids),
+                PlayerMatchRating.formula_version == formula_version,
+                (
+                    PlayerMatchRating.league_id == league_id
+                    if league_id is not None
+                    else PlayerMatchRating.league_id.is_(None)
+                ),
+            )
+            .distinct()
+        ).all()
+    )
+
+
 def compute_fixture_ratings(
     session: Session,
     *,
@@ -213,7 +251,13 @@ def compute_fixture_ratings(
             kept_ids: set[int] = set()
             formula_snapshot = formula.as_dict()
             for player, stat in zip(inputs, stats, strict=True):
-                rating = compute_rating(player, formula)
+                goals_for, goals_against = team_goals_for_against(fixture, stat.club_id)
+                rating = compute_rating(
+                    player,
+                    formula,
+                    team_goals_for=goals_for,
+                    team_goals_against=goals_against,
+                )
                 bonus_input = bonus_input_from_stat(
                     fixture=fixture,
                     stat=stat,

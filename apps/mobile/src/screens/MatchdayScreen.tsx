@@ -54,6 +54,7 @@ import { MatchdayH2HPanel } from "./matchday/MatchdayH2HPanel";
 import { getApiErrorMessage, useAuthSession } from "../session/DemoSessionContext";
 import { AvatarImage } from "../components/AvatarImage";
 import { FaqHelpButton } from "../components/FaqHelpButton";
+import { HIT_SLOP_CHIP } from "../layout/touchTarget";
 
 const { colors, spacing, typography, radius } = theme;
 
@@ -318,6 +319,7 @@ export function MatchdayScreen() {
       <View style={styles.stack}>
         <HScroll testID="matchday-tabs">
           <Pressable
+            hitSlop={HIT_SLOP_CHIP}
             style={[styles.chip, tab === "calendario" ? styles.chipActive : null]}
             onPress={() => setTab("calendario")}
             testID="matchday-tab-calendario"
@@ -325,6 +327,7 @@ export function MatchdayScreen() {
             <Text style={styles.chipLabel}>Calendario fantallenatori</Text>
           </Pressable>
           <Pressable
+            hitSlop={HIT_SLOP_CHIP}
             style={[styles.chip, tab === "europei" ? styles.chipActive : null]}
             onPress={() => setTab("europei")}
             testID="matchday-tab-europei"
@@ -426,6 +429,7 @@ export function MatchdayScreen() {
             ) : null}
             <HScroll testID="matchday-fixture-filters">
               <Pressable
+                hitSlop={HIT_SLOP_CHIP}
                 style={[styles.chip, fixtureFilter === "all" ? styles.chipActive : null]}
                 onPress={() => setFixtureFilter("all")}
                 testID="matchday-filter-all"
@@ -433,6 +437,7 @@ export function MatchdayScreen() {
                 <Text style={styles.chipLabel}>Tutte</Text>
               </Pressable>
               <Pressable
+                hitSlop={HIT_SLOP_CHIP}
                 style={[styles.chip, fixtureFilter === "unplayed" ? styles.chipActive : null]}
                 onPress={() => setFixtureFilter("unplayed")}
                 testID="matchday-filter-unplayed"
@@ -482,6 +487,7 @@ export function MatchdayScreen() {
               >
                 {[...groupFixtures(selected.fixtures).keys()].map((competition) => (
                   <Pressable
+                    hitSlop={HIT_SLOP_CHIP}
                     key={competition}
                     style={[styles.chip, (competitionTab || [...groupFixtures(selected.fixtures).keys()][0]) === competition ? styles.chipActive : null]}
                     onPress={() => setCompetitionTab(competition)}

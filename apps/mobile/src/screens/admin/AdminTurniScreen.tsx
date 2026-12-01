@@ -33,12 +33,18 @@ import {
   runAiLineups,
 } from "../../api/leagues";
 import { adminUiStyles as styles } from "../../admin/adminUiStyles";
+import {
+  ROUND_RECALC_TEXTS,
+  roundRecalcButtonA11yLabel,
+  type RoundRecalcScope,
+} from "../../admin/roundRecalcSelection";
 import { RunOutcomeList } from "../../admin/RunOutcomeList";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { StatusBadge } from "../../components/StatusBadge";
 import { UiStatePanel } from "../../components/UiStatePanel";
 import { PageContainer } from "../../layout/PageContainer";
 import { getApiErrorMessage, useAuthSession } from "../../session/DemoSessionContext";
+import { RoundRecalcWindow } from "./RoundRecalcWindow";
 
 const { colors } = theme;
 
@@ -86,6 +92,11 @@ const COMMAND_LEGEND: { label: string; description: string }[] = [
     label: "Ricalcola storico",
     description:
       "Riapre (se serve, motivo obbligatorio) e ricalcola i turni con formazioni mai risolte nello storico. Può correggere turni già omologati.",
+  },
+  {
+    label: ROUND_RECALC_TEXTS.windowTitle,
+    description:
+      "Rifà i voti e i risultati di turni già giocati con la formula che scegli (anche per tornare a quella di prima). Chiede un motivo e una conferma; non invia notifiche. Nessuna formula viene cancellata.",
   },
   {
     label: "Aggiorna probabili",
@@ -175,6 +186,8 @@ export function AdminTurniScreen() {
   const [batchRunning, setBatchRunning] = useState(false);
   const [batch, setBatch] = useState<TurniBatch | null>(null);
   const [batchError, setBatchError] = useState<string | null>(null);
+  // «Ricalcola turno»: `null` = finestra chiusa; altrimenti tutte le leghe o una lega sola.
+  const [recalcScope, setRecalcScope] = useState<RoundRecalcScope | null>(null);
   const [refreshingPredicted, setRefreshingPredicted] = useState(false);
   const [predictedResult, setPredictedResult] = useState<string | null>(null);
   const [predictedError, setPredictedError] = useState<string | null>(null);
@@ -612,6 +625,15 @@ export function AdminTurniScreen() {
             <Text style={styles.secondaryButtonLabel}>Recupera risultati</Text>
           </Pressable>
           <Pressable
+            style={styles.secondaryButton}
+            accessibilityRole="button"
+            accessibilityLabel={roundRecalcButtonA11yLabel(null)}
+            onPress={() => setRecalcScope({ leagueId: null, leagueName: null })}
+            testID="admin-turni-round-recalc-all"
+          >
+            <Text style={styles.secondaryButtonLabel}>{ROUND_RECALC_TEXTS.windowTitle}</Text>
+          </Pressable>
+          <Pressable
             style={[styles.secondaryButton, refreshingPredicted && styles.disabled]}
             disabled={refreshingPredicted}
             onPress={() => void onRefreshPredicted()}
@@ -863,9 +885,29 @@ export function AdminTurniScreen() {
                 </Pressable>
               </View>
             ) : null}
+            <View style={styles.rowActions}>
+              <Pressable
+                style={styles.secondaryButton}
+                accessibilityRole="button"
+                accessibilityLabel={roundRecalcButtonA11yLabel(league.leagueName)}
+                onPress={() =>
+                  setRecalcScope({ leagueId: league.leagueId, leagueName: league.leagueName })
+                }
+                testID={`admin-turni-round-recalc-${league.leagueId}`}
+              >
+                <Text style={styles.secondaryButtonLabel}>{ROUND_RECALC_TEXTS.windowTitle}</Text>
+              </Pressable>
+            </View>
           </View>
         ))}
       </View>
+      {recalcScope ? (
+        <RoundRecalcWindow
+          scope={recalcScope}
+          onClose={() => setRecalcScope(null)}
+          onFinished={() => void load({ silent: true })}
+        />
+      ) : null}
       <ConfirmDialog
         copy={batchConfirmOpen ? turniBatchConfirmation() : null}
         busy={batchRunning}

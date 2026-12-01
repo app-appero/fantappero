@@ -36,6 +36,7 @@ import {
   fantasyBadgesFromBonusMalus,
   formatFantasyPoints,
   formationLineupBench,
+  baselineLineupBench,
   athleteLockAt,
   computeCountdown,
   formatCountdown,
@@ -926,6 +927,14 @@ export function FormationPage() {
   // Modifiche non ancora salvate: confronto con lo stato caricato dal server
   // (bozza se c'è, altrimenti formazione confermata).
   const savedState = savedEditorState(context);
+  // Confronto con la formazione salvata passata dallo stesso percorso di quella mostrata (1/12):
+  // senza formazione salvata, o con calciatori arrivati dopo, l'editor intatto risultava modificato.
+  const baselineBench = baselineLineupBench({
+    rosterAthleteIds: withoutRoleQuotaExcess(roster.map((row) => row.athleteId), roster),
+    starterIds: savedState.starterIds,
+    savedBench: savedState.benchIds,
+    isBlocked: (athleteId) => playerBlocked(roster, athleteId),
+  });
   const hasUnsavedChanges =
     lineupSignature({
       module: moduleCode,
@@ -935,7 +944,7 @@ export function FormationPage() {
     lineupSignature({
       module: savedState.module,
       starterIds: savedState.starterIds,
-      benchIds: savedState.benchIds,
+      benchIds: baselineBench,
     });
 
   const load = useCallback(async () => {

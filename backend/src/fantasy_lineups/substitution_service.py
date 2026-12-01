@@ -31,8 +31,8 @@ from fantasy_lineups.rules import (
 )
 from fantasy_lineups.turn_start import settle_lineups_at_turn_start
 from fantasy_lineups.validators import validate_max_automatic_substitutions_override
-from fantasy_ratings.config import default_formula_config
 from fantasy_ratings.models import PlayerMatchRating
+from fantasy_ratings.round_formula import formula_version_for_round
 from fantasy_turns.homologation import assert_round_not_homologated
 from fantasy_turns.models import FantasyRound, FantasyRoundFixture
 from leagues.models.league_rules import LeagueRules
@@ -108,7 +108,7 @@ def compute_round_effective_lineups(
     )
     fixture_ids = [row.fixture_id for row in fixture_rows]
 
-    version = formula_version or default_formula_config().version
+    version = formula_version or formula_version_for_round(session, fantasy_round)
     eligible_ids: set[UUID] = set()
     if fixture_ids:
         eligible_ids = set(

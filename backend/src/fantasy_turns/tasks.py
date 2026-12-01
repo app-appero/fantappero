@@ -525,3 +525,88 @@ def repair_historical_rounds_task(*, job_id: str, actor_id: str | None, reason: 
         raise
     finally:
         engine.dispose()
+
+
+@celery_app.task(name="fantasy_turns.recalc_rounds_formula")
+def recalc_rounds_formula_task(
+    *,
+    job_id: str,
+    actor_id: str,
+    round_ids: list[str],
+    formula_version: str,
+    reason: str,
+) -> dict:
+    """«Ricalcola turno» (1.6): rifà voti e risultati dei turni scelti con la formula scelta.
+
+    Riapre (se serve), ricalcola e richiude ogni turno senza notifiche; un turno che fallisce
+    non ferma gli altri. Un solo ricalcolo alla volta: il blocco Redis lo prenota chi mette in
+    coda il lavoro, qui si rilascia a fine lavoro (comunque vada).
+    """
+    from uuid import UUID
+
+    from fantasy_turns.round_formula_recalc_progress import (
+        RoundFormulaRecalcProgress,
+        release_lock,
+    )
+    from fantasy_turns.round_formula_recalc_progress import save_progress as save_recalc_progress
+    from fantasy_turns.round_formula_recalc_service import progress_message, recalc_rounds_formula
+
+    settings = get_api_settings()
+    engine = create_engine_from_url(settings.database_url)
+    factory = create_session_factory(engine)
+
+    def publish(percent: int, message: str, *, status: str = "running") -> None:
+        save_recalc_progress(
+            RoundFormulaRecalcProgress(
+                job_id=job_id,
+                status=status,
+                percent=percent,
+                stage=status,
+                message=message,
+            )
+        )
+
+    def on_progress(done: int, total: int) -> None:
+        publish(max(1, int(95 * done / max(total, 1))), progress_message(done, total))
+
+    try:
+        publish(1, "Ricalcolo turno avviato…")
+        with session_scope(factory) as session:
+            result = recalc_rounds_formula(
+                session,
+                round_ids=[UUID(item) for item in round_ids],
+                formula_version=formula_version,
+                actor_id=UUID(actor_id),
+                reason=reason,
+                on_progress=on_progress,
+            )
+        save_recalc_progress(
+            RoundFormulaRecalcProgress(
+                job_id=job_id,
+                status="completed",
+                percent=100,
+                stage="completed",
+                message=result.summary(),
+                result=result.as_dict(),
+            )
+        )
+        logger.info(
+            "round_formula_recalc_done",
+            extra={"job_id": job_id, "formula_version": formula_version, **result.as_dict()},
+        )
+        return {"status": "completed", "job_id": job_id, "actor_id": actor_id}
+    except Exception:
+        save_recalc_progress(
+            RoundFormulaRecalcProgress(
+                job_id=job_id,
+                status="failed",
+                percent=0,
+                stage="failed",
+                message="Ricalcolo turno non riuscito.",
+                error_code="round_formula_recalc_failed",
+            )
+        )
+        raise
+    finally:
+        release_lock(job_id)
+        engine.dispose()

@@ -31,6 +31,7 @@ import {
 } from "../navigation/notificationKind";
 import type { RootStackParamList } from "../navigation/types";
 import { getApiErrorMessage, useAuthSession } from "../session/DemoSessionContext";
+import { HIT_SLOP_CHIP } from "../layout/touchTarget";
 
 const { colors, spacing, typography, radius } = theme;
 
@@ -249,6 +250,7 @@ export function NotificationsScreen() {
             </Text>
             {unreadCount > 0 ? (
               <Pressable
+                hitSlop={HIT_SLOP_CHIP}
                 accessibilityRole="button"
                 onPress={() => void onMarkAll()}
                 style={styles.secondaryButton}
@@ -261,6 +263,7 @@ export function NotificationsScreen() {
 
           {can(["global:operate"]) ? (
             <Pressable
+              hitSlop={HIT_SLOP_CHIP}
               accessibilityRole="button"
               onPress={() => void onSendSamples()}
               style={styles.secondaryButton}
@@ -294,6 +297,7 @@ export function NotificationsScreen() {
               const active = filter === value;
               return (
                 <Pressable
+                  hitSlop={HIT_SLOP_CHIP}
                   key={value}
                   style={[styles.filterPill, active && styles.filterPillActive]}
                   onPress={() => setFilter(value)}
@@ -353,6 +357,7 @@ export function NotificationsScreen() {
 
           {page < totalPages ? (
             <Pressable
+              hitSlop={HIT_SLOP_CHIP}
               accessibilityRole="button"
               accessibilityLabel="Carica altre notifiche"
               disabled={loadingMore}
