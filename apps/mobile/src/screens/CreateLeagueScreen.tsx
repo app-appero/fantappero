@@ -1,7 +1,8 @@
 import { leagueBadgeUrl } from "@fantappero/contracts";
 import { lazyStyles } from "../theme/lazyStyles";
 import type { CompetitionSummary } from "@fantappero/contracts";
-import { theme } from "@fantappero/ui/theme";
+import { getActiveColorScheme, theme } from "@fantappero/ui/theme";
+import { switchTrackColors } from "../theme/switchColors";
 import { useNavigation } from "@react-navigation/core";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { useCallback, useMemo, useState } from "react";
@@ -241,7 +242,7 @@ export function CreateLeagueScreen() {
                   value={isSelected}
                   disabled={blocked}
                   onValueChange={() => toggleCompetition(competition.id)}
-                  trackColor={{ false: colors.border, true: colors.accent }}
+                  trackColor={switchTrackColors(getActiveColorScheme(), colors, colors.accent)}
                   pointerEvents="none"
                 />
                 <AvatarImage uri={leagueBadgeUrl(competition.name)} size={30} />

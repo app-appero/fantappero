@@ -35,6 +35,7 @@ import { useLiveFixturePolling } from "../matchday/useLiveFixturePolling";
 import type { RootStackParamList } from "../navigation/types";
 import { getApiErrorMessage, useAuthSession } from "../session/DemoSessionContext";
 import { AvatarImage } from "../components/AvatarImage";
+import { HIT_SLOP_CHIP } from "../layout/touchTarget";
 
 const { colors, spacing, typography, radius } = theme;
 
@@ -170,6 +171,7 @@ function SquadTabs({
           ] as const
         ).map(([id, label, count]) => (
           <Pressable
+            hitSlop={HIT_SLOP_CHIP}
             key={id}
             accessibilityRole="tab"
             accessibilityState={{ selected: tab === id }}

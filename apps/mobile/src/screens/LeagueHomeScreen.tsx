@@ -184,7 +184,10 @@ export function LeagueHomeScreen() {
                 {league.viewerRole === "league_admin" ? "Amministratore" : "Partecipante"}
               </Text>
             </View>
-            <Text style={styles.heroName}>{league.name}</Text>
+            {/* 1/12: a 360 dp «QA-PREP-PARI» andava a capo lasciando la «I» da sola: una riga, il carattere si riduce. */}
+            <Text style={styles.heroName} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.55}>
+              {league.name}
+            </Text>
             {nextStep ? (
               <View style={styles.nextStep} testID="league-home-next-step">
                 <Text style={styles.nextLabel}>Prossimo passo</Text>

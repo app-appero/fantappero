@@ -169,3 +169,47 @@ class FantasyRoundFixture(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     round: Mapped[FantasyRound] = relationship(back_populates="fixtures")
     fixture: Mapped[Fixture] = relationship()
     excluded_by: Mapped[User | None] = relationship()
+
+
+class RoundFormulaRecalc(Base, UUIDPrimaryKeyMixin):
+    """Registro di «Ricalcola turno» (1.6): una riga per turno di lega ricalcolato (o fallito).
+
+    Chi, quando, quale lega e turno, con quale formula era calcolato (`from_version`) e con quale
+    è stato ricalcolato (`to_version`), il motivo scritto dall'operatore e l'esito.
+    """
+
+    __tablename__ = "round_formula_recalcs"
+    __table_args__ = (
+        CheckConstraint("status IN ('ok', 'failed')", name="status"),
+        Index("ix_round_formula_recalcs_league_at", "league_id", "at"),
+        Index("ix_round_formula_recalcs_at", "at"),
+    )
+
+    at: Mapped[datetime] = mapped_column(
+        UTCDateTime(),
+        nullable=False,
+        server_default=text("timezone('utc', now())"),
+    )
+    actor_user_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    league_id: Mapped[UUID] = mapped_column(
+        ForeignKey("leagues.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    round_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("fantasy_rounds.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    round_number: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    #: Formula del turno prima del ricalcolo (`None` se non risultava).
+    from_version: Mapped[str | None] = mapped_column(Text, nullable=True)
+    to_version: Mapped[str] = mapped_column(Text, nullable=False)
+    reason: Mapped[str] = mapped_column(Text, nullable=False)
+    #: `ok` o `failed`.
+    status: Mapped[str] = mapped_column(Text, nullable=False)
+    message: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+    actor: Mapped[User | None] = relationship()
+    league: Mapped[League] = relationship()

@@ -15,7 +15,7 @@ import { fetchLeagueStandings, fetchMyFantasyTeam } from "../api/leagues";
 import { TeamAvatar } from "../components/TeamAvatar";
 import { UiStatePanel } from "../components/UiStatePanel";
 import { useScreenData } from "../hooks/useScreenData";
-import { standingRecordColors } from "../leagues/standingRecordColors";
+import { standingPodiumFirstRankColor, standingRecordColors } from "../leagues/standingRecordColors";
 import { PageContainer } from "../layout/PageContainer";
 import type { RootStackParamList } from "../navigation/types";
 import { getApiErrorMessage, useAuthSession } from "../session/DemoSessionContext";
@@ -210,7 +210,7 @@ function StandingsTableBlock({
                   row.isCurrentUser ? styles.podiumCurrent : null,
                 ]}
               >
-                <Text style={[styles.podiumRank, isFirst ? styles.podiumRankFirst : null]}>
+                <Text style={[styles.podiumRank, isFirst ? { color: standingPodiumFirstRankColor(getActiveColorScheme()) } : null]}>
                   {row.position}°
                 </Text>
                 <TeamAvatar
@@ -218,7 +218,7 @@ function StandingsTableBlock({
                   avatarUrl={row.managerAvatarUrl}
                   size={isFirst ? 46 : 38}
                 />
-                <Text style={styles.podiumName} numberOfLines={1}>
+                <Text style={styles.podiumName} numberOfLines={2}>
                   {standingLabel(row)}
                 </Text>
                 <Text style={styles.podiumPoints}>
@@ -435,9 +435,6 @@ const styles = lazyStyles(() => StyleSheet.create({
     fontSize: typography.fontSize.xl,
     fontStyle: "italic",
     fontWeight: "800",
-  },
-  podiumRankFirst: {
-    color: "#ffd23f",
   },
   podiumName: {
     width: "100%",

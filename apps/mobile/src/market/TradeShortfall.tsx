@@ -212,7 +212,7 @@ export const shortfallStyles = lazyStyles(() =>
     // Corsa Mercato del 25/11: ruoli sotto quota senza giocatori mancanti, giallo più leggero.
     boxInfo: { borderColor: colors.warningMuted, backgroundColor: colors.background },
     icon: { color: colors.warning, fontSize: 18, lineHeight: 22 },
-    iconInfo: { color: colors.warningMuted },
+    iconInfo: { color: colors.warning },
     boxText: { flex: 1, minWidth: 0, gap: spacing.xs, alignItems: "flex-start" },
     boxTitle: { color: colors.warning, fontWeight: typography.fontWeight.bold },
     boxBody: { color: colors.foreground, lineHeight: 20 },

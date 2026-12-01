@@ -17,6 +17,7 @@ import {
   type PitchHalo,
   type ProbableRow,
 } from "./pitchHalo";
+import { HIT_SLOP_CHIP } from "../../layout/touchTarget";
 
 const { colors, spacing, typography, radius } = theme;
 
@@ -425,6 +426,7 @@ export function PlayerPickerSheet({
         <HScroll testID="formation-picker-roles">
           {ROLE_FILTERS.map((tab) => (
             <Pressable
+              hitSlop={HIT_SLOP_CHIP}
               key={tab.id}
               accessibilityRole="button"
               accessibilityLabel={tab.a11y}

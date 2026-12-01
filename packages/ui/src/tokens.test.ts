@@ -192,6 +192,15 @@ describe("ambra «attenzione» nell'app", () => {
     }
   });
 
+  it("il verde «successo» del tema chiaro fa almeno 4,5:1 su ogni fondo dell'app (agente design, 1/12)", () => {
+    for (const background of APP_BACKGROUNDS) {
+      expect(contrastRatio(lightColors.success, lightColors[background]), `successo su ${background}`).toBeGreaterThanOrEqual(4.5);
+    }
+    // Anche sul velo azzurro della scheda «tu» (classifica) e sul bianco dei badge «Titolare».
+    expect(contrastRatio(lightColors.success, "#e6e9fb")).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio("#ffffff", lightColors.success)).toBeGreaterThanOrEqual(4.5);
+  });
+
   it("il tema scuro resta invariato", () => {
     expect(darkColors.warning).toBe(palette.warning500);
     for (const background of APP_BACKGROUNDS) {

@@ -323,6 +323,23 @@ class AthleteCardAssignmentResponse(ApiModel):
     purchase_credits: int | None = Field(default=None, alias="purchaseCredits")
 
 
+class AthleteCardMatchRatingResponse(ApiModel):
+    """Voto di UNA partita finita del calciatore, con la formula con cui è letto (1.6).
+
+    Il voto segue la formula del turno di questa lega che contiene la partita (turno omologato,
+    anche dopo «Ricalcola turno»); senza turno omologato è la formula predefinita. Le medie della
+    scheda sono fatte con questi stessi voti.
+    """
+
+    fixture_id: str = Field(alias="fixtureId")
+    kickoff_at: str | None = Field(default=None, alias="kickoffAt")
+    #: Voto FantApperò della partita (``display``); ``null`` se non c'è un nostro voto.
+    rating: float | None = None
+    fantasy_score: float | None = Field(default=None, alias="fantasyScore")
+    #: Formula con cui sono letti voto e fantavoto, es. «beta-v0.2». Sempre valorizzata.
+    formula_version: str = Field(alias="formulaVersion")
+
+
 class AthleteCardSeasonStatsResponse(ApiModel):
     """Statistiche del campionato corrente (solo partite finite o in corso)."""
 
@@ -331,6 +348,10 @@ class AthleteCardSeasonStatsResponse(ApiModel):
     assists: int = 0
     average_rating: float | None = Field(default=None, alias="averageRating")
     fantasy_average: float | None = Field(default=None, alias="fantasyAverage")
+    #: Una voce per ogni partita finita con minuti (le stesse di ``matches``), dalla più recente.
+    match_ratings: list[AthleteCardMatchRatingResponse] = Field(
+        default_factory=list, alias="matchRatings"
+    )
 
 
 class AthleteCardLiveResponse(ApiModel):

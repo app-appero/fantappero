@@ -10,6 +10,7 @@ import { UiStatePanel } from "../../components/UiStatePanel";
 import { marketUiStyles as styles } from "../../market/marketUiStyles";
 import { roleBadgeColors } from "../roster/rosterHelpers";
 import { useState } from "react";
+import { HIT_SLOP_CHIP } from "../../layout/touchTarget";
 
 /** Ruolo, squadra e (1.3) Valore e media stagionale dal listone della lega. */
 export type TradeAthleteMeta = { role: string | null; club: string | null } & AthleteMarketFields;
@@ -131,7 +132,7 @@ export function PickPanel({
           />
           <HScroll>
             {(["all", "P", "D", "C", "A"] as const).map((value) => (
-              <Pressable key={value} style={[styles.pill, role === value && styles.pillActive]} onPress={() => setRole(value)}>
+              <Pressable hitSlop={HIT_SLOP_CHIP} key={value} style={[styles.pill, role === value && styles.pillActive]} onPress={() => setRole(value)}>
                 <Text style={[styles.pillLabel, role === value && styles.pillLabelActive]}>{value === "all" ? "Tutti" : value}</Text>
               </Pressable>
             ))}
@@ -153,7 +154,7 @@ export function PickPanel({
             {filtered.length === 0 ? <Text style={styles.meta}>Nessun giocatore trovato.</Text> : null}
           </View>
           {!showAll && !needle && role === "all" && ordered.length > PREVIEW_LIMIT ? (
-            <Pressable style={styles.secondaryButton} onPress={() => setShowAll(true)}>
+            <Pressable hitSlop={HIT_SLOP_CHIP} style={styles.secondaryButton} onPress={() => setShowAll(true)}>
               <Text style={styles.secondaryButtonLabel}>{`Mostra tutti (${ordered.length})`}</Text>
             </Pressable>
           ) : null}
@@ -191,6 +192,7 @@ export function CreditsDirectionField({
       <Text style={styles.fieldLabel}>Crediti</Text>
       <View accessibilityRole="radiogroup" style={{ flexDirection: "row", gap: 8, marginBottom: 6 }}>
         <Pressable
+          hitSlop={HIT_SLOP_CHIP}
           style={[styles.pill, direction === "offer" && styles.pillActive]}
           disabled={disabled}
           onPress={() => onDirectionChange("offer")}
@@ -201,6 +203,7 @@ export function CreditsDirectionField({
           <Text style={[styles.pillLabel, direction === "offer" && styles.pillLabelActive]}>Offri</Text>
         </Pressable>
         <Pressable
+          hitSlop={HIT_SLOP_CHIP}
           style={[styles.pill, direction === "request" && styles.pillActive]}
           disabled={disabled}
           onPress={() => onDirectionChange("request")}
@@ -307,6 +310,7 @@ export function MarketTradeCreateForm({
         <HScroll testID="market-trade-recipient">
           {recipientOptions.map((option) => (
             <Pressable
+              hitSlop={HIT_SLOP_CHIP}
               key={option.value}
               style={[styles.pill, recipientTeamId === option.value && styles.pillActive]}
               disabled={!canPropose}
@@ -343,7 +347,7 @@ export function MarketTradeCreateForm({
         ) : recipientRosterError ? (
           <View style={{ gap: 8 }}>
             <UiStatePanel state="error" title="Rosa non disponibile" message={recipientRosterError} testID="market-trade-recipient-error" />
-            <Pressable style={styles.secondaryButton} onPress={onRetryRecipientRoster}>
+            <Pressable hitSlop={HIT_SLOP_CHIP} style={styles.secondaryButton} onPress={onRetryRecipientRoster}>
               <Text style={styles.secondaryButtonLabel}>Riprova</Text>
             </Pressable>
           </View>

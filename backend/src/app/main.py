@@ -17,6 +17,7 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 from admin.app_version import admin_router as admin_app_version_router
 from admin.app_version import router as app_version_router
 from admin.jobs_router import router as admin_jobs_router
+from admin.round_recalc_router import router as admin_round_recalc_router
 from admin.router import router as admin_router
 from admin.turni_router import router as admin_turni_router
 from ai_assistant.router import feedback_router as ai_assistant_feedback_router
@@ -110,6 +111,7 @@ app.include_router(auth_router)
 app.include_router(profile_router)
 app.include_router(admin_router)
 app.include_router(admin_turni_router)
+app.include_router(admin_round_recalc_router)
 app.include_router(admin_jobs_router)
 app.include_router(admin_app_version_router)
 app.include_router(app_version_router)

@@ -110,10 +110,12 @@ def test_upgrade_from_empty_database(clean_db: str) -> None:
                 .scalars()
                 .all()
             )
-            # Head aggiornata a d2b6f4a8c013 (audit dei job lanciati a mano, 1.5); prima
-            # a4d7c2e9f610 (formazioni probabili ogni ora) e c3e8a5f17b24 (sostituto dopo uno
-            # scambio sbilanciato). Aggiornare questa costante ad ogni nuova migrazione in coda.
-            assert version == "d2b6f4a8c013"
+            # Head aggiornata a e7c3a9d1b405 (registro di «Ricalcola turno», 1.6); prima
+            # d2b6f4a8c013 (audit dei job lanciati a mano, 1.5), a4d7c2e9f610 (formazioni probabili
+            # ogni ora) e c3e8a5f17b24 (sostituto dopo uno scambio sbilanciato). Aggiornare questa
+            # costante ad ogni nuova migrazione in coda.
+            assert version == "e7c3a9d1b405"
+            assert table_exists(engine, "round_formula_recalcs")
             assert table_exists(engine, "trade_replacements")
             assert table_exists(engine, "system_job_runs")
             assert table_exists(engine, "listone_updates")

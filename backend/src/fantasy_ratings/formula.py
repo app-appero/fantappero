@@ -110,7 +110,19 @@ def reconstruct_raw_from_stored(
     )
 
 
-def compute_rating(player: PlayerMatchInput, config: FormulaConfig) -> RatingResult:
+def compute_rating(
+    player: PlayerMatchInput,
+    config: FormulaConfig,
+    *,
+    team_goals_for: int | None = None,
+    team_goals_against: int | None = None,
+) -> RatingResult:
+    """Voto di un calciatore-partita con la formula `config`.
+
+    `team_goals_for`/`team_goals_against` (gol della sua squadra a partita finita, `None` se non
+    noti) servono solo alle formule con `stricter_rules` (`beta-v0.2`, il risultato della squadra
+    pesa sul voto): con `beta-v0.1` si ignorano.
+    """
     role = _map_role(player.position, config)
     eligible, reason = _eligibility(player, config, role)
 
@@ -138,6 +150,18 @@ def compute_rating(player: PlayerMatchInput, config: FormulaConfig) -> RatingRes
     components = tuple(
         _eval_component(spec, player.statistics, config) for spec in config.components_for(role)
     )
+    if config.stricter_rules is not None:
+        # Import qui dentro: `stricter_formula` importa a sua volta questo modulo.
+        from fantasy_ratings.stricter_formula import apply_stricter_rules
+
+        components = apply_stricter_rules(
+            components,
+            role=role,
+            player=player,
+            config=config,
+            team_goals_for=team_goals_for,
+            team_goals_against=team_goals_against,
+        )
     raw_before = config.base + sum(item.contribution for item in components)
     raw = _clamp(raw_before, config.clamp_min, config.clamp_max)
     display = round_to_step(raw, config.display_step) if eligible else None

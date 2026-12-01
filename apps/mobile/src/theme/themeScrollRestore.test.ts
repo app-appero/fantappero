@@ -46,7 +46,10 @@ describe("Profilo: dopo il cambio tema la pagina resta dov'era (QA 22/11)", () =
     assert.match(source, /onContentSizeChange=\{restoreScroll\}/);
     assert.match(source, /themeScrollTarget\(y, contentHeight, viewportHeightRef\.current\)/);
     const page = readFileSync(new URL("../layout/PageContainer.tsx", import.meta.url), "utf8");
-    assert.match(page, /ref=\{scrollRef\}/);
+    // Dal 1/12 PageContainer passa il riferimento dello scorrimento tramite `setScrollRef`, che lo inoltra a `scrollRef`.
+    assert.match(page, /useKeyboardAwareScroll\(scrollRef, onScroll\)/);
+    assert.match(page, /ref=\{setScrollRef\}/);
+    assert.match(page, /forwardedRef\(node\)/);
     assert.match(page, /onContentSizeChange=\{onContentSizeChange\}/);
   });
 });

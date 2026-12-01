@@ -33,6 +33,7 @@ import {
   ListoneRoleRestoreCard,
 } from "./AdminListoneRoles";
 import { AdminSeasonHistoryCard } from "./AdminSeasonHistoryCard";
+import { HIT_SLOP_CHIP } from "../../layout/touchTarget";
 
 const { colors } = theme;
 
@@ -326,6 +327,7 @@ export function AdminListoneScreen() {
             <HScroll testID="admin-listone-tabs">
               {ROLE_TABS.map((tab) => (
                 <Pressable
+                  hitSlop={HIT_SLOP_CHIP}
                   key={tab.value}
                   style={[styles.chip, activeTab === tab.value && styles.chipActive]}
                   onPress={() => setActiveTab(tab.value)}
@@ -378,6 +380,7 @@ export function AdminListoneScreen() {
                 {pageCount > 1 ? (
                   <View style={styles.rowActions} testID="admin-listone-pagination">
                     <Pressable
+                      hitSlop={HIT_SLOP_CHIP}
                       style={[styles.secondaryButton, safePage <= 1 && styles.disabled]}
                       disabled={safePage <= 1}
                       onPress={() => setPage((current) => Math.max(1, current - 1))}
@@ -389,6 +392,7 @@ export function AdminListoneScreen() {
                       Pagina {safePage} di {pageCount} ({visibleEntries.length} calciatori)
                     </Text>
                     <Pressable
+                      hitSlop={HIT_SLOP_CHIP}
                       style={[styles.secondaryButton, safePage >= pageCount && styles.disabled]}
                       disabled={safePage >= pageCount}
                       onPress={() => setPage((current) => Math.min(pageCount, current + 1))}

@@ -17,6 +17,7 @@ import { filterRosterSlots } from "./listoneFilter";
 import { PENDING_BADGE_LABEL } from "./pendingBadge";
 import { SwipeHint, SwipeRow } from "./SwipeRow";
 import { rosterStyles as styles } from "./rosterStyles";
+import { HIT_SLOP_CHIP } from "../../layout/touchTarget";
 
 type RosterSlot = FantasyTeam["slots"][number];
 
@@ -343,6 +344,7 @@ export function RosterFilledSummary({
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.pillRow}>
         {(["all", ...ROLE_SECTION_ORDER] as const).map((value) => (
           <Pressable
+            hitSlop={HIT_SLOP_CHIP}
             key={value}
             style={[styles.pill, roleFilter === value && styles.pillActive]}
             onPress={() => setRoleFilter(value)}

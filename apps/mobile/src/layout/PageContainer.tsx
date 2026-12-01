@@ -2,8 +2,9 @@ import { lazyStyles } from "../theme/lazyStyles";
 import { theme } from "@fantappero/ui/theme";
 import { DISPLAY_FONT } from "../theme/fonts";
 import { requestLeagueListRefresh } from "../session/leagueListRefresh";
-import type { Ref } from "react";
+import { useCallback, useEffect, useRef, useState, type Ref } from "react";
 import {
+  Keyboard,
   RefreshControl,
   ScrollView,
   type NativeScrollEvent,
@@ -12,8 +13,10 @@ import {
   StyleSheet,
   Text,
   View,
+  TextInput,
   type ViewProps,
 } from "react-native";
+import { keyboardBottomInset, keyboardScrollDelta } from "./keyboardScroll";
 
 const { colors, spacing, typography } = theme;
 
@@ -49,16 +52,21 @@ export function PageContainer({
   onContentSizeChange,
   ...rest
 }: PageContainerProps) {
+  const { keyboardInset, setScrollRef, handleScroll } = useKeyboardAwareScroll(scrollRef, onScroll);
   return (
     <ScrollView
-      ref={scrollRef}
+      ref={setScrollRef}
       onContentSizeChange={onContentSizeChange}
       style={[styles.scroll, style]}
-      contentContainerStyle={[styles.content, { paddingHorizontal: contentInsetHorizontal }]}
+      contentContainerStyle={[
+        styles.content,
+        { paddingHorizontal: contentInsetHorizontal },
+        keyboardInset > 0 ? { paddingBottom: spacing.xl + keyboardInset } : null,
+      ]}
       testID={testID}
       keyboardShouldPersistTaps="handled"
-      onScroll={onScroll}
-      scrollEventThrottle={onScroll ? 32 : undefined}
+      onScroll={handleScroll}
+      scrollEventThrottle={32}
       refreshControl={
         onRefresh ? (
           <RefreshControl
@@ -82,6 +90,65 @@ export function PageContainer({
       <View style={styles.body}>{children}</View>
     </ScrollView>
   );
+}
+
+/**
+ * Con la tastiera aperta: spazio in fondo alla pagina e scorrimento fino al campo con il fuoco
+ * (la finestra non si ridimensiona da sola: vedi `keyboardScroll.ts`). Senza tastiera non cambia nulla.
+ * Esportata perché anche le finestre a tutto schermo con campi (es. «Ricalcola turno») la usano.
+ */
+export function useKeyboardAwareScroll(
+  forwardedRef: Ref<ScrollViewInstance> | undefined,
+  onScroll: PageContainerProps["onScroll"],
+) {
+  const innerRef = useRef<ScrollViewInstance | null>(null);
+  const offsetY = useRef(0);
+  const [keyboardInset, setKeyboardInset] = useState(0);
+
+  const setScrollRef = useCallback(
+    (node: ScrollViewInstance | null) => {
+      innerRef.current = node;
+      if (typeof forwardedRef === "function") {
+        forwardedRef(node);
+      } else if (forwardedRef) {
+        (forwardedRef as { current: ScrollViewInstance | null }).current = node;
+      }
+    },
+    [forwardedRef],
+  );
+
+  const handleScroll = useCallback(
+    (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+      offsetY.current = event.nativeEvent.contentOffset.y;
+      onScroll?.(event);
+    },
+    [onScroll],
+  );
+
+  useEffect(() => {
+    const show = Keyboard.addListener("keyboardDidShow", (event) => {
+      setKeyboardInset(keyboardBottomInset(event.endCoordinates.height));
+      const keyboardTop = event.endCoordinates.screenY;
+      // Il campo con il fuoco non c'è subito: si aspetta un attimo che la pagina abbia il nuovo spazio.
+      setTimeout(() => {
+        const focused = TextInput.State.currentlyFocusedInput?.();
+        if (!focused || typeof focused.measureInWindow !== "function") return;
+        focused.measureInWindow((_x: number, y: number, _w: number, height: number) => {
+          const delta = keyboardScrollDelta(y + height, keyboardTop);
+          if (delta > 0) {
+            innerRef.current?.scrollTo({ y: offsetY.current + delta, animated: true });
+          }
+        });
+      }, 50);
+    });
+    const hide = Keyboard.addListener("keyboardDidHide", () => setKeyboardInset(0));
+    return () => {
+      show.remove();
+      hide.remove();
+    };
+  }, []);
+
+  return { keyboardInset, setScrollRef, handleScroll };
 }
 
 const styles = lazyStyles(() => StyleSheet.create({

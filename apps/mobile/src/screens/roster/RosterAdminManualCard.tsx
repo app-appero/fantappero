@@ -47,6 +47,7 @@ import {
 } from "../../market/athleteValue";
 import { manualAddMinimum, priceCaption, pricePrefill, suggestedDraft } from "../../market/pricePrefill";
 import { useSuggestedDraft } from "../../market/useSuggestedDraft";
+import { HIT_SLOP_CHIP } from "../../layout/touchTarget";
 
 /** Prezzo dell'aggiunta manuale senza Valore: come oggi, 1 credito. */
 const DEFAULT_MANUAL_PRICE = "1";
@@ -512,6 +513,7 @@ export function RosterAdminManualCard({
                   const selected = tab.value === roleTab;
                   return (
                     <Pressable
+                      hitSlop={HIT_SLOP_CHIP}
                       key={tab.value}
                       style={[styles.pill, selected && styles.pillActive]}
                       accessibilityRole="tab"

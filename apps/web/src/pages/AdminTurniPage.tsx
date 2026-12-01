@@ -39,6 +39,7 @@ import {
   syncAllLeagueTurns,
   syncCalendarForAllLeagues,
 } from "../api/admin";
+import { RoundRecalcModal, type RecalcScope } from "../admin/RoundRecalcModal";
 import { RunConfirmModal } from "../admin/RunConfirmModal";
 import { RunOutcomeList } from "../admin/RunOutcomeList";
 import {
@@ -89,6 +90,11 @@ const COMMAND_LEGEND: { label: string; description: string }[] = [
     label: "Ricalcola storico",
     description:
       "Riapre (se serve, motivo obbligatorio) e ricalcola i turni con formazioni mai risolte nello storico. Può correggere turni già omologati.",
+  },
+  {
+    label: "Ricalcola turno",
+    description:
+      "Rifà i voti e i risultati di un turno già giocato con la formula che scegli (anche la nuova variante C). Motivo obbligatorio, nessuna notifica. Non cancella la formula di prima: per tornare indietro basta rifare il ricalcolo con quella, anche dal registro dei ricalcoli.",
   },
   {
     label: "Apri turno",
@@ -195,6 +201,9 @@ export function AdminTurniPage() {
   const [batch, setBatch] = useState<TurniBatch | null>(null);
   const [batchError, setBatchError] = useState<string | null>(null);
 
+  /** «Ricalcola turno» (1.6): `null` = finestra chiusa; `leagueId: null` = tutte le leghe attive. */
+  const [recalcScope, setRecalcScope] = useState<RecalcScope | null>(null);
+
   const [refreshingPredicted, setRefreshingPredicted] = useState(false);
   const [predictedResult, setPredictedResult] = useState<string | null>(null);
   const [predictedError, setPredictedError] = useState<string | null>(null);
@@ -211,14 +220,17 @@ export function AdminTurniPage() {
     );
   }, [leagues, query]);
 
-  const load = useCallback(async () => {
+  /** Con `silent` la tabella resta dov'è mentre si rilegge (il pulsante che ha aperto una finestra non sparisce). */
+  const load = useCallback(async (options?: { silent?: boolean }) => {
     const session = loadStoredSession();
     if (!session?.accessToken) {
       setLoadError("Sessione non disponibile. Accedi di nuovo.");
       setLoading(false);
       return;
     }
-    setLoading(true);
+    if (!options?.silent) {
+      setLoading(true);
+    }
     setLoadError(null);
     try {
       setLeagues(await fetchAdminLeagueTurnStatus(session.accessToken));
@@ -528,6 +540,21 @@ export function AdminTurniPage() {
     }
   }
 
+  /** «Ricalcola turno» su una lega: apre la finestra solo per quella lega. */
+  function renderRoundRecalcButton(league: AdminLeagueTurnStatus) {
+    return (
+      <Button
+        type="button"
+        variant="ghost"
+        onClick={() => setRecalcScope({ leagueId: league.leagueId, leagueName: league.leagueName })}
+        aria-label={`Ricalcola turno · ${league.leagueName}`}
+        data-testid={`admin-turni-round-recalc-${league.leagueId}`}
+      >
+        Ricalcola turno
+      </Button>
+    );
+  }
+
   return (
     <PageContainer
       title="Turni"
@@ -648,6 +675,15 @@ export function AdminTurniPage() {
               data-testid="admin-turni-recover-results"
             >
               Recupera risultati
+            </Button>
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => setRecalcScope({ leagueId: null, leagueName: null })}
+              aria-label="Ricalcola turno · Tutte le leghe attive"
+              data-testid="admin-turni-round-recalc-all"
+            >
+              Ricalcola turno
             </Button>
             <Button
               type="button"
@@ -1030,9 +1066,11 @@ export function AdminTurniPage() {
                           >
                             Calcola giornata corrente
                           </Button>
+                          {renderRoundRecalcButton(league)}
                         </div>
                       ) : (
-                        "—"
+                        // Senza turno corrente restano i turni passati: «Ricalcola turno» c'è lo stesso.
+                        <div className="fa-ds-showcase__row">{renderRoundRecalcButton(league)}</div>
                       )}
                     </TableCell>
                   </TableRow>
@@ -1048,6 +1086,13 @@ export function AdminTurniPage() {
         onCancel={() => setBatchConfirmOpen(false)}
         testId="admin-turni-run-all-confirm"
       />
+      {recalcScope ? (
+        <RoundRecalcModal
+          scope={recalcScope}
+          onClose={() => setRecalcScope(null)}
+          onChanged={() => void load({ silent: true })}
+        />
+      ) : null}
     </PageContainer>
   );
 }
