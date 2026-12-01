@@ -1080,3 +1080,30 @@ export {
   italianAbsenceText,
 } from "./providerAbsence.js";
 export { italianVarEventText } from "./providerEventText.js";
+export {
+  ROUND_RECALC_PATHS,
+  ROUND_RECALC_REASON_REQUIRED,
+  canSubmitRoundRecalc,
+  formatFormulaDate,
+  formatRecalcDate,
+  formulaByVersion,
+  formulaChoiceTitle,
+  recalcRoundFormulaText,
+  recalcRoundLine,
+  recalcRoundStatusLabel,
+  roundRecalcConfirmation,
+  roundRecalcProgressPath,
+} from "./roundRecalc.js";
+export type {
+  RatingFormulaInfo,
+  RatingFormulaList,
+  RecalcRoundList,
+  RecalcRoundRow,
+  RecalcRoundStatus,
+  RoundRecalcJob,
+  RoundRecalcLog,
+  RoundRecalcLogEntry,
+  RoundRecalcProgress,
+  RoundRecalcRequest,
+  RoundRecalcResult,
+} from "./roundRecalc.js";
