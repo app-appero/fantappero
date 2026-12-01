@@ -874,6 +874,24 @@ export interface AthleteCardSeasonStats {
   assists: number;
   averageRating: number | null;
   fantasyAverage: number | null;
+  /**
+   * Una voce per ogni partita finita con minuti (le stesse di `matches`), dalla più recente: il
+   * voto e il fantavoto di quella partita e la formula con cui sono letti (1.6, «Ricalcola
+   * turno»). Le due medie sopra sono fatte con questi stessi voti. Assente da un backend più
+   * vecchio.
+   */
+  matchRatings?: AthleteCardMatchRating[];
+}
+
+/** Voto di una partita nella scheda calciatore, nella formula del turno della lega (1.6). */
+export interface AthleteCardMatchRating {
+  fixtureId: string;
+  kickoffAt: string | null;
+  /** Voto FantApperò; `null` se la partita non ha un nostro voto. */
+  rating: number | null;
+  fantasyScore: number | null;
+  /** Formula con cui sono letti voto e fantavoto, es. `beta-v0.2`. Assente da un backend più vecchio. */
+  formulaVersion?: string;
 }
 
 export interface AthleteCardLive {

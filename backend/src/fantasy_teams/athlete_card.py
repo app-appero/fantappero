@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from uuid import UUID
 
 from sqlalchemy import select
@@ -11,18 +12,22 @@ from auth.exceptions import ValidationAuthError
 from authorization.context import LeagueAccess
 from fantasy_ratings.config import DEFAULT_FORMULA_VERSION
 from fantasy_ratings.models import PlayerMatchRating
+from fantasy_ratings.round_formula import formula_versions_for_fixtures
 from fantasy_teams.models import FantasyRosterSlot
 from fantasy_teams.schemas import (
     AthleteCardAssignmentResponse,
     AthleteCardLiveResponse,
+    AthleteCardMatchRatingResponse,
     AthleteCardResponse,
     AthleteCardSeasonResponse,
     AthleteCardSeasonStatsResponse,
     AthleteCardTransferResponse,
 )
 from fantasy_turns.readiness import FINISHED_FIXTURE_STATUSES, LIVE_FIXTURE_STATUSES
+from market import valuation
+from market.valuation_schemas import AthleteCareerRowResponse
 from market.valuation_service import build_career, load_market_info
-from sports_data.catalog.models import Club
+from sports_data.catalog.models import Club, SportSeason
 from sports_data.fixtures.models import Fixture, PlayerMatchStat
 from sports_data.listone.generate import (
     _pick_membership_per_athlete,
@@ -30,6 +35,7 @@ from sports_data.listone.generate import (
 )
 from sports_data.listone.models import LeagueRoleOverride, RoleAssignment
 from sports_data.roster.models import Athlete, SquadMembership, Transfer
+from sports_data.season_stats.seasons import SOURCE_FANTAPPERO
 
 
 def get_athlete_card(
@@ -121,10 +127,16 @@ def get_athlete_card(
         athlete_ids=[athlete.id],
         league=league_access.league,
     ).get(athlete.id)
-    career = build_career(
+    career = _career_with_league_formulas(
         session,
-        athlete_provider_id=athlete.provider_id,
-        current_season_year=season_year,
+        athlete.id,
+        build_career(
+            session,
+            athlete_provider_id=athlete.provider_id,
+            current_season_year=season_year,
+        ),
+        league_access.league.id,
+        season_year,
     )
 
     return AthleteCardResponse(
@@ -233,11 +245,67 @@ def _rating(value: str | None) -> float | None:
         return None
 
 
+@dataclass(frozen=True)
+class _MatchVote:
+    """Voto e fantavoto di una partita, con la formula da cui vengono."""
+
+    display: float | None
+    fantasy: float | None
+    formula_version: str
+
+
+def _athlete_rating_rows(
+    session: Session, athlete_id: UUID, fixture_ids: list[UUID]
+) -> list[PlayerMatchRating]:
+    return list(
+        session.scalars(
+            select(PlayerMatchRating).where(
+                PlayerMatchRating.athlete_id == athlete_id,
+                PlayerMatchRating.fixture_id.in_(fixture_ids),
+            )
+        ).all()
+    )
+
+
+def _pick_match_votes(
+    rating_rows: list[PlayerMatchRating],
+    formula_by_fixture: dict[UUID, str],
+) -> dict[UUID, _MatchVote]:
+    """Un solo voto per partita, nella formula scelta per quella partita (1.6).
+
+    La formula di ogni partita è quella del turno della lega che la contiene
+    (`formula_versions_for_fixtures`). Regola di sempre, ma ora solo fra le righe di quella
+    formula: il voto e il fantavoto sono i PIÙ ALTI fra tutte le righe (lega, altre leghe,
+    globale). Se per la formula scelta non esiste nessuna riga, per quella partita si ripiega
+    sulla predefinita, così il voto non sparisce.
+    """
+    by_fixture: dict[UUID, dict[str, list[PlayerMatchRating]]] = {}
+    for rating_row in rating_rows:
+        by_fixture.setdefault(rating_row.fixture_id, {}).setdefault(
+            rating_row.formula_version, []
+        ).append(rating_row)
+    picked: dict[UUID, _MatchVote] = {}
+    for fixture_id, by_version in by_fixture.items():
+        wanted = formula_by_fixture.get(fixture_id, DEFAULT_FORMULA_VERSION)
+        version = wanted if by_version.get(wanted) else DEFAULT_FORMULA_VERSION
+        rows = by_version.get(version)
+        if not rows:
+            continue
+        displays = [row.display for row in rows if row.display is not None]
+        fantasies = [row.fantasy_score for row in rows if row.fantasy_score is not None]
+        picked[fixture_id] = _MatchVote(
+            display=max(displays) if displays else None,
+            fantasy=max(fantasies) if fantasies else None,
+            formula_version=version,
+        )
+    return picked
+
+
 def _season_stats(
     session: Session,
     athlete_id: UUID,
     season_id: UUID | None,
-    league_id: UUID,
+    league_id: UUID | None,
 ) -> tuple[AthleteCardSeasonStatsResponse | None, AthleteCardLiveResponse | None]:
     """Gol, assist, media voto e voto live dal campionato corrente del calciatore."""
     if season_id is None:
@@ -260,40 +328,34 @@ def _season_stats(
         return None, None
     fixture_ids = [fixture.id for _, fixture in counted]
     # Fantavoto e voto di FantApperò per partita, dalla stessa lettura. «Media voto» è la media
-    # dei NOSTRI voti (`display`, formula in uso), non di quelli del fornitore: come il listone e
-    # la riga della stagione in corso della carriera (3.15, QA del 28/11). Un solo voto per
-    # partita: il più alto fra TUTTE le righe (lega, altre leghe, globale), come fanno la carriera
-    # (`aggregate_current_season`) e il listone: così la scheda, il listone e la carriera dicono
-    # lo stesso numero (QA del 30/11: Mbappé «Media voto» 8,5 nella scheda e 7,88 nel listone).
-    # Il voto LIVE (partita in corso) resta quello della lega della scheda o globale.
-    fantasy_by_fixture: dict[UUID, float] = {}
-    vote_by_fixture: dict[UUID, float] = {}
+    # dei NOSTRI voti (`display`), non di quelli del fornitore: come il listone e la riga della
+    # stagione in corso della carriera (3.15, QA del 28/11). Un solo voto per partita: il più alto
+    # fra le righe della formula di quella partita (lega, altre leghe, globale), come fanno la
+    # carriera (`aggregate_current_season`) e il listone: così la scheda, il listone e la carriera
+    # dicono lo stesso numero (QA del 30/11: Mbappé «Media voto» 8,5 nella scheda e 7,88 nel
+    # listone). La formula di ogni partita è quella del turno di QUESTA lega che la contiene
+    # (1.6, «Ricalcola turno»): dopo un ricalcolo il voto della scheda cambia con quello del
+    # turno; senza lega, fuori da un turno della lega o in un turno non omologato è la predefinita.
+    # Il voto LIVE (partita in corso) resta quello della lega della scheda o globale, sempre nella
+    # formula predefinita: un turno in corso non è omologato.
+    formula_by_fixture = formula_versions_for_fixtures(session, league_id, fixture_ids)
+    rating_rows = _athlete_rating_rows(session, athlete_id, fixture_ids)
+    votes = _pick_match_votes(rating_rows, formula_by_fixture)
     live_fantasy_by_fixture: dict[UUID, float] = {}
-    for rating_row in session.scalars(
-        select(PlayerMatchRating).where(
-            PlayerMatchRating.athlete_id == athlete_id,
-            PlayerMatchRating.fixture_id.in_(fixture_ids),
-        )
-    ).all():
+    for rating_row in rating_rows:
         if rating_row.formula_version != DEFAULT_FORMULA_VERSION:
             continue
-        if rating_row.fantasy_score is not None:
-            if rating_row.fantasy_score > fantasy_by_fixture.get(
-                rating_row.fixture_id, float("-inf")
-            ):
-                fantasy_by_fixture[rating_row.fixture_id] = rating_row.fantasy_score
-            if rating_row.league_id in (league_id, None) and (
-                rating_row.fantasy_score
-                > live_fantasy_by_fixture.get(rating_row.fixture_id, float("-inf"))
-            ):
-                live_fantasy_by_fixture[rating_row.fixture_id] = rating_row.fantasy_score
-        if rating_row.display is not None and rating_row.display > vote_by_fixture.get(
-            rating_row.fixture_id, float("-inf")
+        if (
+            rating_row.fantasy_score is not None
+            and rating_row.league_id in (league_id, None)
+            and rating_row.fantasy_score
+            > live_fantasy_by_fixture.get(rating_row.fixture_id, float("-inf"))
         ):
-            vote_by_fixture[rating_row.fixture_id] = rating_row.display
+            live_fantasy_by_fixture[rating_row.fixture_id] = rating_row.fantasy_score
     matches = goals = assists = 0
     ratings: list[float] = []
     fantasy_scores: list[float] = []
+    match_ratings: list[AthleteCardMatchRatingResponse] = []
     live: AthleteCardLiveResponse | None = None
     for stat, fixture in counted:
         statistics = stat.stats_json if isinstance(stat.stats_json, dict) else {}
@@ -312,14 +374,28 @@ def _season_stats(
         matches += 1
         goals += _int(goal_block.get("total"))
         assists += _int(goal_block.get("assists"))
-        rating = vote_by_fixture.get(fixture.id)
+        vote = votes.get(fixture.id)
+        rating = vote.display if vote is not None else None
         if rating is not None:
             ratings.append(rating)
         # La «Media fantacalcio» conta solo le partite finite con minuti, come «Media voto» e la
         # carriera: il fantapunteggio provvisorio di una partita in corso resta nel «voto live».
-        fantasy = fantasy_by_fixture.get(fixture.id)
+        fantasy = vote.fantasy if vote is not None else None
         if fantasy is not None:
             fantasy_scores.append(fantasy)
+        match_ratings.append(
+            AthleteCardMatchRatingResponse(
+                fixtureId=str(fixture.id),
+                kickoffAt=fixture.kickoff_at.isoformat() if fixture.kickoff_at else None,
+                rating=rating,
+                fantasyScore=fantasy,
+                formulaVersion=(
+                    vote.formula_version
+                    if vote is not None
+                    else formula_by_fixture.get(fixture.id, DEFAULT_FORMULA_VERSION)
+                ),
+            )
+        )
     return (
         AthleteCardSeasonStatsResponse(
             matches=matches,
@@ -329,9 +405,82 @@ def _season_stats(
             fantasyAverage=round(sum(fantasy_scores) / len(fantasy_scores), 2)
             if fantasy_scores
             else None,
+            matchRatings=match_ratings,
         ),
         live,
     )
+
+
+def _career_with_league_formulas(
+    session: Session,
+    athlete_id: UUID,
+    career: list[AthleteCareerRowResponse],
+    league_id: UUID,
+    season_year: int,
+) -> list[AthleteCareerRowResponse]:
+    """Le righe della stagione in corso dello storico, coi voti letti come nel resto della scheda.
+
+    Lo storico (`athlete_season_stats`) è globale e usa la formula predefinita. Dentro la scheda di
+    una lega però «Media voto» sta anche nella riga della stagione in corso (l'app la mostra al
+    posto di `seasonStats`): se una partita segue un'altra formula (turno ricalcolato) la scheda
+    direbbe due numeri diversi. Allora, e solo allora, le tre cifre costruite sui voti
+    (`averageRating`, `votes`, `fantasyAverage`) di quelle righe si rifanno con gli stessi voti per
+    partita. Il listone e la tabella dello storico non cambiano. Senza partite con un'altra
+    formula la risposta resta quella della tabella, identica a prima.
+    """
+    current = [row for row in career if row.is_current and row.source == SOURCE_FANTAPPERO]
+    if not current:
+        return career
+    stat_rows = session.execute(
+        select(PlayerMatchStat.fixture_id, PlayerMatchStat.club_id, SportSeason.competition_id)
+        .join(Fixture, Fixture.id == PlayerMatchStat.fixture_id)
+        .join(SportSeason, SportSeason.id == Fixture.sport_season_id)
+        .where(
+            PlayerMatchStat.athlete_id == athlete_id,
+            SportSeason.year == season_year,
+            Fixture.status_short.in_(sorted(FINISHED_FIXTURE_STATUSES)),
+        )
+    ).all()
+    if not stat_rows:
+        return career
+    fixture_ids = list(dict.fromkeys(fixture_id for fixture_id, _, _ in stat_rows))
+    formula_by_fixture = formula_versions_for_fixtures(session, league_id, fixture_ids)
+    if all(version == DEFAULT_FORMULA_VERSION for version in formula_by_fixture.values()):
+        return career
+    votes = _pick_match_votes(
+        _athlete_rating_rows(session, athlete_id, fixture_ids), formula_by_fixture
+    )
+    groups: dict[tuple[str | None, str | None], list[_MatchVote]] = {}
+    for fixture_id, club_id, competition_id in stat_rows:
+        vote = votes.get(fixture_id)
+        if vote is None or vote.display is None:
+            continue
+        key = (
+            str(club_id) if club_id is not None else None,
+            str(competition_id) if competition_id is not None else None,
+        )
+        groups.setdefault(key, []).append(vote)
+    decimals = valuation.SEASON_AVERAGE_DECIMALS
+    aligned: list[AthleteCareerRowResponse] = []
+    for row in career:
+        group = groups.get((row.club_id, row.competition_id)) if row in current else None
+        if not group:
+            aligned.append(row)
+            continue
+        displays = [vote.display for vote in group if vote.display is not None]
+        fantasies = [vote.fantasy for vote in group if vote.fantasy is not None]
+        aligned.append(
+            row.model_copy(
+                update={
+                    "average_rating": round(sum(displays) / len(displays), decimals),
+                    "votes": len(group),
+                    "fantasy_average": (
+                        round(sum(fantasies) / len(fantasies), decimals) if fantasies else None
+                    ),
+                }
+            )
+        )
+    return aligned
 
 
 def _club_name(club: Club | None) -> str:

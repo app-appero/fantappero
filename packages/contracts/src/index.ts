@@ -129,6 +129,7 @@ export type {
   AthleteCard,
   AthleteCardAssignment,
   AthleteCardLive,
+  AthleteCardMatchRating,
   AthleteCardSeasonStats,
   AthleteCardSeason,
   AthleteCardTransfer,

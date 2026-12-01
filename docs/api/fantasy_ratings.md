@@ -103,8 +103,10 @@ chiave unica di `player_match_ratings` include `formula_version`, quindi scriver
 **Quale formula vale per un turno**: `fantasy_ratings.round_formula.formula_version_for_round(session, turno)` — turno
 omologato → la sua `homologation_formula_version`, altrimenti la predefinita. Da lì passano la somma dei punti degli
 scontri (`leagues.scoring_service`), i punteggi del turno (`fantasy_ratings.round_scores`), le formazioni effettive
-(`fantasy_lineups.substitution_service`) e l'omologazione. Restano sulla formula predefinita le medie voto delle schede
-calciatore, le formazioni IA, le statistiche della stagione (`current_season`), la funzione di contesto dell'assistente
+(`fantasy_lineups.substitution_service`) e l'omologazione. Anche la scheda calciatore legge il voto di ogni partita con
+la formula del turno di quella lega che la contiene (`formula_versions_for_fixtures`, nello stesso modulo). Restano sulla
+formula predefinita le letture globali senza lega: listone, storico della carriera, valore di mercato, le formazioni IA,
+le statistiche della stagione (`current_season`), la funzione di contesto dell'assistente
 (`ai_assistant.feature_store`) e l'impronta dei dati del valore di mercato. In futuro la formula scelta da una lega si
 aggiunge solo in quella funzione. Come si applica a un turno e come si torna indietro: [`round_recalc.md`](./round_recalc.md).
 

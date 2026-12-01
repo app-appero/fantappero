@@ -32,8 +32,15 @@ Codice: `backend/src/fantasy_ratings/` (formule, motore, `round_formula.py`), `b
 6. **Motivo obbligatorio**, registrato con chi, quando, lega, turno, formula di partenza e di arrivo, esito
    (tabella nuova `round_formula_recalcs`, migrazione Alembic).
 7. **Nessuna chiamata al fornitore**: si usano le statistiche già salvate.
-8. **Medie voto delle schede calciatore, formazioni IA e statistiche della stagione**: restano sulla formula
-   predefinita (`beta-v0.1`), tranne la somma dei punti di un turno, che usa la formula del turno.
+8. **La scheda calciatore segue la formula del turno della lega.** Il voto e il fantavoto di ogni partita, la «Media
+   voto», la «Media fantacalcio» e la riga della stagione in corso dello storico (tutti fatti con gli stessi voti per
+   partita) vengono dalla formula del turno di QUELLA lega che contiene la partita (`formula_version_for_round`): dopo
+   un ricalcolo con `beta-v0.2` il voto cambia, tornando a `beta-v0.1` torna esattamente com'era. Senza lega nel
+   contesto, per una partita che non sta in nessun turno della lega o in un turno non omologato vale la formula
+   predefinita. Dettagli e tabella «dove si vede il voto» sotto, in «Scheda calciatore».
+9. **Restano sulla formula predefinita (`beta-v0.1`) le letture globali, senza lega**: «Media voto» del listone,
+   tabella dello storico della carriera (`athlete_season_stats`), valori di mercato e media stagionale
+   (`athlete_market_values`), statistiche della stagione e formazioni IA.
 
 ## Percorsi (permesso `global:operate`)
 
@@ -135,6 +142,52 @@ Una riga per turno di lega e per ricalcolo, ok o fallito: `at`, `actor_user_id`,
 se il turno viene eliminato), `round_number`, `from_version` (formula con cui il turno risultava omologato, `null` se
 non lo era), `to_version`, `reason`, `status` (`ok`/`failed`), `message`. `actorName` è il nome pubblico
 dell'operatore («Operatore» se l'utente non esiste più).
+
+### Scheda calciatore
+
+`GET /leagues/{leagueId}/calciatori/{athleteId}` (`fantasy_teams/athlete_card.py`). La scheda è sempre letta nel
+contesto di una lega.
+
+- **Formula di ogni partita.** `fantasy_ratings.round_formula.formula_versions_for_fixtures(session, leagueId,
+  fixtureIds)` trova, per ogni partita finita del calciatore, il turno della lega che la contiene (collegamento
+  attivo, non escluso) e passa da `formula_version_for_round`. Una sola lettura per tutte le partite. Turno
+  omologato → la sua formula; turno non omologato (anche riaperto da una correzione), partita fuori da ogni turno
+  della lega, partita tolta dal turno, oppure nessuna lega → formula predefinita.
+- **Un solo voto per partita**, regola di sempre ma ora solo fra le righe della formula scelta per quella partita: il
+  voto (`display`) e il fantavoto (`fantasy_score`) più alti fra tutte le righe (lega, altre leghe, globale). **Se per
+  quella formula non esiste nessuna riga** (voti non ancora calcolati) si ripiega, per quella partita, sulla
+  predefinita: il voto non sparisce e `formulaVersion` dice la formula usata davvero.
+- **Voto LIVE** (partita in corso): com'è, formula predefinita, riga della lega o globale. Un turno in corso non è
+  omologato e la partita non entra nelle medie.
+- **Risposta, solo campi nuovi** (nessun campo esistente cambia): `seasonStats.matchRatings[]`, una voce per ogni partita
+  finita con minuti (le stesse di `seasonStats.matches`), dalla più recente: `fixtureId`, `kickoffAt`, `rating`
+  (voto, `null` se non c'è), `fantasyScore`, `formulaVersion` (testo, per esempio `beta-v0.2`, sempre valorizzato).
+  `averageRating` e `fantasyAverage` sono fatti con questi stessi voti. Tipi in `packages/contracts/src/leagues.ts`
+  (`AthleteCardMatchRating`, campi opzionali per i server più vecchi).
+- **Riga della stagione in corso dello storico** (`career`, `isCurrent`): l'app mostra la «Media voto» di quella riga al
+  posto di `seasonStats`, quindi se almeno una partita non è sulla formula predefinita le sue tre cifre costruite sui
+  voti (`averageRating`, `votes`, `fantasyAverage`) si rifanno con gli stessi voti per partita (per club e
+  competizione). Se tutte le partite sono sulla predefinita la riga resta esattamente quella della tabella. La tabella
+  `athlete_season_stats` e il listone non cambiano mai.
+- **Resta predefinito** anche dentro la scheda: `marketValue`, `seasonAverage` (media del listone) e le righe delle
+  stagioni passate.
+
+Dove un utente vede il voto di un calciatore e quale formula segue:
+
+| Dove | Formula | Come |
+| --- | --- | --- |
+| Formazione (voti del turno) | del turno | `round_scores.compute_round_athlete_scores` (`fantasy_lineups/service.py`) |
+| Scontro diretto, dettaglio dello scontro («Partita») e totali | del turno | `round_scores` (`leagues/h2h_matchday_service.py`), `scoring_service` |
+| Sostituzioni e formazioni effettive | del turno | `substitution_service` |
+| Scheda calciatore: voto e fantavoto per partita, «Media voto», «Media fantacalcio» | del turno della lega, partita per partita | `formula_versions_for_fixtures` |
+| Scheda calciatore: riga della stagione in corso dello storico | come sopra se una partita non è sulla predefinita | `_career_with_league_formulas` |
+| Scheda calciatore: voto live | predefinita | riga della lega o globale |
+| Scheda calciatore: `marketValue`, `seasonAverage`, stagioni passate | predefinita (globali) | tabelle materializzate |
+| Listone «Media voto» e storico della carriera (tabella) | predefinita (globale, senza lega) | `athlete_season_stats` |
+| Statistiche della stagione | predefinita (globale) | `current_season` |
+| Formazioni dell'allenatore IA (forma recente) | predefinita | `fantasy_lineups.ai_service` |
+| Assistente (funzioni sul calciatore) | predefinita | `ai_assistant.feature_store` |
+| Elenco voti di una partita (operatore, `/fantasy-ratings/fixtures/{id}`) | predefinita (strumento di controllo) | `FantasyRatingService.list_for_fixture` |
 
 ## Formula `beta-v0.2` (variante C)
 
