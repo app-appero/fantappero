@@ -5,9 +5,10 @@ import { fileURLToPath } from "node:url";
 import { statLabelForWidth } from "./standingLabels.ts";
 
 describe("etichette della classifica sui telefoni stretti (1/12)", () => {
-  it("«Fantapunti» si abbrevia sotto 400 dp e resta intera da 411 dp", () => {
+  it("«Fantapunti» si abbrevia sotto 380 dp (360, 375) e resta intera da 390 dp in su", () => {
     assert.equal(statLabelForWidth("Fantapunti", 360), "Fantap.");
-    assert.equal(statLabelForWidth("Fantapunti", 390), "Fantap.");
+    assert.equal(statLabelForWidth("Fantapunti", 375), "Fantap.");
+    assert.equal(statLabelForWidth("Fantapunti", 390), "Fantapunti");
     assert.equal(statLabelForWidth("Fantapunti", 411), "Fantapunti");
     assert.equal(statLabelForWidth("Fantapunti", 0), "Fantapunti");
   });

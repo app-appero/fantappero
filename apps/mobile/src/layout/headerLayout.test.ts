@@ -5,12 +5,12 @@ import { fileURLToPath } from "node:url";
 import { HEADER_STACK_LEAGUE_BELOW_DP, shouldStackLeagueSelector } from "./headerLayout.ts";
 
 describe("selettore della lega nell'intestazione sui telefoni stretti (1/12)", () => {
-  it("sotto 400 dp (360, 375, 390, 393) va su una seconda riga; da 411 dp resta accanto alle icone", () => {
-    assert.equal(HEADER_STACK_LEAGUE_BELOW_DP, 400);
-    for (const width of [320, 360, 375, 390, 393, 399]) {
+  it("sotto 380 dp (360, 375) va su una seconda riga; da 380 dp (390, 393, 411) resta accanto alle icone", () => {
+    assert.equal(HEADER_STACK_LEAGUE_BELOW_DP, 380);
+    for (const width of [320, 360, 375, 379]) {
       assert.equal(shouldStackLeagueSelector(width), true, `${width} dp`);
     }
-    for (const width of [400, 411, 412, 430, 600, 1024]) {
+    for (const width of [380, 390, 393, 411, 412, 430, 600, 1024]) {
       assert.equal(shouldStackLeagueSelector(width), false, `${width} dp`);
     }
   });
