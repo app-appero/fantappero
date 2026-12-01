@@ -4,6 +4,7 @@ import {
   H2H_POINTS_LABEL,
   describeH2HResult,
   h2hResultAriaLabel,
+  countWithNoun,
   labelFantasyTurnStatus,
   movesBadgeValue,
 } from "@fantappero/contracts";
@@ -301,7 +302,7 @@ export function MatchdayH2HPanel({
       <header className="fa-matchday-toolbar">
         <div className="fa-matchday-toolbar__meta">
           <p className="fa-matchday-lede">
-            {calendar.roundCount} giornate · {calendar.matchupCount} scontri
+            {countWithNoun(calendar.roundCount, "turno", "turni")} · {calendar.matchupCount} scontri
             {calendar.byeCount > 0 ? ` · ${calendar.byeCount} riposi` : ""}
             {calendar.status === "draft" ? " · anteprima" : ""}
           </p>

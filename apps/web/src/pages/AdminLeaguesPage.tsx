@@ -92,6 +92,7 @@ export function AdminLeaguesPage() {
       <Input
         label="Cerca per nome lega"
         name="admin-leagues-query"
+        placeholder="Scrivi il nome della lega"
         value={query}
         onChange={(event) => setQuery(event.target.value)}
       />

@@ -492,8 +492,91 @@ describe("Mercato — scambi collegati alle API reali (EP08-05/06)", () => {
     );
     const { html, unmount } = await renderAppAt("/mercato");
     expect(html).toContain('data-testid="market-trade-load-error"');
-    expect(html).toContain("Errore dal server.");
+    // Messaggio fisso in italiano, non il testo grezzo del server (verifica grafica 1/12), e «Riprova».
+    expect(html).toContain("Non riesco a caricare le proposte.");
+    expect(html).not.toContain("Errore dal server.");
+    expect(html).toContain('data-testid="market-trade-load-retry"');
     unmount();
+  });
+
+  describe("ordine delle sezioni (verifica grafica 1/12)", () => {
+    const received = {
+      id: "proposal-received",
+      leagueId: "league-1",
+      proposerTeamId: "team-2",
+      recipientTeamId: "team-1",
+      offeredAthletes: [{ id: "athlete-2", name: "Giocatore Avversario" }],
+      requestedAthletes: [],
+      offeredCredits: 10,
+      requestedCredits: 0,
+      status: "proposed",
+      expiresAt: null,
+      createdAt: "2026-08-19T00:00:00Z",
+      counterOfId: null,
+    };
+    const originalMatchMedia = window.matchMedia;
+
+    afterEach(() => {
+      window.matchMedia = originalMatchMedia;
+    });
+
+    function pretendPhone(isPhone: boolean) {
+      window.matchMedia = ((query: string) => ({
+        matches: isPhone && query.includes("max-width: 767px"),
+        media: query,
+        addEventListener: () => undefined,
+        removeEventListener: () => undefined,
+        addListener: () => undefined,
+        removeListener: () => undefined,
+        dispatchEvent: () => false,
+        onchange: null,
+      })) as unknown as typeof window.matchMedia;
+    }
+
+    it("a telefono la proposta da gestire sta prima, e «Nuova proposta» apre il modulo", async () => {
+      pretendPhone(true);
+      fetchTradeProposalsMock.mockReset().mockResolvedValue({ proposals: [received] });
+      const { container, unmount } = await renderAppAt("/mercato");
+      const proposals = container.querySelector('[data-testid="wireframe-region-market-trade"]');
+      const toggle = container.querySelector<HTMLButtonElement>('[data-testid="market-trade-new-toggle"]');
+      expect(proposals).not.toBeNull();
+      expect(toggle?.textContent).toBe("Nuova proposta");
+      expect(toggle?.getAttribute("aria-expanded")).toBe("false");
+      // Il modulo è chiuso, e il pulsante viene dopo le proposte nella pagina (e nell'ordine del Tab).
+      expect(container.querySelector('[data-testid="market-trade-form-section"]')).toBeNull();
+      expect(
+        proposals!.compareDocumentPosition(toggle!) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+      expect(container.querySelector('[data-testid="market-trade-proposal-proposal-received"]')).not.toBeNull();
+
+      await act(async () => {
+        toggle!.click();
+      });
+      const form = container.querySelector('[data-testid="market-trade-form-section"]');
+      expect(form).not.toBeNull();
+      expect(toggle!.getAttribute("aria-expanded")).toBe("true");
+      expect(toggle!.textContent).toBe("Chiudi");
+      expect(toggle!.compareDocumentPosition(form!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+      await act(async () => {
+        toggle!.click();
+      });
+      expect(container.querySelector('[data-testid="market-trade-form-section"]')).toBeNull();
+      unmount();
+    });
+
+    it("a 768 e 1280 px l'ordine resta com'era: il modulo prima, nessun pulsante", async () => {
+      pretendPhone(false);
+      fetchTradeProposalsMock.mockReset().mockResolvedValue({ proposals: [received] });
+      const { container, unmount } = await renderAppAt("/mercato");
+      const form = container.querySelector('[data-testid="market-trade-form-section"]');
+      const proposals = container.querySelector('[data-testid="wireframe-region-market-trade"]');
+      expect(form).not.toBeNull();
+      expect(proposals).not.toBeNull();
+      expect(form!.compareDocumentPosition(proposals!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(container.querySelector('[data-testid="market-trade-new-toggle"]')).toBeNull();
+      unmount();
+    });
   });
 
   it("proposta ricevuta mostra Accetta/Rifiuta/Controproponi, proposta inviata mostra Annulla", async () => {

@@ -1,4 +1,4 @@
-import { leagueBadgeUrl } from "@fantappero/contracts";
+import { countryNameIt, leagueBadgeUrl } from "@fantappero/contracts";
 import type { CompetitionSummary, LeagueDetail, LeagueRules } from "@fantappero/contracts";
 import {
   Breadcrumb,
@@ -405,8 +405,8 @@ export function CreateLeaguePage() {
                         <span className="fa-competition-picker__name">{competition.name}</span>
                         <span className="fa-competition-picker__country">
                           {competition.selectable === false
-                            ? `${competition.country} · girone di ritorno già iniziato`
-                            : competition.country}
+                            ? `${countryNameIt(competition.country)} · girone di ritorno già iniziato`
+                            : countryNameIt(competition.country)}
                         </span>
                       </span>
                     </label>

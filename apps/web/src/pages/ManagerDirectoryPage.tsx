@@ -9,8 +9,8 @@ export function ManagerDirectoryPage() {
 
   return (
     <PageContainer
-      title="Directory fantallenatori"
-      header={<Breadcrumb items={[{ label: "Leghe", href: "/leghe" }, { label: "Directory" }]} />}
+      title="Fantallenatori"
+      header={<Breadcrumb items={[{ label: "Leghe", href: "/leghe" }, { label: "Fantallenatori" }]} />}
     >
       <ManagerDirectory
         leagueId={activeLeagueId}

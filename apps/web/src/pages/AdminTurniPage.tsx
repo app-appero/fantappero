@@ -64,17 +64,17 @@ const COMMAND_LEGEND: { label: string; description: string }[] = [
   {
     label: "Genera calendario",
     description:
-      "Sincronizza partite, date e Turni Europei con il provider e riallinea il calendario della lega.",
+      "Sincronizza partite, date e Turni Europei con il fornitore e riallinea il calendario della lega.",
   },
   {
     label: "Importa calendario stagione",
     description:
-      "Importa catalogo e calendario fixture ufficiali per tutti i campionati, indipendentemente dalle leghe esistenti. Da usare a inizio stagione (il giro automatico periodico lo fa comunque da solo, questo è l'override immediato).",
+      "Importa catalogo e calendario partite ufficiali per tutti i campionati, indipendentemente dalle leghe esistenti. Da usare a inizio stagione (il giro automatico periodico lo fa comunque da solo, questa è la correzione manuale immediata).",
   },
   {
     label: "Genera formazioni IA",
     description:
-      "Genera automaticamente le formazioni esclusivamente per gli utenti/squadre gestiti dall'AI secondo le regole previste.",
+      "Genera automaticamente le formazioni esclusivamente per gli utenti/squadre gestiti dall'IA secondo le regole previste.",
   },
   {
     label: "Calcola giornata corrente",
@@ -103,7 +103,7 @@ const COMMAND_LEGEND: { label: string; description: string }[] = [
   },
   {
     label: "Ricalcola cutoff",
-    description: "Ricalcola il cutoff del turno dagli orari reali delle partite aggiornati dal provider.",
+    description: "Ricalcola il cutoff del turno dagli orari reali delle partite aggiornati dal fornitore.",
   },
   {
     label: "Aggiorna probabili",
@@ -346,7 +346,7 @@ export function AdminTurniPage() {
       });
       setCalendarResult(
         `Leghe attive: ${result.leagues}, aggiornate: ${result.refreshed}, fallite: ${result.failed}. ` +
-          `Fixture nuove: ${result.fixturesCreated}, aggiornate: ${result.fixturesUpdated}.`,
+          `Partite nuove: ${result.fixturesCreated}, aggiornate: ${result.fixturesUpdated}.`,
       );
       await load();
     } catch (error) {
@@ -373,7 +373,7 @@ export function AdminTurniPage() {
       });
       setSeasonImportResult(
         `Stagioni create: ${result.seasonsCreated}, aggiornate: ${result.seasonsUpdated}. ` +
-          `Fixture nuove: ${result.fixturesCreated}, aggiornate: ${result.fixturesUpdated}.`,
+          `Partite nuove: ${result.fixturesCreated}, aggiornate: ${result.fixturesUpdated}.`,
       );
       await load();
     } catch (error) {
@@ -399,7 +399,7 @@ export function AdminTurniPage() {
           setRecoveryProgress({ percent: progress.percent, message: progress.message }),
       });
       setRecoveryResult(
-        `Fixture nuove: ${result.fixturesCreated}, aggiornate: ${result.fixturesUpdated}. ` +
+        `Partite nuove: ${result.fixturesCreated}, aggiornate: ${result.fixturesUpdated}. ` +
           `Dettagli: ${result.detailsFetched}. Turni elaborati: ${result.roundsProcessed}, ` +
           `omologati: ${result.roundsFinalized}.`,
       );

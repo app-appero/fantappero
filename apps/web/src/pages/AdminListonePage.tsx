@@ -12,6 +12,7 @@ import {
   listoneRefreshStartLabel,
   listoneRefreshSummary,
   listoneRolesAppliedMessage,
+  providerPositionLabel,
 } from "@fantappero/contracts";
 import {
   Badge,
@@ -118,7 +119,7 @@ function AdminListoneTable({ tabValue, rows }: { tabValue: RoleTab; rows: AdminL
             <TableHeaderCell>Calciatore</TableHeaderCell>
             <TableHeaderCell>Ruolo</TableHeaderCell>
             <TableHeaderCell>Club</TableHeaderCell>
-            <TableHeaderCell>Posizione provider</TableHeaderCell>
+            <TableHeaderCell>Posizione del fornitore</TableHeaderCell>
           </TableRow>
         </TableHead>
         <TableBody>
@@ -134,7 +135,7 @@ function AdminListoneTable({ tabValue, rows }: { tabValue: RoleTab; rows: AdminL
                 {ROLE_LABEL[entry.officialRole]}
               </TableCell>
               <TableCell>{entry.clubName ?? "—"}</TableCell>
-              <TableCell>{entry.providerPositionRaw ?? "—"}</TableCell>
+              <TableCell>{entry.providerPositionRaw ? providerPositionLabel(entry.providerPositionRaw) : "—"}</TableCell>
             </TableRow>
           ))}
         </TableBody>
@@ -293,7 +294,7 @@ export function AdminListonePage() {
               onClick={openRefreshModal}
               data-testid="admin-listone-refresh"
             >
-              Aggiorna listone dal provider
+              Aggiorna listone dal fornitore
             </Button>
           </div>
         </CardHeader>
@@ -347,7 +348,7 @@ export function AdminListonePage() {
             <UiStatePanel
               state="empty"
               title="Nessun calciatore"
-              message="Il listone è vuoto per questa stagione. Aggiornalo dal provider."
+              message="Il listone è vuoto per questa stagione. Aggiornalo dal fornitore."
               testId="admin-listone-empty-all"
             />
           ) : null}
@@ -407,7 +408,7 @@ export function AdminListonePage() {
       <Modal
         open={refreshModalOpen}
         onClose={() => setRefreshModalOpen(false)}
-        title="Aggiorna listone dal provider"
+        title="Aggiorna listone dal fornitore"
         footer={
           <>
             <Button

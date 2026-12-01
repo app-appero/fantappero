@@ -1,5 +1,5 @@
 /**
- * Pannello operatore → Listone → «Aggiorna listone dal provider» (sito dal 22/11, app dalla
+ * Pannello operatore → Listone → «Aggiorna listone dal fornitore» (sito dal 22/11, app dalla
  * 1.5): la finestra con la scelta (tenere i ruoli o aggiornarli), l'anteprima dei ruoli che
  * cambierebbero e «Ripristina i ruoli cambiati da un aggiornamento». Testi e funzioni uguali
  * sul sito e nell'app.
@@ -15,8 +15,8 @@ import type {
 /** «Aggiorna listone»: solo nuovi calciatori e squadre (default) o anche i ruoli. */
 export type ListoneRefreshMode = "keep_roles" | "update_roles";
 
-export const LISTONE_REFRESH_BUTTON_LABEL = "Aggiorna listone dal provider";
-export const LISTONE_REFRESH_TITLE = "Aggiorna listone dal provider";
+export const LISTONE_REFRESH_BUTTON_LABEL = "Aggiorna listone dal fornitore";
+export const LISTONE_REFRESH_TITLE = "Aggiorna listone dal fornitore";
 export const LISTONE_REFRESH_QUESTION = "Cosa vuoi aggiornare?";
 export const LISTONE_REFRESH_CANCEL_LABEL = "Annulla";
 

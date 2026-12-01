@@ -1,5 +1,5 @@
 import type { AthleteCard } from "@fantappero/contracts";
-import { athleteAverageView, avatarInitials, formatFantasyPoints, playerAvatarUrl } from "@fantappero/contracts";
+import { athleteAverageView, avatarInitials, formatFantasyPoints, playerAvatarUrl, providerPositionLabel } from "@fantappero/contracts";
 import { Modal, UiStatePanel } from "@fantappero/ui";
 import {
   createContext,
@@ -111,7 +111,7 @@ export function AthleteCardView({ card }: { card: AthleteCard }) {
     });
   }
   if (card.providerPositionRaw) {
-    facts.push({ label: "Posizione provider", value: card.providerPositionRaw });
+    facts.push({ label: "Posizione del fornitore", value: providerPositionLabel(card.providerPositionRaw) });
   }
   if (card.shirtNumber != null) {
     facts.push({ label: "Maglia", value: String(card.shirtNumber) });
@@ -122,7 +122,7 @@ export function AthleteCardView({ card }: { card: AthleteCard }) {
   if (card.live) {
     facts.unshift({
       label: "Voto live",
-      value: card.live.score != null ? `${formatFantasyPoints(card.live.score)}${card.live.isFantasy ? "" : " (voto provider)"}` : "In corso",
+      value: card.live.score != null ? `${formatFantasyPoints(card.live.score)}${card.live.isFantasy ? "" : " (voto del fornitore)"}` : "In corso",
     });
   }
   // «Media voto»: quella di quest'anno; senza voti di quest'anno la media dell'ultima stagione con
@@ -190,7 +190,7 @@ export function AthleteCardView({ card }: { card: AthleteCard }) {
         <section className="fa-athlete-card__section">
           <h3>Stagioni</h3>
           {card.seasons.length === 0 ? (
-            <p className="fa-athlete-card__muted">Nessuna stagione salvata dal provider.</p>
+            <p className="fa-athlete-card__muted">Nessuna stagione salvata dal fornitore.</p>
           ) : (
             <ul className="fa-athlete-card__list">
               {card.seasons.map((season) => (

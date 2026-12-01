@@ -1708,6 +1708,7 @@ export function RosterPage() {
                 remainingCredits={credits?.balance ?? null}
                 onReleaseAthlete={onReleaseAthlete}
                 onAssignAthlete={onAssignAthlete}
+                onRetryLoad={() => void loadEditContext()}
               />
             </div>
           ) : null}

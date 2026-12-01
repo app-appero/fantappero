@@ -9,6 +9,7 @@ import {
 import {
   AvatarWithFallback,
   Breadcrumb,
+  BrandLogo,
   Button,
   Card,
   CardBody,
@@ -563,7 +564,7 @@ export function ProfilePage() {
                 <p className="fa-field__hint">
                   {profile?.userType === "ai"
                     ? "Gli account IA sono sempre disponibili e non possono modificare questa preferenza."
-                    : "Se disattivato, risulterai non disponibile nella directory e non potrai essere invitato."}
+                    : "Se disattivato, risulterai non disponibile tra i fantallenatori e non potrai essere invitato."}
                 </p>
               </fieldset>
 
@@ -740,19 +741,27 @@ export function ProfilePage() {
 
 export function NotFoundPage() {
   return (
-    <PageContainer title="Pagina non trovata">
-      <UiStatePanel
-        state="error"
-        title="404"
-        message="La pagina richiesta non esiste o è stata spostata."
-        testId="not-found"
-      />
-      {/* Fuori dalla shell non c'è il menu: dall'app sulla schermata Home (senza il tasto Indietro di Safari) è l'unica via d'uscita. */}
-      <p>
-        <Link to="/leghe" data-testid="not-found-home">
-          Torna alle tue leghe
+    // Margini di 16px come le altre pagine, e il logo in alto come le pagine di accesso (verifica grafica 1/12).
+    <main className="fa-not-found" data-testid="not-found-page">
+      <header className="fa-not-found__header">
+        <Link to="/leghe" className="fa-not-found__brand" aria-label="FantApperò, vai alle tue leghe">
+          <BrandLogo variant="full" size="md" />
         </Link>
-      </p>
-    </PageContainer>
+      </header>
+      <PageContainer title="Pagina non trovata">
+        <UiStatePanel
+          state="error"
+          title="404"
+          message="La pagina richiesta non esiste o è stata spostata."
+          testId="not-found"
+        />
+        {/* Fuori dalla shell non c'è il menu: dall'app sulla schermata Home (senza il tasto Indietro di Safari) è l'unica via d'uscita. */}
+        <p>
+          <Link to="/leghe" className="fa-btn fa-btn--primary" data-testid="not-found-home">
+            Torna alle tue leghe
+          </Link>
+        </p>
+      </PageContainer>
+    </main>
   );
 }

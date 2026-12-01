@@ -723,7 +723,7 @@ export function AuthForgotPasswordPage() {
             brand={null}
             hideBrand
             title="Password dimenticata"
-            submitLabel="Invia link di reset"
+            submitLabel="Invia il link per la nuova password"
             showPassword={false}
             email={email}
             onEmailChange={setEmail}

@@ -508,7 +508,7 @@ export function LeagueAdminPage() {
                   onSubmit={(event) => void onSubmit(event)}
                 >
                   <Select
-                    label="Preset regolamento"
+                    label="Regole"
                     name="preset"
                     value={rules.presetName}
                     onChange={() => undefined}
@@ -553,7 +553,7 @@ export function LeagueAdminPage() {
                   />
 
                   <Input
-                    label="Margine di preavviso lock formazione (minuti)"
+                    label="Margine di preavviso blocco formazione (minuti)"
                     name="lineupLockMarginMinutes"
                     type="number"
                     min={0}

@@ -150,7 +150,7 @@ function StandingsTableBlock({
   onManagerClick?: (row: StandingsRow) => void;
 }) {
   return (
-    <WireframeSection label="Ranking lega" testId="wireframe-region-standings">
+    <WireframeSection label="Classifica" testId="wireframe-region-standings">
       <StandingsTable
         caption="Classifica lega"
         positionLabel="Pos."

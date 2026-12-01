@@ -5,7 +5,7 @@ import {
   type LeagueMember,
   type LeagueNextStepTarget,
 } from "@fantappero/contracts";
-import { avatarInitials, pendingInvitesLabel } from "@fantappero/contracts";
+import { avatarInitials, countWithNoun, pendingInvitesLabel } from "@fantappero/contracts";
 import {
   Breadcrumb,
   Button,
@@ -19,7 +19,7 @@ import {
   fetchLeagueMembersPublic,
 } from "../api/leagues";
 import { getApiErrorMessage, useAuth } from "../auth/AuthContext";
-import { leagueStateLabel } from "../leagues/leagueLabels";
+import { leagueStateChipClass, leagueStateLabel } from "../leagues/leagueLabels";
 import { loadStoredSession } from "../auth/sessionStorage";
 import { NoLeagueSelectedPanel } from "../components/NoLeagueSelectedPanel";
 import { Link, useLocation } from "../router/simpleRouter";
@@ -264,10 +264,7 @@ export function LeagueHomePage() {
           <section className="fa-lhome__hero" aria-labelledby="league-home-context-title">
             <div className="fa-lhome__hero-main">
               <div className="fa-lhome__chips">
-                <span
-                  className={`fa-lhome__chip fa-lhome__chip--state${league.state === "active" ? " fa-lhome__chip--active" : ""}`}
-                  data-testid="league-home-state-chip"
-                >
+                <span className={leagueStateChipClass(league.state)} data-testid="league-home-state-chip">
                   {leagueStateLabel(league.state)}
                 </span>
                 <span className="fa-lhome__chip">Stagione {league.seasonYear}</span>
@@ -371,7 +368,7 @@ export function LeagueHomePage() {
               {league.rules ? (
                 <dl className="fa-lhome__rules">
                   <div>
-                    <dt>Preset</dt>
+                    <dt>Regole</dt>
                     <dd>{league.rules.presetName}</dd>
                   </div>
                   <div>
@@ -383,7 +380,7 @@ export function LeagueHomePage() {
                     <dd>{league.rules.minutesThreshold} min</dd>
                   </div>
                   <div>
-                    <dt>Lock formazione</dt>
+                    <dt>Blocco formazione</dt>
                     <dd>{league.rules.lineupLockMarginMinutes} min</dd>
                   </div>
                   {/* Le «Domande frequenti» (1.4) rimandano qui per il minimo di partite del turno. */}
@@ -444,7 +441,7 @@ export function LeagueHomePage() {
               <UiStatePanel
                 state="success"
                 title="Calendario confermato"
-                message={`${calendar.roundCount} giornate · ${calendar.matchupCount} scontri · formato a girone unico.`}
+                message={`${countWithNoun(calendar.roundCount, "turno", "turni")} · ${calendar.matchupCount} scontri · formato a girone unico.`}
                 testId="league-home-calendar"
               />
             ) : (

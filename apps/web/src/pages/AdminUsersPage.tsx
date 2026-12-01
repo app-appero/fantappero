@@ -328,6 +328,7 @@ export function AdminUsersPage() {
       <Input
         label="Cerca per email o nome"
         name="admin-users-query"
+        placeholder="Scrivi un nome o un'email"
         value={query}
         onChange={(event) => setQuery(event.target.value)}
       />
@@ -649,6 +650,7 @@ export function AdminUsersPage() {
           <Input
             label="Cerca tester"
             name="admin-tester-query"
+            placeholder="Scrivi un nome o un'email"
             value={testerQuery}
             onChange={(event) => {
               setTesterQuery(event.target.value);

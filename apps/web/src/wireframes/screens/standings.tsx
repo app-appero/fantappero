@@ -64,7 +64,7 @@ export function StandingsWireframe() {
       <WireframePage
         screenId="standings"
         successContent={
-          <WireframeSection label="Ranking lega" testId="wireframe-region-standings">
+          <WireframeSection label="Classifica" testId="wireframe-region-standings">
             <StandingsTable
               caption="Classifica lega"
               positionLabel="Pos."

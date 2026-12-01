@@ -135,7 +135,8 @@ export function calendarRosterIssuesFromPayload(
 export function calendarGeneratedMessage(
   calendar: Pick<LeagueCalendar, "matchupCount" | "roundCount">,
 ): string {
-  return `Calendario generato: ${calendar.matchupCount} incontri su ${calendar.roundCount} giornate.`;
+  const rounds = calendar.roundCount === 1 ? "1 turno" : `${calendar.roundCount} turni`;
+  return `Calendario generato: ${calendar.matchupCount} incontri su ${rounds}.`;
 }
 
 export const CALENDAR_CONFIRMED_MESSAGE = "Calendario confermato.";

@@ -382,7 +382,7 @@ export function ManagerDirectory({
   leagueId = null,
   isDemoMode,
   search = "",
-  title = "Directory fantallenatori",
+  title = "Fantallenatori",
   compact = false,
   memberCount = null,
   participantCount = null,
@@ -410,8 +410,8 @@ export function ManagerDirectory({
   const [loading, setLoading] = useState(!isDemoMode);
   const [loadError, setLoadError] = useState<string | null>(() => {
     if (!isDemoMode) return null;
-    if (demoState === "error") return "Impossibile caricare la directory (demo).";
-    if (demoState === "forbidden") return "Non hai i permessi per consultare la directory.";
+    if (demoState === "error") return "Impossibile caricare i fantallenatori (demo).";
+    if (demoState === "forbidden") return "Non hai i permessi per consultare i fantallenatori.";
     return null;
   });
   const [inviteError, setInviteError] = useState<string | null>(null);
@@ -446,12 +446,12 @@ export function ManagerDirectory({
       setLoading(demoState === "loading");
       setCapacityReached(demoState === "capacity");
       if (demoState === "error") {
-        setLoadError("Impossibile caricare la directory (demo).");
+        setLoadError("Impossibile caricare i fantallenatori (demo).");
         setResult(null);
         return;
       }
       if (demoState === "forbidden") {
-        setLoadError("Non hai i permessi per consultare la directory.");
+        setLoadError("Non hai i permessi per consultare i fantallenatori.");
         setResult(null);
         return;
       }
@@ -483,7 +483,7 @@ export function ManagerDirectory({
       return;
     }
     if (!leagueId) {
-      setLoadError("Seleziona una lega amministrata per consultare la directory.");
+      setLoadError("Seleziona una lega amministrata per consultare i fantallenatori.");
       setLoading(false);
       return;
     }
@@ -502,9 +502,9 @@ export function ManagerDirectory({
       );
     } catch (directoryError) {
       if (directoryError instanceof ApiError && directoryError.status === 403) {
-        setLoadError("Non hai i permessi per consultare la directory.");
+        setLoadError("Non hai i permessi per consultare i fantallenatori.");
       } else {
-        setLoadError(getApiErrorMessage(directoryError, "Impossibile caricare la directory."));
+        setLoadError(getApiErrorMessage(directoryError, "Impossibile caricare i fantallenatori."));
       }
       setResult(null);
     } finally {
@@ -730,7 +730,7 @@ export function ManagerDirectory({
         </label>
       </div>
       <div className="fa-manager-directory__panel-foot">
-        <span>Filtra la directory e invita i fantallenatori che vuoi nella tua lega.</span>
+        <span>Filtra i fantallenatori e invita quelli che vuoi nella tua lega.</span>
         {query || userType || availableFilter ? (
           <button
             type="button"
@@ -760,7 +760,7 @@ export function ManagerDirectory({
         <UiStatePanel
           state="empty"
           title="Lega al completo"
-          message="La lega è al completo: non puoi inviare altri inviti. La directory resta consultabile."
+          message="La lega è al completo: non puoi inviare altri inviti. L'elenco resta consultabile."
           testId="manager-directory-capacity"
         />
       ) : null}
@@ -783,7 +783,7 @@ export function ManagerDirectory({
       {loading ? (
         <UiStatePanel
           state="loading"
-          title="Caricamento directory"
+          title="Caricamento fantallenatori"
           message="Ricerca fantallenatori in corso…"
           testId="manager-directory-loading"
         />
@@ -792,7 +792,7 @@ export function ManagerDirectory({
         <div>
           <UiStatePanel
             state={loadError.includes("permessi") ? "forbidden" : "error"}
-            title="Directory non disponibile"
+            title="Fantallenatori non disponibili"
             message={loadError}
             testId="manager-directory-error"
           />

@@ -10,6 +10,7 @@ import {
   CALENDAR_ACTION_COPY,
   calendarBlockedNote,
   calendarForceNote,
+  countWithNoun,
 } from "@fantappero/contracts";
 import { Badge, Button, Modal, UiStatePanel } from "@fantappero/ui";
 import { useCallback, useEffect, useState } from "react";
@@ -95,7 +96,7 @@ export function CalendarWindowsPanel({ plan }: { plan: LeagueCalendarPlan }) {
       <p data-testid="calendar-windows-summary">{plan.summary}</p>
       <ul>
         <li>
-          Cicli completi: <strong>{plan.cycleCount}</strong> da {plan.cycleLength} giornate
+          Cicli completi: <strong>{plan.cycleCount}</strong> da {countWithNoun(plan.cycleLength, "turno", "turni")}
         </li>
         <li>
           Finestre eleggibili: <strong>{plan.eligibleWindowCount}</strong> · usate{" "}
@@ -415,7 +416,7 @@ export function LeagueCalendarPanel({
       setModal(null);
       setCalendar(next);
       setSuccess(
-        `Calendario generato: ${next.matchupCount} incontri su ${next.roundCount} giornate.`,
+        `Calendario generato: ${next.matchupCount} incontri su ${countWithNoun(next.roundCount, "turno", "turni")}.`,
       );
       onCalendarChanged?.();
     } catch (error) {
@@ -519,7 +520,7 @@ export function LeagueCalendarPanel({
       <p>
         Stato: <strong data-testid="league-calendar-status">{calendarStatusLabel(calendar)}</strong>
         {calendar
-          ? ` · ${calendar.matchupCount} incontri · ${calendar.roundCount} giornate${
+          ? ` · ${calendar.matchupCount} incontri · ${countWithNoun(calendar.roundCount, "turno", "turni")}${
               calendar.byeCount > 0 ? ` · ${calendar.byeCount} riposi` : ""
             }`
           : null}
@@ -527,7 +528,7 @@ export function LeagueCalendarPanel({
       <p>
         Genera e conferma il calendario quando tutte le rose in Partecipanti sono in regola: se
         qualcuna non lo è, prima di procedere ti diciamo quale e cosa manca. Gli scontri
-        compaiono sotto, giornata per giornata.
+        compaiono sotto, turno per turno.
       </p>
 
       {!calendar ? (

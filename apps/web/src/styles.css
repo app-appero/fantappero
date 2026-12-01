@@ -3573,6 +3573,15 @@ h2 {
   }
 }
 
+/* A telefono il modulo «Nuova proposta» sta dietro un pulsante, sotto le proposte da gestire. */
+.fa-trade-new {
+  display: grid;
+}
+
+.fa-trade-new > .fa-btn {
+  width: 100%;
+}
+
 .fa-trade-tabs {
   display: flex;
   gap: var(--fa-space-xs);
@@ -10942,6 +10951,34 @@ body:has(.fa-listone-refresh-bar) .fa-page-container {
   padding-right: calc(var(--fa-space-xs) + env(safe-area-inset-right, 0px));
   padding-bottom: calc(var(--fa-space-xs) + env(safe-area-inset-bottom, 0px));
   padding-left: calc(var(--fa-space-xs) + env(safe-area-inset-left, 0px));
+}
+
+/* Pagina non trovata (404): fuori dalla shell, quindi i margini li dà lei. 16px ai lati a ogni larghezza
+   (prima il titolo e il riquadro partivano da x=0 a 390 e 768), logo in alto, «Torna alle tue leghe» da 44px. */
+.fa-not-found {
+  min-height: 100vh;
+  max-width: 72rem;
+  margin: 0 auto;
+  padding:
+    calc(var(--fa-space-md) + env(safe-area-inset-top, 0px))
+    calc(var(--fa-space-md) + env(safe-area-inset-right, 0px))
+    calc(var(--fa-space-lg) + env(safe-area-inset-bottom, 0px))
+    calc(var(--fa-space-md) + env(safe-area-inset-left, 0px));
+}
+
+.fa-not-found__header {
+  margin-bottom: var(--fa-space-lg);
+}
+
+.fa-not-found__brand {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  text-decoration: none;
+}
+
+.fa-not-found .fa-btn {
+  text-decoration: none;
 }
 
 /* ══ Bersagli da 44px su telefono (verifica grafica 1/12) ═══════════════════════════

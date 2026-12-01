@@ -481,6 +481,7 @@ export {
 export { blockedModuleCodes } from "./moduleLocks.js";
 
 export { countWithNoun, missingCount, missingStartersLabel, pendingInvitesA11yLabel } from "./plural.js";
+export { countryNameIt, providerPositionLabel } from "./displayNames.js";
 
 export {
   STANDING_RECORD_LABEL,

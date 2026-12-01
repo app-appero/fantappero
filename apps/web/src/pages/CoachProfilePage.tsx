@@ -39,7 +39,7 @@ export function CoachProfilePage({ userId }: { userId: string }) {
   const cameFromStandings = searchParams.get("from") === "classifica";
   const backHref = cameFromStandings ? "/classifica" : "/fantallenatori";
   const backLabel = cameFromStandings ? "Classifica" : "Fantallenatori";
-  const closeLabel = cameFromStandings ? "Torna alla classifica" : "Torna alla directory";
+  const closeLabel = cameFromStandings ? "Torna alla classifica" : "Torna ai fantallenatori";
 
   const [profile, setProfile] = useState<FantasyCoachProfile | null>(() =>
     isDemoMode ? demoProfileFor(userId) : null,

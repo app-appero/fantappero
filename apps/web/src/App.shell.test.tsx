@@ -55,7 +55,10 @@ describe("App responsive shell (EPUI-05)", () => {
     expect(html).toContain('data-testid="not-found"');
     expect(html).not.toContain('data-testid="app-shell"');
     // Senza menu né tasto Indietro di Safari (app dalla schermata Home): un link per uscire.
-    expect(html).toMatch(/<a href="\/leghe" data-testid="not-found-home">/);
+    expect(html).toMatch(/<a href="\/leghe" class="fa-btn fa-btn--primary" data-testid="not-found-home">/);
+    // Margini e logo come le altre pagine fuori dalla shell (verifica grafica 1/12).
+    expect(html).toContain('class="fa-not-found"');
+    expect(html).toContain("fa-not-found__brand");
   });
 
   it("includes responsive shell structure for desktop sidebar and mobile menu", () => {

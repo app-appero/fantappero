@@ -585,7 +585,7 @@ export function FixtureDetailBody({ detail }: { detail: FixtureLiveDetail }) {
           <UiStatePanel
             state="empty"
             title="Nessun evento"
-            message="Il provider non ha ancora pubblicato eventi per questa partita."
+            message="Il fornitore non ha ancora pubblicato eventi per questa partita."
             testId="fixture-timeline-empty"
           />
         ) : (
