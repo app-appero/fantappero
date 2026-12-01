@@ -26,7 +26,7 @@ import {
   UiStatePanel,
   type PitchPlayer,
 } from "@fantappero/ui";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useAthleteCard } from "../athletes/AthleteCard";
 import { fetchH2HMatchup } from "../api/leagues";
 import { getApiErrorMessage, useAuth } from "../auth/AuthContext";
@@ -154,7 +154,62 @@ function toFantasyPitchPlayers(players: readonly H2HPlayerScore[], now: number):
   }));
 }
 
+/**
+ * Telefono: le due squadre sono due pagine affiancate (si sfoglia di lato) con un selettore
+ * in alto; su schermi larghi restano due colonne come prima (il selettore è nascosto).
+ */
+function SidePager({ detail }: { detail: H2HMatchupDetail }) {
+  const rowRef = useRef<HTMLDivElement | null>(null);
+  const [active, setActive] = useState<0 | 1>(0);
+  const concluded = isMatchupRoundConcluded(detail);
+  const away = detail.away;
+  const labelOf = (side: H2HSideLineup) => {
+    const module = sideModuleLabel(side);
+    return `${side.teamName ?? side.displayName}${module ? ` · ${module}` : ""}`;
+  };
+  const go = (index: 0 | 1) => {
+    const row = rowRef.current;
+    setActive(index);
+    if (row && row.children[index]) {
+      row.scrollTo?.({ left: (row.children[index] as HTMLElement).offsetLeft - row.offsetLeft, behavior: "smooth" });
+    }
+  };
+  const onScroll = () => {
+    const row = rowRef.current;
+    if (!row || row.children.length < 2) {
+      return;
+    }
+    const second = row.children[1] as HTMLElement;
+    setActive(row.scrollLeft > (second.offsetLeft - row.offsetLeft) / 2 ? 1 : 0);
+  };
+  return (
+    <>
+      {away ? (
+        <div className="fa-sidepager" role="tablist" aria-label="Squadra" data-testid="matchup-side-pager">
+          {([detail.home, away] as const).map((side, index) => (
+            <button
+              key={index}
+              type="button"
+              role="tab"
+              aria-selected={active === index}
+              className={`fa-sidepager__tab${active === index ? " fa-sidepager__tab--active" : ""}`}
+              onClick={() => go(index as 0 | 1)}
+            >
+              {labelOf(side)}
+            </button>
+          ))}
+        </div>
+      ) : null}
+      <div className="fa-pitch-row" ref={rowRef} onScroll={onScroll}>
+        <SideBlock side={detail.home} title="home" roundConcluded={concluded} />
+        {away ? <SideBlock side={away} title="away" roundConcluded={concluded} /> : null}
+      </div>
+    </>
+  );
+}
+
 type MatchupView = "campo" | "affiancata";
+
 
 export function SideBlock({
   side,
@@ -498,12 +553,7 @@ export function MatchupDetailPage() {
               {view === "affiancata" && detail.away ? (
                 <RosterVersus home={detail.home} away={detail.away} />
               ) : (
-                <div className="fa-pitch-row">
-                  <SideBlock side={detail.home} title="home" roundConcluded={isMatchupRoundConcluded(detail)} />
-                  {detail.away ? (
-                    <SideBlock side={detail.away} title="away" roundConcluded={isMatchupRoundConcluded(detail)} />
-                  ) : null}
-                </div>
+                <SidePager detail={detail} />
               )}
             </>
           )}
