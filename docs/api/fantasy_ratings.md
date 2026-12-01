@@ -44,6 +44,32 @@ Ogni voto persistito contiene:
 
 Il voto è ricostruibile come `clamp(base + Σ contributioni)`.
 
+## Simulazione di una formula più severa (1/12/2026, sola lettura)
+
+Dopo le proteste sui voti troppo alti («Isco 7,5 con ammonizione e squadra che perde») c'è un confronto
+che **non cambia nessun voto**: `GET /fantasy-ratings/simulation` (solo operatore, `GLOBAL_OPERATE`;
+parametri `q` = nome del calciatore e `minMatches` = partite minime per la tabella dei calciatori,
+default 3). Rifà in memoria i voti globali già salvati con `beta-v0.1` (partite finite) e li confronta
+con tre varianti cumulative; codice in `fantasy_ratings/simulation.py` (logica pura) e
+`simulation_service.py` (caricamento dal database).
+
+| Variante | Cosa cambia rispetto a oggi |
+| --- | --- |
+| `a` | La precisione dei passaggi (oggi fino a +0,8/+0,9 a chi passa bene, senza volume) si confronta con la mediana osservata del ruolo (difensori e centrocampisti), media = 0, con almeno 20 passaggi; ±0,5 al massimo |
+| `b` | `a` + risultato della squadra: ±0,25 con 1 gol di scarto, ±0,5 con 2 o più (almeno 30 minuti); portiere e difensori −0,25 in più se la squadra subisce 3 o più gol |
+| `c` | `b` + malus di gioco (dribbling subiti −0,06 ciascuno fino a −0,5; duelli persi −0,03 fino a −0,6; rigore causato −0,5) e le statistiche positive sommate non superano +2,0 |
+
+La risposta contiene: distribuzioni per variante (media, mediana, quota di voti ≥ 7, ≥ 7,5, ≥ 8 e ≤ 5,5,
+istogramma, per ruolo), il confronto con il voto del fornitore, la tabella per calciatore, le variazioni
+più grandi per singola partita e, con `q`, tutte le partite del calciatore con le 4 versioni del voto e
+dei fantavoti e la scomposizione. Il voto resta arrotondato a mezzo punto, il fantavoto è voto + bonus e
+malus già salvati. La squadra del calciatore viene dalle sue statistiche di partita
+(`player_match_stats.club_id`): il riepilogo salvato col voto non ha `team_provider_id`.
+
+Prima misura sulle 20 partite vere del corpus offline (523 voti): oggi media 6,94, il 68% dei voti è ≥ 7
+e nessuno ≤ 5,5; variante C: media 6,29, ≥ 7 20%, ≤ 5,5 16%. Cambiare la formula davvero richiede una
+nuova versione (`beta-v0.2`) che parta da un turno preciso, senza ricalcolare i turni già omologati.
+
 ## Bonus e malus `bonus-beta-v0.1` (FR-SCO-02)
 
 | Evento | Valore | Ruolo |
