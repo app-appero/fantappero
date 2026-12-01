@@ -50,11 +50,11 @@ describe("classifica app: V · N · P al posto di «Gare» (29/11)", () => {
   it("la scheda mostra «V · N · P» e non più «Gare»", () => {
     assert.equal(STANDING_RECORD_LABEL, "V · N · P");
     assert.ok(!/label="Gare"/.test(screen), "la casella «Gare» deve sparire");
-    assert.ok(/<RecordStat row=\{row\} \/>/.test(screen), "la scheda usa la casella V · N · P");
-    // Le altre tre caselle restano.
-    for (const label of ["Gol fatti", "Gol subiti", "Fantapunti"]) {
-      assert.ok(screen.includes(`label="${label}"`), `manca la casella «${label}»`);
+    // La classifica a tabella ha le colonne V, N, P (al posto di «Gare») più le altre statistiche.
+    for (const label of ["Pt", "V", "N", "P", "GF", "GS", "Fantapunti"]) {
+      assert.ok(screen.includes(`label: "${label}"`), `manca la colonna «${label}»`);
     }
+    assert.ok(!screen.includes('label: "Gare"'), "la colonna «Gare» non c'è");
   });
 
   it("valori normali e zeri: «7 · 3 · 1» e «0 · 0 · 0»", () => {
@@ -71,7 +71,7 @@ describe("classifica app: V · N · P al posto di «Gare» (29/11)", () => {
 
   it("l'insieme ha un'etichetta per lo screen reader: «7 vinte, 3 pareggiate, 1 persa»", () => {
     assert.equal(standingRecordA11yLabel({ won: 7, drawn: 3, lost: 1 }), "7 vinte, 3 pareggiate, 1 persa");
-    assert.ok(/accessible\s+accessibilityLabel=\{standingRecordA11yLabel\(row\)\}/.test(screen));
+    assert.ok(screen.includes("standingRecordA11yLabel(row)"), "la riga usa l'etichetta per lo screen reader");
   });
 
   it("i colori del tema scuro sono quelli già presenti: menta di «successo», testo secondario, rosa di «Gol subiti»", () => {

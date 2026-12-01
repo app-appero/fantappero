@@ -167,46 +167,6 @@ export function StandingsScreen() {
 }
 
 /** In classifica si vede solo il nickname (se manca, il nome; in ultimo la squadra). */
-function Stat({ label, value, tone }: { label: string; value: string; tone?: "danger" }) {
-  // «Gol subiti» (1/12): il rosa chiaro del tema scuro era quasi illeggibile su bianco (2,2:1, 1,5:1
-  // sulla scheda «tu»). Stessa tavolozza delle perse di «V · N · P», con almeno 4,5:1 in entrambi i temi.
-  const dangerColor = tone === "danger" ? standingRecordColors(getActiveColorScheme()).lost : null;
-  return (
-    <View style={styles.stat}>
-      <Text style={styles.statLabel} numberOfLines={1}>{label}</Text>
-      <Text style={[styles.statValue, dangerColor ? { color: dangerColor } : null]} numberOfLines={1}>
-        {value}
-      </Text>
-    </View>
-  );
-}
-
-/**
- * «V · N · P» (29/11): vinte, pareggiate e perse al posto di «Gare» (le gare giocate sono la
- * somma). I numeri hanno il loro colore ma si leggono anche senza; lo screen reader legge
- * «7 vinte, 3 pareggiate, 1 persa». Un dato mancante è «—».
- */
-function RecordStat({ row }: { row: Pick<LeagueStanding, "won" | "drawn" | "lost"> }) {
-  const palette = standingRecordColors(getActiveColorScheme());
-  return (
-    <View
-      style={[styles.stat, styles.statRecord]}
-      accessible
-      accessibilityLabel={standingRecordA11yLabel(row)}
-      testID="standings-record"
-    >
-      <Text style={styles.statLabel} numberOfLines={1}>{STANDING_RECORD_LABEL}</Text>
-      <Text style={styles.statValue} numberOfLines={1}>
-        <Text style={{ color: palette.won }}>{standingRecordCount(row.won)}</Text>
-        <Text style={styles.statSeparator}>{" · "}</Text>
-        <Text style={{ color: palette.drawn }}>{standingRecordCount(row.drawn)}</Text>
-        <Text style={styles.statSeparator}>{" · "}</Text>
-        <Text style={{ color: palette.lost }}>{standingRecordCount(row.lost)}</Text>
-      </Text>
-    </View>
-  );
-}
-
 function standingLabel(row: LeagueStanding): string {
   return row.managerNickname?.trim() || row.managerDisplayName?.trim() || row.teamName;
 }
