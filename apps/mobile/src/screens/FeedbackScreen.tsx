@@ -179,7 +179,6 @@ export function FeedbackScreen() {
             testID={`feedback-category-${value}`}
           >
             <Text
-              numberOfLines={1}
               style={[styles.chipLabel, styles.categoryLabel, category === value && styles.chipLabelSelected]}
             >
               {FEEDBACK_CATEGORY_LABEL[value]}
@@ -341,8 +340,11 @@ const styles = lazyStyles(() =>
     hint: { color: colors.foregroundMuted, fontSize: typography.fontSize.sm },
     row: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm },
     // Le tre categorie stanno sempre su una riga, della stessa larghezza e dello stesso carattere.
-    categoryRow: { flexDirection: "row", gap: spacing.xs },
-    categoryChip: { flex: 1, minWidth: 0, paddingHorizontal: 4, alignItems: "center" },
+    // 1/12: a 390 dp «Problema / bug» e «Suggerimento» venivano tagliati. Le tre categorie hanno la
+    // larghezza del loro testo e si dividono lo spazio che avanza; se non ci stanno tutte, l'ultima
+    // va a capo invece di tagliare.
+    categoryRow: { flexDirection: "row", flexWrap: "wrap", gap: spacing.xs },
+    categoryChip: { flexGrow: 1, flexShrink: 0, paddingHorizontal: spacing.sm, alignItems: "center" },
     categoryLabel: { fontSize: 13, textAlign: "center" },
     chip: {
       minHeight: 40,

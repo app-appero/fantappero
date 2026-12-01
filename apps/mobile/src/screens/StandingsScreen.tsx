@@ -10,12 +10,13 @@ import { getActiveColorScheme, theme } from "@fantappero/ui/theme";
 import { useNavigation } from "@react-navigation/core";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { useCallback, useMemo, useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { fetchLeagueStandings, fetchMyFantasyTeam } from "../api/leagues";
 import { TeamAvatar } from "../components/TeamAvatar";
 import { UiStatePanel } from "../components/UiStatePanel";
 import { useScreenData } from "../hooks/useScreenData";
 import { standingRecordColors } from "../leagues/standingRecordColors";
+import { statLabelForWidth } from "../leagues/standingLabels";
 import { PageContainer } from "../layout/PageContainer";
 import type { RootStackParamList } from "../navigation/types";
 import { getApiErrorMessage, useAuthSession } from "../session/DemoSessionContext";
@@ -168,12 +169,15 @@ export function StandingsScreen() {
 
 /** In classifica si vede solo il nickname (se manca, il nome; in ultimo la squadra). */
 function Stat({ label, value, tone }: { label: string; value: string; tone?: "danger" }) {
+  const { width: windowWidth } = useWindowDimensions();
   // «Gol subiti» (1/12): il rosa chiaro del tema scuro era quasi illeggibile su bianco (2,2:1, 1,5:1
   // sulla scheda «tu»). Stessa tavolozza delle perse di «V · N · P», con almeno 4,5:1 in entrambi i temi.
   const dangerColor = tone === "danger" ? standingRecordColors(getActiveColorScheme()).lost : null;
   return (
     <View style={styles.stat}>
-      <Text style={styles.statLabel} numberOfLines={1}>{label}</Text>
+      <Text style={styles.statLabel} numberOfLines={1} accessibilityLabel={label}>
+        {statLabelForWidth(label, windowWidth)}
+      </Text>
       <Text style={[styles.statValue, dangerColor ? { color: dangerColor } : null]} numberOfLines={1}>
         {value}
       </Text>
@@ -258,7 +262,7 @@ function StandingsTableBlock({
                   avatarUrl={row.managerAvatarUrl}
                   size={isFirst ? 46 : 38}
                 />
-                <Text style={styles.podiumName} numberOfLines={1}>
+                <Text style={styles.podiumName} numberOfLines={2}>
                   {standingLabel(row)}
                 </Text>
                 <Text style={styles.podiumPoints}>

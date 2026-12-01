@@ -1,8 +1,9 @@
 import { lazyStyles } from "../theme/lazyStyles";
+import { shouldStackLeagueSelector } from "./headerLayout";
 import Feather from "@expo/vector-icons/Feather";
 import { theme } from "@fantappero/ui/theme";
 import { useState } from "react";
-import { Modal, Pressable, StyleSheet, Text, View } from "react-native";
+import { Modal, Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { BrandLogo } from "../components/BrandLogo";
 import { LeagueSelector, type LeagueOption } from "../components/LeagueSelector";
 import { NavIcon } from "../navigation/NavIcons";
@@ -60,6 +61,7 @@ export function AppHeader({
   // restava con i colori vecchi finché qualcos'altro non lo faceva
   // ridisegnare (es. cambio schermata).
   useAppTheme();
+  const { width } = useWindowDimensions();
   const isAdmin = surface === "admin";
   const [leagueMenuOpen, setLeagueMenuOpen] = useState(false);
   const canAddLeague = Boolean(onCreateLeaguePress || onJoinLeaguePress);
@@ -68,6 +70,35 @@ export function AppHeader({
     setLeagueMenuOpen(false);
     action?.();
   }
+
+  const hasLeagueControl = !isAdmin && (showLeagueSelector || canAddLeague);
+  const stackLeague = hasLeagueControl && shouldStackLeagueSelector(width);
+  const leagueControl = hasLeagueControl ? (
+          <View style={[styles.leagueInline, stackLeague && styles.leagueStacked]} testID={stackLeague ? "header-league-row" : undefined}>
+            {showLeagueSelector && activeLeagueId && onLeagueChange && leagues.length > 0 ? (
+              <LeagueSelector
+                label="Lega"
+                showLabel={false}
+                leagues={leagues}
+                value={activeLeagueId}
+                onChange={onLeagueChange}
+                onCreatePress={onCreateLeaguePress}
+                onJoinPress={onJoinLeaguePress}
+              />
+            ) : null}
+            {canAddLeague && !(showLeagueSelector && activeLeagueId && onLeagueChange && leagues.length > 0) ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Crea o unisciti a una lega"
+                onPress={() => setLeagueMenuOpen(true)}
+                style={styles.addLeagueButton}
+                testID="header-add-league"
+              >
+                <Feather name="plus" size={22} color={colors.accent} />
+              </Pressable>
+            ) : null}
+          </View>
+  ) : null;
 
   return (
     <>
@@ -137,32 +168,7 @@ export function AppHeader({
           </Pressable>
         ) : null}
 
-        {!isAdmin && (showLeagueSelector || canAddLeague) ? (
-          <View style={styles.leagueInline}>
-            {showLeagueSelector && activeLeagueId && onLeagueChange && leagues.length > 0 ? (
-              <LeagueSelector
-                label="Lega"
-                showLabel={false}
-                leagues={leagues}
-                value={activeLeagueId}
-                onChange={onLeagueChange}
-                onCreatePress={onCreateLeaguePress}
-                onJoinPress={onJoinLeaguePress}
-              />
-            ) : null}
-            {canAddLeague && !(showLeagueSelector && activeLeagueId && onLeagueChange && leagues.length > 0) ? (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Crea o unisciti a una lega"
-                onPress={() => setLeagueMenuOpen(true)}
-                style={styles.addLeagueButton}
-                testID="header-add-league"
-              >
-                <Feather name="plus" size={22} color={colors.accent} />
-              </Pressable>
-            ) : null}
-          </View>
-        ) : null}
+        {!stackLeague ? leagueControl : null}
 
         {isAdmin ? (
         <View style={styles.actions}>
@@ -200,6 +206,7 @@ export function AppHeader({
         </View>
         ) : null}
       </View>
+      {stackLeague ? leagueControl : null}
     </View>
       <Modal
         visible={!isAdmin && leagueMenuOpen}
@@ -299,6 +306,12 @@ const styles = lazyStyles(() => StyleSheet.create({
     justifyContent: "flex-end",
     gap: spacing.xs,
     minWidth: 0,
+  },
+  // Sui telefoni stretti (sotto 400 dp) il selettore sta su una riga sua, a tutta larghezza.
+  leagueStacked: {
+    flex: 0,
+    alignSelf: "stretch",
+    justifyContent: "flex-start",
   },
   addLeagueButton: {
     width: 36,

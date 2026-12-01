@@ -1,0 +1,26 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { describe, it } from "node:test";
+import { fileURLToPath } from "node:url";
+import { statLabelForWidth } from "./standingLabels.ts";
+
+describe("etichette della classifica sui telefoni stretti (1/12)", () => {
+  it("«Fantapunti» si abbrevia sotto 400 dp e resta intera da 411 dp", () => {
+    assert.equal(statLabelForWidth("Fantapunti", 360), "Fantap.");
+    assert.equal(statLabelForWidth("Fantapunti", 390), "Fantap.");
+    assert.equal(statLabelForWidth("Fantapunti", 411), "Fantapunti");
+    assert.equal(statLabelForWidth("Fantapunti", 0), "Fantapunti");
+  });
+
+  it("le altre etichette non cambiano", () => {
+    assert.equal(statLabelForWidth("Gol subiti", 360), "Gol subiti");
+    assert.equal(statLabelForWidth("Gol fatti", 360), "Gol fatti");
+  });
+
+  it("la schermata usa la regola, lo screen reader legge l'etichetta intera, il podio va su due righe", () => {
+    const source = readFileSync(fileURLToPath(new URL("../screens/StandingsScreen.tsx", import.meta.url)), "utf8");
+    assert.match(source, /statLabelForWidth\(label, windowWidth\)/);
+    assert.match(source, /accessibilityLabel=\{label\}/);
+    assert.match(source, /podiumName\} numberOfLines=\{2\}/);
+  });
+});
