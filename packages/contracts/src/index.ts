@@ -1082,6 +1082,26 @@ export {
 } from "./providerAbsence.js";
 export { italianVarEventText } from "./providerEventText.js";
 export {
+  MOVED_FIXTURES_TEXTS,
+  MOVED_FIXTURE_DEFAULT_POLICY,
+  MOVED_FIXTURE_POLICIES,
+  MOVED_FIXTURE_POLICY_TEXTS,
+  MOVED_FIXTURE_UNAVAILABLE_CODE,
+  movedFixturesConfirmation,
+  movedFixturesHoursLeft,
+  movedFixturesSummary,
+} from "./movedFixtures.js";
+export type {
+  MovedFixtureItem,
+  MovedFixturePolicy,
+  MovedFixturesCase,
+  MovedFixturesCaseStatus,
+  MovedFixturesDecisionRequest,
+  MovedFixturesList,
+  MovedFixturesOption,
+  MovedFixturesStatus,
+} from "./movedFixtures.js";
+export {
   ROUND_RECALC_PATHS,
   ROUND_RECALC_REASON_REQUIRED,
   ROUND_RECALC_TEXTS,
