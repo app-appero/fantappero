@@ -5,6 +5,7 @@ import type {
   RoundRecalcLogEntry,
   RoundRecalcResult,
 } from "@fantappero/contracts";
+import { ROUND_RECALC_TEXTS } from "@fantappero/contracts";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -334,6 +335,55 @@ describe("AdminTurniPage — «Ricalcola turno» (1.6)", () => {
 
       expect(container.querySelector('[role="dialog"]')).toBeNull();
     });
+
+    it("intestazione e piede sono fissi: «Motivo», «Ricalcola con…» e «Chiudi» stanno nel piede, fuori dal corpo che scorre", async () => {
+      await openForLeague();
+
+      const dialog = container.querySelector<HTMLElement>('[role="dialog"]')!;
+      const header = dialog.querySelector<HTMLElement>(".fa-modal__header")!;
+      const body = dialog.querySelector<HTMLElement>(".fa-modal__body")!;
+      const footer = dialog.querySelector<HTMLElement>(".fa-modal__footer")!;
+      // Titolo e ✕ nell'intestazione.
+      expect(header.querySelector(".fa-modal__title")!.textContent).toBe("Ricalcola turno · Lega Uno");
+      expect(header.querySelector(".fa-modal__close")).not.toBeNull();
+      // Nel piede: motivo, pulsante di invio e «Chiudi».
+      expect(footer.contains(must("recalc-reason"))).toBe(true);
+      expect(footer.contains(must("recalc-submit"))).toBe(true);
+      expect(footer.contains(must("recalc-close"))).toBe(true);
+      // Nel corpo che scorre: formule, turni, registro (e non il piede).
+      expect(body.contains(must("recalc-formulas"))).toBe(true);
+      expect(body.contains(must("recalc-rounds"))).toBe(true);
+      expect(body.contains(must("recalc-log"))).toBe(true);
+      expect(body.contains(must("recalc-reason"))).toBe(false);
+      expect(body.contains(must("recalc-submit"))).toBe(false);
+      expect(body.contains(must("recalc-close"))).toBe(false);
+    });
+
+    it("il focus gira dentro la finestra con Tab e Maiusc+Tab e Esc la chiude", async () => {
+      await openForLeague();
+      const dialog = container.querySelector<HTMLElement>('[role="dialog"]')!;
+      const closeX = dialog.querySelector<HTMLElement>(".fa-modal__close")!;
+      const closeButton = must("recalc-close");
+      const tab = (shiftKey: boolean) => {
+        const event = new KeyboardEvent("keydown", { key: "Tab", shiftKey, bubbles: true, cancelable: true });
+        act(() => {
+          document.activeElement!.dispatchEvent(event);
+        });
+        return event;
+      };
+
+      // Dall'ultimo (Chiudi) il Tab torna alla ✕; dalla ✕ il Maiusc+Tab arriva a Chiudi.
+      closeButton.focus();
+      expect(tab(false).defaultPrevented).toBe(true);
+      expect(document.activeElement).toBe(closeX);
+      expect(tab(true).defaultPrevented).toBe(true);
+      expect(document.activeElement).toBe(closeButton);
+
+      await act(async () => {
+        document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      });
+      expect(container.querySelector('[role="dialog"]')).toBeNull();
+    });
   });
 
   describe("scelta della formula", () => {
@@ -379,28 +429,160 @@ describe("AdminTurniPage — «Ricalcola turno» (1.6)", () => {
       expect(must("recalc-submit").textContent).toBe("Ricalcola con Nuova formula (variante C)");
     });
 
-    it("se le formule non arrivano mostra l'errore del server e «Riprova» le rilegge", async () => {
+    it("se le formule non arrivano un riquadro con i testi condivisi (non quello grezzo del server) e «Riprova» le rilegge", async () => {
       fetchRatingFormulasMock.mockRejectedValueOnce(new ApiError("Formule non raggiungibili.", 503, "unavailable"));
       await openForLeague();
 
-      expect(must("recalc-formulas-error").textContent).toContain("Formule non raggiungibili.");
+      const panel = must("recalc-formulas-error").textContent!;
+      expect(panel).toContain(ROUND_RECALC_TEXTS.loadErrorTitle);
+      expect(panel).toContain(ROUND_RECALC_TEXTS.loadErrorMessage);
+      expect(panel).not.toContain("Formule non raggiungibili.");
+      // Una sola scelta mancante: turni e registro restano com'erano e non vengono riletti.
+      expect(byTestId("recalc-load-error")).toBeNull();
+      expect(byTestId("recalc-rounds-error")).toBeNull();
 
-      const retry = Array.from(container.querySelectorAll("button")).find((button) => button.textContent === "Riprova");
-      expect(retry).toBeDefined();
-      await act(async () => {
-        retry!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-      });
-      await settle();
+      await click("recalc-formulas-error-retry");
 
       expect(fetchRatingFormulasMock).toHaveBeenCalledTimes(2);
+      expect(fetchRecalcRoundsMock).toHaveBeenCalledTimes(1);
+      expect(fetchRoundRecalcLogMock).toHaveBeenCalledTimes(1);
       expect(byTestId("recalc-formulas-error")).toBeNull();
       expect(byTestId("recalc-formula-beta-v0.2")).not.toBeNull();
+    });
+
+    it("se formule, turni e registro non arrivano c'è UN solo riquadro con UN solo «Riprova», che rilegge tutte e tre", async () => {
+      fetchRatingFormulasMock.mockRejectedValueOnce(new ApiError("Formule non raggiungibili.", 503, "unavailable"));
+      fetchRecalcRoundsMock.mockRejectedValueOnce(new ApiError("Turni non disponibili adesso.", 500, "boom"));
+      fetchRoundRecalcLogMock.mockRejectedValueOnce(new ApiError("Registro non disponibile adesso.", 500, "boom"));
+      await openForLeague();
+
+      const panel = must("recalc-load-error");
+      expect(panel.textContent).toContain("Non riesco a caricare i dati");
+      expect(panel.textContent).toContain("Controlla la connessione e riprova.");
+      expect(container.textContent).not.toContain("Formule non raggiungibili.");
+      expect(container.textContent).not.toContain("Turni non disponibili adesso.");
+      expect(container.textContent).not.toContain("Registro non disponibile adesso.");
+      // Gli altri tre riquadri e le tre sezioni non ci sono.
+      expect(byTestId("recalc-formulas-error")).toBeNull();
+      expect(byTestId("recalc-rounds-error")).toBeNull();
+      expect(byTestId("recalc-log-error")).toBeNull();
+      expect(byTestId("recalc-formulas")).toBeNull();
+      expect(byTestId("recalc-rounds")).toBeNull();
+      expect(byTestId("recalc-log")).toBeNull();
+      expect(container.querySelectorAll('[data-ui-state="error"]')).toHaveLength(1);
+      const retries = Array.from(container.querySelectorAll("button")).filter(
+        (button) => button.textContent === ROUND_RECALC_TEXTS.retryLabel,
+      );
+      expect(retries).toHaveLength(1);
+      // Il piede (motivo, pulsante, «Chiudi») resta, così si può sempre chiudere.
+      expect(byTestId("recalc-close")).not.toBeNull();
+
+      await click("recalc-load-error-retry");
+
+      expect(fetchRatingFormulasMock).toHaveBeenCalledTimes(2);
+      expect(fetchRecalcRoundsMock).toHaveBeenCalledTimes(2);
+      expect(fetchRoundRecalcLogMock).toHaveBeenCalledTimes(2);
+      expect(byTestId("recalc-load-error")).toBeNull();
+      expect(byTestId("recalc-formula-beta-v0.2")).not.toBeNull();
+      expect(byTestId("recalc-rounds-list")).not.toBeNull();
+      expect(byTestId("recalc-log")).not.toBeNull();
+    });
+
+    it("con due su tre che falliscono il riquadro è unico e il resto si vede", async () => {
+      fetchRatingFormulasMock.mockRejectedValueOnce(new ApiError("Formule non raggiungibili.", 503, "unavailable"));
+      fetchRecalcRoundsMock.mockRejectedValueOnce(new ApiError("Turni non disponibili adesso.", 500, "boom"));
+      await openForLeague();
+
+      expect(container.querySelectorAll('[data-ui-state="error"]')).toHaveLength(1);
+      expect(byTestId("recalc-load-error")).not.toBeNull();
+      expect(byTestId("recalc-log")).not.toBeNull();
     });
   });
 
   describe("elenco dei turni", () => {
-    it("le righe non ricalcolabili sono grigie, senza casella attiva e dicono perché", async () => {
+    it("di serie mostra SOLO i turni ricalcolabili, e il pulsante dice quanti non ricalcolabili restano nascosti", async () => {
       await openForLeague();
+
+      expect(byTestId("recalc-round-row-league-1-13")).not.toBeNull();
+      expect(byTestId("recalc-round-row-league-1-12")).not.toBeNull();
+      expect(byTestId("recalc-round-row-league-1-14")).toBeNull();
+      const toggle = must("recalc-toggle-blocked");
+      expect(toggle.textContent).toBe("Mostra anche i turni non ricalcolabili (1)");
+      expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    });
+
+    it("il pulsante mostra anche i non ricalcolabili e poi li nasconde di nuovo", async () => {
+      await openForLeague();
+
+      await click("recalc-toggle-blocked");
+
+      expect(byTestId("recalc-round-row-league-1-14")).not.toBeNull();
+      expect(must("recalc-toggle-blocked").textContent).toBe("Nascondi i turni non ricalcolabili");
+      expect(must("recalc-toggle-blocked").getAttribute("aria-expanded")).toBe("true");
+
+      await click("recalc-toggle-blocked");
+
+      expect(byTestId("recalc-round-row-league-1-14")).toBeNull();
+      expect(must("recalc-toggle-blocked").textContent).toBe("Mostra anche i turni non ricalcolabili (1)");
+    });
+
+    it("se nessun turno è non ricalcolabile il pulsante non c'è", async () => {
+      fetchRecalcRoundsMock.mockImplementation(() =>
+        Promise.resolve({ rounds: LEAGUE_ROUNDS.filter((item) => item.canRecalc) }),
+      );
+      await openForLeague();
+
+      expect(byTestId("recalc-toggle-blocked")).toBeNull();
+      expect(byTestId("recalc-round-row-league-1-13")).not.toBeNull();
+    });
+
+    it("se TUTTI i turni sono non ricalcolabili dice «Nessun turno» e il pulsante li apre", async () => {
+      fetchRecalcRoundsMock.mockImplementation(() =>
+        Promise.resolve({ rounds: LEAGUE_ROUNDS.filter((item) => !item.canRecalc) }),
+      );
+      await openForLeague();
+
+      expect(must("recalc-rounds-empty").textContent).toContain("Non ci sono turni da ricalcolare.");
+      expect(must<HTMLButtonElement>("recalc-select-all").disabled).toBe(true);
+
+      await click("recalc-toggle-blocked");
+
+      expect(byTestId("recalc-rounds-empty")).toBeNull();
+      expect(byTestId("recalc-round-row-league-1-14")).not.toBeNull();
+    });
+
+    it("con 93 turni (73 non ricalcolabili) di serie ne mostra 20, e «Scegli tutti» ne sceglie 20", async () => {
+      const many: RecalcRoundRow[] = Array.from({ length: 93 }, (_, index) =>
+        row({
+          key: `r-${index}`,
+          roundIds: [`round-${index}`],
+          roundNumber: index + 1,
+          label: `Turno ${index + 1}`,
+          canRecalc: index < 20,
+          status: index < 20 ? "homologated" : "upcoming",
+          blockedReason: index < 20 ? null : "Il turno non è ancora stato giocato.",
+        }),
+      );
+      fetchRecalcRoundsMock.mockImplementation(() => Promise.resolve({ rounds: many }));
+      await openForLeague();
+
+      expect(container.querySelectorAll('[data-testid^="recalc-round-row-"]')).toHaveLength(20);
+      expect(must("recalc-toggle-blocked").textContent).toBe("Mostra anche i turni non ricalcolabili (73)");
+
+      await click("recalc-select-all");
+      expect(must("recalc-count").textContent).toBe("20 turni scelti");
+
+      await click("recalc-toggle-blocked");
+      expect(container.querySelectorAll('[data-testid^="recalc-round-row-"]')).toHaveLength(93);
+      // Le righe grigie non si scelgono nemmeno dopo «Scegli tutti».
+      await click("recalc-select-none");
+      await click("recalc-select-all");
+      expect(must("recalc-count").textContent).toBe("20 turni scelti");
+    });
+
+    it("le righe non ricalcolabili (a richiesta) sono grigie, senza casella attiva e dicono perché", async () => {
+      await openForLeague();
+      await click("recalc-toggle-blocked");
 
       const blockedRow = must("recalc-round-row-league-1-14");
       expect(blockedRow.className).toContain("fa-recalc-round--blocked");
@@ -425,6 +607,11 @@ describe("AdminTurniPage — «Ricalcola turno» (1.6)", () => {
 
       expect(must<HTMLInputElement>("recalc-round-league-1-13").checked).toBe(true);
       expect(must<HTMLInputElement>("recalc-round-league-1-12").checked).toBe(true);
+      expect(byTestId("recalc-round-league-1-14")).toBeNull();
+      expect(must("recalc-count").textContent).toBe("2 turni scelti");
+
+      // Anche con i grigi in vista la scelta resta ai due ricalcolabili.
+      await click("recalc-toggle-blocked");
       expect(must<HTMLInputElement>("recalc-round-league-1-14").checked).toBe(false);
       expect(must("recalc-count").textContent).toBe("2 turni scelti");
 
@@ -440,12 +627,23 @@ describe("AdminTurniPage — «Ricalcola turno» (1.6)", () => {
       expect(must("recalc-count").textContent).toBe("1 turno scelto");
     });
 
-    it("se i turni non arrivano mostra l'errore del server", async () => {
-      fetchRecalcRoundsMock.mockRejectedValue(new ApiError("Turni non disponibili adesso.", 500, "boom"));
+    it("se i turni non arrivano mostra il riquadro con i testi condivisi e «Riprova» rilegge solo i turni", async () => {
+      fetchRecalcRoundsMock.mockRejectedValueOnce(new ApiError("Turni non disponibili adesso.", 500, "boom"));
       await openForLeague();
 
-      expect(must("recalc-rounds-error").textContent).toContain("Turni non disponibili adesso.");
+      const panel = must("recalc-rounds-error").textContent!;
+      expect(panel).toContain("Non riesco a caricare i dati");
+      expect(panel).toContain("Controlla la connessione e riprova.");
+      expect(panel).not.toContain("Turni non disponibili adesso.");
       expect(must<HTMLButtonElement>("recalc-select-all").disabled).toBe(true);
+      expect(byTestId("recalc-toggle-blocked")).toBeNull();
+
+      await click("recalc-rounds-error-retry");
+
+      expect(fetchRecalcRoundsMock).toHaveBeenCalledTimes(2);
+      expect(fetchRatingFormulasMock).toHaveBeenCalledTimes(1);
+      expect(byTestId("recalc-rounds-error")).toBeNull();
+      expect(byTestId("recalc-round-row-league-1-13")).not.toBeNull();
     });
   });
 
@@ -742,7 +940,9 @@ describe("AdminTurniPage — «Ricalcola turno» (1.6)", () => {
       fetchRoundRecalcLogMock.mockRejectedValue(new ApiError("Registro non disponibile adesso.", 500, "boom"));
       await openForLeague();
 
-      expect(must("recalc-log-error").textContent).toContain("Registro non disponibile adesso.");
+      expect(must("recalc-log-error").textContent).toContain("Non riesco a caricare i dati");
+      expect(must("recalc-log-error").textContent).not.toContain("Registro non disponibile adesso.");
+      expect(byTestId("recalc-load-error")).toBeNull();
       expect(byTestId("recalc-formula-beta-v0.2")).not.toBeNull();
     });
 
@@ -818,7 +1018,9 @@ describe("AdminTurniPage — «Ricalcola turno» (1.6)", () => {
       await click("recalc-revert-log-14");
 
       expect(must<HTMLInputElement>("recalc-formula-beta-v0.1").checked).toBe(true);
-      expect(must<HTMLInputElement>("recalc-round-league-1-14").checked).toBe(false);
+      // Il turno 14 è grigio: resta nascosto e non è scelto.
+      expect(byTestId("recalc-round-league-1-14")).toBeNull();
+      expect(must("recalc-count").textContent).toBe("Nessun turno scelto");
       expect(must("recalc-notice").textContent).toContain(
         "Turno 14 di Lega Uno non si può ricalcolare adesso: Ci sono partite in corso: aspetta che finiscano.",
       );

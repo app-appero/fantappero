@@ -11536,8 +11536,72 @@ html:has(.fa-formation-layout__actions) {
 
 /* ── «Ricalcola turno» (pannello operatore, 1.6) ───────────────────────── */
 
-.fa-recalc-dialog {
+/* La finestra è una colonna: intestazione (titolo e ✕) in cima e piede (motivo, «Ricalcola con…»,
+   «Chiudi») in fondo restano sempre in vista, scorre da solo il corpo con formule, turni e registro
+   (con 93 turni il motivo era a 11934px su 13992). Niente posizione «fixed»: il piede è parte della
+   colonna e a telefono non copre la tastiera ma si accorcia insieme alla finestra. */
+.fa-modal__dialog.fa-recalc-dialog {
+  display: flex;
+  flex-direction: column;
   width: min(100%, 44rem);
+  overflow: hidden;
+  max-height: calc(100vh - var(--fa-space-xl) - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+  max-height: calc(100dvh - var(--fa-space-xl) - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+}
+
+.fa-recalc-dialog .fa-modal__header,
+.fa-recalc-dialog .fa-modal__footer {
+  flex: 0 0 auto;
+}
+
+.fa-recalc-dialog .fa-modal__body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.fa-recalc-dialog .fa-modal__footer {
+  display: block;
+  padding: var(--fa-space-sm) var(--fa-space-md);
+}
+
+.fa-recalc-footer {
+  display: grid;
+  gap: var(--fa-space-sm);
+  min-width: 0;
+}
+
+.fa-recalc-footer .fa-textarea {
+  min-height: 3.5rem;
+}
+
+.fa-recalc-footer__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--fa-space-sm) var(--fa-space-md);
+}
+
+.fa-recalc-footer__actions > .fa-recalc__submit {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.fa-recalc__load-error {
+  display: grid;
+  justify-items: start;
+  gap: var(--fa-space-sm);
+}
+
+.fa-recalc__load-error > .fa-state-panel {
+  justify-self: stretch;
+}
+
+/* I riquadri di stato (caricamento, vuoto, errore) dentro la finestra non hanno il margine alto da pagina (40px). */
+.fa-recalc .fa-state-panel {
+  margin-top: 0;
 }
 
 .fa-recalc {
@@ -11614,9 +11678,12 @@ html:has(.fa-formation-layout__actions) {
   background: color-mix(in srgb, var(--fa-color-accent) 8%, transparent);
 }
 
+/* Anello pieno (non l'alone chiaro, che sul tema chiaro faceva circa 1,1:1): colore del token di focus,
+   azzurro chiaro nello scuro e cobalto scuro nel chiaro, sempre oltre 3:1 sul fondo della scheda. */
 .fa-recalc-card:has(input:focus-visible),
 .fa-recalc-round__label:has(input:focus-visible) {
-  box-shadow: var(--fa-shadow-focus);
+  outline: 3px solid var(--fa-color-focus-ring);
+  outline-offset: 2px;
 }
 
 .fa-recalc-card input,
@@ -11793,14 +11860,24 @@ html:has(.fa-formation-layout__actions) {
   text-align: center;
 }
 
-.fa-recalc-dialog .fa-modal__footer {
-  flex-wrap: wrap;
-}
 
 /* Telefono (360px): finestra a tutta larghezza, bottoni a tutta larghezza uno sotto l'altro. */
 @media (max-width: 640px) {
   .fa-recalc-dialog .fa-modal__body {
     padding: var(--fa-space-sm) var(--fa-space-md);
+  }
+
+  .fa-recalc-dialog .fa-modal__header {
+    padding: var(--fa-space-sm) var(--fa-space-md);
+  }
+
+  .fa-recalc-dialog .fa-modal__footer {
+    padding: var(--fa-space-sm) var(--fa-space-md);
+  }
+
+  .fa-recalc-footer__actions {
+    display: grid;
+    gap: var(--fa-space-xs);
   }
 
   .fa-recalc__submit {
