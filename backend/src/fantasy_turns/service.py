@@ -41,6 +41,7 @@ from fantasy_turns.live_view import (
 )
 from fantasy_turns.models import FantasyRound, FantasyRoundFixture, MovedFixtureCase
 from fantasy_turns.moved_fixtures import MovedFixturesService
+from fantasy_turns.moved_fixtures_skip import is_admin_skipped
 from fantasy_turns.round_calculation_service import calculate_league_round
 from fantasy_turns.rules import (
     DEFAULT_LEAGUE_TZ,
@@ -1399,6 +1400,11 @@ class FantasyTurnService:
                         code="turn_window_exists",
                     )
                 return EnsureWindowResult(outcome="duplicate", round_id=existing.id)
+            if is_admin_skipped(self._session, existing.id):
+                # Saltato dall'admin («Partite spostate»): non torna in programma nemmeno se le
+                # partite bastano. Le partite reali già note si agganciano comunque.
+                self._link_new_fixtures(existing.id, league.id, selected, already_linked)
+                return EnsureWindowResult(outcome="waiting", round_id=existing.id)
             if not threshold.ok:
                 # Sotto soglia per il fantasy, ma le partite reali già note
                 # devono comunque comparire nel calendario (§ "il calendario
@@ -1639,7 +1645,7 @@ class FantasyTurnService:
                 )
                 skipped += 1
                 continue
-            if not threshold.ok:
+            if not threshold.ok or is_admin_skipped(self._session, fantasy_round.id):
                 continue
             result = self._materialize_window(
                 league,

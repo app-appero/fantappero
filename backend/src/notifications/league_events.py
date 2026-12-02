@@ -335,8 +335,14 @@ def notify_moved_fixtures_decided(
     by_system: bool,
     decided_by_user_id: UUID | None = None,
     decided_by_name: str | None = None,
+    replaces_automatic: bool = False,
 ) -> None:
-    """Scelta fatta: «deciso dal sistema» a tutti gli admin, o «scelta fatta» agli altri admin."""
+    """Scelta fatta: «deciso dal sistema» a tutti gli admin, o «scelta fatta» agli altri admin.
+
+    ``replaces_automatic``: l'admin ha scelto dopo che il sistema aveva già applicato la scelta di
+    sicurezza («Salta il turno» dopo la scadenza): ha un suo dedup, così gli altri admin ricevono
+    anche questo avviso, una sola volta.
+    """
     league = session.get(League, league_id)
     if league is None:
         return
@@ -344,6 +350,9 @@ def notify_moved_fixtures_decided(
     for user_id in _league_admin_user_ids(session, league_id):
         if not by_system and user_id == decided_by_user_id:
             continue
+        dedup_key = moved_fixtures_decided_dedup_key(round_id, user_id)
+        if replaces_automatic:
+            dedup_key = f"{dedup_key}:admin"
         service.create_notification(
             user_id=user_id,
             category=NotificationCategory.FORMAZIONE,
@@ -357,7 +366,45 @@ def notify_moved_fixtures_decided(
                 "by_system": by_system,
                 "decided_by_name": decided_by_name,
             },
-            dedup_key=moved_fixtures_decided_dedup_key(round_id, user_id),
+            dedup_key=dedup_key,
+        )
+
+
+def turn_skipped_by_admin_dedup_key(round_id: UUID, user_id: UUID) -> str:
+    return f"turn_skipped_by_admin:{round_id}:{user_id}"
+
+
+def notify_turn_skipped_by_admin(
+    session: Session,
+    *,
+    league_id: UUID,
+    round_id: UUID,
+    number: int,
+    calendar_shifted: bool,
+) -> None:
+    """«Turno N saltato: le giornate successive scalano di una»: a tutti i membri della lega.
+
+    Una sola volta per turno e membro (dedup), qualunque cosa riprovi a mandarla. Il link porta
+    a Turni, dove si vede anche il Calendario. ``calendar_shifted`` falso (lega senza calendario o
+    turno che non ospitava giornate): il testo dice solo che il turno non si gioca.
+    """
+    league = session.get(League, league_id)
+    if league is None:
+        return
+    service = NotificationService(session)
+    for user_id in _member_user_ids(session, league_id):
+        service.create_notification(
+            user_id=user_id,
+            category=NotificationCategory.FORMAZIONE,
+            template_key="turni.saltato_admin",
+            template_version=1,
+            params={
+                "league_name": league.name,
+                "league_id": str(league.id),
+                "number": number,
+                "calendar_shifted": calendar_shifted,
+            },
+            dedup_key=turn_skipped_by_admin_dedup_key(round_id, user_id),
         )
 
 

@@ -259,7 +259,8 @@ def test_the_admin_reads_the_case_with_all_three_options(
     assert first["homeName"].startswith("Club ")
     assert first["awayName"].startswith("Club ")
     assert datetime.fromisoformat(first["kickoffAt"]) == world.moved_kickoff
-    # Le tre scelte ci sono sempre, nell'ordine del patto: solo «Escludi» è disponibile.
+    # Le tre scelte ci sono sempre, nell'ordine del patto. «Escludi» è disponibile; «Salta il turno»
+    # lo è per questa lega (nessun calendario da spostare); «Schiera subito» ancora no.
     options = {item["policy"]: item for item in body["options"]}
     assert [item["policy"] for item in body["options"]] == [
         "play_now",
@@ -271,9 +272,13 @@ def test_the_admin_reads_the_case_with_all_three_options(
         "available": True,
         "unavailableReason": None,
     }
-    for policy in ("play_now", "skip_turn"):
-        assert options[policy]["available"] is False
-        assert options[policy]["unavailableReason"] == "Disponibile a breve."
+    assert options["skip_turn"] == {
+        "policy": "skip_turn",
+        "available": True,
+        "unavailableReason": None,
+    }
+    assert options["play_now"]["available"] is False
+    assert options["play_now"]["unavailableReason"] == "Disponibile a breve."
 
 
 def test_a_simple_member_cannot_read_or_decide(client: TestClient, db_session: Session) -> None:
@@ -377,7 +382,7 @@ def test_a_decision_already_taken_cannot_be_changed(
     assert _case(db_session, world).policy == "exclude_players"
 
 
-@pytest.mark.parametrize("policy", ["play_now", "skip_turn"])
+@pytest.mark.parametrize("policy", ["play_now"])
 def test_a_choice_not_available_yet_answers_409_with_the_same_text(
     client: TestClient, db_session: Session, policy: str
 ) -> None:

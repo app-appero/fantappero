@@ -20,9 +20,13 @@ Come funziona (docs/api/moved_fixtures.md):
   spostato meno il margine di blocco della lega) il sistema applica ``exclude_players``.
   La scadenza si valuta «in pigro»: a ogni lettura del caso, a ogni riconciliazione del turno
   (anche leggendo o salvando una formazione) e nel giro orario, senza un job al minuto.
-- **Scelte.** ``exclude_players`` è disponibile; ``play_now`` e ``skip_turn`` solo se
-  implementate e verificate (``IMPLEMENTED_POLICIES``): altrimenti ``available=false`` e la
-  risposta alla scelta è 409 «Disponibile a breve.».
+- **Scelte.** ``exclude_players`` è disponibile; ``play_now`` solo se implementata e verificata
+  (``IMPLEMENTED_POLICIES``): altrimenti ``available=false`` e la risposta alla scelta è 409
+  «Disponibile a breve.». ``skip_turn`` («Salta il turno») è disponibile **per lega**: solo se la
+  simulazione a secco di ``moved_fixtures_skip.plan_skip`` dà esito positivo (altrimenti
+  ``available=false`` con il motivo specifico, e la scelta è 409 con lo stesso testo). Dopo la
+  scadenza automatica (``exclude_players`` applicato dal sistema) l'admin può ancora scegliere
+  «Salta il turno», una sola volta, finché il turno non è iniziato.
 """
 
 from __future__ import annotations
@@ -54,11 +58,22 @@ from fantasy_turns.moved_fixtures_schemas import (
     MovedFixturesStatusCaseResponse,
     MovedFixturesStatusResponse,
 )
+from fantasy_turns.moved_fixtures_skip import (
+    POLICY as SKIP_POLICY,
+)
+from fantasy_turns.moved_fixtures_skip import (
+    REASON_ALREADY_DECIDED,
+    REASON_CALENDAR_LOCKED,
+    apply_skip,
+    plan_skip,
+    skip_blocker,
+)
 from fantasy_turns.rules import (
     INACTIVE_FIXTURE_STATUSES,
     STARTED_FIXTURE_STATUSES,
     ensure_utc,
 )
+from leagues.models.league import League
 from leagues.models.league_audit_event import LeagueAuditEvent
 from leagues.models.league_rules import LeagueRules
 from notifications.league_events import (
@@ -460,8 +475,14 @@ class MovedFixturesService:
         now: datetime,
         user: User | None,
         fantasy_round: FantasyRound | None = None,
+        extra_details: dict[str, object] | None = None,
+        replaces_automatic: bool = False,
     ) -> None:
-        """Registra la scelta. ``exclude_players`` non tocca le partite (già fuori dal turno)."""
+        """Registra la scelta. ``exclude_players`` non tocca le partite (già fuori dal turno).
+
+        ``extra_details`` finisce nel registro di controllo (per «Salta il turno»: le giornate
+        spostate); ``replaces_automatic``: l'admin sostituisce la scelta di sicurezza del sistema.
+        """
         fantasy_round = fantasy_round or self._session.get(FantasyRound, case.round_id)
         number = fantasy_round.number if fantasy_round is not None else 0
         case.status = STATUS_DECIDED
@@ -479,6 +500,8 @@ class MovedFixturesService:
                 "number": number,
                 "policy": policy,
                 "autoApplied": user is None,
+                **({"replacesAutomatic": True} if replaces_automatic else {}),
+                **(extra_details or {}),
             },
         )
         get_metrics().incr(
@@ -503,6 +526,7 @@ class MovedFixturesService:
             by_system=user is None,
             decided_by_user_id=user.id if user is not None else None,
             decided_by_name=user.display_name if user is not None else None,
+            replaces_automatic=replaces_automatic,
         )
 
     def decide(
@@ -513,6 +537,11 @@ class MovedFixturesService:
     ) -> MovedFixtureCase:
         """L'admin sceglie. Una scelta già fatta non si cambia; una scelta non pronta è 409."""
         now = datetime.now(UTC)
+        if policy == SKIP_POLICY:
+            # Stesso ordine dei blocchi di «Aggiorna calendario»: prima la lega, poi il resto.
+            self._session.execute(
+                select(League.id).where(League.id == league_access.league.id).with_for_update()
+            )
         case = self._session.scalars(
             select(MovedFixtureCase)
             .where(
@@ -527,18 +556,102 @@ class MovedFixturesService:
                 code=CODE_CASE_NOT_FOUND,
             )
         # Scaduta nel frattempo: decide il sistema e la scelta dell'admin arriva tardi.
-        self.apply_due(case, now=now)
-        if case.status != STATUS_PENDING:
+        decided_now = self.apply_due(case, now=now)
+        # Dopo la scelta di sicurezza del sistema l'admin può ancora «Saltare il turno», una sola
+        # volta, finché il turno non è iniziato: la sua scelta sostituisce quella automatica.
+        replaces_automatic = self.can_replace_automatic(case, policy, now=now)
+        if case.status != STATUS_PENDING and not replaces_automatic:
             self._session.commit()
             raise ValidationAuthError(
-                "La scelta è già stata fatta e non si può cambiare.",
+                REASON_ALREADY_DECIDED,
                 code=CODE_ALREADY_DECIDED,
+            )
+        if policy == SKIP_POLICY:
+            return self._decide_skip_turn(
+                case,
+                league_access,
+                now=now,
+                replaces_automatic=replaces_automatic,
+                decided_now=decided_now,
             )
         if policy not in IMPLEMENTED_POLICIES:
             raise ValidationAuthError(UNAVAILABLE_POLICY_TEXT, code=CODE_POLICY_UNAVAILABLE)
         self._apply(case, policy, now=now, user=league_access.user)
         self._session.commit()
         return case
+
+    def can_replace_automatic(self, case: MovedFixtureCase, policy: str, *, now: datetime) -> bool:
+        """Dopo la scelta automatica del sistema l'admin può ancora «Saltare il turno» (una volta).
+
+        Vale solo se la scelta presa è quella di sicurezza applicata dal sistema (nessun admin ha
+        scelto) e il turno non è ancora iniziato. Qualunque altra scelta già fatta non si cambia.
+        """
+        if policy != SKIP_POLICY or case.status != STATUS_DECIDED:
+            return False
+        if not case.auto_applied or case.policy != DEFAULT_POLICY:
+            return False
+        fantasy_round = self._session.get(FantasyRound, case.round_id)
+        return (
+            fantasy_round is not None
+            and skip_blocker(self._session, fantasy_round, now=now) is None
+        )
+
+    def _decide_skip_turn(
+        self,
+        case: MovedFixtureCase,
+        league_access: LeagueAccess,
+        *,
+        now: datetime,
+        replaces_automatic: bool,
+        decided_now: bool,
+    ) -> MovedFixtureCase:
+        """«Salta il turno»: verifica a secco, poi tutto in una sola transazione (con l'audit)."""
+        fantasy_round = self._session.scalars(
+            select(FantasyRound).where(FantasyRound.id == case.round_id).with_for_update()
+        ).one()
+        plan = plan_skip(self._session, fantasy_round, now=now)
+        if not plan.available:
+            if decided_now:
+                # La scadenza è passata mentre l'admin sceglieva: la scelta del sistema resta.
+                self._session.commit()
+            raise ValidationAuthError(
+                plan.reason or REASON_CALENDAR_LOCKED, code=CODE_POLICY_UNAVAILABLE
+            )
+        outcome = apply_skip(self._session, fantasy_round, plan, now=now)
+        self._apply(
+            case,
+            SKIP_POLICY,  # type: ignore[arg-type]
+            now=now,
+            user=league_access.user,
+            fantasy_round=fantasy_round,
+            extra_details=outcome.audit_details(),
+            replaces_automatic=replaces_automatic,
+        )
+        self._session.commit()
+        return case
+
+    def _option(
+        self, case: MovedFixtureCase, policy: MovedFixturePolicy, *, now: datetime
+    ) -> MovedFixturesOptionResponse:
+        """Una delle tre scelte del caso, con la sua disponibilità (a secco, senza scrivere)."""
+        if policy == SKIP_POLICY:
+            if case.status != STATUS_PENDING and not self.can_replace_automatic(
+                case, policy, now=now
+            ):
+                return MovedFixturesOptionResponse(
+                    policy=policy, available=False, unavailableReason=REASON_ALREADY_DECIDED
+                )
+            fantasy_round = self._session.get(FantasyRound, case.round_id)
+            assert fantasy_round is not None
+            plan = plan_skip(self._session, fantasy_round, now=now)
+            return MovedFixturesOptionResponse(
+                policy=policy, available=plan.available, unavailableReason=plan.reason
+            )
+        return MovedFixturesOptionResponse(
+            policy=policy,
+            available=policy in IMPLEMENTED_POLICIES,
+            unavailableReason=None if policy in IMPLEMENTED_POLICIES else UNAVAILABLE_POLICY_TEXT,
+        )
 
     # ------------------------------------------------------------------
     # Lettura
@@ -588,6 +701,7 @@ class MovedFixturesService:
         """Il caso come lo vede l'admin: partite spostate, scelta, scadenza e le tre opzioni."""
         fantasy_round = self._session.get(FantasyRound, case.round_id)
         assert fantasy_round is not None
+        now = datetime.now(UTC)
         fixtures: list[MovedFixtureItemResponse] = []
         for link in self.moved_links(case.round_id):
             fixture = link.fixture
@@ -623,16 +737,7 @@ class MovedFixturesService:
             decidedByName=decided_by_name,
             autoApplied=case.auto_applied,
             deadlineAt=case.deadline_at,
-            options=[
-                MovedFixturesOptionResponse(
-                    policy=policy,
-                    available=policy in IMPLEMENTED_POLICIES,
-                    unavailableReason=(
-                        None if policy in IMPLEMENTED_POLICIES else UNAVAILABLE_POLICY_TEXT
-                    ),
-                )
-                for policy in POLICIES
-            ],
+            options=[self._option(case, policy, now=now) for policy in POLICIES],
         )
 
     def status_response(self, league_id: UUID, *, now: datetime) -> MovedFixturesStatusResponse:

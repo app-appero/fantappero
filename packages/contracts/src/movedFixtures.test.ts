@@ -4,6 +4,8 @@ import {
   MOVED_FIXTURE_DEFAULT_POLICY,
   MOVED_FIXTURE_POLICIES,
   MOVED_FIXTURE_POLICY_TEXTS,
+  MOVED_FIXTURE_SKIP_TURN_REASON,
+  MOVED_FIXTURE_SKIP_UNAVAILABLE_TEXTS,
   movedFixturesConfirmation,
   movedFixturesHoursLeft,
   movedFixturesSummary,
@@ -17,6 +19,22 @@ describe("Partite spostate: testi e regole condivise", () => {
       assert.ok(MOVED_FIXTURE_POLICY_TEXTS[policy].label.length > 0);
       assert.ok(MOVED_FIXTURE_POLICY_TEXTS[policy].description.length > 20);
     }
+  });
+
+  it("«Salta il turno»: motivo sul turno e motivi di non disponibilità, come nel server", () => {
+    assert.equal(MOVED_FIXTURE_SKIP_TURN_REASON, "Partite spostate: turno saltato dall'admin");
+    assert.equal(
+      MOVED_FIXTURE_SKIP_UNAVAILABLE_TEXTS.notEnoughWindows,
+      "Non ci sono abbastanza finestre giocabili fino a fine stagione.",
+    );
+    assert.equal(
+      MOVED_FIXTURE_SKIP_UNAVAILABLE_TEXTS.calendarLocked,
+      "Calendario non modificabile per questa lega.",
+    );
+    for (const text of Object.values(MOVED_FIXTURE_SKIP_UNAVAILABLE_TEXTS)) {
+      assert.ok(text.endsWith("."));
+    }
+    assert.ok(MOVED_FIXTURE_POLICY_TEXTS.skip_turn.description.includes("giornate successive"));
   });
 
   it("riassunto delle partite e conferma", () => {

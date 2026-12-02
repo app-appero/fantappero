@@ -117,7 +117,7 @@ export const MOVED_FIXTURE_POLICY_TEXTS: Record<
   skip_turn: {
     label: "Salta il turno",
     description:
-      "Questo turno non si gioca. I turni successivi scalano di uno: il 21 diventa il 22 di prima.",
+      "Questo turno non si gioca. Le giornate successive del calendario scalano di una: il 21 diventa il 22 di prima.",
   },
   exclude_players: {
     label: "Escludi quei giocatori",
@@ -126,6 +126,27 @@ export const MOVED_FIXTURE_POLICY_TEXTS: Record<
       "(con una «i» che spiega perché) e il turno resta com'è, anche se non copre più il 75%.",
   },
 };
+
+/**
+ * «Salta il turno» (server, 3/12/2026): motivo che compare sul turno saltato («Turno saltato» con il «?»,
+ * come per la soglia partite non raggiunta). Stesso testo del server (`skipReason` del turno).
+ */
+export const MOVED_FIXTURE_SKIP_TURN_REASON = "Partite spostate: turno saltato dall'admin";
+
+/**
+ * Perché «Salta il turno» può non essere disponibile in una lega: il server lo dice in
+ * `options[].unavailableReason` (e nella risposta 409 `moved_fixtures_policy_unavailable`) con questi testi.
+ */
+export const MOVED_FIXTURE_SKIP_UNAVAILABLE_TEXTS = {
+  /** Calendario storico (per numero) o non in ordine: non si può garantire che nulla di giocato cambi. */
+  calendarLocked: "Calendario non modificabile per questa lega.",
+  /** L'ultima giornata non troverebbe una finestra giocabile prima della fine della stagione. */
+  notEnoughWindows: "Non ci sono abbastanza finestre giocabili fino a fine stagione.",
+  turnStarted: "Il turno è già iniziato: non si può più saltare.",
+  alreadySkipped: "Il turno è già saltato.",
+  /** Scelta già fatta (non è più cambiabile, salvo «Salta il turno» dopo la scelta automatica del sistema). */
+  alreadyDecided: "La scelta è già stata fatta e non si può cambiare.",
+} as const;
 
 /** «Real Sociedad–Real Madrid, Barcellona–Atletico». */
 export function movedFixturesSummary(fixtures: readonly MovedFixtureItem[]): string {
