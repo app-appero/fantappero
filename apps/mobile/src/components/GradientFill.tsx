@@ -21,8 +21,6 @@ export function GradientFill({ testID }: { testID?: string }) {
       height="100%"
       preserveAspectRatio="none"
       pointerEvents="none"
-      accessibilityElementsHidden
-      importantForAccessibility="no-hide-descendants"
       testID={testID}
     >
       <Defs>
