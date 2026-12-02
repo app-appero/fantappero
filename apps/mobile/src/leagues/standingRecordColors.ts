@@ -27,6 +27,23 @@ export const STANDING_RECORD_COLORS: Record<StandingRecordScheme, StandingRecord
 /** Velo della scheda «tu» (e del podio «tu») sopra lo sfondo della scheda: come in `StandingsScreen`. */
 export const STANDING_CURRENT_ROW_OVERLAY = { rgb: [79, 92, 245] as const, alpha: 0.22 };
 
+/**
+ * Fondo PIENO (senza trasparenza) della scheda «tu» in Classifica: il velo `STANDING_CURRENT_ROW_OVERLAY`
+ * già mescolato col fondo della scheda (`base`, es. `backgroundElevated`, in `#rrggbb`). Prima il fondo era
+ * un `rgba(…, 0.22)` su una scheda con ombra (`elevation`): su Android l'ombra traspariva dal fondo
+ * semitrasparente e dentro la scheda compariva un rettangolo più chiaro che non seguiva il raggio (ripasso
+ * del design sul 1.6). Con un colore pieno l'intera scheda, con il suo raggio e il suo bordo, ha un
+ * solo colore. Il risultato è lo stesso del velo, quindi i contrasti dei numeri restano quelli provati.
+ */
+export function standingCurrentRowFill(base: string): string {
+  const { rgb: top, alpha } = STANDING_CURRENT_ROW_OVERLAY;
+  const channels = [1, 3, 5].map((start, i) => {
+    const value = Math.round(top[i]! * alpha + parseInt(base.slice(start, start + 2), 16) * (1 - alpha));
+    return value.toString(16).padStart(2, "0");
+  });
+  return `#${channels.join("")}`;
+}
+
 export function standingRecordColors(scheme: StandingRecordScheme): StandingRecordColors {
   return STANDING_RECORD_COLORS[scheme];
 }

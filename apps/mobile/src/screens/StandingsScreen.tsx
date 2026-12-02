@@ -16,7 +16,7 @@ import { fetchLeagueStandings, fetchMyFantasyTeam } from "../api/leagues";
 import { TeamAvatar } from "../components/TeamAvatar";
 import { UiStatePanel } from "../components/UiStatePanel";
 import { useScreenData } from "../hooks/useScreenData";
-import { standingPodiumFirstRankColor, standingRecordColors } from "../leagues/standingRecordColors";
+import { standingCurrentRowFill, standingPodiumFirstRankColor, standingRecordColors } from "../leagues/standingRecordColors";
 import { statLabelForWidth } from "../leagues/standingLabels";
 import { PageContainer } from "../layout/PageContainer";
 import type { RootStackParamList } from "../navigation/types";
@@ -377,7 +377,7 @@ const styles = lazyStyles(() => StyleSheet.create({
     paddingVertical: spacing.md,
   },
   podiumCurrent: {
-    backgroundColor: "rgba(79, 92, 245, 0.22)",
+    backgroundColor: standingCurrentRowFill(colors.backgroundElevated),
   },
   podiumRank: {
     color: colors.foregroundMuted,
@@ -457,7 +457,7 @@ const styles = lazyStyles(() => StyleSheet.create({
   },
   rowCurrent: {
     borderColor: colors.accentSecondary,
-    backgroundColor: "rgba(79, 92, 245, 0.22)",
+    backgroundColor: standingCurrentRowFill(colors.backgroundElevated),
   },
   rowPos: {
     width: 22,
