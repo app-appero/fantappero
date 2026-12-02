@@ -33,6 +33,7 @@ from typing import Literal
 from uuid import UUID
 
 from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
 from auth.exceptions import ValidationAuthError
@@ -93,11 +94,14 @@ POLICY_LABELS: dict[str, str] = {
 #: Testo di una scelta non ancora disponibile (identico per la risposta 409 e per ``options[]``).
 UNAVAILABLE_POLICY_TEXT = "Disponibile a breve."
 #: Motivo mostrato in Formazione per chi non si può schierare (patto: ``unavailableInfo``).
-UNAVAILABLE_CODE = "fixture_moved"
+UNAVAILABLE_CODE: Literal["fixture_moved"] = "fixture_moved"
 UNAVAILABLE_NOTE = (
     "La partita del suo club è stata spostata fuori da questo turno: "
     "non conta qui e non si può schierare."
 )
+
+#: Chiave di ``Session.info``: turni già riconciliati in questa richiesta (con partite spostate?).
+_HELD_CACHE_KEY = "moved_fixtures_held"
 
 CODE_CASE_NOT_FOUND = "moved_fixtures_case_not_found"
 CODE_ALREADY_DECIDED = "moved_fixtures_already_decided"
@@ -176,9 +180,30 @@ class MovedFixturesService:
 
         ``links`` sono tutti i collegamenti del turno, con la partita già caricata. Non fa
         commit: lo fa il chiamante (la riconciliazione del blocco).
+
+        Un turno normale (nessuna partita spostata) non costa nessuna query in più: il caso si
+        legge solo se il turno ha già partite con il segno ``moved_out_at``. Il risultato resta
+        in ``session.info`` per la lettura di Formazione nella stessa richiesta.
         """
+        result = self._hold(fantasy_round, links, now=now, actor_id=actor_id)
+        held: dict[UUID, bool] = self._session.info.setdefault(_HELD_CACHE_KEY, {})
+        held[fantasy_round.id] = any(link.moved_out_at is not None for link in links)
+        return result
+
+    def _hold(
+        self,
+        fantasy_round: FantasyRound,
+        links: list[FantasyRoundFixture],
+        *,
+        now: datetime,
+        actor_id: UUID | None,
+    ) -> HoldResult:
         result = HoldResult()
-        case = self._session.get(MovedFixtureCase, fantasy_round.id)
+        case = (
+            self._session.get(MovedFixtureCase, fantasy_round.id)
+            if any(link.moved_out_at is not None for link in links)
+            else None
+        )
         result.case = case
 
         # La scadenza si valuta sempre, anche se il turno non è più modificabile.
@@ -229,6 +254,8 @@ class MovedFixturesService:
         deadline = self._deadline(links, margin_minutes=margin)
         assert deadline is not None
         if case is None:
+            case = self._session.get(MovedFixtureCase, fantasy_round.id)
+        if case is None:
             case = MovedFixtureCase(
                 round_id=fantasy_round.id,
                 league_id=fantasy_round.league_id,
@@ -237,8 +264,16 @@ class MovedFixturesService:
                 auto_applied=False,
                 deadline_at=deadline,
             )
-            self._session.add(case)
-            self._session.flush()
+            try:
+                with self._session.begin_nested():
+                    self._session.add(case)
+                    self._session.flush()
+            except IntegrityError:
+                # Un'altra richiesta (giro orario e lettura di Formazione in contemporanea) ha
+                # creato lo stesso caso un attimo prima: è già registrato e già notificato.
+                existing = self._session.get(MovedFixtureCase, fantasy_round.id)
+                result.case = existing
+                return result
             result.case = case
             self._audit(
                 league_id=fantasy_round.league_id,
@@ -684,6 +719,10 @@ def moved_out_club_ids(session: Session, round_id: UUID) -> set[UUID]:
     Con la scelta «Escludi quei giocatori» (e finché il caso è in attesa) i loro calciatori
     non si possono schierare: il turno non ha più una partita per loro.
     """
+    held: dict[UUID, bool] = session.info.get(_HELD_CACHE_KEY, {})
+    if held.get(round_id) is False:
+        # La riconciliazione di questa richiesta ha già visto il turno: nessuna partita spostata.
+        return set()
     rows = session.execute(
         select(
             FantasyRoundFixture.moved_out_at,

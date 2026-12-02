@@ -13,6 +13,7 @@ from tests.integration.database.helpers import create_engine_for_url
 from tests.integration.fantasy_turns.moved_fixtures_support import (
     World,
     build_world,
+    create_league,
     link_of,
     register_and_login,
 )
@@ -316,10 +317,11 @@ def test_a_member_reads_the_light_status(client: TestClient, db_session: Session
     }
     # Anche l'admin può leggerlo, e una lega senza casi risponde con l'elenco vuoto.
     assert client.get(_url(world, "/stato"), headers=world.owner_headers).status_code == 200
-    other = build_world(client, db_session, status=FantasyTurnStatus.SCHEDULED)
-    empty = client.get(_url(other, "/stato"), headers=other.member_headers)
+    other = create_league(client, db_session, world.owner_token, "Lega senza partite spostate")
+    base = f"/leagues/{other}/partite-spostate"
+    empty = client.get(f"{base}/stato", headers=world.owner_headers)
     assert empty.json() == {"pendingCount": 0, "cases": []}
-    assert client.get(_url(other), headers=other.owner_headers).json() == {"cases": []}
+    assert client.get(base, headers=world.owner_headers).json() == {"cases": []}
 
 
 def test_the_admin_decides_exclude_players(client: TestClient, db_session: Session) -> None:
@@ -404,10 +406,10 @@ def test_decision_errors(client: TestClient, db_session: Session) -> None:
     invalid = _decide(client, world, "tutto_a_posto")
     assert invalid.status_code == 422
     # L'admin di un'altra lega non decide per questa.
-    stranger = build_world(client, db_session, status=FantasyTurnStatus.SCHEDULED)
+    stranger_token, _ = register_and_login(client, "stranger")
     foreign = client.post(
         _url(world, f"/{world.round_id}/decisione"),
-        headers=stranger.owner_headers,
+        headers={"Authorization": f"Bearer {stranger_token}"},
         json={"policy": "exclude_players"},
     )
     assert foreign.status_code in (403, 404)

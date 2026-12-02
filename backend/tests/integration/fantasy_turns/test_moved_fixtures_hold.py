@@ -34,6 +34,7 @@ from database.session import create_session_factory
 from fantasy_lineups.models import LineupSubmission
 from fantasy_turns.models import FantasyRound, MovedFixtureCase
 from fantasy_turns.service import FantasyTurnService
+from leagues.models.league import League
 from leagues.models.league_audit_event import LeagueAuditEvent
 from notifications.league_events import notify_turn_opened, notify_turns_locking_soon
 from notifications.models import Notification
@@ -490,3 +491,50 @@ def test_a_round_with_a_case_waits_for_the_earlier_rounds(
     earlier.status = FantasyTurnStatus.LOCKED
     db_session.commit()
     assert service._try_auto_open(fantasy_round, now=now, actor_id=None) is True
+
+
+def test_the_hourly_sync_neither_opens_nor_notifies(
+    client: TestClient, db_session: Session
+) -> None:
+    """Il giro orario completo («Sincronizza turni») rileva, tiene fuori e non apre il turno."""
+    world = build_world(client, db_session, status=FantasyTurnStatus.SCHEDULED)
+    league = db_session.get(League, world.league_id)
+    assert league is not None
+
+    FantasyTurnService(db_session).ensure_upcoming_for_league(league, auto_open=True)
+    db_session.commit()
+
+    # Il turno di febbraio: ancora in programma, blocco a febbraio, nessun avviso di apertura.
+    # (Il giro può creare e aprire altri turni della lega dalle partite di oggi: non contano qui.)
+    fantasy_round = reload_round(db_session, world)
+    assert fantasy_round.status == FantasyTurnStatus.SCHEDULED
+    assert fantasy_round.opens_at is None
+    assert fantasy_round.cutoff_at == world.first_inside_kickoff
+    case = _case(db_session, world)
+    assert case is not None and case.status == "pending"
+    opened_notes = db_session.scalars(
+        select(Notification).where(
+            Notification.dedup_key.startswith(f"turn_opened:{world.round_id}")
+        )
+    ).all()
+    assert opened_notes == []
+    # Un secondo giro non cambia niente e non rimanda l'avviso agli admin.
+    FantasyTurnService(db_session).ensure_upcoming_for_league(league, auto_open=True)
+    db_session.commit()
+    assert len(_notes(db_session, world.owner_id, "lega.partite_spostate")) == 1
+
+
+def test_the_hourly_sync_puts_an_open_round_back_to_scheduled(
+    client: TestClient, db_session: Session
+) -> None:
+    world = build_world(client, db_session, status=FantasyTurnStatus.OPEN)
+    league = db_session.get(League, world.league_id)
+    assert league is not None
+
+    FantasyTurnService(db_session).ensure_upcoming_for_league(league, auto_open=True)
+    db_session.commit()
+
+    fantasy_round = reload_round(db_session, world)
+    assert fantasy_round.status == FantasyTurnStatus.SCHEDULED
+    assert fantasy_round.opens_at is None
+    assert fantasy_round.cutoff_at == world.first_inside_kickoff
