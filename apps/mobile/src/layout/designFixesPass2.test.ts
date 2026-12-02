@@ -11,6 +11,7 @@ import {
   MIN_TOUCH_TARGET_DP,
   SCROLL_ROW_CHIP_MIN_HEIGHT_DP,
   hitSlopForSize,
+  scrollRowChipHitSlop,
   scrollRowTouchInsets,
   scrollRowTouchStyles,
 } from "./touchTarget.ts";
@@ -258,6 +259,38 @@ describe("app: area di tocco nelle file che scorrono di lato (2/12: hitSlop lì 
       }
     }
     assert.deepEqual(offenders, []);
+  });
+
+  it("scrollRowChipHitSlop: il chip allarga il tocco in verticale quanto il padding del contenitore (non oltre, sarebbe tagliato)", () => {
+    for (const height of [28, 29, 34, 37, 40]) {
+      const slop = scrollRowChipHitSlop(height);
+      const { padding } = scrollRowTouchInsets(height);
+      assert.equal(slop.top, padding);
+      assert.equal(slop.bottom, padding);
+      assert.deepEqual([slop.left, slop.right], [4, 4]);
+      assert.ok(height + slop.top + slop.bottom >= MIN_TOUCH_TARGET_DP, `${height}: tocco ${height + slop.top + slop.bottom}`);
+    }
+    // Senza altezza si parte dal caso più basso: gli 8 dp di HIT_SLOP_CHIP bastano.
+    assert.deepEqual(scrollRowChipHitSlop(), { top: 8, bottom: 8, left: 4, right: 4 });
+    assert.equal(scrollRowChipHitSlop().top, HIT_SLOP_CHIP.top);
+  });
+
+  it("il padding da solo non basta: ogni chip dentro una riga che scorre ha anche il suo hitSlop", () => {
+    // Il padding del contenitore evita il taglio dei tocchi, ma a riceverli deve essere il chip.
+    const missing: string[] = [];
+    for (const file of sourceFiles()) {
+      for (const match of file.text.matchAll(/<(HScroll|ScrollView)\b([^>]*?)>([\s\S]*?)<\/\1>/g)) {
+        const [, tag, head, body] = match;
+        if (tag === "ScrollView" && !/\bhorizontal\b/.test(head ?? "")) continue;
+        const pressables = (body?.match(/<Pressable\b/g) ?? []).length;
+        const slops = (body?.match(/hitSlop=/g) ?? []).length;
+        if (pressables > slops) {
+          const line = file.text.slice(0, match.index).split("\n").length;
+          missing.push(`${file.path}:${line} (${pressables} chip, ${slops} hitSlop)`);
+        }
+      }
+    }
+    assert.deepEqual(missing, []);
   });
 
   it("l'unica eccezione, i tab delle competizioni di Turni, ha già 4 dp di padding fra i chip da 36 e il bordo: 44 dp", () => {

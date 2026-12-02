@@ -54,6 +54,17 @@ export function scrollRowTouchInsets(
   return { padding, margin: padding === 0 ? 0 : -padding };
 }
 
+/**
+ * `hitSlop` per un chip dentro una riga che scorre di lato. Il padding del contenitore (vedi sopra)
+ * allarga la zona che NON viene tagliata, ma a ricevere il tocco deve essere il chip: quindi il chip
+ * ha bisogno del suo `hitSlop`, in verticale quanto il padding (oltre sarebbe fuori dal contenitore)
+ * e di lato 4 dp. Senza questo, il padding da solo non cambia niente.
+ */
+export function scrollRowChipHitSlop(visibleHeight?: number): HitSlop {
+  const { padding } = scrollRowTouchInsets(visibleHeight);
+  return { top: padding, bottom: padding, left: 4, right: 4 };
+}
+
 /** Come `scrollRowTouchInsets`, già nella forma degli stili: `scroll` per il contenitore, `content` per il contenuto. */
 export function scrollRowTouchStyles(visibleHeight?: number): {
   scroll: { marginTop: number; marginBottom: number };

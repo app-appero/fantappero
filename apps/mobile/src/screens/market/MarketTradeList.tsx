@@ -16,6 +16,7 @@ import {
   type TradeAfterNotice,
 } from "@fantappero/contracts";
 import { HScroll } from "../../components/HScroll";
+import { HIT_SLOP_CHIP } from "../../layout/touchTarget";
 import { DateTimeField, formatDateTimeValue } from "../../components/DateTimeField";
 import { useEffect, useState } from "react";
 import { Alert, Pressable, Text, View } from "react-native";
@@ -286,6 +287,7 @@ export function MarketTradeList({
           <Pressable
             key={item.id}
             style={[styles.pill, tab === item.id && styles.pillActive]}
+            hitSlop={HIT_SLOP_CHIP}
             onPress={() => setTab(item.id)}
             accessibilityState={{ selected: tab === item.id }}
             testID={`market-trade-tab-${item.id}`}

@@ -4,6 +4,7 @@ import { theme } from "@fantappero/ui/theme";
 import { useState } from "react";
 import { Modal, Pressable, ScrollView, Text, View } from "react-native";
 import { HScroll } from "../../components/HScroll";
+import { HIT_SLOP_CHIP } from "../../layout/touchTarget";
 import { AppTextInput as TextInput } from "../../components/AppTextInput";
 import { rosterStyles as styles } from "./rosterStyles";
 
@@ -104,12 +105,12 @@ export function RosterCreditsPanel({
         {canSwitch || isAdmin ? (
           <HScroll>
             {canSwitch ? (
-              <Pressable style={styles.creditsButton} onPress={() => setTeamsOpen(true)} testID="roster-admin-team">
+              <Pressable style={styles.creditsButton} hitSlop={HIT_SLOP_CHIP} onPress={() => setTeamsOpen(true)} testID="roster-admin-team">
                 <Text style={styles.creditsButtonLabel}>Cambia squadra</Text>
               </Pressable>
             ) : null}
             {isAdmin ? (
-              <Pressable style={styles.creditsButton} onPress={() => setOpen(true)} testID="roster-admin-credits">
+              <Pressable style={styles.creditsButton} hitSlop={HIT_SLOP_CHIP} onPress={() => setOpen(true)} testID="roster-admin-credits">
                 <Text style={styles.creditsButtonLabel}>Aggiusta crediti</Text>
               </Pressable>
             ) : null}

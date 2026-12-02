@@ -7,6 +7,7 @@ import {
 } from "@fantappero/contracts";
 import { useState } from "react";
 import { HScroll } from "../../components/HScroll";
+import { HIT_SLOP_CHIP } from "../../layout/touchTarget";
 import { Modal, Pressable, Text, View } from "react-native";
 import type { CsvResolutions } from "./csvImportResolutions";
 import { rosterStyles as styles } from "./rosterStyles";
@@ -97,6 +98,7 @@ export function RosterCsvImportCard({
           style={[styles.creditsButton, csvBusy && styles.disabled]}
           disabled={csvBusy}
           onPress={() => setExportOpen(true)}
+          hitSlop={HIT_SLOP_CHIP}
           testID="roster-excel-export-open"
         >
           <Text style={styles.creditsButtonLabel}>Esporta</Text>
@@ -105,6 +107,7 @@ export function RosterCsvImportCard({
           style={[styles.creditsButton, csvBusy && styles.disabled]}
           disabled={csvBusy}
           onPress={() => setImportOpen(true)}
+          hitSlop={HIT_SLOP_CHIP}
           testID="roster-excel-upload-open"
         >
           <Text style={styles.creditsButtonLabel}>{csvBusy ? "…" : "Importa"}</Text>
@@ -113,6 +116,7 @@ export function RosterCsvImportCard({
           style={[styles.creditsButton, (csvBusy || !canConfirm) && styles.disabled]}
           disabled={csvBusy || !canConfirm}
           onPress={() => void onConfirmCsvImport()}
+          hitSlop={HIT_SLOP_CHIP}
           testID="roster-excel-confirm"
         >
           <Text style={styles.creditsButtonLabel}>Conferma</Text>

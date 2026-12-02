@@ -4,12 +4,13 @@ import { useMemo, useState } from "react";
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { lazyStyles } from "../theme/lazyStyles";
 import { DISPLAY_FONT } from "../theme/fonts";
-import { scrollRowTouchStyles } from "../layout/touchTarget";
+import { scrollRowChipHitSlop, scrollRowTouchStyles } from "../layout/touchTarget";
 
 const { colors, spacing, radius } = theme;
 
 /** Ore e minuti: chip alti circa 35 dp in righe che scorrono di lato; padding e margine negativo portano il tocco a 44 dp. */
 const timeRowTouch = scrollRowTouchStyles(34);
+const timeChipSlop = scrollRowChipHitSlop(34);
 
 const MONTHS = ["gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno", "luglio", "agosto", "settembre", "ottobre", "novembre", "dicembre"];
 const MONTHS_SHORT = ["gen", "feb", "mar", "apr", "mag", "giu", "lug", "ago", "set", "ott", "nov", "dic"];
@@ -172,6 +173,7 @@ export function DateTimeField({
               {HOURS.map((hour) => (
                 <Pressable
                   key={hour}
+                  hitSlop={timeChipSlop}
                   style={[styles.timeChip, draft.getHours() === hour && styles.timeChipActive]}
                   onPress={() => pickTime(hour, draft.getMinutes())}
                 >
@@ -184,6 +186,7 @@ export function DateTimeField({
               {MINUTES.map((minute) => (
                 <Pressable
                   key={minute}
+                  hitSlop={timeChipSlop}
                   style={[styles.timeChip, draft.getMinutes() === minute && styles.timeChipActive]}
                   onPress={() => pickTime(draft.getHours(), minute)}
                 >
