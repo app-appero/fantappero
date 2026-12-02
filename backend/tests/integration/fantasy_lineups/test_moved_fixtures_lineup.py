@@ -29,6 +29,8 @@ from tests.integration.fantasy_lineups.test_trade_overflow_lineup import (  # no
 
 from fantasy_lineups.availability import MOVED_FIXTURE_NOTE
 from fantasy_turns.models import FantasyRoundFixture, MovedFixtureCase
+from notifications.lock_reminder_service import LineupLockReminderService
+from notifications.models import Notification
 from sports_data.fixtures.models import Fixture
 from sports_data.listone.models import RoleAssignment
 
@@ -177,3 +179,26 @@ def test_the_decision_does_not_change_who_can_be_fielded(
     assert after["unavailableReasons"] == before["unavailableReasons"]
     assert set(after["unavailableReasons"]) <= {str(item) for item in moved_athletes}
     assert after["unavailableReasons"]
+
+
+def test_no_lock_notice_for_a_fixture_moved_out_of_the_turn(
+    client: TestClient, db_session: Session, competition_ids: list[str]
+) -> None:
+    """«Blocco formazione in arrivo» non parte per una partita spostata fuori dal turno."""
+    setup = _trade_league(client, db_session, competition_ids, prefix="mvl6", id_offset=8_600_000)
+    fixture = _first_fixture_of_round(db_session, setup)
+    # La partita spostata comincia fra 20 minuti: il suo blocco (15 minuti prima) sarebbe imminente.
+    fixture.kickoff_at = datetime.now(UTC) + timedelta(minutes=20)
+    db_session.commit()
+    _get(client, setup)  # la lettura di Formazione riconcilia il turno e tiene fuori la partita
+
+    LineupLockReminderService(db_session).send_due_reminders(
+        now=datetime.now(UTC), window_minutes=120
+    )
+    notes = db_session.scalars(
+        select(Notification).where(
+            Notification.dedup_key.startswith(f"lineup_lock_reminder:{setup['round_id']}")
+        )
+    ).all()
+
+    assert notes == []
