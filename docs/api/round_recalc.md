@@ -257,3 +257,15 @@ rigore causato, tetto +2,0, e su una partita vera).
   **motivo**, conferma «Sei sicuro?» (`roundRecalcConfirmation`), avanzamento e risultato, **registro** dei ricalcoli
   della lega (o di tutte).
 - Dopo un ricalcolo la lista si ricarica: la riga mostra la nuova formula e la data.
+- **Sito, come è fatta la finestra** (verifica grafica del 2/12): di serie l'elenco mostra **solo i turni ricalcolabili**;
+  il pulsante «Mostra anche i turni non ricalcolabili (N)» / «Nascondi i turni non ricalcolabili» (`visibleRecalcRounds`,
+  `recalcBlockedToggleLabel`) apre anche i grigi, e «Scegli tutti» sceglie solo i ricalcolabili che si vedono. La
+  finestra è una colonna: **titolo e ✕ in cima, «Motivo», «Ricalcola con…» e «Chiudi» nel piede**, scorre solo il corpo
+  (formule, turni, registro); il piede non è `fixed`, così a telefono non copre la tastiera. Il focus resta dentro la
+  finestra (Tab e Maiusc+Tab girano, Esc la chiude, alla chiusura torna al pulsante che l'ha aperta: vale per tutte le
+  finestre del sito, `Modal` di `@fantappero/ui`). Se formule, turni e registro non arrivano c'è **un solo riquadro**
+  («Non riesco a caricare i dati», `loadErrorTitle` / `loadErrorMessage`) con un solo «Riprova»; se manca una cosa sola, il
+  riquadro è al suo posto. Chiudere con un motivo già scritto chiede conferma («Chiudere senza ricalcolare?»).
+- **Scheda calciatore, «Voti per partita»** (sito): prima della «Carriera», una riga per partita dalla più recente con
+  Data (GG/MM/AAAA), Voto e Fantavoto da `seasonStats.matchRatings`; «formula nuova» accanto alle partite che non sono di
+  `beta-v0.1`; le ultime 8 con «Mostra tutte»; senza voti nessuna sezione.
