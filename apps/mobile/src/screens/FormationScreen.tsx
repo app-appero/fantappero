@@ -2523,6 +2523,8 @@ const styles = lazyStyles(() => StyleSheet.create({
   chipLabel: { color: colors.foreground, fontSize: typography.fontSize.sm },
   chipLabelActive: { color: colors.onBrand, fontWeight: "600" },
   button: {
+    justifyContent: "center",
+    minHeight: 44,
     backgroundColor: colors.brand,
     borderRadius: radius.pill,
     padding: spacing.sm,

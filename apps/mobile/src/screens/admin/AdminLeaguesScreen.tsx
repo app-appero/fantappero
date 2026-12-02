@@ -193,12 +193,12 @@ export function AdminLeaguesScreen() {
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel={`Elimina la lega ${league.name}`}
-                  style={[styles.secondaryButton, deletingId !== null && styles.disabled]}
+                  style={[styles.dangerButton, deletingId !== null && styles.disabled]}
                   disabled={deletingId !== null}
                   onPress={() => confirmDelete(league)}
                   testID={`admin-league-delete-${league.id}`}
                 >
-                  <Text style={styles.secondaryButtonLabel}>
+                  <Text style={styles.dangerButtonLabel}>
                     {deletingId === league.id ? "Eliminazione…" : "Elimina"}
                   </Text>
                 </Pressable>

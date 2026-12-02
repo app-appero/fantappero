@@ -1,4 +1,5 @@
 import { DISPLAY_FONT } from "../../theme/fonts";
+import { secondaryButtonStyle } from "../../theme/buttonStyle";
 import { cardShape } from "../../theme/cardStyle";
 import { selectedChipStyle } from "../../theme/brandGradient";
 import { lazyStyles } from "../../theme/lazyStyles";
@@ -83,14 +84,7 @@ export const rosterStyles = lazyStyles(() => StyleSheet.create({
     fontStyle: "italic",
     color: colors.foreground,
   },
-  creditsButton: {
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radius.pill,
-    paddingHorizontal: spacing.sm,
-    paddingVertical: spacing.xs,
-    backgroundColor: colors.background,
-  },
+  creditsButton: secondaryButtonStyle(),
   creditsButtonLabel: {
     fontSize: typography.fontSize.sm,
     fontWeight: typography.fontWeight.semibold,
@@ -453,7 +447,7 @@ export const rosterStyles = lazyStyles(() => StyleSheet.create({
     paddingHorizontal: spacing.md,
     alignItems: "center",
     justifyContent: "center",
-    minHeight: 40,
+    minHeight: 44,
   },
   ghostButton: {
     borderWidth: 1,
@@ -463,7 +457,7 @@ export const rosterStyles = lazyStyles(() => StyleSheet.create({
     paddingHorizontal: spacing.md,
     alignItems: "center",
     justifyContent: "center",
-    minHeight: 40,
+    minHeight: 44,
     backgroundColor: colors.background,
   },
   ghostButtonLabel: {

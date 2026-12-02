@@ -1,4 +1,5 @@
 import { DISPLAY_FONT } from "../theme/fonts";
+import { dangerButtonStyle, dangerLabelStyle } from "../theme/buttonStyle";
 import { cardShape } from "../theme/cardStyle";
 import { selectedChipStyle } from "../theme/brandGradient";
 import { lazyStyles } from "../theme/lazyStyles";
@@ -136,6 +137,9 @@ export const marketUiStyles = lazyStyles(() => StyleSheet.create({
     color: colors.foreground,
     fontWeight: typography.fontWeight.semibold,
   },
+  // Pericolo (scelta di stile 3): «Ritira proposta» è sempre rosso.
+  dangerButton: dangerButtonStyle(),
+  dangerButtonLabel: dangerLabelStyle(),
   disabled: {
     opacity: 0.5,
   },
@@ -367,6 +371,8 @@ export const marketUiStyles = lazyStyles(() => StyleSheet.create({
   pillLabel: { color: colors.foreground, fontWeight: "600" },
   pillLabelActive: { color: colors.onBrand },
   bigButton: {
+    justifyContent: "center",
+    minHeight: 44,
     alignItems: "center",
     paddingVertical: spacing.md,
     borderRadius: radius.pill,

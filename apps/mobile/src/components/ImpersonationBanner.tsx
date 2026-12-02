@@ -51,7 +51,7 @@ const styles = lazyStyles(() => StyleSheet.create({
   },
   button: {
     alignSelf: "flex-start",
-    minHeight: 40,
+    minHeight: 44,
     justifyContent: "center",
     paddingHorizontal: spacing.md,
     borderRadius: radius.pill,

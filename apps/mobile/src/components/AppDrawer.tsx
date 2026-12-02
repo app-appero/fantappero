@@ -1,4 +1,5 @@
 import { lazyStyles } from "../theme/lazyStyles";
+import { secondaryButtonStyle, secondaryLabelStyle } from "../theme/buttonStyle";
 import { pendingInvitesA11yLabel } from "@fantappero/contracts";
 import { theme } from "@fantappero/ui/theme";
 import { useEffect, useMemo, useRef } from "react";
@@ -287,16 +288,9 @@ const styles = lazyStyles(() => StyleSheet.create({
     justifyContent: "space-between",
     gap: spacing.sm,
   },
-  closeBtn: {
-    minHeight: 44,
-    justifyContent: "center",
-    paddingHorizontal: spacing.sm,
-  },
-  closeLabel: {
-    color: colors.accent,
-    fontWeight: typography.fontWeight.semibold,
-    fontSize: typography.fontSize.sm,
-  },
+  // «Chiudi» è un pulsante secondario vero (scelta di stile 3), non più testo semplice.
+  closeBtn: secondaryButtonStyle(),
+  closeLabel: { ...secondaryLabelStyle(), fontSize: typography.fontSize.sm },
   user: {
     color: colors.foregroundMuted,
     fontSize: typography.fontSize.sm,
@@ -378,18 +372,7 @@ const styles = lazyStyles(() => StyleSheet.create({
     marginLeft: spacing.md,
     paddingLeft: spacing.xs,
   },
-  logoutBtn: {
-    minHeight: 48,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radius.pill,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: colors.background,
-  },
-  logoutLabel: {
-    color: colors.foreground,
-    fontWeight: typography.fontWeight.semibold,
-    fontSize: typography.fontSize.md,
-  },
+  // «Esci» è un pulsante secondario vero (scelta di stile 3).
+  logoutBtn: secondaryButtonStyle(),
+  logoutLabel: { ...secondaryLabelStyle(), fontSize: typography.fontSize.md },
 }));

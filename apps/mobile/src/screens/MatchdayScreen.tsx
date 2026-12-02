@@ -737,6 +737,8 @@ const styles = lazyStyles(() => StyleSheet.create({
     fontWeight: "600",
   },
   button: {
+    justifyContent: "center",
+    minHeight: 44,
     backgroundColor: colors.brand,
     borderRadius: radius.pill,
     padding: spacing.sm,
@@ -750,6 +752,8 @@ const styles = lazyStyles(() => StyleSheet.create({
     opacity: 0.6,
   },
   secondaryButton: {
+    justifyContent: "center",
+    minHeight: 44,
     borderWidth: 1,
     borderColor: colors.border,
     borderRadius: radius.pill,
@@ -820,6 +824,8 @@ const styles = lazyStyles(() => StyleSheet.create({
     marginTop: spacing.xs,
   },
   ghostButton: {
+    justifyContent: "center",
+    minHeight: 44,
     borderRadius: radius.pill,
     paddingHorizontal: spacing.sm,
     paddingVertical: 4,

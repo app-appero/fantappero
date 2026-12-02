@@ -408,6 +408,8 @@ const styles = lazyStyles(() => StyleSheet.create({
     backgroundColor: colors.backgroundElevated,
   },
   primaryButton: {
+    justifyContent: "center",
+    minHeight: 44,
     borderRadius: radius.pill,
     padding: spacing.sm,
     alignItems: "center",
@@ -518,6 +520,8 @@ const styles = lazyStyles(() => StyleSheet.create({
     fontSize: typography.fontSize.sm,
   },
   secondaryButton: {
+    justifyContent: "center",
+    minHeight: 44,
     borderWidth: 1,
     borderColor: colors.border,
     borderRadius: radius.pill,

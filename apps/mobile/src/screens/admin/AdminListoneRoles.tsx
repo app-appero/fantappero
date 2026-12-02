@@ -32,6 +32,7 @@ import {
   romeLocalToIso,
 } from "@fantappero/contracts";
 import { theme } from "@fantappero/ui/theme";
+import { dangerButtonStyle, dangerLabelStyle } from "../../theme/buttonStyle";
 import { useState } from "react";
 import { Modal, Pressable, StyleSheet, Text, View } from "react-native";
 import { adminUiStyles as styles } from "../../admin/adminUiStyles";
@@ -490,18 +491,7 @@ const local = lazyStyles(() => StyleSheet.create({
   previewBox: {
     gap: spacing.sm,
   },
-  dangerButton: {
-    minHeight: 44,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-    borderWidth: 1,
-    borderColor: colors.danger,
-    borderRadius: radius.pill,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  dangerLabel: {
-    color: colors.danger,
-    fontWeight: typography.fontWeight.semibold,
-  },
+  // Pericolo (scelta di stile 3).
+  dangerButton: dangerButtonStyle(),
+  dangerLabel: dangerLabelStyle(),
 }));

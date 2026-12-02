@@ -1,4 +1,6 @@
 import { lazyStyles } from "../theme/lazyStyles";
+import { secondaryButtonStyle } from "../theme/buttonStyle";
+import { dangerButtonStyle, dangerLabelStyle } from "../theme/buttonStyle";
 import { InitialsAvatar } from "../components/InitialsAvatar";
 import type {
   CalendarActionModalState,
@@ -1901,13 +1903,7 @@ const styles = lazyStyles(() => StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: colors.border,
   },
-  dialogGhost: {
-    minHeight: 44,
-    paddingHorizontal: spacing.lg,
-    borderRadius: radius.pill,
-    alignItems: "center",
-    justifyContent: "center",
-  },
+  dialogGhost: { ...secondaryButtonStyle(), paddingHorizontal: spacing.lg },
   dialogGhostLabel: { color: colors.foreground, fontWeight: typography.fontWeight.semibold },
   dialogPrimary: {
     minHeight: 44,
@@ -1989,19 +1985,9 @@ const styles = lazyStyles(() => StyleSheet.create({
     borderRadius: 20,
     backgroundColor: colors.border,
   },
-  dangerButton: {
-    minHeight: 44,
-    padding: spacing.sm,
-    borderWidth: 1,
-    borderColor: colors.danger,
-    borderRadius: radius.pill,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  dangerLabel: {
-    color: colors.danger,
-    fontWeight: typography.fontWeight.semibold,
-  },
+  // Pericolo (scelta di stile 3): «Elimina lega», «Rimuovi», «Revoca» con lo stesso rosso.
+  dangerButton: dangerButtonStyle(),
+  dangerLabel: dangerLabelStyle(),
   seasonChip: {
     minHeight: 40,
     paddingHorizontal: spacing.md,

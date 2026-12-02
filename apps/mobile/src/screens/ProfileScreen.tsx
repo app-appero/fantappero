@@ -1,4 +1,5 @@
 import type { RootStackParamList } from "../navigation/types";
+import { dangerButtonStyle, dangerLabelStyle } from "../theme/buttonStyle";
 import { InitialsAvatar } from "../components/InitialsAvatar";
 import { cardShape } from "../theme/cardStyle";
 import { lazyStyles } from "../theme/lazyStyles";
@@ -807,6 +808,8 @@ const styles = lazyStyles(() => StyleSheet.create({
     marginTop: spacing.sm,
   },
   primaryButton: {
+    justifyContent: "center",
+    minHeight: 44,
     marginTop: spacing.md,
     backgroundColor: colors.brand,
     borderRadius: radius.pill,
@@ -818,6 +821,8 @@ const styles = lazyStyles(() => StyleSheet.create({
     fontWeight: typography.fontWeight.semibold,
   },
   secondaryButton: {
+    justifyContent: "center",
+    minHeight: 44,
     marginTop: spacing.sm,
     borderWidth: 1,
     borderColor: colors.accent,
@@ -829,18 +834,9 @@ const styles = lazyStyles(() => StyleSheet.create({
     color: colors.accent,
     fontWeight: typography.fontWeight.semibold,
   },
-  dangerButton: {
-    marginTop: spacing.sm,
-    borderWidth: 1,
-    borderColor: colors.danger,
-    borderRadius: radius.pill,
-    paddingVertical: spacing.md,
-    alignItems: "center",
-  },
-  dangerButtonLabel: {
-    color: colors.danger,
-    fontWeight: typography.fontWeight.semibold,
-  },
+  // Pericolo (scelta di stile 3): «Elimina il mio account» come tutti gli «Elimina».
+  dangerButton: { ...dangerButtonStyle(), marginTop: spacing.sm },
+  dangerButtonLabel: dangerLabelStyle(),
   disabled: {
     opacity: 0.6,
   },

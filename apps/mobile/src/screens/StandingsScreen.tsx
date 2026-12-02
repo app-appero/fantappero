@@ -341,6 +341,8 @@ const styles = lazyStyles(() => StyleSheet.create({
     gap: spacing.sm,
   },
   button: {
+    justifyContent: "center",
+    minHeight: 44,
     backgroundColor: colors.brand,
     borderRadius: radius.pill,
     padding: spacing.sm,

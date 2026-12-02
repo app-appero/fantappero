@@ -8,6 +8,7 @@ import {
   type FeedbackStatus,
 } from "@fantappero/contracts";
 import { getActiveColorScheme, theme } from "@fantappero/ui/theme";
+import { dangerButtonStyle, dangerLabelStyle } from "../../theme/buttonStyle";
 import { GradientFill } from "../../components/GradientFill";
 import { selectedChipStyle } from "../../theme/brandGradient";
 import { useNavigation } from "@react-navigation/core";
@@ -420,12 +421,12 @@ export function AdminFeedbackScreen() {
                   <Text style={styles.secondaryButtonLabel}>Annulla</Text>
                 </Pressable>
                 <Pressable
-                  style={[local.dangerSolid, deleting && local.disabled]}
+                  style={[local.danger, deleting && local.disabled]}
                   disabled={deleting}
                   onPress={() => void confirmDelete()}
                   testID="feedback-admin-delete-confirm"
                 >
-                  <Text style={local.dangerSolidLabel}>{deleting ? "Eliminazione…" : "Elimina"}</Text>
+                  <Text style={local.dangerLabel}>{deleting ? "Eliminazione…" : "Elimina"}</Text>
                 </Pressable>
               </View>
             </View>
@@ -524,25 +525,9 @@ const local = lazyStyles(() =>
       justifyContent: "center",
     },
     secondaryLabel: { color: colors.accent, fontWeight: typography.fontWeight.semibold },
-    danger: {
-      minHeight: 44,
-      padding: spacing.sm,
-      borderWidth: 1,
-      borderColor: colors.danger,
-      borderRadius: radius.pill,
-      alignItems: "center",
-      justifyContent: "center",
-    },
-    dangerLabel: { color: colors.danger, fontWeight: typography.fontWeight.semibold },
-    dangerSolid: {
-      minHeight: 44,
-      paddingHorizontal: spacing.md,
-      borderRadius: radius.pill,
-      backgroundColor: colors.danger,
-      alignItems: "center",
-      justifyContent: "center",
-    },
-    dangerSolidLabel: { color: colors.onBrand, fontWeight: typography.fontWeight.semibold },
+    // Pericolo (scelta di stile 3): un solo stile, anche per la conferma.
+    danger: dangerButtonStyle(),
+    dangerLabel: dangerLabelStyle(),
     disabled: { opacity: 0.5 },
     pager: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: spacing.sm },
   }),

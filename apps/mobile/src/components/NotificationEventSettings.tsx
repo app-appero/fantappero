@@ -172,7 +172,7 @@ const styles = lazyStyles(() =>
     error: { color: "#FF8FA8" },
     flex: { flex: 1, minWidth: 0 },
     bulk: { flexDirection: "row", gap: spacing.sm },
-    bulkButton: { paddingHorizontal: spacing.md, paddingVertical: 6, borderRadius: radius.pill, borderWidth: 1, borderColor: colors.border },
+    bulkButton: { justifyContent: "center", minHeight: 44, paddingHorizontal: spacing.md, paddingVertical: 6, borderRadius: radius.pill, borderWidth: 1, borderColor: colors.border },
     bulkLabel: { color: colors.foreground, fontWeight: "600", fontSize: 13 },
     headRow: { flexDirection: "row", alignItems: "center" },
     colLabel: { width: 64, textAlign: "center", color: colors.foregroundMuted, fontSize: 11, letterSpacing: 1.2, textTransform: "uppercase" },

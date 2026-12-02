@@ -260,3 +260,153 @@ describe("scelta 9: sfumatura sul bordo delle file di filtri che scorrono di lat
     assert.ok(SCROLL_FADE_WIDTH_DP >= 16 && SCROLL_FADE_WIDTH_DP <= 40, "larga abbastanza da vedersi, non da coprire un chip");
   });
 });
+
+describe("scelta 3: tre soli tipi di pulsante (principale, secondario, pericolo), alti almeno 44 dp", () => {
+  const lin = (c: number) => ((c /= 255) <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+  const lum = (hex: string) => {
+    const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)) as [number, number, number];
+    return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+  };
+  const ratio = (a: string, b: string) => {
+    const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x);
+    return (hi! + 0.05) / (lo! + 0.05);
+  };
+  const paletteValue = (name: string) =>
+    new RegExp(`${name}:\\s*"(#[0-9a-fA-F]{6})"`).exec(read("../../../packages/ui/src/tokens/palette.ts"))![1]!;
+
+  it("il rosso del pericolo (testo e bordo) fa almeno 4,5:1: dangerMuted nello scuro, danger nel chiaro", () => {
+    const schemes = read("../../../packages/ui/src/tokens/colorSchemes.ts");
+    assert.ok(/dangerMuted: palette\.danger400/.test(schemes), "scuro: dangerMuted = danger400");
+    assert.ok(/danger: palette\.danger600/.test(schemes), "chiaro: danger = danger600");
+    for (const bg of [paletteValue("pitch800"), paletteValue("pitch700"), paletteValue("pitch900")]) {
+      assert.ok(ratio(paletteValue("danger400"), bg) >= 4.5, `scuro su ${bg}`);
+    }
+    for (const bg of ["#ffffff", paletteValue("cloud50"), paletteValue("cloud100")]) {
+      assert.ok(ratio(paletteValue("danger600"), bg) >= 4.5, `chiaro su ${bg}`);
+    }
+    const style = read("theme/buttonStyle.ts");
+    assert.ok(/getActiveColorScheme\(\) === "light" \? colors\.danger : colors\.dangerMuted/.test(style));
+    assert.ok(/BUTTON_MIN_HEIGHT_DP = 44/.test(style));
+  });
+
+  it("«Elimina», «Ritira proposta» ed «Elimina il mio account» usano lo stile pericolo unico", () => {
+    for (const [file, text] of [
+      ["screens/admin/AdminLeaguesScreen.tsx", ">\n                    {deletingId === league.id ? \"Eliminazione…\" : \"Elimina\"}"],
+      ["screens/admin/AdminUsersScreen.tsx", "Elimina e lista nera"],
+      ["screens/admin/AdminFeedbackScreen.tsx", "Elimina</Text>"],
+      ["screens/ProfileScreen.tsx", "Elimina il mio account"],
+      ["screens/LeagueAdminScreen.tsx", "Elimina lega</Text>"],
+      ["screens/market/MarketTradeList.tsx", "Ritira proposta"],
+    ] as const) {
+      const source = read(file);
+      const hits: number[] = [];
+      for (let at = source.indexOf(text); at >= 0; at = source.indexOf(text, at + 1)) hits.push(at);
+      assert.ok(hits.length > 0, `${file}: «${text.trim()}»`);
+      const red = hits.some((at) => /<Text style=\{[\w.]*[dD]anger\w*\}[^<]*$/.test(source.slice(Math.max(0, at - 160), at)));
+      assert.ok(red, `${file}: l'etichetta è rossa (stile *danger*)`);
+    }
+    assert.ok(/dangerButton: dangerButtonStyle\(\)/.test(read("admin/adminUiStyles.ts")));
+    assert.ok(/dangerButton: dangerButtonStyle\(\)/.test(read("market/marketUiStyles.ts")));
+    assert.ok(/danger: \{ \.\.\.dangerButtonStyle\(\)/.test(read("components/ConfirmDialog.tsx")));
+    // Niente più «Elimina» pieno e rosso diverso dagli altri nell'Admin della segnalazione.
+    const feedback = read("screens/admin/AdminFeedbackScreen.tsx");
+    assert.ok(!/dangerSolid/.test(feedback), "un solo stile pericolo");
+    // La proposta ritirata tiene il suo testID e il suo comportamento.
+    assert.ok(/testID=\{`market-trade-cancel-\$\{proposal\.id\}`\}/.test(read("screens/market/MarketTradeList.tsx")));
+  });
+
+  it("«Chiudi», «Esci» e «Cambia foto» sono pulsanti veri (secondario), non testo semplice", () => {
+    const drawer = read("components/AppDrawer.tsx");
+    assert.ok(/closeBtn: secondaryButtonStyle\(\)/.test(drawer));
+    assert.ok(/logoutBtn: secondaryButtonStyle\(\)/.test(drawer));
+    assert.ok(/linkButton: \{ \.\.\.secondaryButtonStyle\(\)/.test(read("layout/AppHeader.tsx")));
+    assert.ok(/closeButton: secondaryButtonStyle\(\)/.test(read("athletes/AthleteCard.tsx")));
+    assert.ok(/creditsButton: secondaryButtonStyle\(\)/.test(read("screens/roster/rosterStyles.ts")));
+    assert.ok(/dialogGhost: \{ \.\.\.secondaryButtonStyle\(\)/.test(read("screens/LeagueAdminScreen.tsx")));
+    // «Cambia foto» (il caricamento dell'avatar) era già un pulsante secondario con bordo.
+    const profile = read("screens/ProfileScreen.tsx");
+    assert.ok(/style=\{\[styles\.secondaryButton, avatarBusy && styles\.disabled\]\}/.test(profile));
+  });
+
+  it("AppButton: tre varianti, sfumatura sul principale, alto almeno 44 dp", () => {
+    const button = read("components/AppButton.tsx");
+    assert.ok(/AppButtonVariant = "primary" \| "secondary" \| "danger"/.test(button));
+    assert.ok(/variant === "primary" \? <GradientFill \/>/.test(button));
+    assert.ok(/accessibilityRole="button"/.test(button));
+    const style = read("theme/buttonStyle.ts");
+    assert.equal((style.match(/minHeight: BUTTON_MIN_HEIGHT_DP/g) ?? []).length, 1, "la base di tutti e tre");
+  });
+
+  it("ogni pulsante dichiarato a mano ha un'altezza di almeno 44 dp (o ha l'area di tocco allargata)", () => {
+    // Eccezioni note: icone tonde da 36 dp con hitSlop (36 + 4 + 4 = 44), il logo, i segmenti e le righe di scelta.
+    const EXCEPTIONS = new Set([
+      "layout/AppHeader.tsx:profileButton",
+      "layout/AppHeader.tsx:addLeagueButton",
+      "layout/AppHeader.tsx:brandButton",
+      "layout/AppHeader.tsx:brandButtonApp",
+      "screens/MatchupDetailScreen.tsx:viewButton",
+      "market/TradeReplacementSheet.tsx:roleButton",
+      "components/AppUpdateBanner.tsx:primary",
+      "components/AppUpdateBanner.tsx:secondary",
+      "screens/FormationScreen.tsx:startButtonPrimary",
+    ]);
+    const files = [
+      "admin/adminUiStyles.ts",
+      "auth/authFormStyles.ts",
+      "components/AdminBackBar.tsx",
+      "components/AppUpdateBanner.tsx",
+      "components/CalendarActionDialog.tsx",
+      "components/CoachDirectoryPanel.tsx",
+      "components/ConfirmDialog.tsx",
+      "components/DateTimeField.tsx",
+      "components/ImpersonationBanner.tsx",
+      "components/LeagueSelector.tsx",
+      "components/NotificationEventSettings.tsx",
+      "layout/AppHeader.tsx",
+      "market/TradeReplacementSheet.tsx",
+      "market/TradeShortfall.tsx",
+      "market/marketUiStyles.ts",
+      "screens/CoachProfileScreen.tsx",
+      "screens/CreateLeagueScreen.tsx",
+      "screens/FormationScreen.tsx",
+      "screens/JoinLeagueScreen.tsx",
+      "screens/LeagueAdminScreen.tsx",
+      "screens/LeagueHomeScreen.tsx",
+      "screens/MatchdayScreen.tsx",
+      "screens/MatchupDetailScreen.tsx",
+      "screens/NotificationsScreen.tsx",
+      "screens/ProfileScreen.tsx",
+      "screens/ReceivedInvitesScreen.tsx",
+      "screens/StandingsScreen.tsx",
+      "screens/admin/AdminFeedbackScreen.tsx",
+      "screens/admin/AdminListoneRoles.tsx",
+      "screens/admin/AdminListoneScreen.tsx",
+      "screens/matchday/MatchdayH2HPanel.tsx",
+      "screens/roster/rosterStyles.ts",
+    ];
+    const low: string[] = [];
+    for (const file of files) {
+      const text = read(file);
+      for (const match of text.matchAll(/\n[ \t]*((?:\w*[bB]utton\w*|primary\w*|secondary\w*|danger\w*|ghost\w*)):\s*(\{|\w+Style\(\))/g)) {
+        const key = match[1]!;
+        if (/Label|Disabled|Busy|Active|Glyph/.test(key)) continue;
+        if (EXCEPTIONS.has(`${file}:${key}`)) continue;
+        if (match[2] !== "{") continue; // `...Style()` condiviso: alto 44 per costruzione
+        let depth = 0;
+        let end = (match.index ?? 0) + match[0].length - 1;
+        for (; end < text.length; end += 1) {
+          if (text[end] === "{") depth += 1;
+          else if (text[end] === "}") {
+            depth -= 1;
+            if (depth === 0) break;
+          }
+        }
+        const body = text.slice((match.index ?? 0) + match[0].length, end);
+        if (/\.\.\.(primary|secondary|danger)ButtonStyle\(\)/.test(body)) continue;
+        const heights = [...body.matchAll(/(?:minHeight|height):\s*(\d+)/g)].map((entry) => Number(entry[1]));
+        if (!heights.some((value) => value >= 44)) low.push(`${file}:${key}`);
+      }
+    }
+    assert.deepEqual(low, []);
+  });
+});

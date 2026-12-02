@@ -1,4 +1,5 @@
 import { lazyStyles } from "../theme/lazyStyles";
+import { dangerButtonStyle, dangerLabelStyle } from "../theme/buttonStyle";
 import { cardShape } from "../theme/cardStyle";
 import { selectedChipStyle } from "../theme/brandGradient";
 import { getActiveColorScheme, theme } from "@fantappero/ui/theme";
@@ -61,6 +62,9 @@ export const adminUiStyles = lazyStyles(() => StyleSheet.create({
     color: colors.foreground,
     fontWeight: typography.fontWeight.semibold,
   },
+  // Pericolo (scelta di stile 3): «Elimina» è sempre rosso, uguale ovunque.
+  dangerButton: dangerButtonStyle(),
+  dangerButtonLabel: dangerLabelStyle(),
   disabled: {
     opacity: 0.5,
   },

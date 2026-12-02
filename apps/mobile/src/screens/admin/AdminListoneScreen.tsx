@@ -453,6 +453,8 @@ const seasonStyles = lazyStyles(() => StyleSheet.create({
     gap: theme.spacing.xs,
   },
   button: {
+    justifyContent: "center",
+    minHeight: 44,
     flexGrow: 0,
     flexShrink: 1,
   },

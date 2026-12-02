@@ -238,6 +238,8 @@ const styles = lazyStyles(() => StyleSheet.create({
     fontSize: typography.fontSize.xs,
   },
   button: {
+    justifyContent: "center",
+    minHeight: 44,
     marginTop: spacing.sm,
     alignSelf: "flex-start",
     paddingHorizontal: spacing.md,

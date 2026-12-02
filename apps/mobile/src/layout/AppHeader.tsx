@@ -1,4 +1,5 @@
 import { lazyStyles } from "../theme/lazyStyles";
+import { secondaryButtonStyle, secondaryLabelStyle } from "../theme/buttonStyle";
 import { shouldStackLeagueSelector } from "./headerLayout";
 import Feather from "@expo/vector-icons/Feather";
 import { theme } from "@fantappero/ui/theme";
@@ -423,17 +424,9 @@ const styles = lazyStyles(() => StyleSheet.create({
     minWidth: 0,
     gap: spacing.xs,
   },
-  linkButton: {
-    minHeight: 44,
-    justifyContent: "center",
-    paddingHorizontal: spacing.xs,
-    flexShrink: 0,
-  },
-  linkText: {
-    color: colors.accent,
-    fontSize: typography.fontSize.sm,
-    fontWeight: typography.fontWeight.semibold,
-  },
+  // «Esci» è un pulsante secondario vero (scelta di stile 3), non più testo semplice.
+  linkButton: { ...secondaryButtonStyle(), flexShrink: 0 },
+  linkText: { ...secondaryLabelStyle(), fontSize: typography.fontSize.sm },
   userChip: {
     flexShrink: 1,
     minWidth: 0,

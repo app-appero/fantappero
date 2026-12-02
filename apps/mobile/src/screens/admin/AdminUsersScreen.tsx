@@ -579,12 +579,12 @@ export function AdminUsersScreen() {
                         <Text style={styles.buttonLabel}>Promuovi a operator</Text>
                       </Pressable>
                       <Pressable
-                        style={[styles.secondaryButton, local.flex, workingId === row.id && styles.disabled]}
+                        style={[styles.dangerButton, local.flex, workingId === row.id && styles.disabled]}
                         disabled={workingId === row.id}
                         onPress={() => setPending({ user: row, kind: "delete" })}
                         testID={`admin-user-delete-${row.id}`}
                       >
-                        <Text style={styles.secondaryButtonLabel}>Elimina</Text>
+                        <Text style={styles.dangerButtonLabel}>Elimina</Text>
                       </Pressable>
                     </>
                   )}
@@ -770,18 +770,18 @@ export function AdminUsersScreen() {
                 {pending.kind === "delete" ? (
                   <>
                     <Pressable
-                      style={styles.secondaryButton}
+                      style={styles.dangerButton}
                       onPress={() => void confirmAction(false)}
                       testID="admin-user-delete-only"
                     >
-                      <Text style={styles.secondaryButtonLabel}>Elimina</Text>
+                      <Text style={styles.dangerButtonLabel}>Elimina</Text>
                     </Pressable>
                     <Pressable
-                      style={styles.button}
+                      style={styles.dangerButton}
                       onPress={() => void confirmAction(true)}
                       testID="admin-user-delete-and-block"
                     >
-                      <Text style={styles.buttonLabel}>Elimina e lista nera</Text>
+                      <Text style={styles.dangerButtonLabel}>Elimina e lista nera</Text>
                     </Pressable>
                   </>
                 ) : (

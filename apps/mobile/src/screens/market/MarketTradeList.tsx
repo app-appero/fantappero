@@ -388,12 +388,13 @@ export function MarketTradeList({
 
                 {proposal.status === "proposed" && isProposer ? (
                   <Pressable
-                    style={[styles.secondaryButton, pending && styles.disabled]}
+                    accessibilityRole="button"
+                    style={[styles.dangerButton, pending && styles.disabled]}
                     disabled={pending}
                     onPress={() => void trade.cancelProposal(proposal.id)}
                     testID={`market-trade-cancel-${proposal.id}`}
                   >
-                    <Text style={styles.secondaryButtonLabel}>Annulla</Text>
+                    <Text style={styles.dangerButtonLabel}>Ritira proposta</Text>
                   </Pressable>
                 ) : null}
 

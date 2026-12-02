@@ -1,4 +1,5 @@
 import { HIT_SLOP_LINK, HIT_SLOP_NAME } from "../layout/touchTarget";
+import { secondaryButtonStyle, secondaryLabelStyle } from "../theme/buttonStyle";
 import type { AthleteCard } from "@fantappero/contracts";
 import { athleteAverageView, avatarInitials, formatFantasyPoints,
   playerAvatarUrl,
@@ -355,7 +356,7 @@ export function AthleteCardProvider({ children }: { children: ReactNode }) {
           <View style={styles.sheet} testID="athlete-card-modal">
             <View style={styles.header}>
               <Text style={styles.title}>{card?.canonicalName ?? "Calciatore"}</Text>
-              <Pressable accessibilityRole="button" accessibilityLabel="Chiudi" onPress={close} hitSlop={HIT_SLOP_LINK}>
+              <Pressable accessibilityRole="button" accessibilityLabel="Chiudi" onPress={close} style={styles.closeButton}>
                 <Text style={styles.close}>Chiudi</Text>
               </Pressable>
             </View>
@@ -419,10 +420,9 @@ const styles = lazyStyles(() =>
       fontSize: typography.fontSize.lg,
       fontWeight: "700",
     },
-    close: {
-      color: colors.accent,
-      fontWeight: "600",
-    },
+    // «Chiudi» è un pulsante secondario vero (scelta di stile 3), non più testo semplice.
+    closeButton: secondaryButtonStyle(),
+    close: secondaryLabelStyle(),
     body: {
       padding: spacing.md,
       gap: spacing.xs,

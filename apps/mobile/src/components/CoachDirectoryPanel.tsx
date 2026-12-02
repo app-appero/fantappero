@@ -610,6 +610,8 @@ const styles = lazyStyles(() => StyleSheet.create({
   typeChipLabelOn: { color: colors.foreground, fontWeight: typography.fontWeight.semibold },
   pager: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: spacing.sm },
   pagerButton: {
+    justifyContent: "center",
+    minHeight: 44,
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.sm,
     borderRadius: radius.pill,
