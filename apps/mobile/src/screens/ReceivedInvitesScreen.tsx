@@ -11,6 +11,7 @@ import {
   declineReceivedNamedInvite,
   fetchReceivedNamedInvites,
 } from "../api/managerInvites";
+import { LeaguesBreadcrumb } from "../components/PageBreadcrumb";
 import { TeamAvatar } from "../components/TeamAvatar";
 import { UiStatePanel } from "../components/UiStatePanel";
 import { useScreenData } from "../hooks/useScreenData";
@@ -58,7 +59,7 @@ export function ReceivedInvitesScreen() {
 
   if (!can(["league:view"])) {
     return (
-      <PageContainer title="Inviti ricevuti" testID="screen-received-invites">
+      <PageContainer title="Inviti ricevuti" header={<LeaguesBreadcrumb page="Inviti ricevuti" />} testID="screen-received-invites">
         <UiStatePanel
           state="forbidden"
           title="Permessi insufficienti"
@@ -123,6 +124,7 @@ export function ReceivedInvitesScreen() {
   return (
     <PageContainer
       title="Inviti ricevuti"
+      header={<LeaguesBreadcrumb page="Inviti ricevuti" />}
       testID="screen-received-invites"
       refreshing={refreshing}
       onRefresh={onRefresh}

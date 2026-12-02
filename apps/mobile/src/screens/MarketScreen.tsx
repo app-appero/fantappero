@@ -22,6 +22,7 @@ import { applyVoluntaryRelease, previewTradeProposal, previewVoluntaryRelease } 
 import { tradeAfterNotice, tradeProposeConfirmCopy, type TradeAfterNotice } from "@fantappero/contracts";
 import { TradeShortfallConfirmSheet } from "../market/TradeShortfall";
 import { tradePreviewDraft } from "../market/tradeNoticeFlow";
+import { LeagueBreadcrumb } from "../components/PageBreadcrumb";
 import { ScreenTabs } from "../components/ScreenTabs";
 import { UiStatePanel } from "../components/UiStatePanel";
 import { useScreenData } from "../hooks/useScreenData";
@@ -405,7 +406,13 @@ export function MarketScreen() {
   }, [activeLeagueId]);
 
   return (
-    <PageContainer title="Scambi" testID="screen-market" refreshing={refreshing} onRefresh={onRefresh}>
+    <PageContainer
+      title="Scambi"
+      header={<LeagueBreadcrumb trail={[{ label: "Scambi" }]} />}
+      testID="screen-market"
+      refreshing={refreshing}
+      onRefresh={onRefresh}
+    >
       <ScreenTabs
         items={MARKET_HUB_TABS}
         activeId="Market"

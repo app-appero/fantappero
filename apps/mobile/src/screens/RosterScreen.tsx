@@ -41,6 +41,7 @@ import {
   previewRosterCsvImport,
   releaseRosterSlot,
 } from "../api/leagues";
+import { LeagueBreadcrumb } from "../components/PageBreadcrumb";
 import { ScreenTabs } from "../components/ScreenTabs";
 import { UiStatePanel } from "../components/UiStatePanel";
 import { useScreenData } from "../hooks/useScreenData";
@@ -934,6 +935,7 @@ export function RosterScreen() {
   return (
     <PageContainer
       title="Rosa"
+      header={<LeagueBreadcrumb trail={[{ label: "Rosa" }]} />}
       testID="screen-roster"
       refreshing={refreshing}
       onRefresh={onRefresh}

@@ -31,6 +31,7 @@ import { BenchTabs, MatchupPlayerRow, RosterVersus, SideMovesBadge, kickoffCount
 import { fetchH2HMatchup } from "../api/leagues";
 import { PitchView } from "../components/match/PitchView";
 import { probableTone } from "./formation/FormationParts";
+import { LeagueBreadcrumb } from "../components/PageBreadcrumb";
 import { StatusBadge } from "../components/StatusBadge";
 import { UiStatePanel } from "../components/UiStatePanel";
 import { PageContainer } from "../layout/PageContainer";
@@ -216,9 +217,12 @@ export function MatchupDetailScreen() {
     true,
   );
 
+  // Percorso del sito: «Leghe › lega › Turni › Scontro» («Turni» riporta ai turni).
+  const matchupBreadcrumb = <LeagueBreadcrumb trail={[{ label: "Turni", target: "matchday" }, { label: "Scontro" }]} />;
+
   if (!canView) {
     return (
-      <PageContainer title="Scontro diretto" testID="screen-matchup-detail">
+      <PageContainer title="Scontro diretto" header={matchupBreadcrumb} testID="screen-matchup-detail">
         <UiStatePanel
           state="forbidden"
           title="Permessi insufficienti"
@@ -230,7 +234,13 @@ export function MatchupDetailScreen() {
   }
 
   return (
-    <PageContainer title="Scontro diretto" testID="screen-matchup-detail" refreshing={pull.refreshing} onRefresh={pull.onRefresh}>
+    <PageContainer
+      title="Scontro diretto"
+      header={matchupBreadcrumb}
+      testID="screen-matchup-detail"
+      refreshing={pull.refreshing}
+      onRefresh={pull.onRefresh}
+    >
       <Pressable onPress={() => navigation.goBack()} testID="matchup-back">
         <Text style={styles.link}>← Torna al calendario fantallenatori</Text>
       </Pressable>

@@ -13,6 +13,7 @@ import {
   withdrawWaiverBid,
 } from "../api/market";
 import { OptionPicker } from "../components/OptionPicker";
+import { LeagueBreadcrumb } from "../components/PageBreadcrumb";
 import { ScreenTabs } from "../components/ScreenTabs";
 import { UiStatePanel } from "../components/UiStatePanel";
 import { useScreenData } from "../hooks/useScreenData";
@@ -155,7 +156,13 @@ export function WaiverScreen() {
   }, [entries]);
 
   return (
-    <PageContainer title="Svincolati" testID="screen-waiver" refreshing={refreshing} onRefresh={onRefresh}>
+    <PageContainer
+      title="Svincolati"
+      header={<LeagueBreadcrumb trail={[{ label: "Svincolati" }]} />}
+      testID="screen-waiver"
+      refreshing={refreshing}
+      onRefresh={onRefresh}
+    >
       <ScreenTabs
         items={MARKET_HUB_TABS}
         activeId="Waiver"

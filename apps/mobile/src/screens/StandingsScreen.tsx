@@ -13,6 +13,7 @@ import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { useCallback, useMemo, useState } from "react";
 import { Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { fetchLeagueStandings, fetchMyFantasyTeam } from "../api/leagues";
+import { LeagueBreadcrumb } from "../components/PageBreadcrumb";
 import { TeamAvatar } from "../components/TeamAvatar";
 import { UiStatePanel } from "../components/UiStatePanel";
 import { useScreenData } from "../hooks/useScreenData";
@@ -95,6 +96,7 @@ export function StandingsScreen() {
   return (
     <PageContainer
       title="Classifica"
+      header={<LeagueBreadcrumb trail={[{ label: "Classifica" }]} />}
       testID="screen-standings"
       refreshing={refreshing}
       onRefresh={onRefresh}
@@ -158,6 +160,8 @@ export function StandingsScreen() {
                     navigation.navigate("CoachProfile", {
                       userId: managerUserId,
                       leagueId: activeLeagueId,
+                      // Il percorso del profilo dice «Classifica» e non «Fantallenatori» (come `?from=classifica` sul sito).
+                      from: "classifica",
                     })
                 : undefined
             }

@@ -37,6 +37,7 @@ import {
   uploadAvatar,
 } from "../api/profile";
 import { NotificationEventSettings } from "../components/NotificationEventSettings";
+import { PageBreadcrumb } from "../components/PageBreadcrumb";
 import { ScreenTabs } from "../components/ScreenTabs";
 import { UiStatePanel } from "../components/UiStatePanel";
 import { useScreenData } from "../hooks/useScreenData";
@@ -406,6 +407,7 @@ export function ProfileScreen() {
     return (
       <PageContainer
         title="Profilo"
+        header={<PageBreadcrumb items={[{ label: "Profilo" }]} />}
         testID="screen-profile"
         refreshing={refreshing}
         onRefresh={onRefresh}
@@ -425,6 +427,7 @@ export function ProfileScreen() {
     return (
       <PageContainer
         title="Profilo"
+        header={<PageBreadcrumb items={[{ label: "Profilo" }]} />}
         testID="screen-profile"
         refreshing={refreshing}
         onRefresh={onRefresh}
@@ -447,6 +450,7 @@ export function ProfileScreen() {
   return (
     <PageContainer
       title="Profilo"
+      header={<PageBreadcrumb items={[{ label: "Profilo" }]} />}
       testID="screen-profile"
       refreshing={refreshing}
       onRefresh={onRefresh}

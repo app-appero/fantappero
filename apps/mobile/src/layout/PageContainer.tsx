@@ -22,6 +22,8 @@ const { colors, spacing, typography } = theme;
 
 export type PageContainerProps = ViewProps & {
   title: string;
+  /** Sopra il titolo: il percorso in alto («Leghe › nome lega › pagina»), come `header` del sito. */
+  header?: React.ReactNode;
   children: React.ReactNode;
   /** Pull-to-refresh handler; se assente lo scroll non mostra il refresh. */
   onRefresh?: () => void | Promise<void>;
@@ -41,6 +43,7 @@ export type PageContainerProps = ViewProps & {
 /** Scrollable page body with title — mobile equivalent of web PageContainer. */
 export function PageContainer({
   title,
+  header,
   children,
   style,
   testID,
@@ -84,6 +87,7 @@ export function PageContainer({
       }
       {...rest}
     >
+      {header ? <View style={styles.header}>{header}</View> : null}
       <Text style={styles.title} accessibilityRole="header">
         {title}
       </Text>
@@ -160,6 +164,9 @@ const styles = lazyStyles(() => StyleSheet.create({
     paddingVertical: spacing.lg,
     paddingBottom: spacing.xl,
     backgroundColor: colors.background,
+  },
+  header: {
+    marginBottom: spacing.xs,
   },
   title: {
     color: colors.foreground,

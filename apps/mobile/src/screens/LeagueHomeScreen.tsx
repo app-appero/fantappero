@@ -18,6 +18,7 @@ import {
   fetchLeagueCalendar,
   fetchLeagueMembersPublic,
 } from "../api/leagues";
+import { LeagueBreadcrumb } from "../components/PageBreadcrumb";
 import { ScreenTabs } from "../components/ScreenTabs";
 import { TeamAvatar } from "../components/TeamAvatar";
 import { UiStatePanel } from "../components/UiStatePanel";
@@ -125,6 +126,7 @@ export function LeagueHomeScreen() {
   return (
     <PageContainer
       title={league?.name ?? "Home lega"}
+      header={<LeagueBreadcrumb leagueName={league?.name} />}
       testID="screen-league-home"
       refreshing={refreshing}
       onRefresh={onRefresh}

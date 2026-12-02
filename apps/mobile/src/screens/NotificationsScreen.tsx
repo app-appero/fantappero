@@ -20,6 +20,7 @@ import {
   markNotificationRead,
 } from "../api/notifications";
 import { HScroll } from "../components/HScroll";
+import { PageBreadcrumb } from "../components/PageBreadcrumb";
 import { UiStatePanel } from "../components/UiStatePanel";
 import { useScreenData } from "../hooks/useScreenData";
 import { PageContainer } from "../layout/PageContainer";
@@ -224,6 +225,7 @@ export function NotificationsScreen() {
   return (
     <PageContainer
       title="Notifiche"
+      header={<PageBreadcrumb items={[{ label: "Notifiche" }]} />}
       testID="screen-notifications"
       refreshing={refreshing}
       onRefresh={onRefresh}

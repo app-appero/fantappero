@@ -30,6 +30,7 @@ import { AthleteName, useAthleteCard } from "../athletes/AthleteCard";
 import { MatchTimeline, type TimelineEntry } from "../components/match/MatchTimeline";
 import { PitchView } from "../components/match/PitchView";
 import { RoleBadge } from "../components/match/RoleBadge";
+import { LeagueBreadcrumb } from "../components/PageBreadcrumb";
 import { StatusBadge } from "../components/StatusBadge";
 import { UiStatePanel } from "../components/UiStatePanel";
 import { useScreenData } from "../hooks/useScreenData";
@@ -589,9 +590,12 @@ export function FixtureDetailScreen() {
     !loading && !loadError,
   );
 
+  // Percorso del sito: «Leghe › lega › Turni › Partita» («Turni» riporta ai turni).
+  const fixtureBreadcrumb = <LeagueBreadcrumb trail={[{ label: "Turni", target: "matchday" }, { label: "Partita" }]} />;
+
   if (!can(["matchday:view"])) {
     return (
-      <PageContainer title="Partita" testID="screen-fixture-detail">
+      <PageContainer title="Partita" header={fixtureBreadcrumb} testID="screen-fixture-detail">
         <UiStatePanel
           state="forbidden"
           title="Permessi insufficienti"
@@ -608,6 +612,7 @@ export function FixtureDetailScreen() {
   return (
     <PageContainer
       title={detail ? `${detail.homeClubName} – ${detail.awayClubName}` : "Partita"}
+      header={fixtureBreadcrumb}
       testID="screen-fixture-detail"
       refreshing={refreshing}
       onRefresh={onRefresh}

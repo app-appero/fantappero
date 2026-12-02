@@ -42,6 +42,7 @@ import {
   fetchPendingFixtures,
 } from "../api/leagues";
 import { OptionPicker } from "../components/OptionPicker";
+import { LeagueBreadcrumb } from "../components/PageBreadcrumb";
 import { LockCountdown } from "../components/LockCountdown";
 import { MovedFixturesNotice } from "../components/MovedFixturesNotice";
 import { useMovedFixturesStatus } from "../leagues/useMovedFixtures";
@@ -271,7 +272,7 @@ export function MatchdayScreen() {
 
   if (!canView) {
     return (
-      <PageContainer title="Turni" testID="screen-matchday">
+      <PageContainer title="Turni" header={<LeagueBreadcrumb trail={[{ label: "Turni" }]} />} testID="screen-matchday">
         <UiStatePanel
           state="forbidden"
           title="Permessi insufficienti"
@@ -284,7 +285,7 @@ export function MatchdayScreen() {
 
   if (loading) {
     return (
-      <PageContainer title="Turni" testID="screen-matchday">
+      <PageContainer title="Turni" header={<LeagueBreadcrumb trail={[{ label: "Turni" }]} />} testID="screen-matchday">
         <UiStatePanel
           state="loading"
           title="Caricamento turni"
@@ -297,7 +298,7 @@ export function MatchdayScreen() {
 
   if (loadError) {
     return (
-      <PageContainer title="Turni" testID="screen-matchday">
+      <PageContainer title="Turni" header={<LeagueBreadcrumb trail={[{ label: "Turni" }]} />} testID="screen-matchday">
         <UiStatePanel
           state="error"
           title="Turni non disponibili"
@@ -313,7 +314,7 @@ export function MatchdayScreen() {
 
   if (!activeLeagueId) {
     return (
-      <PageContainer title="Turni" testID="screen-matchday">
+      <PageContainer title="Turni" header={<LeagueBreadcrumb trail={[{ label: "Turni" }]} />} testID="screen-matchday">
         <UiStatePanel
           state="empty"
           title="Nessuna lega attiva"
@@ -325,7 +326,13 @@ export function MatchdayScreen() {
   }
 
   return (
-    <PageContainer title="Turni" testID="screen-matchday" refreshing={pull.refreshing} onRefresh={pull.onRefresh}>
+    <PageContainer
+      title="Turni"
+      header={<LeagueBreadcrumb trail={[{ label: "Turni" }]} />}
+      testID="screen-matchday"
+      refreshing={pull.refreshing}
+      onRefresh={pull.onRefresh}
+    >
       <View style={styles.stack}>
         <HScroll testID="matchday-tabs" chipHeight={MATCHDAY_CHIP_HEIGHT_DP}>
           <Pressable

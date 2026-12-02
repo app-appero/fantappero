@@ -3,6 +3,8 @@ import Feather from "@expo/vector-icons/Feather";
 import { theme } from "@fantappero/ui/theme";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { ADMIN_BACK_LABEL } from "../navigation/adminScreens";
+import type { PageCrumb } from "../navigation/pageBreadcrumb";
+import { PageBreadcrumb } from "./PageBreadcrumb";
 
 const { colors, spacing, typography, radius } = theme;
 
@@ -11,7 +13,7 @@ const { colors, spacing, typography, radius } = theme;
  * menù in alto e il tasto indietro del telefono. Sta sopra il contenuto che scorre, quindi si
  * vede sempre.
  */
-export function AdminBackBar({ onPress, breadcrumb }: { onPress: () => void; breadcrumb?: string }) {
+export function AdminBackBar({ onPress, breadcrumb }: { onPress: () => void; breadcrumb?: readonly PageCrumb[] }) {
   return (
     <View style={styles.bar}>
       <Pressable
@@ -25,11 +27,11 @@ export function AdminBackBar({ onPress, breadcrumb }: { onPress: () => void; bre
         <Feather name="chevron-left" size={22} color={colors.foreground} />
         <Text style={styles.label}>{ADMIN_BACK_LABEL}</Text>
       </Pressable>
-      {/* Scelta di stile 2: «dove sono» come il percorso del sito, «Operazioni › pagina». */}
+      {/* Scelta di stile 2: «dove sono» come il percorso del sito, «Operazioni › pagina»; «Operazioni» riporta al Riepilogo. */}
       {breadcrumb ? (
-        <Text style={styles.breadcrumb} accessibilityRole="header" testID="admin-breadcrumb">
-          {breadcrumb}
-        </Text>
+        <View style={styles.breadcrumb} testID="admin-breadcrumb">
+          <PageBreadcrumb items={breadcrumb} />
+        </View>
       ) : null}
     </View>
   );
@@ -47,9 +49,7 @@ const styles = lazyStyles(() => StyleSheet.create({
   },
   breadcrumb: {
     flexShrink: 1,
-    color: colors.foregroundMuted,
-    fontSize: typography.fontSize.sm,
-    fontWeight: typography.fontWeight.semibold,
+    minWidth: 0,
   },
   button: {
     minHeight: 44,

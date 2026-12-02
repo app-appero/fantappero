@@ -21,6 +21,7 @@ import { Image, Pressable, StyleSheet, Text, View } from "react-native";
 import { fetchMyFeedback, sendFeedback } from "../api/feedback";
 import { installedAppVersionLabel } from "../appVersion/installedVersion";
 import { AppTextInput as TextInput } from "../components/AppTextInput";
+import { PageBreadcrumb } from "../components/PageBreadcrumb";
 import { UiStatePanel } from "../components/UiStatePanel";
 import { readLastScreen } from "../feedback/lastScreen";
 import { toPickedAttachment, type PickedAttachment } from "../feedback/pickedAsset";
@@ -161,6 +162,7 @@ export function FeedbackScreen() {
   return (
     <PageContainer
       title="Segnala un problema"
+      header={<PageBreadcrumb items={[{ label: "Profilo", target: "profile" }, { label: "Segnala un problema" }]} />}
       testID="screen-feedback"
       refreshing={refreshing}
       onRefresh={onRefresh}

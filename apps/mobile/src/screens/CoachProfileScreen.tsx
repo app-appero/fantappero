@@ -10,6 +10,7 @@ import { useCallback, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { fetchCoachProfile } from "../api/managerInvites";
 import { AvatarWithFallback } from "../components/AvatarWithFallback";
+import { LeagueBreadcrumb } from "../components/PageBreadcrumb";
 import { UiStatePanel } from "../components/UiStatePanel";
 import { useScreenData } from "../hooks/useScreenData";
 import { PageContainer } from "../layout/PageContainer";
@@ -64,6 +65,16 @@ export function CoachProfileScreen() {
   return (
     <PageContainer
       title={profile?.nickname?.trim() || profile?.displayName || "Profilo fantallenatore"}
+      header={
+        <LeagueBreadcrumb
+          trail={[
+            route.params.from === "classifica"
+              ? { label: "Classifica", target: "standings" }
+              : { label: "Fantallenatori", target: "manager-directory" },
+            { label: profile?.displayName ?? "Profilo" },
+          ]}
+        />
+      }
       testID="screen-coach-profile"
       refreshing={refreshing}
       onRefresh={onRefresh}

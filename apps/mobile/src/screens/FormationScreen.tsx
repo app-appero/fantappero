@@ -94,6 +94,7 @@ import { FaqHelpButton } from "../components/FaqHelpButton";
 import { EventBadges } from "../components/match/EventBadges";
 import { setMovesDock } from "../layout/movesDock";
 import { OptionPicker } from "../components/OptionPicker";
+import { LeagueBreadcrumb } from "../components/PageBreadcrumb";
 import { UiStatePanel } from "../components/UiStatePanel";
 import { PageContainer } from "../layout/PageContainer";
 import { usePullRefresh } from "../hooks/usePullRefresh";
@@ -1106,7 +1107,7 @@ export function FormationScreen() {
 
   if (!canView) {
     return (
-      <PageContainer title="Formazione">
+      <PageContainer title="Formazione" header={<LeagueBreadcrumb trail={[{ label: "Formazione" }]} />}>
         <UiStatePanel
           state="forbidden"
           title="Permessi insufficienti"
@@ -1119,7 +1120,7 @@ export function FormationScreen() {
 
   if (loading) {
     return (
-      <PageContainer title="Formazione">
+      <PageContainer title="Formazione" header={<LeagueBreadcrumb trail={[{ label: "Formazione" }]} />}>
         <UiStatePanel
           state="loading"
           title="Caricamento formazione"
@@ -1132,7 +1133,7 @@ export function FormationScreen() {
 
   if (loadError) {
     return (
-      <PageContainer title="Formazione">
+      <PageContainer title="Formazione" header={<LeagueBreadcrumb trail={[{ label: "Formazione" }]} />}>
         <UiStatePanel
           state="error"
           title="Formazione non caricata"
@@ -1148,7 +1149,7 @@ export function FormationScreen() {
 
   if (!activeLeagueId) {
     return (
-      <PageContainer title="Formazione">
+      <PageContainer title="Formazione" header={<LeagueBreadcrumb trail={[{ label: "Formazione" }]} />}>
         <UiStatePanel
           state="empty"
           title="Nessuna lega attiva"
@@ -1161,7 +1162,7 @@ export function FormationScreen() {
 
   if (turns.length === 0 || !context) {
     return (
-      <PageContainer title="Formazione">
+      <PageContainer title="Formazione" header={<LeagueBreadcrumb trail={[{ label: "Formazione" }]} />}>
         <UiStatePanel
           state="empty"
           title="Formazione non impostata"
@@ -1520,7 +1521,7 @@ export function FormationScreen() {
   };
 
   return (
-    <PageContainer title="Formazione" refreshing={pull.refreshing} onRefresh={pull.onRefresh}
+    <PageContainer title="Formazione" header={<LeagueBreadcrumb trail={[{ label: "Formazione" }]} />} refreshing={pull.refreshing} onRefresh={pull.onRefresh}
       onScroll={(event) => {
         const past = statusBottom != null && event.nativeEvent.contentOffset.y > statusBottom;
         setScrolledPast((current) => (current === past ? current : past));

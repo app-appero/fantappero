@@ -452,10 +452,13 @@ describe("scelta 2: «dove sono», con gli stessi nomi del sito", () => {
     assert.equal(adminBreadcrumb(""), "Operazioni");
     assert.equal(adminBreadcrumb(undefined), "Operazioni");
     const navigator = read("navigation/AdminNavigator.tsx");
-    assert.ok(/breadcrumb=\{adminBreadcrumb\(NAV_LABELS\[ADMIN_NAV_ID_BY_ROUTE\[name\] \?\? ""\]\)\}/.test(navigator));
+    // Ora è il componente condiviso del percorso (`PageBreadcrumb`): «Operazioni» riporta al Riepilogo,
+    // tranne nel Riepilogo stesso (vedi `pageBreadcrumb.test.ts`).
+    assert.ok(
+      /breadcrumb=\{adminBreadcrumbItems\(\s*adminBreadcrumbPage\(ADMIN_NAV_ID_BY_ROUTE\[name\], NAV_LABELS\[ADMIN_NAV_ID_BY_ROUTE\[name\] \?\? ""\]\),\s*\{ current: name === "AdminHome" \},\s*\)\}/.test(navigator),
+    );
     const bar = read("components/AdminBackBar.tsx");
-    assert.ok(/testID="admin-breadcrumb"/.test(bar) && /accessibilityRole="header"/.test(bar));
-    assert.ok(!/numberOfLines/.test(bar), "il percorso non si taglia");
+    assert.ok(/testID="admin-breadcrumb"/.test(bar) && /<PageBreadcrumb items=\{breadcrumb\} \/>/.test(bar));
     // L'area di tocco di «Indietro» non cambia: 44 dp.
     assert.ok(/minHeight: 44/.test(bar));
   });

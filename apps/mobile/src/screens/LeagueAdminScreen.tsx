@@ -2,6 +2,7 @@ import { lazyStyles } from "../theme/lazyStyles";
 import { secondaryButtonStyle } from "../theme/buttonStyle";
 import { dangerButtonStyle, dangerLabelStyle } from "../theme/buttonStyle";
 import { InitialsAvatar } from "../components/InitialsAvatar";
+import { LeagueBreadcrumb } from "../components/PageBreadcrumb";
 import type {
   CalendarActionModalState,
   CalendarRosterTeamIssues,
@@ -303,7 +304,11 @@ export function LeagueAdminScreen() {
   // React vedeva meno hook del giro prima e mostrava «Qualcosa è andato storto» (QA 22→23/11).
   if (!can(["league:admin"])) {
     return (
-      <PageContainer title="Amministrazione lega" testID="screen-league-admin">
+      <PageContainer
+        title="Amministrazione lega"
+        header={<LeagueBreadcrumb trail={[{ label: "Amministrazione" }]} />}
+        testID="screen-league-admin"
+      >
         <UiStatePanel
           state="forbidden"
           title="Permessi insufficienti"
@@ -667,6 +672,7 @@ export function LeagueAdminScreen() {
   return (
     <PageContainer
       title="Amministrazione lega"
+      header={<LeagueBreadcrumb trail={[{ label: "Amministrazione" }]} />}
       testID="screen-league-admin"
       scrollRef={pageScrollRef}
       refreshing={refreshing}
