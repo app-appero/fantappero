@@ -1,8 +1,8 @@
 import type { RootStackParamList } from "../navigation/types";
+import { InitialsAvatar } from "../components/InitialsAvatar";
 import { cardShape } from "../theme/cardStyle";
 import { lazyStyles } from "../theme/lazyStyles";
 import {
-  avatarInitials,
   DELETE_ACCOUNT_CONFIRMATION_PHRASE,
   PROFILE_LANGUAGE_OPTIONS,
   PROFILE_TIMEZONE_OPTIONS,
@@ -485,11 +485,12 @@ export function ProfileScreen() {
           testID="profile-avatar-image"
           accessibilityLabel="Avatar profilo"
           fallback={
-            <View style={styles.avatarPlaceholder} testID="profile-avatar-placeholder">
-              <Text style={styles.avatarPlaceholderLabel}>
-                {avatarInitials(profile.displayName)}
-              </Text>
-            </View>
+            <InitialsAvatar
+              name={profile.displayName}
+              size={88}
+              style={styles.avatarPlaceholder}
+              testID="profile-avatar-placeholder"
+            />
           }
         />
         <Text style={styles.hint}>JPEG, PNG o WebP — massimo 5 MB.</Text>
@@ -769,20 +770,10 @@ const styles = lazyStyles(() => StyleSheet.create({
     borderWidth: 2,
     borderColor: colors.accent,
   },
+  // Solo il bordo: il colore di fondo e le iniziali vengono dal nome (`InitialsAvatar`).
   avatarPlaceholder: {
-    width: 88,
-    height: 88,
-    borderRadius: 44,
-    backgroundColor: colors.backgroundSubtle,
-    alignItems: "center",
-    justifyContent: "center",
     borderWidth: 2,
     borderColor: colors.accent,
-  },
-  avatarPlaceholderLabel: {
-    fontSize: typography.fontSize.lg,
-    fontWeight: typography.fontWeight.semibold,
-    color: colors.foreground,
   },
   quietHoursRow: {
     flexDirection: "row",

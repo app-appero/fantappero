@@ -4,7 +4,7 @@ import type {
   AdminUser,
   PaginatedAdminUsers,
 } from "@fantappero/contracts";
-import { avatarInitials } from "@fantappero/contracts";
+import { InitialsAvatar } from "../../components/InitialsAvatar";
 import { useNavigation } from "@react-navigation/core";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { useCallback, useEffect, useState } from "react";
@@ -482,9 +482,7 @@ export function AdminUsersScreen() {
           {result.items.map((row) => (
             <View key={row.id} style={styles.listRow} testID={`admin-user-${row.id}`}>
               <View style={local.userHead}>
-                <View style={local.avatar}>
-                  <Text style={local.avatarLabel}>{avatarInitials(row.displayName)}</Text>
-                </View>
+                <InitialsAvatar name={row.displayName} size={42} />
                 <View style={{ flex: 1, minWidth: 0 }}>
                   <Text style={styles.name}>{row.displayName}</Text>
                   <Text style={styles.meta}>{row.email}</Text>

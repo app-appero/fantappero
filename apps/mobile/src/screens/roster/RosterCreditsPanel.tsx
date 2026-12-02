@@ -1,5 +1,5 @@
 import type { CreditAccount, FantasyTeamSummary } from "@fantappero/contracts";
-import { avatarLetters } from "@fantappero/contracts";
+import { InitialsAvatar } from "../../components/InitialsAvatar";
 import { theme } from "@fantappero/ui/theme";
 import { useState } from "react";
 import { Modal, Pressable, ScrollView, Text, View } from "react-native";
@@ -60,9 +60,7 @@ export function RosterCreditsPanel({
     <View style={styles.credits} testID="roster-credits">
       <View style={styles.heroCard}>
         <View style={styles.heroTop}>
-          <View style={styles.heroAvatar}>
-            <Text style={styles.heroAvatarLabel}>{avatarLetters(teamName)}</Text>
-          </View>
+          <InitialsAvatar name={teamName} size={44} />
           <View style={{ flex: 1, minWidth: 0 }}>
             <Text style={styles.heroName} numberOfLines={2}>
               {teamName ?? "La tua squadra"}

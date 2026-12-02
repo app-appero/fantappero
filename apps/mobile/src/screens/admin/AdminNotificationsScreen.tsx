@@ -1,7 +1,6 @@
 import {
   broadcastConfirmation,
   type ConfirmCopy,
-  avatarInitial,
   BROADCAST_CATEGORY_OPTIONS,
   BROADCAST_DESTINATIONS,
   BROADCAST_KIND_OPTIONS,
@@ -15,6 +14,7 @@ import {
   usersLabel,
 } from "@fantappero/contracts";
 import { getActiveColorScheme, theme } from "@fantappero/ui/theme";
+import { InitialsAvatar } from "../../components/InitialsAvatar";
 import { cardShape } from "../../theme/cardStyle";
 import { GradientFill } from "../../components/GradientFill";
 import { selectedChipStyle } from "../../theme/brandGradient";
@@ -216,9 +216,7 @@ export function RecipientPicker({
                 testID={`admin-notifications-user-${user.userId}`}
               >
                 <Check on={on} />
-                <View style={styles.avatar}>
-                  <Text style={styles.avatarLabel}>{avatarInitial(user.displayName)}</Text>
-                </View>
+                <InitialsAvatar name={user.displayName} size={36} />
                 <View style={styles.flex}>
                   <Text style={styles.strong} numberOfLines={1}>{user.displayName}</Text>
                   <Text style={styles.hint} numberOfLines={1}>
@@ -664,8 +662,6 @@ const styles = lazyStyles(() => StyleSheet.create({
   checkMark: { color: colors.onBrand, fontWeight: "800", fontSize: 13 },
   userRow: { flexDirection: "row", alignItems: "center", gap: spacing.sm, padding: spacing.sm, borderRadius: radius.xl, borderWidth: 1, borderColor: colors.border },
   userRowOn: { borderColor: colors.brand },
-  avatar: { width: 36, height: 36, borderRadius: 18, backgroundColor: colors.brand, alignItems: "center", justifyContent: "center" },
-  avatarLabel: { color: colors.onBrand, fontWeight: "800" },
   footer: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: spacing.sm, padding: spacing.md, borderRadius: radius.xl, borderWidth: 1, borderColor: colors.brand },
   push: { flexDirection: "row", gap: spacing.sm, alignItems: "flex-start" },
   glyph: { width: 40, height: 40, borderRadius: 13, alignItems: "center", justifyContent: "center", backgroundColor: colors.backgroundElevated },

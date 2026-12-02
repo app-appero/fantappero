@@ -1,6 +1,7 @@
 import { lazyStyles } from "../theme/lazyStyles";
+import { InitialsAvatar } from "../components/InitialsAvatar";
 import { cardShape } from "../theme/cardStyle";
-import { avatarInitials, formatFantasyPoints } from "@fantappero/contracts";
+import { formatFantasyPoints } from "@fantappero/contracts";
 import type { FantasyCoachProfile } from "@fantappero/contracts";
 import { theme } from "@fantappero/ui/theme";
 import { useNavigation, useRoute, type RouteProp } from "@react-navigation/core";
@@ -93,9 +94,7 @@ export function CoachProfileScreen() {
               src={avatarSrc}
               style={styles.avatarImage}
               fallback={
-                <View style={styles.avatarPlaceholder}>
-                  <Text style={styles.avatarInitial}>{avatarInitials(profile.displayName)}</Text>
-                </View>
+                <InitialsAvatar name={profile.displayName} size={56} />
               }
             />
             <View style={styles.headerText}>
@@ -185,22 +184,6 @@ const styles = lazyStyles(() => StyleSheet.create({
     width: 56,
     height: 56,
     borderRadius: 28,
-  },
-  avatarPlaceholder: {
-    width: 56,
-    height: 56,
-    borderRadius: 28,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: colors.brand,
-    borderWidth: 2,
-    borderColor: colors.accentSecondary,
-  },
-  avatarInitial: {
-    fontSize: typography.fontSize.lg,
-    fontWeight: "800",
-    fontStyle: "italic",
-    color: colors.onBrand,
   },
   headerText: {
     flex: 1,

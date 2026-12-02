@@ -6,7 +6,6 @@ import type {
 } from "@fantappero/contracts";
 import {
   approveTradeNotices,
-  avatarLetters,
   myRosterAfter,
   TRADE_SHORTFALL_ACCEPT_LABEL,
   TRADE_SHORTFALL_APPROVE_LABEL,
@@ -16,6 +15,7 @@ import {
   type TradeAfterNotice,
 } from "@fantappero/contracts";
 import { HScroll } from "../../components/HScroll";
+import { InitialsAvatar } from "../../components/InitialsAvatar";
 import { GradientFill } from "../../components/GradientFill";
 import { HIT_SLOP_CHIP } from "../../layout/touchTarget";
 import { DateTimeField, formatDateTimeValue } from "../../components/DateTimeField";
@@ -359,11 +359,7 @@ export function MarketTradeList({
                 testID={`market-trade-proposal-${proposal.id}`}
               >
                 <View style={styles.proposalHead}>
-                  <View style={styles.proposalAvatar}>
-                    <Text style={styles.proposalAvatarLabel}>
-                      {avatarLetters(teamNameFor(proposal.proposerTeamId))}
-                    </Text>
-                  </View>
+                  <InitialsAvatar name={teamNameFor(proposal.proposerTeamId)} size={34} />
                   <Text style={styles.proposalTitle}>
                     {teamNameFor(proposal.proposerTeamId)} → {teamNameFor(proposal.recipientTeamId)}
                   </Text>

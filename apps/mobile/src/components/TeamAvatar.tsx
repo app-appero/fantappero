@@ -1,16 +1,14 @@
-import { avatarInitials } from "@fantappero/contracts";
+import { avatarColorForName } from "@fantappero/contracts";
 import { lazyStyles } from "../theme/lazyStyles";
-import { theme } from "@fantappero/ui/theme";
 import { useState } from "react";
-import { Image, StyleSheet, Text, View } from "react-native";
+import { Image, StyleSheet, View } from "react-native";
+import { InitialsAvatar } from "./InitialsAvatar";
 import { resolveAvatarUrl } from "../utils/avatar";
 import { visibleAvatarSrc } from "../utils/avatarFallback";
 
-const { colors } = theme;
-
 /**
- * Avatar tondo con iniziali (brand + anello viola), usato per squadre e partecipanti.
- * Se l'immagine non si carica (es. 404) si torna alle iniziali.
+ * Avatar tondo per squadre, leghe e partecipanti: la foto, se c'è; altrimenti (o se non si carica,
+ * es. 404) le iniziali su un cerchio col colore del nome (`InitialsAvatar`, scelta di stile 8).
  */
 export function TeamAvatar({
   name,
@@ -26,35 +24,26 @@ export function TeamAvatar({
   const src = visibleAvatarSrc(resolvedSrc, failedSrc);
   return (
     <View
-      style={[styles.ring, { width: size, height: size, borderRadius: size / 2 }]}
+      style={{ width: size, height: size }}
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
     >
       {src ? (
-        <Image source={{ uri: src }} style={styles.image} onError={() => setFailedSrc(src)} />
+        <View
+          style={[styles.photo, { width: size, height: size, borderRadius: size / 2, backgroundColor: avatarColorForName(name) }]}
+        >
+          <Image source={{ uri: src }} style={styles.image} onError={() => setFailedSrc(src)} />
+        </View>
       ) : (
-        <Text style={[styles.text, { fontSize: Math.round(size * 0.38) }]} allowFontScaling={false}>
-          {avatarInitials(name)}
-        </Text>
+        <InitialsAvatar name={name} size={size} />
       )}
     </View>
   );
 }
 
 const styles = lazyStyles(() => StyleSheet.create({
-  ring: {
-    backgroundColor: colors.brand,
-    borderWidth: 2,
-    borderColor: colors.accentSecondary,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  text: {
-    textAlign: "center",
-    paddingHorizontal: 3,
-    color: colors.onBrand,
-    fontStyle: "italic",
-    fontWeight: "800",
+  photo: {
+    overflow: "hidden",
   },
   image: {
     width: "100%",

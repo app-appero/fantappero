@@ -6,7 +6,13 @@ import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-nati
 import { AppTextInput as TextInput } from "./AppTextInput";
 import Feather from "@expo/vector-icons/Feather";
 import { theme } from "@fantappero/ui/theme";
-import { avatarLetters, LEAGUE_STATE_DOT_COLOR, type LeagueState } from "@fantappero/contracts";
+import {
+  AVATAR_TEXT_COLOR,
+  avatarColorForName,
+  avatarInitials,
+  LEAGUE_STATE_DOT_COLOR,
+  type LeagueState,
+} from "@fantappero/contracts";
 
 const { colors, spacing, typography, radius } = theme;
 
@@ -151,8 +157,8 @@ export function LeagueSelector({
                     style={[styles.row, selected && styles.rowSelected]}
                     testID={`${testID}-${league.value}`}
                   >
-                    <View style={styles.avatar}>
-                      <Text style={styles.avatarLabel}>{avatarLetters(league.label)}</Text>
+                    <View style={[styles.avatar, { backgroundColor: avatarColorForName(league.label) }]}>
+                      <Text style={styles.avatarLabel}>{avatarInitials(league.label)}</Text>
                       <StateDot state={league.state} style={styles.avatarDot} />
                     </View>
                     <Text style={styles.rowLabel} numberOfLines={1}>
@@ -322,7 +328,7 @@ const styles = lazyStyles(() => StyleSheet.create({
     borderWidth: 2,
     borderColor: colors.backgroundElevated,
   },
-  avatarLabel: { color: colors.onBrand, fontWeight: "800", fontStyle: "italic" },
+  avatarLabel: { color: AVATAR_TEXT_COLOR, fontWeight: "800", fontStyle: "italic" },
   rowLabel: { flex: 1, color: colors.foreground, fontWeight: typography.fontWeight.semibold },
   check: { color: colors.accent, fontWeight: "800", fontSize: 18 },
   empty: { color: colors.foregroundMuted, textAlign: "center", padding: spacing.md },

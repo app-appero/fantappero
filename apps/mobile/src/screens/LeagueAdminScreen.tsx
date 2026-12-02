@@ -1,4 +1,5 @@
 import { lazyStyles } from "../theme/lazyStyles";
+import { InitialsAvatar } from "../components/InitialsAvatar";
 import type {
   CalendarActionModalState,
   CalendarRosterTeamIssues,
@@ -15,7 +16,6 @@ import type {
 import {
   CALENDAR_CONFIRMED_MESSAGE,
   CALENDAR_PANEL_INTRO,
-  avatarInitials,
   calendarErrorNeedsParticipants,
   calendarGeneratedMessage,
   memberRemovedMessage,
@@ -1077,11 +1077,7 @@ export function LeagueAdminScreen() {
                     src={resolveAvatarUrl(member.avatarUrl ?? null)}
                     style={styles.memberAvatar}
                     fallback={
-                      <View style={styles.memberAvatarFallback}>
-                        <Text style={styles.memberAvatarInitial}>
-                          {avatarInitials(member.displayName)}
-                        </Text>
-                      </View>
+                      <InitialsAvatar name={member.displayName} size={40} />
                     }
                   />
                   <View style={styles.flex}>
@@ -1992,18 +1988,6 @@ const styles = lazyStyles(() => StyleSheet.create({
     height: 40,
     borderRadius: 20,
     backgroundColor: colors.border,
-  },
-  memberAvatarFallback: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: colors.border,
-  },
-  memberAvatarInitial: {
-    color: colors.foreground,
-    fontWeight: typography.fontWeight.semibold,
   },
   dangerButton: {
     minHeight: 44,

@@ -673,8 +673,6 @@ export const rosterStyles = lazyStyles(() => StyleSheet.create({
     backgroundColor: colors.brand,
   },
   assignPillLabel: { color: colors.onBrand, fontWeight: "700", fontSize: 13 },
-  heroAvatar: { width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center", backgroundColor: colors.brand },
-  heroAvatarLabel: { color: colors.onBrand, fontSize: 19, fontFamily: DISPLAY_FONT },
   heroSub: { color: colors.foregroundMuted, fontSize: 13 },
   heroActions: { flexDirection: "row", flexWrap: "wrap", gap: spacing.xs },
   heroFoot: { flexDirection: "row", justifyContent: "space-between" },

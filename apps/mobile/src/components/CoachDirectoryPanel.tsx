@@ -1,4 +1,5 @@
 import { lazyStyles } from "../theme/lazyStyles";
+import { InitialsAvatar } from "./InitialsAvatar";
 import { cardShape } from "../theme/cardStyle";
 import type { FantasyCoachDirectoryItem } from "@fantappero/contracts";
 import {
@@ -6,7 +7,6 @@ import {
   COACH_TYPE_FILTER_LABEL,
   COACH_TYPE_OPTIONS,
   type CoachTypeFilter,
-  avatarInitials,
   hasCoachFilters,
 } from "@fantappero/contracts";
 import { theme } from "@fantappero/ui/theme";
@@ -45,9 +45,7 @@ function CoachAvatar({ name, avatarUrl }: { name: string; avatarUrl: string | nu
       src={resolveAvatarUrl(avatarUrl)}
       style={styles.avatarImage}
       fallback={
-        <View style={styles.avatarPlaceholder}>
-          <Text style={styles.avatarInitial}>{avatarInitials(name)}</Text>
-        </View>
+        <InitialsAvatar name={name} size={48} />
       }
     />
   );
@@ -749,22 +747,5 @@ const styles = lazyStyles(() => StyleSheet.create({
     width: 48,
     height: 48,
     borderRadius: 24,
-  },
-  avatarPlaceholder: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: colors.brand,
-    borderWidth: 2,
-    borderColor: colors.accentSecondary,
-  },
-  avatarInitial: {
-    fontWeight: "800",
-    fontStyle: "italic",
-    textAlign: "center",
-    paddingHorizontal: 4,
-    color: colors.onBrand,
   },
 }));
