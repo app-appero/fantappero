@@ -9,6 +9,7 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session, selectinload
 
+from app.text_credits import credits_text
 from auth.exceptions import ValidationAuthError
 from authorization.context import LeagueAccess
 from database.enums import (
@@ -768,7 +769,7 @@ class MarketService:
             )
             if tied_amount is not None and amount < tied_amount:
                 raise ValidationAuthError(
-                    f"Nello spareggio l'offerta deve essere almeno {tied_amount} crediti.",
+                    f"Nello spareggio l'offerta deve essere almeno {credits_text(tied_amount)}.",
                     code="tiebreak_bid_below_tied_amount",
                 )
 

@@ -35,7 +35,7 @@ from app_usage.service import app_usage_summary
 from auth.models.tester_request import TesterAccessRequest
 from auth.tester_requests import STATUS_PENDING
 from database.enums import FantasyTurnStatus, LeagueState
-from fantasy_lineups.kickoffs import athlete_kickoffs
+from fantasy_lineups.kickoffs import athlete_kickoffs, club_by_athlete, round_fixture_links
 from fantasy_lineups.rules import DEFAULT_LINEUP_LOCK_MARGIN_MINUTES, next_unlocked_kickoff
 from fantasy_teams.models import FantasyRosterSlot, FantasyTeam
 from fantasy_turns.models import FantasyRound
@@ -165,14 +165,23 @@ def current_rounds(session: Session, *, now: datetime) -> AdminCurrentRoundsResp
     )
 
 
+#: Calciatori per volta nella ricerca del club: un IN con molti valori non sfora il limite dei
+#: parametri del database nemmeno con molte leghe attive.
+_CLUB_LOOKUP_CHUNK = 5000
+
+
 def next_lineup_lock(session: Session, *, now: datetime) -> AdminNextLineupLockResponse | None:
     """Il prossimo istante in cui si blocca almeno un calciatore in una rosa di una lega attiva.
 
     Stesso calcolo del countdown «Prossimo blocco» e dei promemoria di blocco
     (``next_unlocked_kickoff`` meno il margine della lega), fatto sull'unione delle rose di
     ogni lega: è il primo blocco che tocca qualcuno in quella lega.
+
+    Le letture sono in blocco, non una per lega o per turno: rose, margini, partite dei turni e
+    club dei calciatori in poche query, qualunque sia il numero di leghe (prima erano da 3 a 5
+    query per ogni turno e 2 per ogni lega). Il calcolo resta quello di ``athlete_kickoffs``.
     """
-    rounds = session.execute(
+    in_progress = session.execute(
         select(FantasyRound, League)
         .join(League, League.id == FantasyRound.league_id)
         .where(
@@ -182,40 +191,28 @@ def next_lineup_lock(session: Session, *, now: datetime) -> AdminNextLineupLockR
         )
         .order_by(FantasyRound.window_start_at.asc())
     ).all()
+    if not in_progress:
+        return None
+    rosters = _rosters_by_league(session, {league.id for _round, league in in_progress})
+    # Una lega senza calciatori in rosa non ha niente da bloccare.
+    rounds: list[tuple[FantasyRound, League]] = [
+        (row, league) for row, league in in_progress if rosters.get(league.id)
+    ]
+    if not rounds:
+        return None
+    margins = _lock_margins_by_league(session, {league.id for _round, league in rounds})
+    links = round_fixture_links(session, [row.id for row, _league in rounds])
+    clubs = _clubs_by_league(session, {league.id: league for _round, league in rounds}, rosters)
     best: tuple[datetime, League, FantasyRound] | None = None
-    margins: dict[UUID, int] = {}
-    rosters: dict[UUID, list[UUID]] = {}
     for fantasy_round, league in rounds:
-        if league.id not in rosters:
-            rosters[league.id] = list(
-                session.scalars(
-                    select(FantasyRosterSlot.athlete_id)
-                    .join(FantasyTeam, FantasyTeam.id == FantasyRosterSlot.fantasy_team_id)
-                    .where(
-                        FantasyTeam.league_id == league.id,
-                        FantasyRosterSlot.athlete_id.is_not(None),
-                    )
-                    .distinct()
-                ).all()
-            )
-        athlete_ids = rosters[league.id]
-        if not athlete_ids:
-            continue
-        if league.id not in margins:
-            margin = session.scalar(
-                select(LeagueRules.lineup_lock_margin_minutes).where(
-                    LeagueRules.league_id == league.id
-                )
-            )
-            margins[league.id] = (
-                margin if margin is not None else DEFAULT_LINEUP_LOCK_MARGIN_MINUTES
-            )
-        margin_minutes = margins[league.id]
+        margin_minutes = margins.get(league.id, DEFAULT_LINEUP_LOCK_MARGIN_MINUTES)
         kickoffs = athlete_kickoffs(
             session,
             round_id=fantasy_round.id,
             season_year=league.season_year,
-            athlete_ids=athlete_ids,
+            athlete_ids=rosters[league.id],
+            links=links[fantasy_round.id],
+            clubs=clubs[league.id],
         )
         kickoff = next_unlocked_kickoff(
             ((ref.kickoff_at, ref.status_short, ref.lock_latched) for ref in kickoffs.values()),
@@ -236,3 +233,66 @@ def next_lineup_lock(session: Session, *, now: datetime) -> AdminNextLineupLockR
         leagueName=league.name,
         roundNumber=fantasy_round.number,
     )
+
+
+def _rosters_by_league(session: Session, league_ids: set[UUID]) -> dict[UUID, list[UUID]]:
+    """I calciatori in rosa di ciascuna lega (senza doppioni), in una sola query."""
+    rosters: dict[UUID, list[UUID]] = {}
+    rows = session.execute(
+        select(FantasyTeam.league_id, FantasyRosterSlot.athlete_id)
+        .join(FantasyTeam, FantasyTeam.id == FantasyRosterSlot.fantasy_team_id)
+        .where(
+            FantasyTeam.league_id.in_(league_ids),
+            FantasyRosterSlot.athlete_id.is_not(None),
+        )
+        .distinct()
+    )
+    for league_id, athlete_id in rows:
+        rosters.setdefault(league_id, []).append(athlete_id)
+    return rosters
+
+
+def _lock_margins_by_league(session: Session, league_ids: set[UUID]) -> dict[UUID, int]:
+    """Il margine di blocco di ogni lega che ne ha uno scritto; le altre usano il predefinito."""
+    rows = session.execute(
+        select(LeagueRules.league_id, LeagueRules.lineup_lock_margin_minutes).where(
+            LeagueRules.league_id.in_(league_ids)
+        )
+    )
+    return {league_id: margin for league_id, margin in rows if margin is not None}
+
+
+def _clubs_by_league(
+    session: Session,
+    leagues: dict[UUID, League],
+    rosters: dict[UUID, list[UUID]],
+) -> dict[UUID, dict[UUID, UUID]]:
+    """Per ogni lega, il club dei calciatori in rosa: lo stesso per tutti i turni della lega.
+
+    Il club dipende da stagione e calciatore, non dalla lega: una ricerca sola per stagione
+    sull'unione delle rose (a pezzi), poi ogni lega prende i suoi.
+    """
+    athletes_by_season: dict[int, set[UUID]] = {}
+    for league_id, league in leagues.items():
+        athletes_by_season.setdefault(league.season_year, set()).update(rosters[league_id])
+    club_by_season: dict[int, dict[UUID, UUID]] = {}
+    for season_year, athlete_ids in athletes_by_season.items():
+        found: dict[UUID, UUID] = {}
+        ordered = list(athlete_ids)
+        for start in range(0, len(ordered), _CLUB_LOOKUP_CHUNK):
+            found.update(
+                club_by_athlete(
+                    session,
+                    season_year=season_year,
+                    athlete_ids=ordered[start : start + _CLUB_LOOKUP_CHUNK],
+                )
+            )
+        club_by_season[season_year] = found
+    return {
+        league_id: {
+            athlete_id: club_by_season[league.season_year][athlete_id]
+            for athlete_id in rosters[league_id]
+            if athlete_id in club_by_season[league.season_year]
+        }
+        for league_id, league in leagues.items()
+    }

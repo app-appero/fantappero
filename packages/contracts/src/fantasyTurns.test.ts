@@ -159,6 +159,41 @@ describe("fantasyTurns rules", () => {
     assert.equal(resolveDefaultEuropeanTurn([]), null);
   });
 
+  it("resolveDefaultEuropeanTurn: a skipped turn does not take the place of the next playable one", () => {
+    // Caso QA-PREP-DISPARI: il turno 13 è saltato, il 14 è il prossimo da giocare.
+    const turns = [
+      { id: "12", matchStatus: "completed" as const, status: "locked" as const },
+      { id: "13", matchStatus: "scheduled" as const, status: "skipped" as const },
+      { id: "14", matchStatus: "scheduled" as const, status: "open" as const },
+      { id: "15", matchStatus: "scheduled" as const, status: "scheduled" as const },
+    ];
+    assert.equal(resolveDefaultEuropeanTurn(turns)?.id, "14");
+    // Vale anche con lo stato effettivo, e con più turni saltati di fila.
+    const effective = [
+      { id: "13", matchStatus: "needs_update" as const, effectiveStatus: "skipped" as const },
+      { id: "14", matchStatus: "needs_update" as const, effectiveStatus: "skipped" as const },
+      { id: "15", matchStatus: "scheduled" as const, effectiveStatus: "scheduled" as const },
+    ];
+    assert.equal(resolveDefaultEuropeanTurn(effective)?.id, "15");
+  });
+
+  it("resolveDefaultEuropeanTurn: keeps the old choice when no playable turn is left", () => {
+    // Dopo il turno saltato sono tutti conclusi: resta il primo non concluso, come prima.
+    const afterAllDone = [
+      { id: "12", matchStatus: "completed" as const, status: "locked" as const },
+      { id: "13", matchStatus: "scheduled" as const, status: "skipped" as const },
+      { id: "14", matchStatus: "completed" as const, status: "locked" as const },
+    ];
+    assert.equal(resolveDefaultEuropeanTurn(afterAllDone)?.id, "13");
+    // Solo turni saltati non conclusi: il primo.
+    const onlySkipped = [
+      { id: "12", matchStatus: "completed" as const, status: "locked" as const },
+      { id: "13", matchStatus: "needs_update" as const, status: "skipped" as const },
+      { id: "14", matchStatus: "needs_update" as const, status: "skipped" as const },
+    ];
+    assert.equal(resolveDefaultEuropeanTurn(onlySkipped)?.id, "13");
+  });
+
   it("latches fixture lock after the published kickoff, not before a postponement", () => {
     const original = "2026-08-15T18:00:00+02:00";
     const postponed = "2026-08-16T18:00:00+02:00";

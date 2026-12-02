@@ -87,6 +87,14 @@ Body generazione/anteprima:
 
 - Web `/turni` — due tab: **Calendario fantallenatori** (H2H confermato + risultati) e
   **Turni europei** (lista/dettaglio, raggruppamento per competizione, sync admin).
+- Turno predefinito (apertura di Turni e Formazione, e turno di riferimento di
+  `GET /leagues/{id}/formazione/prossimo-blocco`): il primo turno non concluso
+  (`matchStatus` ≠ `completed`) in ordine di numero; se sono tutti conclusi,
+  l'ultimo. Un turno `skipped` non concluso non prende il posto del turno
+  giocabile che viene dopo: vince il primo turno non concluso e non saltato.
+  Se dopo il turno saltato sono tutti conclusi, o restano solo turni saltati,
+  vale la scelta di prima (il primo non concluso). Stessa regola nel sito/app
+  (`resolveDefaultEuropeanTurn`) e nel backend (`resolve_default_turn`).
 - Dettaglio scontro: `/turni/scontro/{slotId}` — confronto formazioni + fantavoti + esito.
 - Live polling su tab europei (`useLiveTurnPolling`), tab H2H e dettaglio scontro
   finché il turno collegato è open/locked e non omologato.

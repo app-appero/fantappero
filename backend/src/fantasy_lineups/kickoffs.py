@@ -8,6 +8,7 @@ di ogni lega) — nessun cambio di comportamento rispetto all'originale.
 
 from __future__ import annotations
 
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from uuid import UUID
@@ -21,7 +22,7 @@ from sports_data.fixtures.models import Fixture
 from sports_data.listone.models import RoleAssignment
 from sports_data.roster.models import SquadMembership
 
-__all__ = ["KickoffRef", "athlete_kickoffs"]
+__all__ = ["KickoffRef", "athlete_kickoffs", "club_by_athlete", "round_fixture_links"]
 
 
 @dataclass(frozen=True)
@@ -31,6 +32,67 @@ class KickoffRef:
     lock_latched: bool = False
 
 
+def club_by_athlete(
+    session: Session, *, season_year: int, athlete_ids: Sequence[UUID]
+) -> dict[UUID, UUID]:
+    """Club di ogni calciatore nella stagione: prima il listone, poi la rosa attiva del club.
+
+    Non dipende da turno né da lega, solo da stagione e calciatore: chi serve a più turni
+    (o a più leghe) può chiamarla una volta e passare il risultato ad ``athlete_kickoffs``.
+    """
+    club_by_athlete_id: dict[UUID, UUID] = {}
+    if not athlete_ids:
+        return club_by_athlete_id
+    assignments = session.scalars(
+        select(RoleAssignment).where(
+            RoleAssignment.athlete_id.in_(athlete_ids),
+            RoleAssignment.season_year == season_year,
+        )
+    ).all()
+    for assignment in assignments:
+        if assignment.club_id is not None:
+            club_by_athlete_id[assignment.athlete_id] = assignment.club_id
+
+    missing = [athlete_id for athlete_id in athlete_ids if athlete_id not in club_by_athlete_id]
+    if missing:
+        memberships = session.scalars(
+            select(SquadMembership)
+            .join(SportSeason, SquadMembership.sport_season_id == SportSeason.id)
+            .where(
+                SquadMembership.athlete_id.in_(missing),
+                SquadMembership.is_active.is_(True),
+                SquadMembership.ended_at.is_(None),
+                SportSeason.year == season_year,
+            )
+        ).all()
+        for membership in memberships:
+            club_by_athlete_id.setdefault(membership.athlete_id, membership.club_id)
+    return club_by_athlete_id
+
+
+def round_fixture_links(
+    session: Session, round_ids: Sequence[UUID]
+) -> dict[UUID, list[FantasyRoundFixture]]:
+    """Le partite non escluse di più turni in una volta (con la partita già caricata).
+
+    Ogni turno chiesto compare nel risultato, anche senza partite (lista vuota).
+    """
+    grouped: dict[UUID, list[FantasyRoundFixture]] = {round_id: [] for round_id in round_ids}
+    if not round_ids:
+        return grouped
+    links = session.scalars(
+        select(FantasyRoundFixture)
+        .options(selectinload(FantasyRoundFixture.fixture))
+        .where(
+            FantasyRoundFixture.round_id.in_(round_ids),
+            FantasyRoundFixture.excluded_at.is_(None),
+        )
+    ).all()
+    for link in links:
+        grouped[link.round_id].append(link)
+    return grouped
+
+
 def athlete_kickoffs(
     session: Session,
     *,
@@ -38,17 +100,28 @@ def athlete_kickoffs(
     season_year: int,
     athlete_ids: list[UUID],
     for_update: bool = False,
+    links: Sequence[FantasyRoundFixture] | None = None,
+    clubs: Mapping[UUID, UUID] | None = None,
 ) -> dict[UUID, KickoffRef]:
+    """Kickoff del turno per ogni calciatore indicato.
+
+    ``links`` e ``clubs`` sono facoltativi: chi calcola più turni o più leghe di seguito può
+    leggerli in blocco (``round_fixture_links``, ``club_by_athlete``) invece di una volta per
+    chiamata. Senza, si leggono qui, come sempre; il risultato è lo stesso. Con ``clubs`` il
+    risultato ha un kickoff per ogni calciatore che vi compare: chi la passa la limita ai
+    calciatori di ``athlete_ids``.
+    """
     if not athlete_ids:
         return {}
-    links = session.scalars(
-        select(FantasyRoundFixture)
-        .options(selectinload(FantasyRoundFixture.fixture))
-        .where(
-            FantasyRoundFixture.round_id == round_id,
-            FantasyRoundFixture.excluded_at.is_(None),
-        )
-    ).all()
+    if links is None:
+        links = session.scalars(
+            select(FantasyRoundFixture)
+            .options(selectinload(FantasyRoundFixture.fixture))
+            .where(
+                FantasyRoundFixture.round_id == round_id,
+                FantasyRoundFixture.excluded_at.is_(None),
+            )
+        ).all()
     locked_fixtures_by_id: dict[UUID, Fixture] = {}
     if for_update:
         fixture_ids = {link.fixture_id for link in links if link.fixture_id is not None}
@@ -78,34 +151,14 @@ def athlete_kickoffs(
             if current_kickoff is None or fixture.kickoff_at < current_kickoff:
                 fixture_by_club[club_id] = (fixture, link)
 
-    club_by_athlete: dict[UUID, UUID] = {}
-    assignments = session.scalars(
-        select(RoleAssignment).where(
-            RoleAssignment.athlete_id.in_(athlete_ids),
-            RoleAssignment.season_year == season_year,
-        )
-    ).all()
-    for assignment in assignments:
-        if assignment.club_id is not None:
-            club_by_athlete[assignment.athlete_id] = assignment.club_id
-
-    missing = [athlete_id for athlete_id in athlete_ids if athlete_id not in club_by_athlete]
-    if missing:
-        memberships = session.scalars(
-            select(SquadMembership)
-            .join(SportSeason, SquadMembership.sport_season_id == SportSeason.id)
-            .where(
-                SquadMembership.athlete_id.in_(missing),
-                SquadMembership.is_active.is_(True),
-                SquadMembership.ended_at.is_(None),
-                SportSeason.year == season_year,
-            )
-        ).all()
-        for membership in memberships:
-            club_by_athlete.setdefault(membership.athlete_id, membership.club_id)
+    club_by_athlete_id = (
+        club_by_athlete(session, season_year=season_year, athlete_ids=athlete_ids)
+        if clubs is None
+        else clubs
+    )
 
     result: dict[UUID, KickoffRef] = {}
-    for athlete_id, club_id in club_by_athlete.items():
+    for athlete_id, club_id in club_by_athlete_id.items():
         mapped = fixture_by_club.get(club_id)
         if mapped is None:
             continue
