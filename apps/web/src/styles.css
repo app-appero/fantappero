@@ -9830,9 +9830,12 @@ body:has(.fa-listone-refresh-bar) .fa-page-container {
   --fa-market-previous-color: var(--fa-color-foreground-muted);
 }
 
+/* Tema chiaro: «Valore» e «Media» (verifica 2/12, N12) facevano 4,48:1 e 4,24:1 sulla pagina e fino a 3,9:1 sul fondo
+   tenue o su una riga scelta, a 11px. Ambra e verde sono quelli del tema, scuriti un poco verso il blu notte: oltre
+   4,8:1 su pagina, fondo tenue, scheda e righe scelte. */
 [data-color-scheme="light"] {
-  --fa-market-value-color: var(--fa-warning-700);
-  --fa-market-current-color: #08765a;
+  --fa-market-value-color: color-mix(in srgb, var(--fa-warning-700) 88%, var(--fa-navy-900));
+  --fa-market-current-color: color-mix(in srgb, var(--fa-success-600) 82%, var(--fa-navy-900));
   --fa-market-previous-color: var(--fa-color-foreground-muted);
 }
 

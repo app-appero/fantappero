@@ -64,3 +64,57 @@ describe("N1: bollini di stato di «Le tue segnalazioni» (Ricevuta, In lavorazi
     expect(view.color).toBe("var(--fa-color-accent-contrast)");
   });
 });
+
+describe("N12: bollini «Valore» e «Media» (Nuova proposta di scambio, Rosa, asta)", () => {
+  /** I tre colori dei bollini come li dichiara `styles.css` (`:root` per lo scuro, il blocco chiaro per il chiaro). */
+  function marketColors(scheme: Scheme): { value: string; current: string; previous: string } {
+    const root = /:root\s*\{([^}]*--fa-market-value-color[^}]*)\}/.exec(stylesCss)?.[1] ?? "";
+    const lightBlock = /\[data-color-scheme="light"\]\s*\{([^}]*--fa-market-value-color[^}]*)\}/.exec(stylesCss)?.[1] ?? "";
+    const pick = (property: string): string => {
+      if (scheme === "light") {
+        try {
+          return declared(lightBlock, property);
+        } catch {
+          // il chiaro non lo ridefinisce: vale lo scuro
+        }
+      }
+      return declared(root, property);
+    };
+    return {
+      value: pick("--fa-market-value-color"),
+      current: pick("--fa-market-current-color"),
+      previous: pick("--fa-market-previous-color"),
+    };
+  }
+
+  /** Fondi su cui stanno i bollini: pagina, fondo tenue, scheda e le righe scelte/passate col mouse nelle liste. */
+  const GROUNDS = [
+    ...TEXT_GROUNDS.map((ground) => `var(${ground})`),
+    "color-mix(in srgb, var(--fa-color-accent) 8%, var(--fa-color-background-elevated))",
+    "color-mix(in srgb, var(--fa-color-foreground) 4%, var(--fa-color-background-elevated))",
+    "color-mix(in srgb, var(--fa-color-foreground) 4%, var(--fa-color-background))",
+  ];
+
+  for (const scheme of SCHEMES) {
+    for (const kind of ["value", "current", "previous"] as const) {
+      it(`${kind} (tema ${scheme === "dark" ? "scuro" : "chiaro"}): testo da 11px con almeno 4,5:1 sul suo fondo tenue, su ogni fondo`, () => {
+        const color = marketColors(scheme)[kind];
+        // Il fondo del bollino è il suo colore al 14% (regole `.fa-market-value` e `.fa-season-avg--*`).
+        const background = `color-mix(in srgb, ${color} 14%, transparent)`;
+        for (const ground of GROUNDS) {
+          const ratio = textContrast(color, background, scheme, ground);
+          expect(ratio, `${kind} ${color} su ${ground}`).toBeGreaterThanOrEqual(MIN);
+        }
+      });
+    }
+  }
+
+  it("la tinta dei bollini nelle regole è davvero il 14% del colore (il test sopra misura quella)", () => {
+    expect(declared(cssRuleBody(stylesCss, ".fa-market-value"), "background")).toBe(
+      "color-mix(in srgb, var(--fa-market-value-color) 14%, transparent)",
+    );
+    expect(declared(cssRuleBody(stylesCss, ".fa-season-avg--current"), "background")).toBe(
+      "color-mix(in srgb, var(--fa-market-current-color) 14%, transparent)",
+    );
+  });
+});
