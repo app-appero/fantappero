@@ -26,6 +26,7 @@ import {
   CardHeader,
   Input,
   PlayerPhotoBadge,
+  Skeleton,
   Tab,
   Table,
   TableBody,
@@ -329,6 +330,7 @@ function ListoneTable({
 export function RosterAdminManualCard({
   isAdmin,
   adminLoadError,
+  adminLoading = false,
   leagueTeams,
   targetTeam,
   ownTeamId = null,
@@ -350,6 +352,12 @@ export function RosterAdminManualCard({
 }: {
   isAdmin: boolean;
   adminLoadError: string | null;
+  /**
+   * Listone e squadre stanno arrivando dal server. Finché mancano, la scheda è «in caricamento»
+   * (spinner e righe fantasma) e NON dice «Nessuna squadra» né «Listone vuoto»: non sono vuoti,
+   * non sono ancora arrivati (verifica grafica 2/12, voce 48).
+   */
+  adminLoading?: boolean;
   /** «Riprova» dopo un errore di caricamento: rilancia il caricamento di listone e squadre. */
   onRetryLoad?: () => void;
   leagueTeams: FantasyTeamSummary[];
@@ -439,6 +447,22 @@ export function RosterAdminManualCard({
               </Button>
             ) : null}
           </>
+        ) : adminLoading && (listone.length === 0 || (isAdmin && leagueTeams.length === 0)) ? (
+          // Prima arrivo dei dati: un riquadro «in caricamento» con righe fantasma. Se i dati ci sono già
+          // (si sta solo rileggendo dopo un'operazione) la scheda resta com'è, senza lampeggiare.
+          <div data-testid="roster-admin-manual-loading-wrap">
+            <UiStatePanel
+              state="loading"
+              title="Caricamento listone"
+              message="Recupero le squadre e i calciatori…"
+              testId="roster-admin-manual-loading"
+            />
+            <div className="fa-roster-listone__skeleton" aria-hidden="true" data-testid="roster-admin-manual-skeleton">
+              {[0, 1, 2].map((row) => (
+                <Skeleton key={row} variant="text" height={44} />
+              ))}
+            </div>
+          </div>
         ) : isAdmin && leagueTeams.length === 0 ? (
           <UiStatePanel
             state="empty"

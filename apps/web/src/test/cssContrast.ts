@@ -116,21 +116,23 @@ export function textContrast(text: string, background: string, scheme: Scheme, g
 /** I tre fondi su cui si scrive il testo, come token. */
 export const TEXT_GROUNDS = ["--fa-color-background", "--fa-color-background-subtle", "--fa-color-background-elevated"] as const;
 
-/** Il corpo di una regola CSS (la prima col selettore esatto, anche in una lista di selettori). */
+/** I corpi di TUTTE le regole col selettore esatto (anche in una lista di selettori), uno dopo l'altro nell'ordine del foglio. */
 export function cssRuleBody(css: string, selector: string): string {
   const escaped = selector.replace(/[.*+?^${}()|[\]\\>~]/g, "\\$&").replace(/\s+/g, "\\s+");
-  const match = new RegExp(`(?:^|[}\\n/])\\s*(?:[^{}]*,\\s*)?${escaped}\\s*(?:,[^{}]*)?\\{([^}]*)\\}`, "m").exec(css);
-  if (!match) {
+  const pattern = new RegExp(`(?:^|[}\\n/])\\s*(?:[^{}]*,\\s*)?${escaped}\\s*(?:,[^{}]*)?\\{([^}]*)\\}`, "gm");
+  const bodies = [...css.matchAll(pattern)].map((match) => match[1] ?? "");
+  if (bodies.length === 0) {
     throw new Error(`regola «${selector}» non trovata`);
   }
-  return match[1] ?? "";
+  return bodies.join("\n");
 }
 
-/** Valore di una proprietà dentro il corpo di una regola, senza `!important`. */
+/** Valore di una proprietà dentro uno o più corpi di regola: vale l'ultima dichiarazione (come nel browser), senza `!important`. */
 export function declared(body: string, property: string): string {
-  const match = new RegExp(`(?:^|[;\\s])${property}\\s*:\\s*([^;]+);?`).exec(body);
-  if (!match) {
+  const matches = [...body.matchAll(new RegExp(`(?:^|[;\\s])${property}\\s*:\\s*([^;]+);?`, "g"))];
+  const last = matches[matches.length - 1];
+  if (!last) {
     throw new Error(`proprietà ${property} non trovata in: ${body}`);
   }
-  return (match[1] as string).replace(/\s*!important\s*$/, "").trim();
+  return (last[1] as string).replace(/\s*!important\s*$/, "").trim();
 }

@@ -83,8 +83,10 @@ export function CoachProfilePage({ userId }: { userId: string }) {
   }, [isDemoMode, leagueId, userId]);
 
   return (
+    // Il nome compare una volta sola, nell'intestazione del profilo: il titolo della pagina è fisso
+    // (prima era il nome, ripetuto uguale subito sotto).
     <PageContainer
-      title={profile?.displayName ?? "Profilo fantallenatore"}
+      title="Profilo fantallenatore"
       header={
         <Breadcrumb
           items={[

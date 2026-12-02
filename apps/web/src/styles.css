@@ -803,6 +803,19 @@ a.fa-member-list__identity:focus-visible {
   margin-bottom: 0.75rem;
 }
 
+/* Listone in caricamento: righe fantasma sotto il riquadro «Caricamento listone» (prima solo «Nessuna squadra»). */
+.fa-roster-listone__skeleton {
+  display: grid;
+  gap: var(--fa-space-sm);
+  margin-top: var(--fa-space-md);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fa-roster-listone__skeleton .fa-skeleton {
+    animation: none;
+  }
+}
+
 .fa-roster-listone__free {
   display: flex;
   align-items: center;
@@ -3918,9 +3931,67 @@ h2 {
   border-radius: var(--fa-radius-xl);
 }
 
+/* Verifica 2/12 (voce 29 e N7): a 390px l'intestazione e i riquadri erano più larghi dello schermo (411px su 358) e la
+   frase finale veniva tagliata. La griglia aveva una colonna «auto» che cresce col contenuto (un nome lungo, il
+   numero in corsivo): colonna che si può restringere, blocchi al massimo larghi quanto la pagina, nome che va a capo. */
+.fa-coach-profile {
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  max-width: 100%;
+}
+
+.fa-coach-profile > * {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.fa-coach-profile__header > div {
+  flex: 1 1 12rem;
+  min-width: 0;
+}
+
+.fa-coach-profile__title,
+.fa-coach-profile__summary,
+.fa-coach-profile__hint {
+  overflow-wrap: anywhere;
+}
+
+.fa-coach-profile__tiles strong {
+  overflow-wrap: anywhere;
+}
+
+/* A telefono i tre numeri stanno su una riga (a 390px: 114px l'uno); sotto i 330px vanno a capo. */
 @media (max-width: 767px) {
+  .fa-coach-profile__header {
+    flex-wrap: wrap;
+    padding: var(--fa-space-md);
+  }
+
+  .fa-coach-profile__avatar {
+    width: 4rem;
+    height: 4rem;
+  }
+
+  .fa-coach-profile__title {
+    font-size: clamp(1.5rem, 7vw, 2rem);
+  }
+
   .fa-coach-profile__tiles {
-    grid-template-columns: minmax(0, 1fr);
+    grid-template-columns: repeat(auto-fit, minmax(6.5rem, 1fr));
+    gap: var(--fa-space-sm);
+  }
+
+  .fa-coach-profile__tiles li {
+    padding: var(--fa-space-sm) var(--fa-space-sm);
+  }
+
+  .fa-coach-profile__tiles span {
+    letter-spacing: 0.06em;
+    overflow-wrap: anywhere;
+  }
+
+  .fa-coach-profile__tiles strong {
+    font-size: 1.5rem;
   }
 }
 
