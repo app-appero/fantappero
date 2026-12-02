@@ -25,6 +25,7 @@ from fantasy_lineups.rules import DEFAULT_LINEUP_LOCK_MARGIN_MINUTES, STARTER_CO
 from fantasy_lineups.validators import MAX_LINEUP_LOCK_MARGIN_MINUTES
 from fantasy_teams.models import FantasyTeam
 from fantasy_turns.models import FantasyRound
+from fantasy_turns.rules import cutoff_inside_window
 from leagues.calendar_round_mapping import resting_membership_ids
 from leagues.models.league_membership import LeagueMembership
 from leagues.models.league_rules import LeagueRules
@@ -82,6 +83,12 @@ class LineupReminderService:
         rounds: list[tuple[FantasyRound, datetime]] = []
         for round_, margin in candidates:
             assert round_.cutoff_at is not None
+            # Un blocco fuori dalle date del turno viene da una partita spostata fuori turno
+            # dal fornitore («Partite spostate», 2/12/2026): non è il blocco vero, niente avviso.
+            if not cutoff_inside_window(
+                round_.cutoff_at, round_.window_start_at, round_.window_end_at
+            ):
+                continue
             lock_at = round_first_lock(round_.cutoff_at, margin)
             if now < lock_at <= window_end:
                 rounds.append((round_, lock_at))

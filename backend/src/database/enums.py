@@ -117,6 +117,8 @@ class LeagueAuditAction(str, enum.Enum):
     FANTASY_TURN_FIXTURE_EXCLUDED = "fantasy_turn_fixture_excluded"
     FANTASY_TURN_FIXTURE_REINCLUDED = "fantasy_turn_fixture_reincluded"
     FANTASY_TURN_CUTOFF_RECALCULATED = "fantasy_turn_cutoff_recalculated"
+    FANTASY_TURN_MOVED_FIXTURES_DETECTED = "fantasy_turn_moved_fixtures_detected"
+    FANTASY_TURN_MOVED_FIXTURES_DECIDED = "fantasy_turn_moved_fixtures_decided"
     FANTASY_LINEUP_SAVED = "fantasy_lineup_saved"
     FANTASY_LINEUP_COPIED = "fantasy_lineup_copied"
     FANTASY_LINEUP_DRAFT_SAVED = "fantasy_lineup_draft_saved"
@@ -202,6 +204,8 @@ class FantasyRoundFixtureReason(str, enum.Enum):
 
     WINDOW = "window"
     ADMIN_INCLUDE = "admin_include"
+    #: Partita spostata dal fornitore fuori dalle date del turno (partite spostate, 2/12).
+    MOVED_OUT = "moved_out"
 
 
 class FantasyModule(str, enum.Enum):
