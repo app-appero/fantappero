@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
-import { ScrollView, StyleSheet, type AccessibilityRole } from "react-native";
+import { StyleSheet, type AccessibilityRole } from "react-native";
+import { FadedScroll } from "./FadedScroll";
 import { theme } from "@fantappero/ui/theme";
 import { scrollRowTouchStyles } from "../layout/touchTarget";
 
@@ -11,6 +12,10 @@ import { scrollRowTouchStyles } from "../layout/touchTarget";
  * un margine negativo uguale (`scrollRowTouchStyles`): l'aspetto e la spaziatura sono quelli di
  * prima, ma la zona che risponde arriva a 44 dp. `chipHeight` è l'altezza dei chip, se la si sa;
  * senza, si suppone il caso più basso (sempre ≥ 44 dp di tocco).
+ *
+ * Scelta di stile 9: se il contenuto è più largo della riga, una sfumatura sul bordo destro (e su
+ * quello sinistro, quando si è scorsi) avvisa che c'è altro (`FadedScroll`); non cambia altezza né
+ * area di tocco.
  */
 export function HScroll({
   children,
@@ -26,9 +31,7 @@ export function HScroll({
 }) {
   const touch = scrollRowTouchStyles(chipHeight);
   return (
-    <ScrollView
-      horizontal
-      showsHorizontalScrollIndicator={false}
+    <FadedScroll
       keyboardShouldPersistTaps="handled"
       style={[styles.scroll, touch.scroll]}
       contentContainerStyle={[styles.content, touch.content]}
@@ -36,7 +39,7 @@ export function HScroll({
       accessibilityRole={accessibilityRole}
     >
       {children}
-    </ScrollView>
+    </FadedScroll>
   );
 }
 

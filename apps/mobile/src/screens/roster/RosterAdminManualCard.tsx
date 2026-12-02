@@ -18,10 +18,11 @@ import type {
   ListonePlaceFilters,
 } from "@fantappero/contracts";
 import { HScroll } from "../../components/HScroll";
+import { FadedScroll } from "../../components/FadedScroll";
 import { GradientFill } from "../../components/GradientFill";
 import { PlayerPhotoRing } from "../../components/PlayerPhotoRing";
 import { useEffect, useMemo, useState } from "react";
-import { AccessibilityInfo, Pressable, ScrollView, Text, View } from "react-native";
+import { AccessibilityInfo, Pressable, Text, View } from "react-native";
 import { AppTextInput as TextInput } from "../../components/AppTextInput";
 import { AthleteName } from "../../athletes/AthleteCard";
 import { UiStatePanel } from "../../components/UiStatePanel";
@@ -397,9 +398,7 @@ export function RosterAdminManualCard({
           Inserimento manuale · assegna a
         </Text>
         {isAdmin && leagueTeams.length > 0 ? (
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
+          <FadedScroll
             style={teamPillsTouch.scroll}
             contentContainerStyle={[{ gap: 8 }, teamPillsTouch.content]}
           >
@@ -420,7 +419,7 @@ export function RosterAdminManualCard({
                 </Pressable>
               );
             })}
-          </ScrollView>
+          </FadedScroll>
         ) : (
           <Text style={styles.subtitle}>
             {isAdmin ? "" : "Assegna o rimuovi calciatori dal listone sulla tua rosa."}

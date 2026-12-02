@@ -1,8 +1,9 @@
 import { FAQ_HELP, playerAvatarUrl } from "@fantappero/contracts";
+import { FadedScroll } from "../../components/FadedScroll";
 import { GradientFill } from "../../components/GradientFill";
 import type { FantasyRole, FantasyTeam } from "@fantappero/contracts";
 import { useEffect, useState } from "react";
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import { AppTextInput as TextInput } from "../../components/AppTextInput";
 import { FaqHelpButton } from "../../components/FaqHelpButton";
 import { PlayerPhotoRing } from "../../components/PlayerPhotoRing";
@@ -352,9 +353,7 @@ export function RosterFilledSummary({
         autoCorrect={false}
         testID="roster-search"
       />
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
+      <FadedScroll
         style={{ marginVertical: roleFilterTouch.margin + ROLE_FILTER_ROW_SPACE_DP }}
         contentContainerStyle={[styles.pillRow, { paddingVertical: roleFilterTouch.padding }]}
         testID="roster-role-filters"
@@ -373,7 +372,7 @@ export function RosterFilledSummary({
             </Text>
           </Pressable>
         ))}
-      </ScrollView>
+      </FadedScroll>
       <View testID="roster-filled-table" style={styles.roleTables}>
         {ROLE_SECTION_ORDER.filter((role) => roleFilter === "all" || roleFilter === role).map((role) => {
           // Ricerca senza accenti né maiuscole, come il listone (QA 19/11).

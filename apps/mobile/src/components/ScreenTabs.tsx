@@ -1,6 +1,7 @@
 import { lazyStyles } from "../theme/lazyStyles";
 import { getActiveColorScheme, theme } from "@fantappero/ui/theme";
-import { Pressable, ScrollView, StyleSheet, Text } from "react-native";
+import { Pressable, StyleSheet, Text } from "react-native";
+import { FadedScroll } from "./FadedScroll";
 import { HIT_SLOP_CHIP, scrollRowTouchInsets } from "../layout/touchTarget";
 import { selectedChipStyle } from "../theme/brandGradient";
 import { GradientFill } from "./GradientFill";
@@ -45,7 +46,7 @@ export function ScreenTabs({
     return null;
   }
   return (
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.scroll} contentContainerStyle={styles.row} testID={testID}>
+    <FadedScroll style={styles.scroll} contentContainerStyle={styles.row} testID={testID}>
       {items.map((item) => {
         const selected = item.id === activeId;
         const disabled = disabledIds.includes(item.id);
@@ -66,7 +67,7 @@ export function ScreenTabs({
           </Pressable>
         );
       })}
-    </ScrollView>
+    </FadedScroll>
   );
 }
 

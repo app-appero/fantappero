@@ -1,4 +1,5 @@
 import { lazyStyles } from "../theme/lazyStyles";
+import { FadedScroll } from "../components/FadedScroll";
 import { cardShape } from "../theme/cardStyle";
 import { GradientFill } from "../components/GradientFill";
 import { selectedChipStyle } from "../theme/brandGradient";
@@ -27,7 +28,6 @@ import { useNavigation, type NavigationProp } from "@react-navigation/core";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Pressable,
-  ScrollView,
   StyleSheet,
   Text,
   View,
@@ -489,9 +489,7 @@ export function MatchdayScreen() {
               </Pressable>
             ) : null}
             {fixtureFilter === "all" ? (
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
+              <FadedScroll
                 contentContainerStyle={styles.chipScroll}
                 testID="matchday-competition-tabs"
               >
@@ -511,7 +509,7 @@ export function MatchdayScreen() {
                     </Pressable>
                   );
                 })}
-              </ScrollView>
+              </FadedScroll>
             ) : null}
             {(fixtureFilter === "unplayed"
               ? selected.fixtures.filter((fixture) => isUnplayedFixtureStatus(fixture.statusShort))

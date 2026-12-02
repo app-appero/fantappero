@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import { CARD_SHADOW, cardShadowFor } from "../theme/cardShadow.ts";
 import { SV_COLORS } from "../theme/svColors.ts";
+import { SCROLL_FADE_WIDTH_DP, scrollFadeState } from "./scrollFade.ts";
 
 /**
  * Test «guardia» sulle 12 scelte di stile di Rosario (canvas «Scelte di stile», 2/12/2026) per
@@ -210,5 +211,52 @@ describe("scelta 7: «S.V.» in grigio neutro, non più viola né rosso", () => 
     }
     const parts = read("screens/formation/FormationParts.tsx");
     assert.ok(/scorePillTextSv/.test(parts), "la pillola S.V. in Formazione ha il testo bianco, non il giallo del voto");
+  });
+});
+
+describe("scelta 9: sfumatura sul bordo delle file di filtri che scorrono di lato", () => {
+  it("scrollFadeState: nessuna sfumatura se il contenuto sta tutto, destra se c'è altro, sinistra solo dopo aver scorso", () => {
+    // Contenuto più stretto o uguale al contenitore: niente.
+    assert.deepEqual(scrollFadeState({ containerWidth: 360, contentWidth: 300, offsetX: 0 }), { left: false, right: false });
+    assert.deepEqual(scrollFadeState({ containerWidth: 360, contentWidth: 360, offsetX: 0 }), { left: false, right: false });
+    assert.deepEqual(scrollFadeState({ containerWidth: 360, contentWidth: 361, offsetX: 0 }), { left: false, right: false }, "dentro la tolleranza");
+    // Più largo, all'inizio: solo destra.
+    assert.deepEqual(scrollFadeState({ containerWidth: 360, contentWidth: 700, offsetX: 0 }), { left: false, right: true });
+    // A metà: tutte e due.
+    assert.deepEqual(scrollFadeState({ containerWidth: 360, contentWidth: 700, offsetX: 120 }), { left: true, right: true });
+    // In fondo (700 - 360 = 340): solo sinistra.
+    assert.deepEqual(scrollFadeState({ containerWidth: 360, contentWidth: 700, offsetX: 340 }), { left: true, right: false });
+    // Rimbalzo oltre il bordo e valori strani: mai sfumature a vuoto.
+    assert.deepEqual(scrollFadeState({ containerWidth: 360, contentWidth: 700, offsetX: -30 }), { left: false, right: true });
+    assert.deepEqual(scrollFadeState({ containerWidth: 360, contentWidth: 700, offsetX: 380 }), { left: true, right: false });
+    assert.deepEqual(scrollFadeState({ containerWidth: 0, contentWidth: 700, offsetX: 0 }), { left: false, right: false }, "non ancora misurato");
+    assert.deepEqual(scrollFadeState({ containerWidth: Number.NaN, contentWidth: 700, offsetX: 0 }), { left: false, right: false });
+  });
+
+  it("HScroll e ScreenTabs passano da FadedScroll; anche le altre file di filtri (Turni, Rosa, inserimento manuale)", () => {
+    for (const file of [
+      "components/HScroll.tsx",
+      "components/ScreenTabs.tsx",
+      "screens/MatchdayScreen.tsx",
+      "screens/roster/RosterFilledSummary.tsx",
+      "screens/roster/RosterAdminManualCard.tsx",
+    ]) {
+      const text = read(file);
+      assert.ok(/<FadedScroll\b/.test(text), `${file} usa FadedScroll`);
+      assert.ok(/import \{ FadedScroll \} from/.test(text), `${file} importa FadedScroll`);
+    }
+  });
+
+  it("FadedScroll: la sfumatura sta sopra la riga e non riceve tocchi; non cambia altezza né area di tocco", () => {
+    const fade = read("components/FadedScroll.tsx");
+    assert.ok(/pointerEvents="none"/.test(fade), "non riceve tocchi");
+    assert.ok(/scrollFadeState\(/.test(fade), "solo se il contenuto è più largo (logica pura)");
+    assert.ok(/fade\.left \?/.test(fade) && /fade\.right \?/.test(fade));
+    assert.ok(/from "react-native-svg"/.test(fade), "nessuna dipendenza nativa nuova");
+    // I margini e il padding di tocco restano quelli di prima: `style` va al contenitore esterno, il contenuto alla ScrollView.
+    assert.ok(/<View style=\{style\}>/.test(fade));
+    assert.ok(/contentContainerStyle/.test(read("components/ScreenTabs.tsx")) && /tabTouch\.padding/.test(read("components/ScreenTabs.tsx")));
+    assert.ok(/touch\.scroll/.test(read("components/HScroll.tsx")) && /touch\.content/.test(read("components/HScroll.tsx")));
+    assert.ok(SCROLL_FADE_WIDTH_DP >= 16 && SCROLL_FADE_WIDTH_DP <= 40, "larga abbastanza da vedersi, non da coprire un chip");
   });
 });

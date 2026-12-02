@@ -254,7 +254,7 @@ describe("app: area di tocco nelle file che scorrono di lato (2/12: hitSlop lì 
         // L'apertura del tag: fino al primo «>» che chiude le proprietà (non quello di «=>»).
         const head = file.text.slice(start, start + 700).split(/\n\s*>\s*\n|\s>\n/)[0] ?? "";
         if (!/\shorizontal\b/.test(head)) continue;
-        const ok = /scrollRowTouch|Touch\.scroll|chipScroll|timeRowTouch|teamPillsTouch|roleFilterTouch/.test(head) || file.path.endsWith("HScroll.tsx") || file.path.endsWith("ScreenTabs.tsx");
+        const ok = /scrollRowTouch|Touch\.scroll|chipScroll|timeRowTouch|teamPillsTouch|roleFilterTouch/.test(head) || file.path.endsWith("HScroll.tsx") || file.path.endsWith("ScreenTabs.tsx") || file.path.endsWith("FadedScroll.tsx");
         if (!ok) offenders.push(`${file.path}: ${head.split("\n")[0]}`);
       }
     }
@@ -279,7 +279,7 @@ describe("app: area di tocco nelle file che scorrono di lato (2/12: hitSlop lì 
     // Il padding del contenitore evita il taglio dei tocchi, ma a riceverli deve essere il chip.
     const missing: string[] = [];
     for (const file of sourceFiles()) {
-      for (const match of file.text.matchAll(/<(HScroll|ScrollView)\b([^>]*?)>([\s\S]*?)<\/\1>/g)) {
+      for (const match of file.text.matchAll(/<(HScroll|ScrollView|FadedScroll)\b([^>]*?)>([\s\S]*?)<\/\1>/g)) {
         const [, tag, head, body] = match;
         if (tag === "ScrollView" && !/\bhorizontal\b/.test(head ?? "")) continue;
         const pressables = (body?.match(/<Pressable\b/g) ?? []).length;
