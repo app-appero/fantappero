@@ -1,6 +1,13 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { avatarInitial, avatarInitials, avatarLetters, firstGrapheme, leadingGraphemes } from "./initials.ts";
+import {
+  avatarInitial,
+  avatarInitials,
+  avatarInitialsText,
+  avatarLetters,
+  firstGrapheme,
+  leadingGraphemes,
+} from "./initials.ts";
 
 /** Esegue `run` come su un motore senza `Intl.Segmenter` (es. Hermes). */
 function withoutSegmenter(run: () => void) {
@@ -95,3 +102,56 @@ for (const [engine, onEngine] of ENGINES) {
     });
   });
 }
+
+/**
+ * Regola unica delle iniziali di un avatar senza immagine (scelta di stile 8, ripasso del design del
+ * 2/12): sito e app mostrano sempre due caratteri, gli stessi per lo stesso nome. Gli stessi esempi
+ * sono ricopiati nei test del sito (`AvatarInitials.test.tsx`) e dell'app (`avatarUniform.test.ts`).
+ */
+const AVATAR_TEXT_EXAMPLES: ReadonlyArray<readonly [string | null | undefined, string]> = [
+  ["Mario Rossi", "MR"],
+  ["  giulia   de rossi ", "GD"],
+  ["QA Agente 8", "QA"],
+  ["QA Agente 12", "QA"],
+  ["Squadra 8", "S8"],
+  ["Lega Amici", "LA"],
+  ["QA-PREP-PARI", "QA"],
+  ["Noé", "NO"],
+  ["Leão", "LE"],
+  ["Émilie Dupont", "ÉD"],
+  ["Rosario", "RO"],
+  ["X", "X"],
+  ["😀 Ümit", "😀Ü"],
+  ["🇮🇹 Azzurri", "🇮🇹A"],
+  ["", "?"],
+  ["   ", "?"],
+  [null, "?"],
+  [undefined, "?"],
+];
+
+describe("iniziali di un avatar senza immagine: regola unica di sito e app", () => {
+  it("elenco di nomi d'esempio: due iniziali, anche con un numero finale, un solo nome, accenti, emoji o vuoto", () => {
+    for (const [name, expected] of AVATAR_TEXT_EXAMPLES) {
+      assert.equal(avatarInitialsText(name), expected, JSON.stringify(name));
+    }
+  });
+
+  it("è avatarInitials con due lettere per un nome solo: la regola esistente non cambia", () => {
+    for (const [name] of AVATAR_TEXT_EXAMPLES) {
+      assert.equal(avatarInitialsText(name), avatarInitials(name, { singleWordLength: 2 }));
+    }
+    // La regola di prima (una sola lettera per un nome solo) resta quella di avatarInitials.
+    assert.equal(avatarInitials("Rosario"), "R");
+  });
+
+  it("mai più di due caratteri visibili (un numero a più cifre non si allunga) e mai una coppia spezzata", () => {
+    for (const [name] of AVATAR_TEXT_EXAMPLES) {
+      const text = avatarInitialsText(name);
+      assert.ok(text.isWellFormed(), JSON.stringify(text));
+      assert.equal(leadingGraphemes(text, 3), text);
+      assert.ok(text === leadingGraphemes(text, 2), JSON.stringify(text));
+    }
+    assert.equal(avatarInitialsText("QA Agente 123"), "QA");
+    assert.equal(avatarInitialsText("Agente 123"), "A1");
+  });
+});

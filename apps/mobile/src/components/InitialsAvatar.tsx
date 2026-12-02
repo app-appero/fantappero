@@ -1,14 +1,16 @@
-import { AVATAR_TEXT_COLOR, avatarColorForName, avatarInitials } from "@fantappero/contracts";
+import { AVATAR_TEXT_COLOR, avatarColorForName, avatarInitialsText } from "@fantappero/contracts";
 import { Text, View, type StyleProp, type ViewStyle } from "react-native";
 
 /**
  * Avatar senza immagine (scelta di stile 8 di Rosario, 2/12/2026): le iniziali del nome
- * (`avatarInitials`) su un cerchio il cui colore dipende SOLO dal nome (`avatarColorForName`), con
- * testo bianco (AVATAR_TEXT_COLOR, almeno 4,5:1 su tutte le tinte). Lo stesso nome ha sempre lo
- * stesso colore, qui e sul sito: niente cerchio blu vuoto e niente «QA» uguale per tutte le leghe.
+ * (`avatarInitialsText`: sempre due caratteri, la stessa regola del sito) su un cerchio il cui
+ * colore dipende SOLO dal nome (`avatarColorForName`), con testo bianco (AVATAR_TEXT_COLOR, almeno
+ * 4,5:1 su tutte le tinte). Lo stesso nome ha sempre lo stesso colore, qui e sul sito.
  *
- * Vale per leghe, squadre, fantallenatori e partecipanti. Dove c'è una foto, questo è il ripiego
- * (`AvatarWithFallback`, `TeamAvatar`).
+ * È l'UNICO punto dell'app che disegna un cerchio con le iniziali di una lega, squadra,
+ * fantallenatore o partecipante (selettore lega, classifica, Home lega, liste, scambi…): nessuna
+ * schermata ne disegna uno suo (lo controlla `avatarUniform.test.ts`). Dove c'è una foto, questo è
+ * il ripiego (`AvatarWithFallback`, `TeamAvatar`).
  */
 export function InitialsAvatar({
   name,
@@ -50,7 +52,7 @@ export function InitialsAvatar({
           paddingHorizontal: 3,
         }}
       >
-        {avatarInitials(name)}
+        {avatarInitialsText(name)}
       </Text>
     </View>
   );

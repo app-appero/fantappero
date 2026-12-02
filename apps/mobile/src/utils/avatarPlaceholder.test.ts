@@ -47,7 +47,7 @@ describe("avatar senza immagine: iniziali e colore dal nome (scelta di stile 8)"
   it("InitialsAvatar usa solo le funzioni condivise, senza colori propri", () => {
     const avatar = read("components/InitialsAvatar.tsx");
     assert.ok(/avatarColorForName\(name\)/.test(avatar));
-    assert.ok(/avatarInitials\(name\)/.test(avatar));
+    assert.ok(/avatarInitialsText\(name\)/.test(avatar), "due iniziali, la regola di sito e app");
     assert.ok(/AVATAR_TEXT_COLOR/.test(avatar));
     assert.ok(!/colors\.brand|#[0-9a-fA-F]{6}/.test(avatar), "nessun colore scritto a mano");
   });
@@ -68,10 +68,10 @@ describe("avatar senza immagine: iniziali e colore dal nome (scelta di stile 8)"
       assert.ok(/<InitialsAvatar\b/.test(read(file)), `${file} deve usare InitialsAvatar`);
     }
     const selector = read("components/LeagueSelector.tsx");
-    assert.ok(/avatarColorForName\(league\.label\)/.test(selector));
-    assert.ok(/avatarInitials\(league\.label\)/.test(selector));
-    assert.ok(!/avatarLetters/.test(selector), "non più «QA» uguale per tutte le leghe");
+    assert.ok(/<InitialsAvatar name=\{league\.label\} size=\{38\} \/>/.test(selector), "il selettore usa il componente condiviso");
+    assert.ok(!/avatarLetters|avatarInitials|avatarColorForName/.test(selector), "nessuna regola propria nel selettore");
     const team = read("components/TeamAvatar.tsx");
     assert.ok(!/colors\.brand|accentSecondary/.test(team), "niente più cerchio blu con anello viola");
+    assert.ok(!/avatarColorForName/.test(team), "il colore viene solo da InitialsAvatar");
   });
 });

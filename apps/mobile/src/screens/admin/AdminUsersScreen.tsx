@@ -357,8 +357,8 @@ export function AdminUsersScreen() {
           blocklist.items.map((entry) => (
             <View key={entry.id} style={local.blockCard} testID={`admin-blocked-${entry.id}`}>
               <View style={local.userHead}>
-                <View style={[local.avatar, local.avatarBlock]}>
-                  <Text style={local.avatarLabel}>⛔</Text>
+                <View style={local.blockMark}>
+                  <Text style={local.blockMarkGlyph}>⛔</Text>
                 </View>
                 <View style={{ flex: 1, minWidth: 0 }}>
                   <Text style={styles.name}>{entry.email}</Text>
@@ -826,9 +826,9 @@ const local = lazyStyles(() => StyleSheet.create({
   pillLabel: { color: theme.colors.foregroundMuted, fontSize: 12, fontWeight: "800", letterSpacing: 1 },
   pillLabelOn: { color: "#34D399" },
   userHead: { flexDirection: "row", alignItems: "center", gap: 12 },
-  avatar: { width: 42, height: 42, borderRadius: 21, alignItems: "center", justifyContent: "center", backgroundColor: "#5B4DE8" },
-  avatarBlock: { backgroundColor: "rgba(255,107,138,0.22)" },
-  avatarLabel: { color: "#ffffff", fontWeight: "800", fontStyle: "italic" },
+  // Segno ⛔ di una email in lista nera: non è l'avatar di una persona (nessun nome), quindi niente iniziali.
+  blockMark: { width: 42, height: 42, borderRadius: 21, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(255,107,138,0.22)" },
+  blockMarkGlyph: { color: "#ffffff", fontWeight: "800" },
   badge: { paddingHorizontal: 12, paddingVertical: 4, borderRadius: 999, backgroundColor: theme.colors.backgroundSubtle },
   badgeLabel: { color: theme.colors.foregroundMuted, fontSize: 13, fontWeight: "600" },
   badgeOp: { backgroundColor: "rgba(255,210,63,0.2)" },

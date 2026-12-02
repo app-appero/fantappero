@@ -1,4 +1,3 @@
-import { avatarColorForName } from "@fantappero/contracts";
 import { lazyStyles } from "../theme/lazyStyles";
 import { useState } from "react";
 import { Image, StyleSheet, View } from "react-native";
@@ -7,8 +6,12 @@ import { resolveAvatarUrl } from "../utils/avatar";
 import { visibleAvatarSrc } from "../utils/avatarFallback";
 
 /**
- * Avatar tondo per squadre, leghe e partecipanti: la foto, se c'è; altrimenti (o se non si carica,
- * es. 404) le iniziali su un cerchio col colore del nome (`InitialsAvatar`, scelta di stile 8).
+ * Avatar tondo per squadre, leghe e partecipanti: la foto, se c'è; altrimenti le iniziali su un
+ * cerchio col colore del nome (`InitialsAvatar`, scelta di stile 8).
+ *
+ * Le iniziali restano visibili finché la foto non è davvero caricata (`onLoad`): se l'indirizzo non
+ * risponde, è lento o non si carica (es. 404), non resta mai un cerchio colorato vuoto (ripasso del
+ * design sul 1.6: «QA Agente 8» in Classifica e nella Lega). La foto sta sopra, a tutta misura.
  */
 export function TeamAvatar({
   name,
@@ -21,33 +24,32 @@ export function TeamAvatar({
 }) {
   const resolvedSrc = resolveAvatarUrl(avatarUrl ?? null);
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  const [loadedSrc, setLoadedSrc] = useState<string | null>(null);
   const src = visibleAvatarSrc(resolvedSrc, failedSrc);
+  const photoLoaded = src !== null && src === loadedSrc;
   return (
     <View
       style={{ width: size, height: size }}
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
     >
+      {photoLoaded ? null : <InitialsAvatar name={name} size={size} />}
       {src ? (
-        <View
-          style={[styles.photo, { width: size, height: size, borderRadius: size / 2, backgroundColor: avatarColorForName(name) }]}
-        >
-          <Image source={{ uri: src }} style={styles.image} onError={() => setFailedSrc(src)} />
-        </View>
-      ) : (
-        <InitialsAvatar name={name} size={size} />
-      )}
+        <Image
+          source={{ uri: src }}
+          style={[styles.photo, { width: size, height: size, borderRadius: size / 2 }]}
+          onLoad={() => setLoadedSrc(src)}
+          onError={() => setFailedSrc(src)}
+        />
+      ) : null}
     </View>
   );
 }
 
 const styles = lazyStyles(() => StyleSheet.create({
   photo: {
-    overflow: "hidden",
-  },
-  image: {
-    width: "100%",
-    height: "100%",
-    borderRadius: 999,
+    position: "absolute",
+    top: 0,
+    left: 0,
   },
 }));

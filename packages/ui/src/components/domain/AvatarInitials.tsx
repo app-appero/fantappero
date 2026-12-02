@@ -1,10 +1,13 @@
-import { AVATAR_TEXT_COLOR, avatarColorForName, avatarInitials } from "@fantappero/contracts";
+import { AVATAR_TEXT_COLOR, avatarColorForName, avatarInitialsText as contractsInitialsText } from "@fantappero/contracts";
 import type { CSSProperties, HTMLAttributes } from "react";
 import { classNames } from "../../utils/classNames.js";
 
-/** Le due iniziali di un avatar senza immagine: sempre due lettere, anche per un nome di una parola sola. */
+/**
+ * Le due iniziali di un avatar senza immagine: sempre due lettere, anche per un nome di una parola
+ * sola. La regola sta in `@fantappero/contracts` (`avatarInitialsText`) ed è la stessa dell'app.
+ */
 export function avatarInitialsText(name: string | null | undefined): string {
-  return avatarInitials(name, { singleWordLength: 2 });
+  return contractsInitialsText(name);
 }
 
 /**

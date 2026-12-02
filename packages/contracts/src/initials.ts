@@ -143,3 +143,18 @@ export function avatarInitials(
   const second = options.words === "first-last" ? parts[parts.length - 1] : parts[1];
   return `${firstGrapheme(first)}${firstGrapheme(second)}`.toUpperCase();
 }
+
+/**
+ * Le iniziali di un avatar senza immagine di una lega, squadra o persona: la REGOLA UNICA di sito e
+ * app (scelta di stile 8 di Rosario, 2/12/2026). Sempre due caratteri visibili:
+ * - due o più parole: la prima lettera delle prime due («QA Agente 8» → «QA», «Mario Rossi» → «MR»;
+ *   un numero finale o la terza parola non contano; un numero come seconda parola sì: «Squadra 8» → «S8»);
+ * - una parola sola: le sue prime due lettere («Noé» → «NO», «QA-PREP-PARI» → «QA»); un nome di una
+ *   sola lettera resta di una lettera;
+ * - nome vuoto: «?».
+ * Le emoji e le lettere accentate restano intere. Non cambia `avatarInitials`: è solo la sua
+ * impostazione con `singleWordLength: 2`, in un posto solo.
+ */
+export function avatarInitialsText(name: string | null | undefined): string {
+  return avatarInitials(name, { singleWordLength: 2 });
+}

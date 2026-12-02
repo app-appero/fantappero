@@ -6,13 +6,8 @@ import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-nati
 import { AppTextInput as TextInput } from "./AppTextInput";
 import Feather from "@expo/vector-icons/Feather";
 import { theme } from "@fantappero/ui/theme";
-import {
-  AVATAR_TEXT_COLOR,
-  avatarColorForName,
-  avatarInitials,
-  LEAGUE_STATE_DOT_COLOR,
-  type LeagueState,
-} from "@fantappero/contracts";
+import { LEAGUE_STATE_DOT_COLOR, type LeagueState } from "@fantappero/contracts";
+import { InitialsAvatar } from "./InitialsAvatar";
 
 const { colors, spacing, typography, radius } = theme;
 
@@ -157,8 +152,8 @@ export function LeagueSelector({
                     style={[styles.row, selected && styles.rowSelected]}
                     testID={`${testID}-${league.value}`}
                   >
-                    <View style={[styles.avatar, { backgroundColor: avatarColorForName(league.label) }]}>
-                      <Text style={styles.avatarLabel}>{avatarInitials(league.label)}</Text>
+                    <View style={styles.avatar}>
+                      <InitialsAvatar name={league.label} size={38} />
                       <StateDot state={league.state} style={styles.avatarDot} />
                     </View>
                     <Text style={styles.rowLabel} numberOfLines={1}>
@@ -301,13 +296,10 @@ const styles = lazyStyles(() => StyleSheet.create({
     borderColor: colors.border,
   },
   rowSelected: { borderColor: colors.brand, backgroundColor: colors.backgroundSubtle },
+  // Solo il posto per il pallino di stato: cerchio, iniziali e colore sono di `InitialsAvatar`.
   avatar: {
     width: 38,
     height: 38,
-    borderRadius: 19,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: colors.brand,
     position: "relative",
   },
   stateDot: {
@@ -328,7 +320,6 @@ const styles = lazyStyles(() => StyleSheet.create({
     borderWidth: 2,
     borderColor: colors.backgroundElevated,
   },
-  avatarLabel: { color: AVATAR_TEXT_COLOR, fontWeight: "800", fontStyle: "italic" },
   rowLabel: { flex: 1, color: colors.foreground, fontWeight: typography.fontWeight.semibold },
   check: { color: colors.accent, fontWeight: "800", fontSize: 18 },
   empty: { color: colors.foregroundMuted, textAlign: "center", padding: spacing.md },

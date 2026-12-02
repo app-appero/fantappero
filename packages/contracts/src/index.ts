@@ -935,7 +935,14 @@ export {
   movesBadgeValue,
 } from "./movesBadge.js";
 export type { MovesBadgeTone } from "./movesBadge.js";
-export { avatarInitial, avatarInitials, avatarLetters, firstGrapheme, leadingGraphemes } from "./initials.js";
+export {
+  avatarInitial,
+  avatarInitials,
+  avatarInitialsText,
+  avatarLetters,
+  firstGrapheme,
+  leadingGraphemes,
+} from "./initials.js";
 export type { AvatarInitialsOptions } from "./initials.js";
 
 export {

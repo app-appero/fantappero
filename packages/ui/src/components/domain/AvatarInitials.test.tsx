@@ -1,4 +1,9 @@
-import { AVATAR_COLORS, AVATAR_TEXT_COLOR, avatarColorForName } from "@fantappero/contracts";
+import {
+  AVATAR_COLORS,
+  AVATAR_TEXT_COLOR,
+  avatarColorForName,
+  avatarInitialsText as contractsAvatarInitialsText,
+} from "@fantappero/contracts";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
@@ -16,6 +21,22 @@ describe("Stile n. 8: avatar senza immagine", () => {
     expect(avatarInitialsText("Lega Amici")).toBe("LA");
     expect(avatarInitialsText("Noé")).toBe("NO");
     expect(avatarInitialsText("QA-PREP-PARI")).toBe("QA");
+  });
+
+  it("è la stessa regola dell'app (contracts): numero finale, un solo nome, accenti, emoji, vuoto", () => {
+    const examples: Array<[string | null | undefined, string]> = [
+      ["QA Agente 8", "QA"],
+      ["Squadra 8", "S8"],
+      ["Rosario", "RO"],
+      ["Émilie Dupont", "ÉD"],
+      ["😀 Ümit", "😀Ü"],
+      ["   ", "?"],
+      [undefined, "?"],
+    ];
+    for (const [name, expected] of examples) {
+      expect(avatarInitialsText(name)).toBe(expected);
+      expect(avatarInitialsText(name)).toBe(contractsAvatarInitialsText(name));
+    }
   });
 
   it("il cerchio ha il colore del nome e il testo bianco, uguali in ogni uso", () => {
