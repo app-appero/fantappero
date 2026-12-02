@@ -119,16 +119,7 @@ segreti (password, chiavi, token): le password degli account di prova stanno nel
 - **Pilota:** `origin/pilota` = `54375c6` (base 1.5 + prima parte delle partite spostate, **senza**
   stili, **senza** rifacimento di «Salta turno», **senza** correzioni del design, **senza** la correzione
   delle notifiche). Il turno 21 (due partite di Liga spostate al 2/12) è già protetto con «Escludi».
-- **Correzione notifiche (`88c365b`, su `main`, NON ancora su pilota):** Rosario ha segnalato che il
-  pilota mandava «Formazioni ufficiali» e gli eventi (gol, ecc.) per partite di un turno
-  infrasettimanale di Premier non registrato nella sua lega, e per la partita spagnola spostata fuori
-  dal turno 21. Ora `notifications/match_events.py::_fixture_in_league_turn` manda l'avviso solo se la
-  partita è in un turno della lega (`FantasyRoundFixture` senza `excluded_at` né `moved_out_at`, turno
-  non `skipped`). Rosario ha detto **sì** a pubblicarla da sola sul pilota **appena non ci sono partite
-  in corso**: alle 22:16 Roma del 2/12 c'erano ancora partite dal vivo (9 interrogate dal fornitore), quindi **è da fare**. Riconfermagli
-  un sì/no, controlla il log del worker, poi cherry-pick di `88c365b` su `pilota` (solo backend:
-  servono api e worker), verifica i 4 servizi, avvisalo di controllare con una partita vera e che il
-  tag lo crea lui.
+- **Correzione notifiche (`88c365b`):** su `main` e, dal 2/12 alle 22:04 UTC, anche sul **pilota** come `3dfe68f` (cherry-pick, solo backend; Rosario ha dato il via esplicito anche con partite in corso; 122 test notifiche ok; 4 servizi `SUCCESS`). Il pilota è ora `3dfe68f`. Resta da fare: Rosario controlla con una partita vera; il tag, se lo vuole, lo crea lui.
 - **APK:** la sessione «rosario-quirky-marble» ha costruito l'APK dev 1.6.0 / versionCode 7 dal
   commit `35e0e48` (file sul PC di Rosario, `fantappero-qa\apk\fantappero-dev-1.6.0-35e0e48.apk`;
   non installato; certificato uguale ai precedenti). Non contiene ancora la correzione delle notifiche,
@@ -136,7 +127,7 @@ segreti (password, chiavi, token): le password degli account di prova stanno nel
 
 ## 8. Cose aperte (in ordine)
 
-1. Pubblicare sul pilota la correzione delle notifiche (§7) quando non ci sono partite.
+1. ~~Pubblicare sul pilota la correzione delle notifiche~~ fatto (§7); attendere la verifica di Rosario con una partita vera.
 2. Ripasso del design sull'emulatore dei soli sei punti toccati: **richiesta già inviata il 2/12 sera
    alla sessione «Design app (emulatore)»** (con APK `35e0e48` e i 6 punti); Rosario deve scrivere
    «via» in quella chat e poi incollarti il suo riepilogo. Se non lo fa, ricordaglielo.
