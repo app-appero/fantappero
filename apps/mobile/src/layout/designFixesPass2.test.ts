@@ -1,7 +1,19 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync, statSync } from "node:fs";
 import { describe, it } from "node:test";
-import { HIT_SLOP_CHIP, HIT_SLOP_ICON, HIT_SLOP_LINK, HIT_SLOP_NAME, HIT_SLOP_PILL, MIN_TOUCH_TARGET_DP, hitSlopForSize } from "./touchTarget.ts";
+import { fileURLToPath } from "node:url";
+import {
+  HIT_SLOP_CHIP,
+  HIT_SLOP_ICON,
+  HIT_SLOP_LINK,
+  HIT_SLOP_NAME,
+  HIT_SLOP_PILL,
+  MIN_TOUCH_TARGET_DP,
+  SCROLL_ROW_CHIP_MIN_HEIGHT_DP,
+  hitSlopForSize,
+  scrollRowTouchInsets,
+  scrollRowTouchStyles,
+} from "./touchTarget.ts";
 import { KEYBOARD_FIELD_MARGIN_DP, keyboardBottomInset, keyboardScrollDelta } from "./keyboardScroll.ts";
 import { SWITCH_OFF_TRACK_LIGHT, switchTrackColors } from "../theme/switchColors.ts";
 import {
@@ -98,7 +110,7 @@ describe("app: area di tocco di almeno 44 dp (secondo giro dell'agente design, 1
     assert.equal(hitSlopForSize(Number.NaN), 0);
   });
 
-  it("le misure scelte portano le icone da 36 dp a 44 e i chip da 28 dp ad almeno 44", () => {
+  it("le misure scelte portano le icone da 36 dp a 44 e i chip FERMI da 28 dp ad almeno 44 (nelle file che scorrono serve altro: vedi sotto)", () => {
     assert.ok(36 + HIT_SLOP_ICON.top + HIT_SLOP_ICON.bottom >= MIN_TOUCH_TARGET_DP);
     assert.ok(36 + HIT_SLOP_ICON.left + HIT_SLOP_ICON.right >= MIN_TOUCH_TARGET_DP);
     assert.ok(28 + HIT_SLOP_CHIP.top + HIT_SLOP_CHIP.bottom >= MIN_TOUCH_TARGET_DP);
@@ -132,8 +144,126 @@ describe("app: area di tocco di almeno 44 dp (secondo giro dell'agente design, 1
     ];
     for (const file of files) {
       assert.ok(/hitSlop=\{HIT_SLOP_CHIP\}/.test(read(file)), file);
-      assert.ok(/import \{ HIT_SLOP_CHIP \} from "[./]+\/layout\/touchTarget"/.test(read(file)), `${file}: import`);
+      assert.ok(/import \{ HIT_SLOP_CHIP(, scrollRow\w+)? \} from "[./]+\/layout\/touchTarget"/.test(read(file)), `${file}: import`);
     }
+  });
+});
+
+/** Tutti i file `.tsx` sotto `src` (senza i test), con il percorso relativo a `src`. */
+function sourceFiles(dir: string = fileURLToPath(new URL("..", import.meta.url)), base: string = dir): Array<{ path: string; text: string }> {
+  const out: Array<{ path: string; text: string }> = [];
+  for (const name of readdirSync(dir)) {
+    const full = `${dir}${name}`;
+    if (statSync(full).isDirectory()) {
+      out.push(...sourceFiles(`${full}/`, base));
+    } else if (name.endsWith(".tsx")) {
+      out.push({ path: full.slice(base.length), text: readFileSync(full, "utf8") });
+    }
+  }
+  return out;
+}
+
+describe("app: area di tocco nelle file che scorrono di lato (2/12: hitSlop lì non funziona)", () => {
+  it("scrollRowTouchInsets: padding sopra e sotto + margine negativo uguale, tocco ≥ 44 dp", () => {
+    // Tab alti 29 dp (Rosa / Asta / Scambi): 8 dp sopra e sotto → 45 dp.
+    assert.deepEqual(scrollRowTouchInsets(29), { padding: 8, margin: -8 });
+    // Chip di Turni alti 37 dp: 4 dp sopra e sotto → 45 dp.
+    assert.deepEqual(scrollRowTouchInsets(37), { padding: 4, margin: -4 });
+    assert.deepEqual(scrollRowTouchInsets(40), { padding: 2, margin: -2 });
+    // Già a 44 dp o più: niente da aggiungere (e niente «-0»).
+    for (const height of [44, 48, 100]) {
+      const insets = scrollRowTouchInsets(height);
+      assert.equal(insets.padding, 0);
+      assert.ok(Object.is(insets.margin, 0), `${height}: margine 0, non -0`);
+    }
+  });
+
+  it("per ogni altezza sotto 44 dp: la zona che risponde arriva a 44 e la pagina occupa lo spazio di prima", () => {
+    for (let height = 16; height < MIN_TOUCH_TARGET_DP; height += 0.5) {
+      const { padding, margin } = scrollRowTouchInsets(height);
+      assert.ok(height + 2 * padding >= MIN_TOUCH_TARGET_DP, `${height}: tocco ${height + 2 * padding}`);
+      assert.equal(margin, -padding, `${height}: margine uguale e contrario`);
+      assert.equal(height + 2 * padding + 2 * margin, height, `${height}: l'ingombro sulla pagina non cambia`);
+      assert.ok(padding <= Math.ceil((MIN_TOUCH_TARGET_DP - height) / 2), `${height}: non si aggiunge più del necessario`);
+    }
+  });
+
+  it("senza altezza, o con un valore non valido, si parte dal caso più basso (28 dp → 8 dp di padding)", () => {
+    assert.equal(SCROLL_ROW_CHIP_MIN_HEIGHT_DP, 28);
+    assert.deepEqual(scrollRowTouchInsets(), { padding: 8, margin: -8 });
+    assert.deepEqual(scrollRowTouchInsets(Number.NaN), { padding: 8, margin: -8 });
+    assert.deepEqual(scrollRowTouchInsets(Number.POSITIVE_INFINITY), { padding: 8, margin: -8 });
+  });
+
+  it("scrollRowTouchStyles dà gli stili pronti: margini sul contenitore, padding sul contenuto", () => {
+    assert.deepEqual(scrollRowTouchStyles(29), {
+      scroll: { marginTop: -8, marginBottom: -8 },
+      content: { paddingTop: 8, paddingBottom: 8 },
+    });
+    assert.deepEqual(scrollRowTouchStyles(44).scroll, { marginTop: 0, marginBottom: 0 });
+  });
+
+  it("ScreenTabs (tab Rosa/Asta/Scambi, alti 29 dp) usa padding + margine negativo, non solo hitSlop", () => {
+    const tabs = read("../components/ScreenTabs.tsx");
+    assert.ok(/import \{ HIT_SLOP_CHIP, scrollRowTouchInsets \} from "\.\.\/layout\/touchTarget"/.test(tabs));
+    assert.ok(/const tabTouch = scrollRowTouchInsets\(TAB_CHIP_HEIGHT_DP\)/.test(tabs));
+    assert.ok(/TAB_CHIP_HEIGHT_DP = 29/.test(tabs));
+    assert.ok(/marginTop: tabTouch\.margin/.test(tabs), "margine negativo sopra");
+    assert.ok(/marginBottom: spacing\.md \+ tabTouch\.margin/.test(tabs), "sotto resta lo spazio di prima (16 dp)");
+    assert.ok(/paddingVertical: tabTouch\.padding/.test(tabs), "padding dentro il contenuto che scorre");
+    assert.ok(/hitSlop=\{HIT_SLOP_CHIP\}/.test(tabs), "di lato resta l'allargamento");
+    const sizes = scrollRowTouchInsets(29);
+    assert.ok(29 + 2 * sizes.padding >= MIN_TOUCH_TARGET_DP);
+  });
+
+  it("HScroll (filtri di Notifiche, Turni, Formazione, Listone, Scambi…) ha lo stesso padding e margine, con l'altezza dei chip a scelta", () => {
+    const hscroll = read("../components/HScroll.tsx");
+    assert.ok(/import \{ scrollRowTouchStyles \} from "\.\.\/layout\/touchTarget"/.test(hscroll));
+    assert.ok(/scrollRowTouchStyles\(chipHeight\)/.test(hscroll));
+    assert.ok(/style=\{\[styles\.scroll, touch\.scroll\]\}/.test(hscroll));
+    assert.ok(/contentContainerStyle=\{\[styles\.content, touch\.content\]\}/.test(hscroll));
+    assert.ok(/chipHeight\?: number/.test(hscroll));
+    // Il chip di Turni (35-37 dp) dà all'HScroll la sua altezza; senza, il caso più basso.
+    const matchday = read("../screens/MatchdayScreen.tsx");
+    assert.equal((matchday.match(/<HScroll [^>]*chipHeight=\{MATCHDAY_CHIP_HEIGHT_DP\}/g) ?? []).length, 2);
+    assert.ok(/MATCHDAY_CHIP_HEIGHT_DP = 34/.test(matchday));
+    assert.ok(34 + 2 * scrollRowTouchInsets(34).padding >= MIN_TOUCH_TARGET_DP);
+  });
+
+  it("le altre righe che scorrono (ore e minuti, squadre dell'inserimento manuale, filtri per ruolo della Rosa) hanno lo stesso schema", () => {
+    const time = read("../components/DateTimeField.tsx");
+    assert.equal((time.match(/style=\{timeRowTouch\.scroll\} contentContainerStyle=\{\[styles\.timeRow, timeRowTouch\.content\]\}/g) ?? []).length, 2);
+    const manual = read("../screens/roster/RosterAdminManualCard.tsx");
+    assert.ok(/style=\{teamPillsTouch\.scroll\}/.test(manual) && /teamPillsTouch\.content/.test(manual));
+    const summary = read("../screens/roster/RosterFilledSummary.tsx");
+    // Qui la riga aveva già 4 dp di aria sopra e sotto: il margine negativo ne tiene conto.
+    assert.ok(/marginVertical: roleFilterTouch\.margin \+ ROLE_FILTER_ROW_SPACE_DP/.test(summary));
+    assert.ok(/paddingVertical: roleFilterTouch\.padding/.test(summary));
+    assert.equal(34 + 2 * scrollRowTouchInsets(34).padding >= MIN_TOUCH_TARGET_DP, true);
+  });
+
+  it("nessuna ScrollView orizzontale resta senza padding di tocco: tutte usano HScroll, ScreenTabs o scrollRowTouch*", () => {
+    const offenders: string[] = [];
+    for (const file of sourceFiles()) {
+      let from = 0;
+      for (;;) {
+        const start = file.text.indexOf("<ScrollView", from);
+        if (start < 0) break;
+        from = start + 1;
+        // L'apertura del tag: fino al primo «>» che chiude le proprietà (non quello di «=>»).
+        const head = file.text.slice(start, start + 700).split(/\n\s*>\s*\n|\s>\n/)[0] ?? "";
+        if (!/\shorizontal\b/.test(head)) continue;
+        const ok = /scrollRowTouch|Touch\.scroll|chipScroll|timeRowTouch|teamPillsTouch|roleFilterTouch/.test(head) || file.path.endsWith("HScroll.tsx") || file.path.endsWith("ScreenTabs.tsx");
+        if (!ok) offenders.push(`${file.path}: ${head.split("\n")[0]}`);
+      }
+    }
+    assert.deepEqual(offenders, []);
+  });
+
+  it("l'unica eccezione, i tab delle competizioni di Turni, ha già 4 dp di padding fra i chip da 36 e il bordo: 44 dp", () => {
+    const matchday = read("../screens/MatchdayScreen.tsx");
+    assert.ok(/chipScroll: \{[^}]*paddingVertical: spacing\.xs/s.test(matchday));
+    assert.ok(36 + 2 * 4 >= MIN_TOUCH_TARGET_DP);
   });
 });
 

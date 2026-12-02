@@ -17,7 +17,60 @@ export function hitSlopForSize(size: number, min: number = MIN_TOUCH_TARGET_DP):
   return Math.ceil((min - size) / 2);
 }
 
-/** Chip, pillole dei filtri, schede: alti 28-34 dp, larghi abbastanza. Si allarga solo in verticale (e un po' di lato). */
+/**
+ * Righe che scorrono di lato (tab, filtri, chip in una `ScrollView horizontal`, 2/12): `hitSlop`
+ * lì NON funziona, perché il contenitore che scorre taglia i tocchi fuori dal proprio bordo
+ * (provato sull'emulatore: tab Rosa/Asta/Scambi alte 29 dp e chip di Turni alti 37 dp non
+ * rispondevano oltre il bordo visibile). Si risolve DENTRO il contenitore: un padding verticale
+ * al contenuto che scorre e un margine negativo uguale al contenitore. Così il contenitore è più
+ * alto (e riceve i tocchi fino a 44 dp attorno al chip), ma sulla pagina occupa lo spazio di
+ * prima: aspetto e spaziatura non cambiano.
+ */
+export type ScrollRowInsets = {
+  /** Padding sopra e sotto al contenuto che scorre (`contentContainerStyle`). */
+  padding: number;
+  /** Margine sopra e sotto al contenitore (`style`), uguale e contrario al padding. */
+  margin: number;
+};
+
+/**
+ * Altezza (dp) che si suppone abbia al minimo un chip di una riga che scorre, quando chi la usa
+ * non la sa: i tab erano alti 29 dp, i chip dei filtri 37; con 28 dp si è sempre dalla parte sicura
+ * (un chip più alto riceve qualche dp in più di tocco, non meno).
+ */
+export const SCROLL_ROW_CHIP_MIN_HEIGHT_DP = 28;
+
+/**
+ * Quanto padding (e margine negativo) serve a una riga che scorre con chip alti `visibleHeight` dp
+ * perché la zona che risponde al tocco arrivi a `MIN_TOUCH_TARGET_DP`. Nessun valore (o non
+ * valido) usa `SCROLL_ROW_CHIP_MIN_HEIGHT_DP`; 44 dp o più: nulla da aggiungere.
+ */
+export function scrollRowTouchInsets(
+  visibleHeight: number = SCROLL_ROW_CHIP_MIN_HEIGHT_DP,
+  min: number = MIN_TOUCH_TARGET_DP,
+): ScrollRowInsets {
+  const height = Number.isFinite(visibleHeight) ? visibleHeight : SCROLL_ROW_CHIP_MIN_HEIGHT_DP;
+  const padding = hitSlopForSize(height, min);
+  return { padding, margin: padding === 0 ? 0 : -padding };
+}
+
+/** Come `scrollRowTouchInsets`, già nella forma degli stili: `scroll` per il contenitore, `content` per il contenuto. */
+export function scrollRowTouchStyles(visibleHeight?: number): {
+  scroll: { marginTop: number; marginBottom: number };
+  content: { paddingTop: number; paddingBottom: number };
+} {
+  const { padding, margin } = scrollRowTouchInsets(visibleHeight);
+  return {
+    scroll: { marginTop: margin, marginBottom: margin },
+    content: { paddingTop: padding, paddingBottom: padding },
+  };
+}
+
+/**
+ * Chip, pillole dei filtri, schede: alti 28-34 dp, larghi abbastanza. Si allarga solo in verticale (e un po' di lato).
+ * Vale fuori dalle righe che scorrono: dentro una `ScrollView horizontal` il tocco oltre il bordo viene tagliato
+ * (vedi `scrollRowTouchInsets`); qui resta per l'allargamento di lato e per i chip che non scorrono.
+ */
 export const HIT_SLOP_CHIP: HitSlop = { top: 8, bottom: 8, left: 4, right: 4 };
 
 /** Pulsanti tondi o icone da 36 dp (profilo, campanello, «+» della lega): 36 + 4 + 4 = 44. */

@@ -58,6 +58,9 @@ import { HIT_SLOP_CHIP } from "../layout/touchTarget";
 
 const { colors, spacing, typography, radius } = theme;
 
+/** I chip di Turni (padding 8 dp + bordo + una riga di testo) sono alti 35-37 dp: serve a `HScroll` per portare il tocco a 44 dp. */
+const MATCHDAY_CHIP_HEIGHT_DP = 34;
+
 function groupFixtures<T extends { competitionName?: string | null }>(fixtures: readonly T[]) {
   const groups = new Map<string, T[]>();
   for (const fixture of fixtures) {
@@ -317,7 +320,7 @@ export function MatchdayScreen() {
   return (
     <PageContainer title="Turni" testID="screen-matchday" refreshing={pull.refreshing} onRefresh={pull.onRefresh}>
       <View style={styles.stack}>
-        <HScroll testID="matchday-tabs">
+        <HScroll testID="matchday-tabs" chipHeight={MATCHDAY_CHIP_HEIGHT_DP}>
           <Pressable
             hitSlop={HIT_SLOP_CHIP}
             style={[styles.chip, tab === "calendario" ? styles.chipActive : null]}
@@ -427,7 +430,7 @@ export function MatchdayScreen() {
                 già usate restano consumate.
               </Text>
             ) : null}
-            <HScroll testID="matchday-fixture-filters">
+            <HScroll testID="matchday-fixture-filters" chipHeight={MATCHDAY_CHIP_HEIGHT_DP}>
               <Pressable
                 hitSlop={HIT_SLOP_CHIP}
                 style={[styles.chip, fixtureFilter === "all" ? styles.chipActive : null]}

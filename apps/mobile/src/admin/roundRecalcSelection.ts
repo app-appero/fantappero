@@ -62,7 +62,42 @@ export const ROUND_RECALC_TEXTS = {
   doneWithErrorsTitle: "Ricalcolo finito con errori",
   failedTitle: "Ricalcolo non riuscito",
   startingMessage: "Avvio in corso…",
+  // Uguali al patto (`roundRecalc.ts`) e al sito: il test di parità li confronta.
+  showBlockedLabel: "Mostra anche i turni non ricalcolabili",
+  hideBlockedLabel: "Nascondi i turni non ricalcolabili",
+  loadErrorTitle: "Non riesco a caricare i dati",
+  loadErrorMessage: "Controlla la connessione e riprova.",
+  retryLabel: "Riprova",
 } as const;
+
+/** Senza accesso la richiesta non parte nemmeno: testo in italiano, non del server. */
+export const ROUND_RECALC_SESSION_MESSAGE = "Sessione non disponibile. Accedi di nuovo.";
+
+/** Quanti turni dell'elenco non si possono ricalcolare (restano nascosti finché non si chiede di vederli). */
+export function blockedRoundsCount(rows: readonly Pick<RecalcRoundRow, "canRecalc">[]): number {
+  return rows.filter((row) => !row.canRecalc).length;
+}
+
+/**
+ * Errore di caricamento della finestra: UN solo riquadro, sempre con i testi fissi in italiano
+ * del patto, anche se formule, turni e registro falliscono insieme (prima erano tre riquadri
+ * «Dati non disponibili» con il testo del server, a volte in inglese: «Application failed to
+ * respond»). Il testo del server non si mostra mai. `null` se non c'è nessun errore.
+ */
+export function recalcLoadError(input: {
+  formulas: boolean;
+  rounds: boolean;
+  log: boolean;
+  sessionMissing?: boolean;
+}): { title: string; message: string } | null {
+  if (input.sessionMissing) {
+    return { title: ROUND_RECALC_TEXTS.loadErrorTitle, message: ROUND_RECALC_SESSION_MESSAGE };
+  }
+  if (input.formulas || input.rounds || input.log) {
+    return { title: ROUND_RECALC_TEXTS.loadErrorTitle, message: ROUND_RECALC_TEXTS.loadErrorMessage };
+  }
+  return null;
+}
 
 /** Prima riga della finestra: «Tutte le leghe attive» oppure il nome della lega. */
 export function recalcScopeLabel(scope: RoundRecalcScope): string {
@@ -96,7 +131,11 @@ export function isRoundSelectable(row: Pick<RecalcRoundRow, "canRecalc">): boole
   return row.canRecalc;
 }
 
-/** «Scegli tutti i ricalcolabili»: le chiavi delle righe scegliibili, nell'ordine dell'elenco. */
+/**
+ * «Scegli tutti i ricalcolabili»: le chiavi delle righe scegliibili, nell'ordine dell'elenco. La
+ * finestra la chiama sulle righe VISIBILI (`visibleRecalcRounds` del patto), quindi non sceglie
+ * mai un turno nascosto o grigio.
+ */
 export function selectAllRoundKeys(rows: readonly RecalcRoundRow[]): string[] {
   return rows.filter(isRoundSelectable).map((row) => row.key);
 }

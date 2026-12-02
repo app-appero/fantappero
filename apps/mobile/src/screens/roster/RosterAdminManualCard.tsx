@@ -47,7 +47,10 @@ import {
 } from "../../market/athleteValue";
 import { manualAddMinimum, priceCaption, pricePrefill, suggestedDraft } from "../../market/pricePrefill";
 import { useSuggestedDraft } from "../../market/useSuggestedDraft";
-import { HIT_SLOP_CHIP } from "../../layout/touchTarget";
+import { HIT_SLOP_CHIP, scrollRowTouchStyles } from "../../layout/touchTarget";
+
+/** Chip delle squadre (riga che scorre di lato), alti circa 35 dp: padding e margine negativo per arrivare a 44 dp di tocco. */
+const teamPillsTouch = scrollRowTouchStyles(34);
 
 /** Prezzo dell'aggiunta manuale senza Valore: come oggi, 1 credito. */
 const DEFAULT_MANUAL_PRICE = "1";
@@ -392,7 +395,12 @@ export function RosterAdminManualCard({
           Inserimento manuale · assegna a
         </Text>
         {isAdmin && leagueTeams.length > 0 ? (
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            style={teamPillsTouch.scroll}
+            contentContainerStyle={[{ gap: 8 }, teamPillsTouch.content]}
+          >
             {leagueTeams.map((row) => {
               const selected = row.id === targetTeam?.id;
               return (

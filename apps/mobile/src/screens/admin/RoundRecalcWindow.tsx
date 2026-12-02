@@ -4,10 +4,12 @@ import {
   canSubmitRoundRecalc,
   formulaByVersion,
   formulaChoiceTitle,
+  recalcBlockedToggleLabel,
   recalcRoundFormulaText,
   recalcRoundLine,
   recalcRoundStatusLabel,
   roundRecalcConfirmation,
+  visibleRecalcRounds,
   type ConfirmCopy,
   type RatingFormulaInfo,
   type RecalcRoundRow,
@@ -22,12 +24,14 @@ import { adminUiStyles as styles } from "../../admin/adminUiStyles";
 import {
   ROUND_RECALC_LOG_LIMIT,
   ROUND_RECALC_TEXTS,
+  blockedRoundsCount,
   buildRoundRecalcRequest,
   formatRecalcDateTime,
   isRecalcSubmitEnabled,
   missingRecalcInputs,
   pruneSelection,
   recalcCloseA11yLabel,
+  recalcLoadError,
   recalcLogLines,
   recalcRoundA11yLabel,
   recalcScopeLabel,
@@ -115,9 +119,13 @@ export function RoundRecalcWindow({ scope, onClose, onFinished }: RoundRecalcWin
   const [rows, setRows] = useState<RecalcRoundRow[]>([]);
   const [log, setLog] = useState<RoundRecalcLogEntry[]>([]);
   const [loading, setLoading] = useState(true);
-  const [formulasError, setFormulasError] = useState<string | null>(null);
-  const [roundsError, setRoundsError] = useState<string | null>(null);
-  const [logError, setLogError] = useState<string | null>(null);
+  // Un solo riquadro d'errore con testi fissi in italiano: qui basta sapere COSA non si è caricato.
+  const [formulasFailed, setFormulasFailed] = useState(false);
+  const [roundsFailed, setRoundsFailed] = useState(false);
+  const [logFailed, setLogFailed] = useState(false);
+  const [sessionMissing, setSessionMissing] = useState(false);
+  // Di serie solo i turni ricalcolabili; i grigi (in corso, futuri, saltati) si vedono a richiesta.
+  const [showBlocked, setShowBlocked] = useState(false);
 
   const [formulaVersion, setFormulaVersion] = useState<string | null>(null);
   const [selectedKeys, setSelectedKeys] = useState<string[]>([]);
@@ -139,10 +147,11 @@ export function RoundRecalcWindow({ scope, onClose, onFinished }: RoundRecalcWin
 
   const reload = useCallback(async () => {
     if (!accessToken) {
-      setFormulasError("Sessione non disponibile. Accedi di nuovo.");
+      setSessionMissing(true);
       setLoading(false);
       return;
     }
+    setSessionMissing(false);
     setLoading(true);
     const [formulasResult, roundsResult, logResult] = await Promise.allSettled([
       fetchRatingFormulas(accessToken),
@@ -155,24 +164,24 @@ export function RoundRecalcWindow({ scope, onClose, onFinished }: RoundRecalcWin
     if (formulasResult.status === "fulfilled") {
       const next = formulasResult.value.formulas;
       setFormulas(next);
-      setFormulasError(null);
+      setFormulasFailed(false);
       setFormulaVersion((current) => (current && formulaByVersion(next, current) ? current : null));
     } else {
-      setFormulasError(getApiErrorMessage(formulasResult.reason, "Impossibile caricare le formule."));
+      setFormulasFailed(true);
     }
     if (roundsResult.status === "fulfilled") {
       const next = roundsResult.value.rounds;
       setRows(next);
-      setRoundsError(null);
+      setRoundsFailed(false);
       setSelectedKeys((current) => pruneSelection(current, next));
     } else {
-      setRoundsError(getApiErrorMessage(roundsResult.reason, "Impossibile caricare i turni."));
+      setRoundsFailed(true);
     }
     if (logResult.status === "fulfilled") {
       setLog(logResult.value.entries);
-      setLogError(null);
+      setLogFailed(false);
     } else {
-      setLogError(getApiErrorMessage(logResult.reason, "Impossibile caricare il registro."));
+      setLogFailed(true);
     }
     setLoading(false);
   }, [accessToken, scope.leagueId]);
@@ -189,7 +198,15 @@ export function RoundRecalcWindow({ scope, onClose, onFinished }: RoundRecalcWin
   const missing = missingRecalcInputs({ roundIds, formulaVersion, reason });
   const showLeagues = scope.leagueId === null;
   const leagueName = scope.leagueId ? scope.leagueName : null;
-  const loadErrors = [formulasError, roundsError, logError].filter((value): value is string => !!value);
+  const loadError = recalcLoadError({
+    formulas: formulasFailed,
+    rounds: roundsFailed,
+    log: logFailed,
+    sessionMissing,
+  });
+  const visibleRows = visibleRecalcRounds(rows, showBlocked);
+  const blockedCount = blockedRoundsCount(rows);
+  const selectableVisibleKeys = selectAllRoundKeys(visibleRows);
 
   const confirmCopy: ConfirmCopy | null =
     confirmOpen && formula
@@ -235,6 +252,8 @@ export function RoundRecalcWindow({ scope, onClose, onFinished }: RoundRecalcWin
     setResult(null);
     setNotice(null);
     setProgress({ percent: 0, message: ROUND_RECALC_TEXTS.startingMessage });
+    // Avanzamento e risultato stanno in alto: si porta lì la lista (il piede resta dov'è).
+    scrollRef.current?.scrollTo({ y: 0, animated: true });
     try {
       const done = await recalculateRounds(accessToken, request, {
         onProgress: (update) => {
@@ -260,6 +279,7 @@ export function RoundRecalcWindow({ scope, onClose, onFinished }: RoundRecalcWin
     }
     // A fine lavoro (anche se è andato male) si ricarica l'elenco e si avvisa la schermata dei turni.
     await reload();
+    scrollRef.current?.scrollTo({ y: 0, animated: true });
     onFinished();
   }
 
@@ -270,6 +290,7 @@ export function RoundRecalcWindow({ scope, onClose, onFinished }: RoundRecalcWin
   }
 
   const errorLines = roundRecalcErrorLines(result?.errors);
+  const emptyRounds = !loading && !roundsFailed && !sessionMissing && visibleRows.length === 0;
 
   return (
     <Modal visible animationType="slide" onRequestClose={requestClose} statusBarTranslucent>
@@ -285,23 +306,24 @@ export function RoundRecalcWindow({ scope, onClose, onFinished }: RoundRecalcWin
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={recalcCloseA11yLabel(scope)}
+            accessibilityState={{ disabled: running }}
             disabled={running}
             hitSlop={HIT_SLOP_ICON}
             onPress={requestClose}
-            style={[local.closeButton, running && styles.disabled]}
+            style={[local.closeButton, running && styles.buttonDisabled]}
             testID="admin-round-recalc-close"
           >
-            <Text style={styles.secondaryButtonLabel}>{ROUND_RECALC_TEXTS.closeLabel}</Text>
+            <Text style={[styles.secondaryButtonLabel, running && styles.buttonLabelDisabled]}>
+              {ROUND_RECALC_TEXTS.closeLabel}
+            </Text>
           </Pressable>
         </View>
 
+        {/* Corpo: scorre da solo. «Motivo» e il pulsante stanno nel piede qui sotto, fuori dallo scorrimento. */}
         <ScrollView
           ref={setScrollRef}
           style={local.scroll}
-          contentContainerStyle={[
-            local.content,
-            { paddingBottom: spacing.lg + insets.bottom + keyboardInset },
-          ]}
+          contentContainerStyle={local.content}
           keyboardShouldPersistTaps="handled"
           onScroll={handleScroll}
           scrollEventThrottle={32}
@@ -323,7 +345,7 @@ export function RoundRecalcWindow({ scope, onClose, onFinished }: RoundRecalcWin
             </View>
           ) : null}
 
-          {loading && formulas.length === 0 && rows.length === 0 ? (
+          {loading && formulas.length === 0 && rows.length === 0 && !loadError ? (
             <UiStatePanel
               state="loading"
               title={ROUND_RECALC_TEXTS.loadingTitle}
@@ -331,25 +353,62 @@ export function RoundRecalcWindow({ scope, onClose, onFinished }: RoundRecalcWin
               testID="admin-round-recalc-loading"
             />
           ) : null}
-          {loadErrors.map((message) => (
+          {/* Errore di caricamento: UN solo riquadro, testi fissi in italiano (mai il testo del server). */}
+          {loadError ? (
+            <View style={local.cardList} testID="admin-round-recalc-load-error-box">
+              <UiStatePanel
+                state="error"
+                title={loadError.title}
+                message={loadError.message}
+                testID="admin-round-recalc-load-error"
+              />
+              <Pressable
+                accessibilityRole="button"
+                accessibilityState={{ disabled: loading || running }}
+                disabled={loading || running}
+                hitSlop={HIT_SLOP_CHIP}
+                onPress={() => void reload()}
+                style={[styles.secondaryButton, (loading || running) && styles.buttonDisabled]}
+                testID="admin-round-recalc-retry"
+              >
+                <Text style={[styles.secondaryButtonLabel, (loading || running) && styles.buttonLabelDisabled]}>
+                  {ROUND_RECALC_TEXTS.retryLabel}
+                </Text>
+              </Pressable>
+            </View>
+          ) : null}
+
+          {/* Avanzamento e risultato: in alto, dove si vedono senza scorrere (il piede resta in basso). */}
+          {running ? (
+            <View style={local.cardList}>
+              <UiStatePanel
+                state="loading"
+                title={ROUND_RECALC_TEXTS.runningTitle}
+                message={
+                  progress
+                    ? `${progress.message} (${progress.percent}%)`
+                    : ROUND_RECALC_TEXTS.startingMessage
+                }
+                testID="admin-round-recalc-progress"
+              />
+              <ProgressBar percent={progress?.percent ?? 0} testID="admin-round-recalc-progress-bar" />
+            </View>
+          ) : null}
+          {!running && result ? (
             <UiStatePanel
-              key={message}
-              state="error"
-              title="Dati non disponibili"
-              message={message}
-              testID="admin-round-recalc-load-error"
+              state={result.roundsFailed > 0 || result.errors.length > 0 ? "error" : "success"}
+              title={roundRecalcResultTitle(result)}
+              message={[roundRecalcResultSummary(result), ...errorLines].join("\n")}
+              testID="admin-round-recalc-result"
             />
-          ))}
-          {loadErrors.length > 0 ? (
-            <Pressable
-              accessibilityRole="button"
-              disabled={loading || running}
-              onPress={() => void reload()}
-              style={[styles.secondaryButton, (loading || running) && styles.disabled]}
-              testID="admin-round-recalc-retry"
-            >
-              <Text style={styles.secondaryButtonLabel}>Riprova</Text>
-            </Pressable>
+          ) : null}
+          {!running && runError ? (
+            <UiStatePanel
+              state="error"
+              title={ROUND_RECALC_TEXTS.failedTitle}
+              message={runError}
+              testID="admin-round-recalc-error"
+            />
           ) : null}
 
           {/* 2. Scelta della formula */}
@@ -394,23 +453,25 @@ export function RoundRecalcWindow({ scope, onClose, onFinished }: RoundRecalcWin
             </View>
           </View>
 
-          {/* 3. Elenco dei turni */}
+          {/* 3. Elenco dei turni: di serie solo i ricalcolabili */}
           <View style={styles.section} testID="admin-round-recalc-rounds">
             <Text style={styles.sectionTitle} accessibilityRole="header">
               {ROUND_RECALC_TEXTS.roundsHeading}
             </Text>
             <Pressable
               accessibilityRole="button"
-              disabled={running || selectAllRoundKeys(rows).length === 0}
+              accessibilityState={{ disabled: running || selectableVisibleKeys.length === 0 }}
+              disabled={running || selectableVisibleKeys.length === 0}
               hitSlop={HIT_SLOP_CHIP}
               onPress={() => {
-                setSelectedKeys(selectAllRoundKeys(rows));
+                // Solo i turni che si vedono e si possono ricalcolare: mai quelli nascosti o grigi.
+                setSelectedKeys(selectAllRoundKeys(visibleRecalcRounds(rows, showBlocked)));
                 setNotice(null);
               }}
               style={[
                 styles.chip,
                 local.selectAll,
-                (running || selectAllRoundKeys(rows).length === 0) && styles.disabled,
+                (running || selectableVisibleKeys.length === 0) && styles.disabled,
               ]}
               testID="admin-round-recalc-select-all"
             >
@@ -419,7 +480,19 @@ export function RoundRecalcWindow({ scope, onClose, onFinished }: RoundRecalcWin
             <Text style={styles.meta} accessibilityLiveRegion="polite" testID="admin-round-recalc-count">
               {roundsSelectedText(chosenRows.length)}
             </Text>
-            {!loading && !roundsError && rows.length === 0 ? (
+            {blockedCount > 0 ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityState={{ expanded: showBlocked }}
+                hitSlop={HIT_SLOP_CHIP}
+                onPress={() => setShowBlocked((current) => !current)}
+                style={[styles.chip, local.toggleBlocked]}
+                testID="admin-round-recalc-toggle-blocked"
+              >
+                <Text style={styles.chipLabelActive}>{recalcBlockedToggleLabel(blockedCount, showBlocked)}</Text>
+              </Pressable>
+            ) : null}
+            {emptyRounds ? (
               <UiStatePanel
                 state="empty"
                 title={ROUND_RECALC_TEXTS.roundsEmptyTitle}
@@ -428,7 +501,7 @@ export function RoundRecalcWindow({ scope, onClose, onFinished }: RoundRecalcWin
               />
             ) : null}
             <View style={local.cardList}>
-              {rows.map((row) => {
+              {visibleRows.map((row) => {
                 const checked = selectedKeys.includes(row.key);
                 const blocked = !row.canRecalc;
                 const line = recalcRoundLine(row, formulas, { showLeagues });
@@ -462,7 +535,7 @@ export function RoundRecalcWindow({ scope, onClose, onFinished }: RoundRecalcWin
                     </View>
                     <View style={local.roundBody}>
                       <Text style={[local.roundLine, blocked && local.roundLineBlocked]}>{line}</Text>
-                      <Text style={local.roundStatus}>{statusLabel}</Text>
+                      <Text style={[local.roundStatus, blocked && local.roundStatusBlocked]}>{statusLabel}</Text>
                       {blocked && row.blockedReason ? (
                         <Text style={local.blockedReason}>{row.blockedReason}</Text>
                       ) : null}
@@ -473,86 +546,12 @@ export function RoundRecalcWindow({ scope, onClose, onFinished }: RoundRecalcWin
             </View>
           </View>
 
-          {/* 4. Motivo */}
-          <View style={styles.section} testID="admin-round-recalc-reason-section">
-            <Text style={styles.sectionTitle} accessibilityRole="header">
-              {ROUND_RECALC_TEXTS.reasonHeading}
-            </Text>
-            <TextInput
-              style={[styles.input, local.reasonInput]}
-              value={reason}
-              onChangeText={setReason}
-              placeholder={ROUND_RECALC_TEXTS.reasonPlaceholder}
-              accessibilityLabel={ROUND_RECALC_TEXTS.reasonLabel}
-              multiline
-              textAlignVertical="top"
-              editable={!running}
-              testID="admin-round-recalc-reason"
-            />
-          </View>
-
-          {/* 5. Ricalcola con <formula> */}
-          <View style={local.submitArea}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityState={{ disabled: !submitEnabled }}
-              disabled={!submitEnabled}
-              onPress={() => setConfirmOpen(true)}
-              style={[styles.button, !submitEnabled && styles.disabled]}
-              testID="admin-round-recalc-submit"
-            >
-              <Text style={[styles.buttonLabel, local.submitLabel]}>{recalcSubmitLabel(formula)}</Text>
-            </Pressable>
-            {missing.length > 0 && !running ? (
-              <View testID="admin-round-recalc-missing">
-                {missing.map((item) => (
-                  <Text key={item} style={styles.meta}>
-                    {missingHint(item)}
-                  </Text>
-                ))}
-              </View>
-            ) : null}
-          </View>
-
-          {/* 6. Avanzamento e risultato */}
-          {running ? (
-            <View style={local.cardList}>
-              <UiStatePanel
-                state="loading"
-                title={ROUND_RECALC_TEXTS.runningTitle}
-                message={
-                  progress
-                    ? `${progress.message} (${progress.percent}%)`
-                    : ROUND_RECALC_TEXTS.startingMessage
-                }
-                testID="admin-round-recalc-progress"
-              />
-              <ProgressBar percent={progress?.percent ?? 0} testID="admin-round-recalc-progress-bar" />
-            </View>
-          ) : null}
-          {!running && result ? (
-            <UiStatePanel
-              state={result.roundsFailed > 0 || result.errors.length > 0 ? "error" : "success"}
-              title={roundRecalcResultTitle(result)}
-              message={[roundRecalcResultSummary(result), ...errorLines].join("\n")}
-              testID="admin-round-recalc-result"
-            />
-          ) : null}
-          {!running && runError ? (
-            <UiStatePanel
-              state="error"
-              title={ROUND_RECALC_TEXTS.failedTitle}
-              message={runError}
-              testID="admin-round-recalc-error"
-            />
-          ) : null}
-
-          {/* 7. Registro dei ricalcoli */}
+          {/* 4. Registro dei ricalcoli */}
           <View style={styles.section} testID="admin-round-recalc-log">
             <Text style={styles.sectionTitle} accessibilityRole="header">
               {ROUND_RECALC_TEXTS.logHeading}
             </Text>
-            {!loading && !logError && log.length === 0 ? (
+            {!loading && !logFailed && log.length === 0 ? (
               <Text style={styles.meta} testID="admin-round-recalc-log-empty">
                 {ROUND_RECALC_TEXTS.logEmptyMessage}
               </Text>
@@ -614,6 +613,51 @@ export function RoundRecalcWindow({ scope, onClose, onFinished }: RoundRecalcWin
           </View>
         </ScrollView>
 
+        {/* Piede sempre visibile: «Motivo» e «Ricalcola con…» fuori dalla lista, sopra la tastiera. */}
+        <View
+          style={[local.footer, { paddingBottom: spacing.sm + insets.bottom + keyboardInset }]}
+          testID="admin-round-recalc-footer"
+        >
+          <Text style={local.footerTitle} accessibilityRole="header" testID="admin-round-recalc-footer-title">
+            {ROUND_RECALC_TEXTS.reasonHeading}
+          </Text>
+          <TextInput
+            style={[styles.input, local.reasonInput]}
+            value={reason}
+            onChangeText={setReason}
+            placeholder={ROUND_RECALC_TEXTS.reasonPlaceholder}
+            accessibilityLabel={ROUND_RECALC_TEXTS.reasonLabel}
+            multiline
+            textAlignVertical="top"
+            editable={!running}
+            testID="admin-round-recalc-reason"
+          />
+          <Pressable
+            accessibilityRole="button"
+            accessibilityState={{ disabled: !submitEnabled }}
+            disabled={!submitEnabled}
+            onPress={() => setConfirmOpen(true)}
+            style={[styles.button, !submitEnabled && styles.buttonDisabled]}
+            testID="admin-round-recalc-submit"
+          >
+            <Text
+              style={[
+                styles.buttonLabel,
+                local.submitLabel,
+                !submitEnabled && styles.buttonLabelDisabled,
+              ]}
+            >
+              {recalcSubmitLabel(formula)}
+            </Text>
+          </Pressable>
+          {/* Cosa manca: con la tastiera aperta non c'è posto, si legge appena si chiude. */}
+          {missing.length > 0 && !running && keyboardInset === 0 ? (
+            <Text style={styles.meta} testID="admin-round-recalc-missing">
+              {missing.map(missingHint).join(" ")}
+            </Text>
+          ) : null}
+        </View>
+
         <ConfirmDialog
           copy={confirmCopy}
           onCancel={() => setConfirmOpen(false)}
@@ -663,7 +707,22 @@ const local = lazyStyles(() =>
     content: {
       paddingHorizontal: spacing.md,
       paddingTop: spacing.xs,
+      paddingBottom: spacing.md,
       gap: spacing.md,
+    },
+    // Piede fisso: «Motivo» e il pulsante restano sempre sotto la lista dei turni.
+    footer: {
+      gap: spacing.xs,
+      paddingHorizontal: spacing.md,
+      paddingTop: spacing.sm,
+      borderTopWidth: 1,
+      borderTopColor: colors.border,
+      backgroundColor: colors.background,
+    },
+    footerTitle: {
+      color: colors.foreground,
+      fontSize: typography.fontSize.md,
+      fontWeight: typography.fontWeight.semibold,
     },
     scope: {
       alignSelf: "stretch",
@@ -759,6 +818,11 @@ const local = lazyStyles(() =>
     selectAll: {
       alignSelf: "flex-start",
     },
+    // «Mostra anche i turni non ricalcolabili (N)»: il testo va a capo se la riga è stretta.
+    toggleBlocked: {
+      alignSelf: "flex-start",
+      maxWidth: "100%",
+    },
     roundRow: {
       flexDirection: "row",
       alignItems: "flex-start",
@@ -789,7 +853,13 @@ const local = lazyStyles(() =>
       fontSize: typography.fontSize.md,
       fontWeight: typography.fontWeight.semibold,
     },
+    // Turno non ricalcolabile («Saltato», «Non ancora giocato», «Partite in corso»): il testo resta
+    // ben leggibile (almeno 4,5:1 in entrambi i temi, verificato dal test); a dirlo grigio sono
+    // il fondo spento, il bordo tratteggiato e la casella senza colore, non il testo.
     roundLineBlocked: {
+      color: colors.foreground,
+    },
+    roundStatusBlocked: {
       color: colors.foregroundMuted,
     },
     roundStatus: {
@@ -802,10 +872,8 @@ const local = lazyStyles(() =>
       fontStyle: "italic",
     },
     reasonInput: {
-      minHeight: 96,
-    },
-    submitArea: {
-      gap: spacing.xs,
+      minHeight: 64,
+      maxHeight: 120,
     },
     submitLabel: {
       textAlign: "center",

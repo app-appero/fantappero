@@ -1,9 +1,17 @@
 import { lazyStyles } from "../theme/lazyStyles";
 import { theme } from "@fantappero/ui/theme";
 import { Pressable, ScrollView, StyleSheet, Text } from "react-native";
-import { HIT_SLOP_CHIP } from "../layout/touchTarget";
+import { HIT_SLOP_CHIP, scrollRowTouchInsets } from "../layout/touchTarget";
 
 const { colors, spacing, typography, radius } = theme;
+
+/**
+ * I tab sono alti circa 29 dp. `hitSlop` dentro una riga che scorre di lato non basta (il
+ * contenitore taglia i tocchi fuori dal proprio bordo): il contenitore ha un padding verticale e
+ * un margine negativo uguale, così l'area che risponde arriva a 44 dp e la pagina resta uguale.
+ */
+const TAB_CHIP_HEIGHT_DP = 29;
+const tabTouch = scrollRowTouchInsets(TAB_CHIP_HEIGHT_DP);
 
 export type ScreenTabItem = {
   id: string;
@@ -60,12 +68,13 @@ export function ScreenTabs({
 }
 
 const styles = lazyStyles(() => StyleSheet.create({
-  scroll: { flexGrow: 0, marginBottom: spacing.md },
+  scroll: { flexGrow: 0, marginTop: tabTouch.margin, marginBottom: spacing.md + tabTouch.margin },
   row: {
     flexDirection: "row",
     alignItems: "center",
     gap: spacing.xs,
     paddingRight: spacing.md,
+    paddingVertical: tabTouch.padding,
   },
   chip: {
     borderWidth: 1,

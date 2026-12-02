@@ -62,6 +62,18 @@ export const adminUiStyles = lazyStyles(() => StyleSheet.create({
   disabled: {
     opacity: 0.5,
   },
+  // Pulsante spento (1.6, verifica grafica del 2/12): colori espliciti al posto della trasparenza.
+  // Con `opacity: 0.5` testo e fondo si fondevano («grigio su grigio», 3:1 nel tema chiaro);
+  // qui il testo `foregroundMuted` sul fondo `backgroundSubtle` resta sopra 4,5:1 in entrambi i temi.
+  // Si usa insieme a `buttonLabelDisabled` sull'etichetta, sia per `button` sia per `secondaryButton`.
+  buttonDisabled: {
+    backgroundColor: colors.backgroundSubtle,
+    borderWidth: 1,
+    borderColor: colors.borderStrong,
+  },
+  buttonLabelDisabled: {
+    color: colors.foregroundMuted,
+  },
   rowActions: {
     flexDirection: "row",
     gap: spacing.sm,

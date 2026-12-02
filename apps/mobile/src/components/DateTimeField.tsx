@@ -4,8 +4,12 @@ import { useMemo, useState } from "react";
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { lazyStyles } from "../theme/lazyStyles";
 import { DISPLAY_FONT } from "../theme/fonts";
+import { scrollRowTouchStyles } from "../layout/touchTarget";
 
 const { colors, spacing, radius } = theme;
+
+/** Ore e minuti: chip alti circa 35 dp in righe che scorrono di lato; padding e margine negativo portano il tocco a 44 dp. */
+const timeRowTouch = scrollRowTouchStyles(34);
 
 const MONTHS = ["gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno", "luglio", "agosto", "settembre", "ottobre", "novembre", "dicembre"];
 const MONTHS_SHORT = ["gen", "feb", "mar", "apr", "mag", "giu", "lug", "ago", "set", "ott", "nov", "dic"];
@@ -164,7 +168,7 @@ export function DateTimeField({
             </View>
 
             <Text style={styles.timeTitle}>Ora</Text>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.timeRow}>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={timeRowTouch.scroll} contentContainerStyle={[styles.timeRow, timeRowTouch.content]}>
               {HOURS.map((hour) => (
                 <Pressable
                   key={hour}
@@ -176,7 +180,7 @@ export function DateTimeField({
               ))}
             </ScrollView>
             <Text style={styles.timeTitle}>Minuti</Text>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.timeRow}>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={timeRowTouch.scroll} contentContainerStyle={[styles.timeRow, timeRowTouch.content]}>
               {MINUTES.map((minute) => (
                 <Pressable
                   key={minute}

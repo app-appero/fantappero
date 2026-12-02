@@ -37,6 +37,7 @@ import {
 import { getApiErrorMessage, useAuthSession } from "../session/DemoSessionContext";
 import { lazyStyles } from "../theme/lazyStyles";
 import { AvatarImage } from "../components/AvatarImage";
+import { MatchRatingsSection } from "./MatchRatingsSection";
 
 const { colors, spacing, radius, typography } = theme;
 
@@ -239,6 +240,8 @@ function AthleteCardView({ card }: { card: AthleteCard }) {
           </View>
         </View>
       ) : null}
+      {/* Voti per partita (1.6): prima della carriera; senza voti la sezione non c'è. */}
+      <MatchRatingsSection ratings={card.seasonStats?.matchRatings} />
       {careerRows.length > 0 ? (
         <View testID="athlete-card-career">
           <Text style={styles.sectionTitle}>Carriera</Text>

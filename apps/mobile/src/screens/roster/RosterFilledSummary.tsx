@@ -17,9 +17,19 @@ import { filterRosterSlots } from "./listoneFilter";
 import { PENDING_BADGE_LABEL } from "./pendingBadge";
 import { SwipeHint, SwipeRow } from "./SwipeRow";
 import { rosterStyles as styles } from "./rosterStyles";
-import { HIT_SLOP_CHIP } from "../../layout/touchTarget";
+import { HIT_SLOP_CHIP, scrollRowTouchInsets } from "../../layout/touchTarget";
 
 type RosterSlot = FantasyTeam["slots"][number];
+
+/**
+ * Filtri per ruolo («Tutti», P, D, C, A): una riga che scorre di lato, quindi `hitSlop` non basta (il
+ * contenitore taglia i tocchi fuori dal bordo). I chip sono alti circa 35 dp e la riga ha già 4 dp di
+ * aria sopra e sotto (`pillRow`): il padding sale a quanto serve per 44 dp di tocco e il margine
+ * negativo riporta la pagina com'era.
+ */
+const ROLE_FILTER_CHIP_HEIGHT_DP = 34;
+const ROLE_FILTER_ROW_SPACE_DP = 4;
+const roleFilterTouch = scrollRowTouchInsets(ROLE_FILTER_CHIP_HEIGHT_DP);
 
 function PurchaseCreditsCell({
   slot,
@@ -341,7 +351,13 @@ export function RosterFilledSummary({
         autoCorrect={false}
         testID="roster-search"
       />
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.pillRow}>
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        style={{ marginVertical: roleFilterTouch.margin + ROLE_FILTER_ROW_SPACE_DP }}
+        contentContainerStyle={[styles.pillRow, { paddingVertical: roleFilterTouch.padding }]}
+        testID="roster-role-filters"
+      >
         {(["all", ...ROLE_SECTION_ORDER] as const).map((value) => (
           <Pressable
             hitSlop={HIT_SLOP_CHIP}

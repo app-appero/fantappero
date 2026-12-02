@@ -1,7 +1,9 @@
 import {
   ROUND_RECALC_TEXTS as CONTRACT_TEXTS,
+  recalcBlockedToggleLabel,
   roundRecalcErrorLine as contractErrorLine,
   roundRecalcSubmitLabel as contractSubmitLabel,
+  visibleRecalcRounds,
 } from "../../../../packages/contracts/src/roundRecalc.ts";
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -19,8 +21,10 @@ import {
 } from "../../../../packages/contracts/src/roundRecalc.ts";
 import {
   ROUND_RECALC_LOG_LIMIT,
+  ROUND_RECALC_SESSION_MESSAGE,
   ROUND_RECALC_TEXTS,
   appendQuery,
+  blockedRoundsCount,
   buildRoundRecalcRequest,
   formatRecalcDateTime,
   isRecalcSubmitEnabled,
@@ -28,6 +32,7 @@ import {
   missingRecalcInputs,
   pruneSelection,
   recalcCloseA11yLabel,
+  recalcLoadError,
   recalcLogLines,
   recalcRoundA11yLabel,
   recalcScopeLabel,
@@ -401,5 +406,93 @@ describe("Ricalcola turno (app): stessi testi e stessa riga d'errore del patto e
     const formula = { label: "Nuova formula (variante C)" };
     assert.equal(recalcSubmitLabel(formula), contractSubmitLabel(formula));
     assert.equal(recalcSubmitLabel(null), contractSubmitLabel(null));
+  });
+});
+
+describe("Ricalcola turno (app): di serie solo i turni ricalcolabili (verifica grafica del 2/12)", () => {
+  // Come nella vita vera: pochi turni ricalcolabili e tanti grigi (in corso, futuri, saltati).
+  const MANY: RecalcRoundRow[] = [
+    row({ key: "t14", roundNumber: 14, label: "Turno 14", canRecalc: false, blockedReason: "Ci sono partite in corso.", status: "in_progress" }),
+    row({ key: "t13", roundNumber: 13, label: "Turno 13" }),
+    row({ key: "t12", roundNumber: 12, label: "Turno 12" }),
+    row({ key: "t3", roundNumber: 3, label: "Turno 3", canRecalc: false, blockedReason: "Turno saltato.", status: "skipped" }),
+    row({ key: "t40", roundNumber: 40, label: "Turno 40", canRecalc: false, blockedReason: "Non ancora giocato.", status: "upcoming", formulaVersion: null, calculatedAt: null }),
+  ];
+
+  it("senza chiedere niente si vedono solo i ricalcolabili, nell'ordine dell'elenco", () => {
+    assert.deepEqual(visibleRecalcRounds(MANY, false).map((item) => item.key), ["t13", "t12"]);
+  });
+
+  it("con «Mostra anche i turni non ricalcolabili» si vedono tutti", () => {
+    assert.deepEqual(visibleRecalcRounds(MANY, true).map((item) => item.key), ["t14", "t13", "t12", "t3", "t40"]);
+  });
+
+  it("i turni nascosti si contano e il pulsante dice quanti sono (frase del patto)", () => {
+    assert.equal(blockedRoundsCount(MANY), 3);
+    assert.equal(blockedRoundsCount([]), 0);
+    assert.equal(blockedRoundsCount([ROWS[1]!]), 0);
+    assert.equal(recalcBlockedToggleLabel(3, false), "Mostra anche i turni non ricalcolabili (3)");
+    assert.equal(recalcBlockedToggleLabel(3, true), "Nascondi i turni non ricalcolabili");
+    assert.equal(ROUND_RECALC_TEXTS.showBlockedLabel, "Mostra anche i turni non ricalcolabili");
+    assert.equal(ROUND_RECALC_TEXTS.hideBlockedLabel, "Nascondi i turni non ricalcolabili");
+  });
+
+  it("«Scegli tutti i ricalcolabili» sulle righe visibili sceglie solo i ricalcolabili, con i grigi nascosti o mostrati", () => {
+    assert.deepEqual(selectAllRoundKeys(visibleRecalcRounds(MANY, false)), ["t13", "t12"]);
+    // Anche con i grigi in vista non ne sceglie nessuno.
+    assert.deepEqual(selectAllRoundKeys(visibleRecalcRounds(MANY, true)), ["t13", "t12"]);
+    // Se i ricalcolabili non ci sono, non sceglie niente e il pulsante si spegne.
+    const onlyBlocked = MANY.filter((item) => !item.canRecalc);
+    assert.deepEqual(selectAllRoundKeys(visibleRecalcRounds(onlyBlocked, false)), []);
+    assert.deepEqual(visibleRecalcRounds(onlyBlocked, false), []);
+  });
+
+  it("nascondere i grigi non cambia la scelta: i turni grigi non si scelgono mai", () => {
+    const chosen = toggleRoundKey(toggleRoundKey([], MANY, "t13"), MANY, "t14");
+    assert.deepEqual(chosen, ["t13"]);
+    assert.deepEqual(pruneSelection(chosen, MANY), ["t13"]);
+  });
+
+  it("il testo del pulsante e quello di «Nascondi» sono identici a quelli del patto e del sito", () => {
+    assert.equal(ROUND_RECALC_TEXTS.showBlockedLabel, CONTRACT_TEXTS.showBlockedLabel);
+    assert.equal(ROUND_RECALC_TEXTS.hideBlockedLabel, CONTRACT_TEXTS.hideBlockedLabel);
+  });
+});
+
+describe("Ricalcola turno (app): un solo riquadro d'errore di caricamento, in italiano", () => {
+  it("senza errori nessun riquadro", () => {
+    assert.equal(recalcLoadError({ formulas: false, rounds: false, log: false }), null);
+  });
+
+  it("formule, turni e registro che falliscono insieme danno UN riquadro con i testi fissi del patto", () => {
+    const all = recalcLoadError({ formulas: true, rounds: true, log: true });
+    assert.deepEqual(all, {
+      title: CONTRACT_TEXTS.loadErrorTitle,
+      message: CONTRACT_TEXTS.loadErrorMessage,
+    });
+    assert.equal(all?.title, "Non riesco a caricare i dati");
+    assert.equal(all?.message, "Controlla la connessione e riprova.");
+    // Un errore solo, o un altro: stesso riquadro.
+    for (const input of [
+      { formulas: true, rounds: false, log: false },
+      { formulas: false, rounds: true, log: false },
+      { formulas: false, rounds: false, log: true },
+    ]) {
+      assert.deepEqual(recalcLoadError(input), all);
+    }
+  });
+
+  it("senza accesso dice di accedere di nuovo, sempre con lo stesso titolo", () => {
+    const missing = recalcLoadError({ formulas: false, rounds: false, log: false, sessionMissing: true });
+    assert.equal(missing?.title, CONTRACT_TEXTS.loadErrorTitle);
+    assert.equal(missing?.message, ROUND_RECALC_SESSION_MESSAGE);
+    assert.equal(ROUND_RECALC_SESSION_MESSAGE, "Sessione non disponibile. Accedi di nuovo.");
+  });
+
+  it("nessun testo in inglese del server passa dal riquadro", () => {
+    const error = recalcLoadError({ formulas: true, rounds: true, log: true });
+    assert.ok(!/failed|respond|error/i.test(`${error?.title} ${error?.message}`));
+    assert.equal(ROUND_RECALC_TEXTS.retryLabel, "Riprova");
+    assert.equal(ROUND_RECALC_TEXTS.retryLabel, CONTRACT_TEXTS.retryLabel);
   });
 });
