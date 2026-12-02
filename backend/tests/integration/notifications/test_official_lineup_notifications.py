@@ -204,6 +204,45 @@ class _Owner:
         self.team_id = team_id
         self.team_name = team_name
         self.league_id = league_id
+        self.round_id: UUID | None = None
+
+
+def _link_turn(
+    db_session: Session,
+    owner: _Owner,
+    *,
+    status: FantasyTurnStatus = FantasyTurnStatus.OPEN,
+    moved_out: bool = False,
+    excluded: bool = False,
+) -> FantasyRound:
+    """La partita del corpus dentro un turno europeo della lega di ``owner`` (come nel gioco vero:
+    senza questo legame la partita non è di nessun turno della lega e l'avviso non parte)."""
+    fixture = db_session.scalars(select(Fixture).where(Fixture.provider_id == FIXTURE_ID)).one()
+    now = datetime.now(UTC)
+    fantasy_round = FantasyRound(
+        league_id=owner.league_id,
+        number=1,
+        kind=FantasyTurnKind.WEEKEND,
+        window_start_at=now - timedelta(days=1),
+        window_end_at=now + timedelta(days=1),
+        status=status,
+        generated_at=now,
+    )
+    db_session.add(fantasy_round)
+    db_session.flush()
+    db_session.add(
+        FantasyRoundFixture(
+            round_id=fantasy_round.id,
+            league_id=owner.league_id,
+            fixture_id=fixture.id,
+            observed_kickoff_at=fixture.kickoff_at,
+            moved_out_at=now if moved_out else None,
+            excluded_at=now if excluded else None,
+        )
+    )
+    db_session.commit()
+    owner.round_id = fantasy_round.id
+    return fantasy_round
 
 
 def _league(
@@ -214,6 +253,8 @@ def _league(
     user_id: UUID,
     name: str,
     players: list[Athlete],
+    *,
+    in_turn: bool = True,
 ) -> _Owner:
     created = client.post(
         "/leagues",
@@ -225,6 +266,8 @@ def _league(
     team = db_session.scalars(select(FantasyTeam).where(FantasyTeam.league_id == league_id)).one()
     owner = _Owner(user_id, team.id, team.name, league_id)
     _give(db_session, owner, players)
+    if in_turn:
+        _link_turn(db_session, owner)
     return owner
 
 
@@ -234,10 +277,19 @@ def _owner(
     competition_ids: list[str],
     email: str,
     players: list[Athlete],
+    *,
+    in_turn: bool = True,
 ) -> _Owner:
     token, user_id = _register_and_login(client, email)
     return _league(
-        client, db_session, competition_ids, token, user_id, f"Lega {email.split('@')[0]}", players
+        client,
+        db_session,
+        competition_ids,
+        token,
+        user_id,
+        f"Lega {email.split('@')[0]}",
+        players,
+        in_turn=in_turn,
     )
 
 
@@ -301,7 +353,9 @@ def test_owner_gets_one_notice_with_starters_bench_and_not_called_up(
         f"Nel tuo {mixed.team_name}: titolare N. Aguerd · panchina P. Fornals · "
         "non convocato G. Conti."
     )
-    assert note.deep_link == f"/turni?lega={mixed.league_id}"
+    assert note.deep_link == (
+        f"/turni/{mixed.round_id}/partite/{fixture.id}?vai=formazioni&lega={mixed.league_id}"
+    )
     assert note.dedup_key == f"lineups_official:{fixture.id}:{mixed.user_id}:{mixed.team_id}"
     (other,) = _notes(db_session, both_sides)
     assert other.body == (
@@ -316,12 +370,17 @@ def test_tap_opens_the_real_match_in_the_european_turn(
     athletes: dict[int, Athlete],
 ) -> None:
     """30/11 (Rosario): «Formazioni ufficiali» porta alla partita vera nel turno europeo,
-    non allo scontro diretto. Senza turno resta «/turni» (test qui sopra)."""
+    non allo scontro diretto. Senza turno l'avviso non parte (prove in fondo)."""
     _seed_catalog(db_session)
     fixture = _calendar(db_session)
     _squads(db_session, fixture, athletes)
     owner = _owner(
-        client, db_session, competition_ids, "lin-link@example.com", [athletes[AGUERD]]
+        client,
+        db_session,
+        competition_ids,
+        "lin-link@example.com",
+        [athletes[AGUERD]],
+        in_turn=False,
     )
     now = datetime.now(UTC)
     fantasy_round = FantasyRound(
@@ -453,7 +512,12 @@ def test_already_homologated_round_gets_nothing(
         client, db_session, competition_ids, "lin-open@example.com", [athletes[AGUERD]]
     )
     homologated = _owner(
-        client, db_session, competition_ids, "lin-omo@example.com", [athletes[AGUERD]]
+        client,
+        db_session,
+        competition_ids,
+        "lin-omo@example.com",
+        [athletes[AGUERD]],
+        in_turn=False,
     )
     now = datetime.now(UTC)
     fantasy_round = FantasyRound(
@@ -545,9 +609,13 @@ def test_two_leagues_of_the_same_user_get_one_notice_per_team(
     one = by_key[f"lineups_official:{fixture.id}:{user_id}:{first.team_id}"]
     two = by_key[f"lineups_official:{fixture.id}:{user_id}:{second.team_id}"]
     assert one.body == f"Nel tuo {first.team_name}: titolare N. Aguerd."
-    assert one.deep_link == f"/turni?lega={first.league_id}"
+    assert one.deep_link == (
+        f"/turni/{first.round_id}/partite/{fixture.id}?vai=formazioni&lega={first.league_id}"
+    )
     assert two.body == f"Nel tuo {second.team_name}: panchina P. Fornals · non convocato G. Conti."
-    assert two.deep_link == f"/turni?lega={second.league_id}"
+    assert two.deep_link == (
+        f"/turni/{second.round_id}/partite/{fixture.id}?vai=formazioni&lega={second.league_id}"
+    )
 
 
 def test_finished_match_gets_nothing(
@@ -650,3 +718,79 @@ def test_push_and_quiet_hours_work_like_the_other_match_notifications(
     assert [p["user_id"] for p in lineup_pushes] == [str(normal.user_id)]
     assert lineup_pushes[0]["category"] == "risultati"
     assert str(lineup_pushes[0]["deep_link"]).startswith("/turni")
+
+
+# -- Solo chi ha la partita in un turno della sua lega (2/12, Rosario) ------------------------
+
+
+def test_match_not_in_any_turn_of_the_league_gets_nothing(
+    client: TestClient,
+    db_session: Session,
+    competition_ids: list[str],
+    athletes: dict[int, Athlete],
+) -> None:
+    """Il turno infrasettimanale di un solo campionato non è registrato come turno: la partita non
+    ha una pagina nella lega e l'avviso non deve partire (prima finiva su «/turni»)."""
+    _seed_catalog(db_session)
+    fixture = _calendar(db_session)
+    _squads(db_session, fixture, athletes)
+    registered = _owner(
+        client, db_session, competition_ids, "lin-reg@example.com", [athletes[AGUERD]]
+    )
+    unregistered = _owner(
+        client,
+        db_session,
+        competition_ids,
+        "lin-unreg@example.com",
+        [athletes[AGUERD]],
+        in_turn=False,
+    )
+
+    _sync(db_session, lineups=_lineups())
+
+    assert len(_notes(db_session, registered)) == 1
+    assert _notes(db_session, unregistered) == []
+
+
+@pytest.mark.parametrize(
+    ("label", "kwargs"),
+    [
+        ("spostata fuori dal turno", {"moved_out": True}),
+        ("tolta dal turno", {"excluded": True}),
+        ("turno saltato", {"status": FantasyTurnStatus.SKIPPED}),
+    ],
+)
+def test_match_moved_out_excluded_or_in_a_skipped_turn_gets_nothing(
+    client: TestClient,
+    db_session: Session,
+    competition_ids: list[str],
+    athletes: dict[int, Athlete],
+    label: str,
+    kwargs: dict[str, object],
+) -> None:
+    """«Escludi quei calciatori» e «Salta turno»: la partita non è più giocabile nel turno, quindi
+    nessun avviso (e il tocco non portava in nessun posto utile)."""
+    _seed_catalog(db_session)
+    fixture = _calendar(db_session)
+    _squads(db_session, fixture, athletes)
+    control = _owner(
+        client,
+        db_session,
+        competition_ids,
+        f"lin-ctl-{abs(hash(label))}@example.com",
+        [athletes[AGUERD]],
+    )
+    out = _owner(
+        client,
+        db_session,
+        competition_ids,
+        f"lin-out-{abs(hash(label))}@example.com",
+        [athletes[AGUERD]],
+        in_turn=False,
+    )
+    _link_turn(db_session, out, **kwargs)  # type: ignore[arg-type]
+
+    _sync(db_session, lineups=_lineups())
+
+    assert len(_notes(db_session, control)) == 1
+    assert _notes(db_session, out) == [], label

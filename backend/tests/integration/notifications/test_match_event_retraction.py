@@ -63,8 +63,14 @@ GOAL_RETRACTED = "risultati.gol_annullato"
 ASSIST_RETRACTED = "risultati.assist_annullato"
 
 
+#: Gli utenti creati dalla prova: alla prima sincronizzazione la partita entra nel turno della
+#: loro lega (senza, l'avviso dal vivo non parte: 2/12, Rosario).
+_OWNERS: list[_Owner] = []
+
+
 @pytest.fixture(autouse=True)
 def clean_tables(db_session: Session) -> None:
+    _OWNERS.clear()
     db_session.execute(update(FantasyRosterSlot).values(athlete_id=None))
     db_session.execute(delete(FantasyRoundFixture))
     db_session.execute(delete(OfficialLineupEntry))
@@ -149,6 +155,7 @@ def _seed_catalog(session: Session) -> None:
 
 def _sync(db_session: Session, *, events: dict, fixtures=None) -> None:
     """Una sincronizzazione della partita (solo calendario ed eventi, come il giro dal vivo)."""
+    _link_pending_owners(db_session, fixtures=fixtures)
     batch = FixtureDetailBatch(
         fixture_provider_id=FIXTURE_ID,
         events_envelope=parse_envelope(events, endpoint="/fixtures/events", http_status=200),
@@ -158,6 +165,40 @@ def _sync(db_session: Session, *, events: dict, fixtures=None) -> None:
         fixtures_envelopes=[fixtures or _fixtures()],
         detail_batches=[batch],
     )
+    db_session.commit()
+
+
+def _link_pending_owners(db_session: Session, *, fixtures=None) -> None:
+    """Mette la partita nel turno della lega di chi non ce l'ha ancora (una volta sola)."""
+    pending = [owner for owner in _OWNERS if owner.round_id is None]
+    if not pending:
+        return
+    # Il calendario prima degli eventi: la partita deve esistere per entrare in un turno.
+    sync_fixtures(db_session, fixtures_envelopes=[fixtures or _fixtures()], detail_batches=[])
+    db_session.commit()
+    fixture = db_session.scalars(select(Fixture).where(Fixture.provider_id == FIXTURE_ID)).one()
+    now = datetime.now(UTC)
+    for owner in pending:
+        fantasy_round = FantasyRound(
+            league_id=owner.league_id,
+            number=1,
+            kind=FantasyTurnKind.WEEKEND,
+            window_start_at=now - timedelta(days=1),
+            window_end_at=now + timedelta(days=1),
+            status=FantasyTurnStatus.OPEN,
+            generated_at=now,
+        )
+        db_session.add(fantasy_round)
+        db_session.flush()
+        db_session.add(
+            FantasyRoundFixture(
+                round_id=fantasy_round.id,
+                league_id=owner.league_id,
+                fixture_id=fixture.id,
+                observed_kickoff_at=fixture.kickoff_at,
+            )
+        )
+        owner.round_id = fantasy_round.id
     db_session.commit()
 
 
@@ -203,6 +244,7 @@ class _Owner:
         self.team_id = team_id
         self.team_name = team_name
         self.league_id = league_id
+        self.round_id: UUID | None = None
 
 
 def _owner(
@@ -227,6 +269,7 @@ def _owner(
     team = db_session.scalars(select(FantasyTeam).where(FantasyTeam.league_id == league_id)).one()
     owner = _Owner(user_id, team.id, team.name, league_id)
     _give(db_session, owner, players)
+    _OWNERS.append(owner)
     return owner
 
 
@@ -511,27 +554,14 @@ def test_cancellation_is_not_sent_when_the_round_is_already_homologated(
     _sync(db_session, events=_events())
     assert len(_notes(db_session, homologated, "risultati.gol")) == 1
 
-    now = datetime.now(UTC)
-    fixture = db_session.scalars(select(Fixture).where(Fixture.provider_id == FIXTURE_ID)).one()
-    fantasy_round = FantasyRound(
-        league_id=homologated.league_id,
-        number=1,
-        kind=FantasyTurnKind.WEEKEND,
-        window_start_at=now - timedelta(days=1),
-        window_end_at=now + timedelta(days=1),
-        status=FantasyTurnStatus.LOCKED,
-        generated_at=now,
-        homologation_status=FantasyRoundHomologationStatus.HOMOLOGATED,
-        homologated_at=now,
-    )
-    db_session.add(fantasy_round)
-    db_session.flush()
-    db_session.add(
-        FantasyRoundFixture(
-            round_id=fantasy_round.id,
-            league_id=homologated.league_id,
-            fixture_id=fixture.id,
-            observed_kickoff_at=fixture.kickoff_at,
+    # Il turno della sua lega viene omologato dopo il gol.
+    db_session.execute(
+        update(FantasyRound)
+        .where(FantasyRound.id == homologated.round_id)
+        .values(
+            status=FantasyTurnStatus.LOCKED,
+            homologation_status=FantasyRoundHomologationStatus.HOMOLOGATED,
+            homologated_at=datetime.now(UTC),
         )
     )
     db_session.commit()
@@ -1167,3 +1197,44 @@ def test_var_naming_a_player_without_goals_with_a_single_team_goal_still_cancels
     (note,) = _notes(db_session, scorer, GOAL_RETRACTED)
     assert "Michail Antonio" in note.body
     assert ANTONIO not in _bonus_goals(db_session)
+
+
+# -- Solo chi ha la partita in un turno della sua lega (2/12, Rosario) ------------------------
+
+
+def test_live_events_are_not_sent_when_the_match_is_not_in_a_turn_of_the_league(
+    client: TestClient,
+    db_session: Session,
+    competition_ids: list[str],
+    athletes: dict[int, Athlete],
+) -> None:
+    """Il turno infrasettimanale non registrato (nessun legame) e la partita spostata fuori dal
+    turno non mandano «Gol di…» né «Assist di…»: la lega non ha una partita da aprire."""
+    _seed_catalog(db_session)
+    antonio, ward = athletes[ANTONIO], athletes[WARD_PROWSE]
+    control = _owner(client, db_session, competition_ids, "live-ctl@example.com", [antonio, ward])
+    not_registered = _owner(
+        client, db_session, competition_ids, "live-none@example.com", [antonio, ward]
+    )
+    moved_out = _owner(client, db_session, competition_ids, "live-moved@example.com", [antonio])
+    not_registered.round_id = uuid4()  # nessun turno: la prova non lo collega
+    _link_pending_owners(db_session)
+    fixture = db_session.scalars(select(Fixture).where(Fixture.provider_id == FIXTURE_ID)).one()
+    # «Escludi quei calciatori»: la partita è spostata fuori dalle date del turno.
+    db_session.execute(
+        update(FantasyRoundFixture)
+        .where(
+            FantasyRoundFixture.league_id == moved_out.league_id,
+            FantasyRoundFixture.fixture_id == fixture.id,
+        )
+        .values(moved_out_at=datetime.now(UTC))
+    )
+    db_session.commit()
+
+    _sync(db_session, events=_events())
+
+    assert len(_notes(db_session, control, GOAL)) == 1  # il gol di Antonio al 53'
+    assert len(_notes(db_session, control, ASSIST)) == 2  # gli assist di Ward-Prowse (7' e 53')
+    for owner in (not_registered, moved_out):
+        assert _notes(db_session, owner, GOAL) == []
+        assert _notes(db_session, owner, ASSIST) == []

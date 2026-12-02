@@ -222,6 +222,12 @@ squadre riceve **una** notifica per squadra fantasy, con i suoi calciatori divis
 panchina e non convocati. Richiesta di Rosario del 29/11, release 1.5, sito e app senza
 cambiamenti di schermata: il testo lo scrive il server.
 
+**Solo se la partita è in un turno della lega (2/12).** L'avviso (come «Gol di…», «Assist di…», espulsione,
+ammonizione e sostituzione) parte solo per le leghe in cui la partita ha un legame attivo con un turno
+(`FantasyRoundFixture` senza `excluded_at` né `moved_out_at`, turno non saltato). Un turno
+infrasettimanale di un solo campionato, non registrato come turno, o una partita spostata fuori («Partite
+spostate») non mandano niente: nella lega non c'è una partita da aprire.
+
 **Da dove parte.** Il giro «Pre-partita» (`sports_data.poll_pre_match_window`) salva le
 formazioni ufficiali del fornitore (`OfficialLineup`, `upsert_official_lineup` in
 `sports_data/fixtures/sync.py`). Quando in un giro **nasce** una formazione (riga nuova),
