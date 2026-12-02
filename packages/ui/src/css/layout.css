@@ -2322,13 +2322,7 @@ button.fa-app-header__league-action {
   flex: 0 0 auto;
   width: 2.5rem;
   height: 2.5rem;
-  border-radius: 50%;
-  display: grid;
-  place-items: center;
-  background: var(--fa-gradient-accent);
-  color: var(--fa-color-on-brand);
-  font-style: italic;
-  font-weight: 800;
+  font-size: var(--fa-text-sm);
 }
 
 .fa-lhome__rules {
@@ -2427,13 +2421,7 @@ button.fa-app-header__league-action {
 .fa-match-card__avatar {
   width: 2.75rem;
   height: 2.75rem;
-  border-radius: 50%;
-  display: grid;
-  place-items: center;
-  background: var(--fa-gradient-accent);
-  color: var(--fa-color-on-brand);
-  font-style: italic;
-  font-weight: 800;
+  font-size: var(--fa-text-md);
 }
 
 .fa-match-card__team-subtitle {

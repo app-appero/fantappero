@@ -1,12 +1,12 @@
 import { NotificationEventSettings } from "../notifications/NotificationEventSettings";
 import {
-  avatarInitials,
   DELETE_ACCOUNT_CONFIRMATION_PHRASE,
   PROFILE_LANGUAGE_OPTIONS,
   PROFILE_TIMEZONE_OPTIONS,
   type UserProfile,
 } from "@fantappero/contracts";
 import {
+  AvatarInitials,
   AvatarWithFallback,
   Breadcrumb,
   BrandLogo,
@@ -451,9 +451,11 @@ export function ProfilePage() {
                 className="fa-profile-avatar__image"
                 testId="profile-avatar-image"
                 fallback={
-                  <div className="fa-profile-avatar__placeholder" data-testid="profile-avatar-placeholder">
-                    {avatarInitials(profile.displayName)}
-                  </div>
+                  <AvatarInitials
+                    name={profile.displayName}
+                    className="fa-profile-avatar__placeholder"
+                    data-testid="profile-avatar-placeholder"
+                  />
                 }
               />
               <div className="fa-profile-avatar__actions">

@@ -5,8 +5,9 @@ import {
   type LeagueMember,
   type LeagueNextStepTarget,
 } from "@fantappero/contracts";
-import { avatarInitials, countWithNoun, pendingInvitesLabel } from "@fantappero/contracts";
+import { countWithNoun, pendingInvitesLabel } from "@fantappero/contracts";
 import {
+  AvatarInitials,
   Breadcrumb,
   Button,
     PageContainer,
@@ -350,9 +351,7 @@ export function LeagueHomePage() {
                 <ul className="fa-lhome__members" data-testid="league-home-members-list">
                   {members.map((member) => (
                     <li key={member.userId}>
-                      <span className="fa-lhome__avatar" aria-hidden="true">
-                        {avatarInitials(member.displayName)}
-                      </span>
+                      <AvatarInitials name={member.displayName} className="fa-lhome__avatar" />
                       <span>
                         <strong>{member.displayName}</strong>
                         <small>{member.role === "league_admin" ? "Amministratore" : "Partecipante"}</small>

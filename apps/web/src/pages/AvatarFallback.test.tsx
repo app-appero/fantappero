@@ -69,7 +69,7 @@ describe("Avatar con iniziali di riserva (immagine che non si carica)", () => {
     const initials = [...container.querySelectorAll(".fa-standings-row__avatar--initials")].map(
       (node) => node.textContent,
     );
-    expect(initials).toEqual(["G", "G"]);
+    expect(initials).toEqual(["GR", "GR"]);
   });
 
   it("sfida H2H: se l'avatar del fantallenatore va in 404 restano le iniziali", async () => {
@@ -119,7 +119,7 @@ describe("Avatar con iniziali di riserva (immagine che non si carica)", () => {
     const standings = [...container.querySelectorAll(".fa-standings-row__avatar--initials")].map(
       (node) => node.textContent,
     );
-    expect(standings).toEqual(["😀", "😀"]);
+    expect(standings).toEqual(["😀Ü", "😀Ü"]);
     const match = [...container.querySelectorAll(".fa-match-card__avatar")].map((node) => node.textContent);
     expect(match).toEqual(["😀Ü", "👩‍💻L"]);
   });

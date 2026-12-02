@@ -1,5 +1,4 @@
 import {
-  avatarInitial,
   broadcastConfirmation,
   BROADCAST_CATEGORY_OPTIONS,
   BROADCAST_DESTINATIONS,
@@ -12,7 +11,7 @@ import {
   type TestSampleItem,
   usersLabel,
 } from "@fantappero/contracts";
-import { Breadcrumb, Button, Input, Modal, PageContainer, Select, Switch, UiStatePanel } from "@fantappero/ui";
+import { AvatarInitials, Breadcrumb, Button, Input, Modal, PageContainer, Select, Switch, UiStatePanel } from "@fantappero/ui";
 import { useCallback, useEffect, useState } from "react";
 import {
   createBroadcast,
@@ -207,9 +206,7 @@ export function RecipientPicker(props: {
                   data-testid={`admin-notifications-user-${user.userId}`}
                 >
                   <Check on={on} />
-                  <span className="fa-nop-user__avatar" aria-hidden="true">
-                    {avatarInitial(user.displayName)}
-                  </span>
+                  <AvatarInitials name={user.displayName} className="fa-nop-user__avatar" />
                   <span className="fa-nop-user__who">
                     <strong>{user.displayName}</strong>
                     <small>{user.email}</small>

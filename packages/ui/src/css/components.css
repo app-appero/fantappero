@@ -255,6 +255,24 @@ textarea::placeholder,
   line-height: var(--fa-leading-snug);
 }
 
+/* ── Avatar senza immagine (Stile n. 8) ─────────────────────────────── */
+
+/* Due iniziali su un cerchio: il colore lo mette il componente dal nome (avatarColorForName),
+   la misura la dà la classe della schermata. Lo stesso nome ha lo stesso colore ovunque. */
+.fa-avatar-initials {
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  font-weight: 800;
+  font-style: normal;
+  line-height: 1;
+  letter-spacing: 0;
+  text-transform: uppercase;
+  overflow: hidden;
+  user-select: none;
+}
+
 /* ── Badge ──────────────────────────────────────────────────────────── */
 
 .fa-badge {
@@ -1035,11 +1053,8 @@ button.fa-pitch-player {
 }
 
 .fa-standings-row__avatar--initials {
-  display: grid;
-  place-items: center;
-  background: var(--fa-gradient-accent);
-  color: var(--fa-color-on-brand);
-  font-weight: 800;
+  /* Due iniziali: colore e testo li mette AvatarInitials dal nome. */
+  font-size: 0.7rem;
 }
 
 .fa-standings-row__manager-name {
@@ -1586,13 +1601,7 @@ select option,
 .fa-podium__avatar {
   width: 3rem;
   height: 3rem;
-  border-radius: 50%;
-  display: grid;
-  place-items: center;
-  background: var(--fa-gradient-accent);
-  color: var(--fa-color-on-brand);
-  font-style: italic;
-  font-weight: 800;
+  font-size: var(--fa-text-md);
 }
 
 .fa-podium__card--1 .fa-podium__avatar {

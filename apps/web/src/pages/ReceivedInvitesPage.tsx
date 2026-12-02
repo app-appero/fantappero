@@ -1,5 +1,4 @@
-import { avatarInitial } from "@fantappero/contracts";
-import { Breadcrumb, Button, PageContainer, UiStatePanel } from "@fantappero/ui";
+import { AvatarInitials, Breadcrumb, Button, PageContainer, UiStatePanel } from "@fantappero/ui";
 import { useCallback, useEffect, useState } from "react";
 import {
   acceptReceivedNamedInvite,
@@ -173,9 +172,7 @@ export function ReceivedInvitesPage() {
         <ul className="fa-received-invites" data-testid="received-invites-list">
           {invites.map((invite) => (
             <li key={invite.id} className="fa-received-invites__item">
-              <span className="fa-received-invites__avatar" aria-hidden="true">
-                {avatarInitial(invite.leagueName)}
-              </span>
+              <AvatarInitials name={invite.leagueName} className="fa-received-invites__avatar" />
               <div className="fa-received-invites__text">
                 <strong>{invite.leagueName}</strong>
                 <p>Invito nominativo per {invite.recipientDisplayName}</p>

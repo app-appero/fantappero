@@ -1,6 +1,6 @@
 import type { FantasyTeamSummary, LiveLot, LiveTurnOrderEntry, MarketLiveNominationMode } from "@fantappero/contracts";
+import { AvatarInitials } from "@fantappero/ui";
 import {
-  avatarInitial,
   LIVE_SEAT_LEGEND,
   LIVE_SEAT_ME_COLOR,
   liveSeatCueColor,
@@ -107,15 +107,14 @@ export function LiveAuctionTable({
               data-me={isMe ? "true" : undefined}
               data-cue={cue ?? undefined}
             >
-              <div
+              <AvatarInitials
+                name={team.name}
                 className="fa-live-auction-table__avatar"
                 style={{
                   borderColor,
                   boxShadow: liveSeatGlow(cue, isMe),
                 }}
-              >
-                {avatarInitial(team.name)}
-              </div>
+              />
               <span
                 className="fa-live-auction-table__seat-name"
                 style={{ color: cueColor ?? (isMe ? LIVE_SEAT_ME_COLOR : undefined) }}

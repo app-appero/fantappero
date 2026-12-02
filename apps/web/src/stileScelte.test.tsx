@@ -1,5 +1,3 @@
-import { createElement } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import stylesCss from "./styles.css?raw";
 import { cssRuleBody } from "./test/cssContrast";
@@ -144,4 +142,25 @@ describe("Stile n. 7: «S.V.» nelle righe dello scontro e della partita", () =>
     expect(body).toContain("var(--fa-sv-bg)");
     expect(body).not.toMatch(/#[0-9a-fA-F]{3,6}\b|rgba?\(|box-shadow/);
   });
+});
+
+describe("Stile n. 8: gli avatar senza immagine non hanno più sfondi o colori fissi", () => {
+  const AVATAR_CLASSES = [
+    ".fa-member-list__avatar",
+    ".fa-received-invites__avatar",
+    ".fa-nop-user__avatar",
+    ".fa-coach-profile__avatar",
+    ".fa-manager-directory__avatar",
+    ".fa-profile-avatar__placeholder",
+    ".fa-live-auction-table__avatar",
+  ];
+
+  for (const selector of AVATAR_CLASSES) {
+    it(`${selector}: sfondo e colore del testo arrivano dal nome (stile in linea), non dal foglio di stile`, () => {
+      const body = rule(selector);
+      expect(body, selector).not.toMatch(/(?:^|[;\s])background(?:-color)?\s*:/);
+      expect(body, selector).not.toMatch(/(?:^|[;\s])color\s*:/);
+      expect(body, selector).not.toContain("--fa-gradient-accent");
+    });
+  }
 });

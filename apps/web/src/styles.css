@@ -192,9 +192,14 @@ button.fa-link-muted,
   flex: 0 0 2.5rem;
   overflow: hidden;
   border-radius: 50%;
-  background: var(--fa-gradient-accent);
-  color: var(--fa-color-on-brand);
   font-weight: 800;
+}
+
+/* Iniziali su cerchio colorato dal nome (Stile n. 8): riempiono il cerchio. */
+.fa-member-list__initials {
+  width: 100%;
+  height: 100%;
+  font-size: var(--fa-text-sm);
 }
 
 .fa-member-list__avatar img {
@@ -388,10 +393,8 @@ a.fa-member-list__identity:focus-visible {
   display: flex;
   align-items: center;
   justify-content: center;
-  background-color: var(--fa-color-accent-muted);
-  color: var(--fa-pitch-900);
-  font-size: var(--fa-text-xl);
-  font-weight: 600;
+  font-size: var(--fa-text-lg);
+  font-weight: 800;
 }
 
 .fa-profile-avatar__actions {
@@ -492,8 +495,6 @@ a.fa-member-list__identity:focus-visible {
   height: 2.75rem;
   place-items: center;
   border-radius: var(--fa-radius-pill);
-  background: var(--fa-color-accent-muted);
-  color: var(--fa-pitch-900);
   font-weight: 600;
   font-size: var(--fa-text-md);
   object-fit: cover;
@@ -656,8 +657,6 @@ a.fa-member-list__identity:focus-visible {
   height: 3.5rem;
   place-items: center;
   border-radius: var(--fa-radius-pill);
-  background: var(--fa-color-accent-muted);
-  color: var(--fa-pitch-900);
   font-weight: 600;
   font-size: var(--fa-text-lg);
   object-fit: cover;
@@ -2767,9 +2766,7 @@ a.fa-member-list__identity:focus-visible {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: var(--fa-color-background-elevated);
   border: 2px solid rgba(255, 255, 255, 0.35);
-  color: var(--fa-color-foreground);
   font-weight: 700;
   font-size: var(--fa-text-md);
 }
@@ -3139,11 +3136,8 @@ h2 {
   border-radius: 50%;
   display: grid;
   place-items: center;
-  background: var(--fa-gradient-accent);
-  color: var(--fa-color-on-brand);
-  font-style: italic;
   font-weight: 800;
-  font-size: 1.4rem;
+  font-size: 1.15rem;
 }
 
 .fa-received-invites__text {
@@ -3409,8 +3403,6 @@ h2 {
 }
 
 .fa-live-auction-table__avatar {
-  background: #ffffff;
-  color: #0a0f22;
   border-width: 4px;
   font-style: italic;
   font-weight: 800;
@@ -3730,9 +3722,6 @@ h2 {
 .fa-manager-directory__avatar {
   width: 3.25rem;
   height: 3.25rem;
-  background: var(--fa-gradient-accent);
-  color: var(--fa-color-on-brand);
-  font-style: italic;
   font-weight: 800;
 }
 
@@ -3944,6 +3933,7 @@ h2 {
 .fa-coach-profile__avatar {
   width: 6rem;
   height: 6rem;
+  font-size: 2rem;
 }
 
 .fa-coach-profile__tiles {
@@ -4022,6 +4012,7 @@ h2 {
   .fa-coach-profile__avatar {
     width: 4rem;
     height: 4rem;
+    font-size: 1.4rem;
   }
 
   .fa-coach-profile__title {
@@ -5462,7 +5453,7 @@ h2 {
   align-items: center;
   justify-content: center;
   font-weight: 700;
-  background: #5b4dff;
+  font-size: 0.8rem;
 }
 
 .fa-nop-user__who {

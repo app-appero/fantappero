@@ -1,6 +1,7 @@
 import type { LeagueStanding } from "@fantappero/contracts";
-import { avatarInitials, formatFantasyPoints, standingRecordShort } from "@fantappero/contracts";
+import { formatFantasyPoints, standingRecordShort } from "@fantappero/contracts";
 import {
+  AvatarInitials,
   Breadcrumb,
   Button,
   PageContainer,
@@ -118,9 +119,7 @@ function StandingsPodium({ rows }: { rows: StandingsRow[] }) {
           className={`fa-podium__card fa-podium__card--${row.position}`}
         >
           <span className="fa-podium__rank">{row.position}°</span>
-          <span className="fa-podium__avatar" aria-hidden="true">
-            {avatarInitials(row.teamName)}
-          </span>
+          <AvatarInitials name={row.teamName} className="fa-podium__avatar" />
           <span className="fa-podium__name">
             {row.teamName}
             {row.highlightLabel ? (
