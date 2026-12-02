@@ -134,6 +134,12 @@
   --fa-shadow-lg: 0 12px 32px rgba(0, 0, 0, 0.45);
   --fa-shadow-focus: 0 0 0 3px rgba(187, 214, 255, 0.45);
 
+  /* Schede (card): UN solo raggio (24 px) e UNA sola ombra leggera, uguali ovunque (Stile n. 5).
+     Prima c'erano 16, 20, 22 e 24 px, con o senza ombra. I riquadri interni piccoli (chip, campi,
+     righe) non sono schede e tengono il loro raggio. */
+  --fa-card-radius: var(--fa-radius-xl);
+  --fa-card-shadow: var(--fa-shadow-sm);
+
   /* Motion */
   --fa-duration-fast: 150ms;
   --fa-duration-normal: 250ms;

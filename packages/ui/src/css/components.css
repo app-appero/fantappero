@@ -229,9 +229,9 @@ textarea::placeholder,
 
 .fa-card {
   border: 1px solid var(--fa-color-border);
-  border-radius: var(--fa-radius-xl);
+  border-radius: var(--fa-card-radius);
   background-color: var(--fa-color-background-elevated);
-  box-shadow: var(--fa-shadow-sm);
+  box-shadow: var(--fa-card-shadow);
 }
 
 .fa-card__header,
@@ -1517,7 +1517,8 @@ select option,
   gap: var(--fa-space-sm);
   padding: var(--fa-space-lg);
   text-align: center;
-  border-radius: var(--fa-radius-xl);
+  border-radius: var(--fa-card-radius);
+  box-shadow: var(--fa-card-shadow);
   background: var(--fa-color-background-elevated);
   border: 1px solid var(--fa-color-border);
 }
@@ -1731,7 +1732,8 @@ select option,
 
 .fa-standings-card {
   padding: 10px 12px;
-  border-radius: 20px;
+  border-radius: var(--fa-card-radius);
+  box-shadow: var(--fa-card-shadow);
   border: 1px solid rgba(255, 255, 255, 0.1);
   background: rgba(20, 26, 52, 0.7);
 }

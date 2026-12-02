@@ -52,3 +52,56 @@ describe("Stile n. 4: ogni filtro, scheda o pillola selezionata usa lo stesso «
     }
   });
 });
+
+describe("Stile n. 5: ogni scheda del sito ha lo stesso raggio e la stessa ombra", () => {
+  const CARDS = [
+    ".fa-matchday-competition",
+    ".fa-formation-layout__editor",
+    ".fa-roster-credits-bar__balance",
+    ".fa-roster-role-tables > *",
+    ".fa-league-admin-form fieldset",
+    ".fa-auction-live-stage",
+    ".fa-auction-live-history",
+    ".fa-trade-card",
+    ".fa-manager-directory__filters",
+    ".fa-manager-directory__panel",
+    ".fa-received-invites__item",
+    ".fa-admin-leagues__item",
+    ".fa-admin-leagues__list",
+    ".fa-admin-users__list--table",
+    ".fa-coach-profile__header",
+    ".fa-coach-profile__tiles li",
+    '[data-testid="matchup-result-summary"]',
+    '[data-testid="join-league-form"]',
+    ".fa-jobs__tiles li",
+    ".fa-job",
+    ".fa-versus__head",
+    ".fa-live-config__card",
+    ".fa-nop-card",
+    ".fa-nop-pickfoot",
+    ".fa-nop-hist",
+    ".fa-feedback-admin__card",
+    ".fa-tester-card",
+    ".fa-login-email",
+    ".fa-calendar-panel",
+    ".fa-run-result",
+    ".fa-admin-watch",
+    ".fa-admin-appusage",
+    ".fa-admin-appversion",
+    ".fa-faq__item",
+  ];
+
+  for (const selector of CARDS) {
+    it(`${selector}: raggio e ombra dai token delle schede`, () => {
+      const body = rule(selector);
+      expect(body).toContain("border-radius: var(--fa-card-radius)");
+      expect(body).toContain("box-shadow: var(--fa-card-shadow)");
+    });
+  }
+
+  it("non resta nessuna scheda con raggio da 16, 20 o 22 px scritto a mano", () => {
+    for (const selector of [".fa-nop-card", ".fa-nop-hist", ".fa-feedback-admin__card", ".fa-versus__head"]) {
+      expect(rule(selector), selector).not.toMatch(/border-radius:\s*(16|20|22|24)px/);
+    }
+  });
+});

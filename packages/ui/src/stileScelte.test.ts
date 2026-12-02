@@ -89,3 +89,40 @@ describe("Stile n. 4: un solo «selezionato» per filtri, schede e pillole", () 
     expect(ruleBody(components, ".fa-tab")).toContain("min-height: var(--fa-pill-height, 2.75rem)");
   });
 });
+
+describe("Stile n. 5: schede (card) con un solo raggio (24 px) e un'ombra leggera uguale ovunque", () => {
+  const tokens = readCss("tokens.css");
+  const components = readCss("components.css");
+  const layout = readCss("layout.css");
+  const theme = readCss("theme.css");
+
+  it("i token: raggio 24 px e ombra piccola del tema (chiaro e scuro)", () => {
+    expect(tokens).toMatch(/--fa-card-radius:\s*var\(--fa-radius-xl\);/);
+    expect(tokens).toMatch(/--fa-card-shadow:\s*var\(--fa-shadow-sm\);/);
+    expect(tokenResolver("dark").resolve("var(--fa-card-radius)")).toBe("24px");
+    expect(tokenResolver("light").resolve("var(--fa-card-radius)")).toBe("24px");
+    // L'ombra è davvero «leggera»: stessa del token piccolo, mai quelle grandi.
+    expect(tokens).not.toMatch(/--fa-card-shadow:\s*var\(--fa-shadow-(md|lg)\)/);
+  });
+
+  const SHARED_CARDS: Array<[string, string, string]> = [
+    ["components.css", ".fa-card", components],
+    ["components.css", ".fa-podium__card", components],
+    ["components.css", ".fa-standings-card", components],
+    ["theme.css", ".fa-state-panel", theme],
+    ["layout.css", ".fa-lhome__card", layout],
+    ["layout.css", ".fa-lhome__next", layout],
+    ["layout.css", ".fa-lhome__hero", layout],
+    ["layout.css", ".fa-login__panel .fa-card", layout],
+  ];
+
+  for (const [file, selector, css] of SHARED_CARDS) {
+    it(`${selector} (${file}) usa il raggio e l'ombra delle schede, senza valori propri`, () => {
+      const body = ruleBody(css, selector);
+      expect(body).toContain("border-radius: var(--fa-card-radius)");
+      expect(body).toContain("box-shadow: var(--fa-card-shadow)");
+      expect(body).not.toMatch(/border-radius:\s*(\d|var\(--fa-radius-(sm|md|lg|xl)\))/);
+      expect(body).not.toMatch(/box-shadow:\s*(\d|0 |var\(--fa-shadow)/);
+    });
+  }
+});

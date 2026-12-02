@@ -1995,7 +1995,8 @@ button.fa-app-header__league-action {
 }
 
 .fa-login__panel .fa-card {
-  border-radius: 2rem;
+  border-radius: var(--fa-card-radius);
+  box-shadow: var(--fa-card-shadow);
 }
 
 .fa-login__panel .fa-card__header {
@@ -2163,7 +2164,8 @@ button.fa-app-header__league-action {
   justify-content: space-between;
   gap: var(--fa-space-lg);
   padding: var(--fa-space-xl);
-  border-radius: var(--fa-radius-xl);
+  border-radius: var(--fa-card-radius);
+  box-shadow: var(--fa-card-shadow);
   background: linear-gradient(135deg, rgba(53, 96, 240, 0.34), rgba(122, 77, 255, 0.24));
   border: 1px solid rgba(155, 107, 255, 0.38);
 }
@@ -2233,7 +2235,8 @@ button.fa-app-header__league-action {
   gap: var(--fa-space-sm);
   min-width: 15rem;
   padding: var(--fa-space-lg);
-  border-radius: var(--fa-radius-lg);
+  border-radius: var(--fa-card-radius);
+  box-shadow: var(--fa-card-shadow);
   background: color-mix(in srgb, var(--fa-color-background) 70%, transparent);
   border: 1px solid var(--fa-color-border);
 }
@@ -2264,7 +2267,8 @@ button.fa-app-header__league-action {
 .fa-lhome__stat,
 .fa-lhome__card {
   padding: var(--fa-space-lg);
-  border-radius: var(--fa-radius-lg);
+  border-radius: var(--fa-card-radius);
+  box-shadow: var(--fa-card-shadow);
   background: var(--fa-color-background-elevated);
   border: 1px solid var(--fa-color-border);
 }
@@ -2508,7 +2512,8 @@ button.fa-app-header__league-action {
   gap: 10px;
   align-content: start;
   padding: 14px;
-  border-radius: 20px;
+  border-radius: var(--fa-card-radius);
+  box-shadow: var(--fa-card-shadow);
   background: rgba(24, 30, 60, 0.75);
   border: 1px solid rgba(255, 255, 255, 0.1);
   min-width: 0;
@@ -2767,7 +2772,8 @@ button.fa-app-header__league-action {
   align-items: center;
   gap: 14px;
   padding: 14px 16px;
-  border-radius: 20px;
+  border-radius: var(--fa-card-radius);
+  box-shadow: var(--fa-card-shadow);
   background: rgba(24, 30, 60, 0.75);
   border: 1px solid rgba(255, 255, 255, 0.1);
 }
@@ -2823,7 +2829,8 @@ button.fa-app-header__league-action {
     align-items: center;
     gap: 10px;
     padding: 8px 10px;
-    border-radius: 16px;
+    border-radius: var(--fa-card-radius);
+  box-shadow: var(--fa-card-shadow);
   }
 
   .fa-login__league-head {
