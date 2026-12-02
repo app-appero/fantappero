@@ -224,6 +224,16 @@ def notify_turn_opened(
     lock_at = cutoff_at - timedelta(minutes=margin or 0) if cutoff_at is not None else None
     if lock_at is None or lock_at > moment + TURN_NOTIFY_WINDOW or lock_at <= moment:
         return
+    # Un blocco fuori dalle date del turno viene da una partita spostata fuori turno dal
+    # fornitore («Partite spostate», 2/12/2026): non è il blocco vero, nessun avviso.
+    from fantasy_turns.models import FantasyRound
+    from fantasy_turns.rules import cutoff_inside_window
+
+    fantasy_round = session.get(FantasyRound, round_id)
+    if fantasy_round is not None and not cutoff_inside_window(
+        cutoff_at, fantasy_round.window_start_at, fantasy_round.window_end_at
+    ):
+        return
     league = session.get(League, league_id)
     if league is None:
         return
@@ -250,6 +260,104 @@ def notify_turn_opened(
                 "cutoff_iso": lock_at.isoformat() if lock_at is not None else None,
             },
             dedup_key=f"turn_opened:{round_id}:{user_id}",
+        )
+
+
+def _league_admin_user_ids(session: Session, league_id: UUID) -> list[UUID]:
+    """Chi amministra la lega: i proprietari (come per «La lega è al completo»)."""
+    return list(
+        session.scalars(
+            select(LeagueMembership.user_id).where(
+                LeagueMembership.league_id == league_id,
+                LeagueMembership.role == LeagueMemberRole.OWNER,
+            )
+        ).all()
+    )
+
+
+def moved_fixtures_detected_dedup_key(round_id: UUID, user_id: UUID) -> str:
+    return f"moved_fixtures:{round_id}:{user_id}"
+
+
+def moved_fixtures_decided_dedup_key(round_id: UUID, user_id: UUID) -> str:
+    return f"moved_fixtures_decided:{round_id}:{user_id}"
+
+
+def notify_moved_fixtures_detected(
+    session: Session,
+    *,
+    league_id: UUID,
+    round_id: UUID,
+    number: int,
+    fixtures_label: str,
+    deadline_at: datetime,
+    now: datetime | None = None,
+) -> None:
+    """«Partite spostate: scegli cosa fare»: agli admin della lega, una sola volta per caso.
+
+    ``fixtures_label`` nomina le partite («Real Sociedad–Real Madrid, Barcellona–Atletico»);
+    ``deadline_at`` è la scadenza della scelta, detta in ore (arrotondate per eccesso).
+    Stessa categoria e stesso schema di dedup di ``notify_turn_opened``: un solo avviso per
+    caso e admin, qualunque sia il giro che ha rilevato le partite spostate.
+    """
+    moment = now or datetime.now(UTC)
+    league = session.get(League, league_id)
+    if league is None:
+        return
+    seconds_left = (deadline_at - moment).total_seconds()
+    hours_left = max(0, int(-(-seconds_left // 3600)))
+    service = NotificationService(session)
+    for user_id in _league_admin_user_ids(session, league_id):
+        service.create_notification(
+            user_id=user_id,
+            category=NotificationCategory.FORMAZIONE,
+            template_key="lega.partite_spostate",
+            template_version=1,
+            params={
+                "league_name": league.name,
+                "league_id": str(league.id),
+                "number": number,
+                "fixtures_label": fixtures_label,
+                "hours_left": hours_left,
+                "deadline_iso": deadline_at.isoformat(),
+            },
+            dedup_key=moved_fixtures_detected_dedup_key(round_id, user_id),
+        )
+
+
+def notify_moved_fixtures_decided(
+    session: Session,
+    *,
+    league_id: UUID,
+    round_id: UUID,
+    number: int,
+    policy_label: str,
+    by_system: bool,
+    decided_by_user_id: UUID | None = None,
+    decided_by_name: str | None = None,
+) -> None:
+    """Scelta fatta: «deciso dal sistema» a tutti gli admin, o «scelta fatta» agli altri admin."""
+    league = session.get(League, league_id)
+    if league is None:
+        return
+    service = NotificationService(session)
+    for user_id in _league_admin_user_ids(session, league_id):
+        if not by_system and user_id == decided_by_user_id:
+            continue
+        service.create_notification(
+            user_id=user_id,
+            category=NotificationCategory.FORMAZIONE,
+            template_key="lega.partite_spostate_deciso",
+            template_version=1,
+            params={
+                "league_name": league.name,
+                "league_id": str(league.id),
+                "number": number,
+                "policy_label": policy_label,
+                "by_system": by_system,
+                "decided_by_name": decided_by_name,
+            },
+            dedup_key=moved_fixtures_decided_dedup_key(round_id, user_id),
         )
 
 

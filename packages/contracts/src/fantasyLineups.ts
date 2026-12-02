@@ -189,6 +189,13 @@ export interface LineupContext {
   issues: LineupIssue[];
   /** True se in lega c'è almeno un fantallenatore con utenza IA. */
   leagueHasAiManager?: boolean;
+  /** Chi oggi non si può schierare in questo turno (gli stessi con `selectionBlocked` in `roster`). */
+  unavailableAthleteIds?: string[];
+  /**
+   * Perché non si può schierare, per id calciatore. `fixture_moved`: il club ha la partita spostata dal
+   * fornitore fuori dalle date del turno (testo `MOVED_FIXTURES_TEXTS.unavailableInfo`).
+   */
+  unavailableReasons?: Record<string, "fixture_moved">;
 }
 
 export interface SaveLineupRequest {

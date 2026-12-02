@@ -165,10 +165,63 @@ class FantasyRoundFixture(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     )
     observed_kickoff_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
     lock_latched_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    #: Quando il fornitore ha spostato la partita fuori dalle date del turno (partite spostate,
+    #: 2/12/2026): il segno resta anche se la scelta dell'admin la rimette nel turno
+    #: («Schiera subito»). Una partita con questo segno non conta mai per il blocco del turno.
+    moved_out_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
 
     round: Mapped[FantasyRound] = relationship(back_populates="fixtures")
     fixture: Mapped[Fixture] = relationship()
     excluded_by: Mapped[User | None] = relationship()
+
+
+class MovedFixtureCase(Base):
+    """«Partite spostate» (2/12/2026): un caso per turno di lega con partite spostate fuori turno.
+
+    Quando il fornitore sposta una partita agganciata a un turno fuori dalle date del turno, le
+    partite spostate escono subito dal turno (``FantasyRoundFixture.moved_out_at``, motivo
+    ``moved_out``) e il caso resta «in attesa» (``pending``) finché l'admin della lega sceglie
+    (``policy``) o scade ``deadline_at`` (primo calcio d'inizio spostato meno il margine di
+    blocco): allora vale la scelta di sicurezza ``exclude_players`` (``auto_applied``).
+
+    La chiave è l'id del turno di lega: un caso per turno.
+    """
+
+    __tablename__ = "moved_fixture_cases"
+    __table_args__ = (
+        CheckConstraint("status IN ('pending', 'decided')", name="status"),
+        CheckConstraint(
+            "policy IS NULL OR policy IN ('play_now', 'skip_turn', 'exclude_players')",
+            name="policy",
+        ),
+        Index("ix_moved_fixture_cases_league_id", "league_id"),
+        Index("ix_moved_fixture_cases_status", "status"),
+    )
+
+    round_id: Mapped[UUID] = mapped_column(
+        ForeignKey("fantasy_rounds.id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+    league_id: Mapped[UUID] = mapped_column(
+        ForeignKey("leagues.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    detected_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False)
+    #: ``pending`` (l'admin deve scegliere) o ``decided``.
+    status: Mapped[str] = mapped_column(Text, nullable=False, server_default=text("'pending'"))
+    #: ``play_now``, ``skip_turn`` o ``exclude_players``; ``None`` finché è in attesa.
+    policy: Mapped[str | None] = mapped_column(Text, nullable=True)
+    decided_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    decided_by_user_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    #: Vero se ha deciso il sistema (scelta di sicurezza) perché l'admin non ha scelto in tempo.
+    auto_applied: Mapped[bool] = mapped_column(nullable=False, server_default=text("false"))
+    deadline_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False)
+
+    round: Mapped[FantasyRound] = relationship()
+    decided_by: Mapped[User | None] = relationship()
 
 
 class RoundFormulaRecalc(Base, UUIDPrimaryKeyMixin):

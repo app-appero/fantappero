@@ -193,6 +193,9 @@ panchinaro o cambiare la formazione senza costo.
   «rinviata» dal primo blocco del turno. Vale su conferma e su bozza (`player_unavailable`).
   Chi era già titolare resta: il cambio automatico in quel caso è legittimo. Nel contesto il
   calciatore ha `selectionBlocked=true` e il motivo in `probableNote`.
+  Il contesto ripete l'elenco in `unavailableAthleteIds` e, quando il motivo è tipizzato, in
+  `unavailableReasons` (id calciatore → `fixture_moved`: il suo club ha la partita spostata
+  dal fornitore fuori dalle date del turno, `docs/api/moved_fixtures.md`).
 - **Formazione automatica al primo blocco**: appena un calciatore della rosa è bloccato, chi non
   ha una formazione confermata riceve subito quella automatica (bozza valida → turno
   precedente → vuota), alla prima lettura o modifica. Da lì la bozza non conta più e ogni cambio

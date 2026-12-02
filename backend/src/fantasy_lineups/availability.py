@@ -7,6 +7,7 @@ gira anche dal job del calcolo. Nessun cambio di comportamento rispetto all'orig
 
 from __future__ import annotations
 
+from collections.abc import Collection
 from dataclasses import dataclass
 from uuid import UUID
 
@@ -15,6 +16,7 @@ from sqlalchemy.orm import Session
 
 from fantasy_lineups.kickoffs import KickoffRef, athlete_kickoffs
 from fantasy_turns.models import FantasyRoundFixture
+from fantasy_turns.moved_fixtures import UNAVAILABLE_NOTE
 from fantasy_turns.rules import INACTIVE_FIXTURE_STATUSES
 from observability.logging import get_logger
 from sports_data.predicted.read import AthleteProbable, hints_for_fixtures
@@ -55,24 +57,38 @@ def probable_hints(
         return {}
 
 
+#: Motivo di chi ha il club con la partita spostata fuori dal turno («Partite spostate», 2/12):
+#: stesso testo del patto dei dati (``MOVED_FIXTURES_TEXTS.unavailableInfo``).
+MOVED_FIXTURE_NOTE = UNAVAILABLE_NOTE
+
+
 def no_vote_reasons(
     athlete_ids: list[UUID],
     kickoffs: dict[UUID, KickoffRef],
     probable: dict[UUID, AthleteProbable],
     *,
     include_schedule: bool = True,
+    moved_out_athlete_ids: Collection[UUID] = (),
 ) -> dict[UUID, str]:
     """Chi di sicuro non prende il voto in questo turno, con il motivo da mostrare.
 
     Nessuna partita nel turno, partita rinviata o annullata, indisponibilità confermata.
     Non può entrare tra i titolari: altrimenti lo si schiera apposta per far entrare un
     panchinaro di cui si conosce già il voto.
+
+    ``moved_out_athlete_ids``: chi ha il club con la partita spostata fuori dal turno
+    («Partite spostate»): senza altre partite nel turno il motivo è il loro, non «nessuna
+    partita».
     """
     reasons: dict[UUID, str] = {}
     for athlete_id in athlete_ids:
         ref = kickoffs.get(athlete_id)
         if include_schedule and ref is None:
-            reasons[athlete_id] = "Nessuna partita in questo turno"
+            reasons[athlete_id] = (
+                MOVED_FIXTURE_NOTE
+                if athlete_id in moved_out_athlete_ids
+                else "Nessuna partita in questo turno"
+            )
         elif (
             include_schedule
             and ref is not None

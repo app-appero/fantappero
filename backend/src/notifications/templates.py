@@ -923,6 +923,52 @@ def _render_turni_aperto(params: NotificationParams) -> NotificationContent:
     )
 
 
+def _hours_left_text(hours: object) -> str:
+    """«entro 5 ore», «entro 1 ora», «a momenti»: quanto manca alla scadenza della scelta."""
+    if not isinstance(hours, int) or hours <= 0:
+        return "a momenti"
+    return "entro 1 ora" if hours == 1 else f"entro {hours} ore"
+
+
+@register_template("lega.partite_spostate", 1)
+def _render_lega_partite_spostate(params: NotificationParams) -> NotificationContent:
+    """Il fornitore ha spostato partite fuori dal turno: l'admin della lega sceglie (2/12/2026)."""
+    number = params.get("number")
+    fixtures = params.get("fixtures_label")
+    turn = f"Turno {number}" if number is not None else "Un turno"
+    what = f": {fixtures}" if fixtures else ""
+    return NotificationContent(
+        title="Partite spostate: scegli cosa fare",
+        body=_league_body(
+            f"{turn}, partite spostate fuori dalle date del turno{what}. "
+            f"Scegli {_hours_left_text(params.get('hours_left'))}: "
+            "se non scegli, i giocatori di quelle partite non si potranno schierare.",
+            params,
+        ),
+        deep_link=_league_link("/lega/amministrazione", params),
+    )
+
+
+@register_template("lega.partite_spostate_deciso", 1)
+def _render_lega_partite_spostate_deciso(params: NotificationParams) -> NotificationContent:
+    """La scelta sulle partite spostate è stata fatta, dal sistema o da un altro admin."""
+    number = params.get("number")
+    turn = f"Turno {number}" if number is not None else "Il turno"
+    label = params.get("policy_label")
+    if params.get("by_system"):
+        return NotificationContent(
+            title="Partite spostate: deciso dal sistema",
+            body=_league_body(f"{turn}: nessuno ha scelto in tempo, vale «{label}».", params),
+            deep_link=_league_link("/lega/amministrazione", params),
+        )
+    who = params.get("decided_by_name") or "Un altro admin"
+    return NotificationContent(
+        title="Partite spostate: scelta fatta",
+        body=_league_body(f"{turn}: {who} ha scelto «{label}».", params),
+        deep_link=_league_link("/lega/amministrazione", params),
+    )
+
+
 @register_template("sistema.richiesta_tester", 1)
 def _render_sistema_richiesta_tester(params: NotificationParams) -> NotificationContent:
     """Nuova richiesta di accesso al pilota: arriva SOLO agli operatori."""

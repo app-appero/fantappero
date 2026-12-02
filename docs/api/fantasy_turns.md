@@ -59,6 +59,7 @@ senza sbloccare lock o mosse già consumate.
 | Soglia | Se count &lt; min → turno `skipped` con motivo visibile |
 | Cutoff | `min(kickoff_at)` delle fixture ancora live; kickoff simultanei → stesso cutoff |
 | Rinvio / cambio orario | Cutoff può slittare in avanti solo se l'istante precedente **non** è ancora trascorso. Dopo il cutoff originale, un orario più tardi **non** riapre la finestra. |
+| Partita spostata fuori finestra | Una partita agganciata il cui kickoff cade fuori da [`window_start_at`, `window_end_at`) esce dal turno (`excluded_at`, motivo `moved_out`) e **non conta per il cutoff**; il turno non si apre né avvisa per colpa sua, la validità non si ricontrolla e l'admin della lega sceglie cosa fare: vedi `docs/api/moved_fixtures.md`. |
 | Lock fixture | Alla prima scadenza dell'orario osservato (o status live/FT) il lock si **aggancia** (`lock_latched_at`). PST/CANC prima di quell'istante restano sbloccati. |
 | Mosse già consumate | Il ricalcolo non rimborsa né cancella `tactical_moves` già applicate. |
 | Stato effettivo | `open` + `now >= cutoff` → trattato come `locked` |
