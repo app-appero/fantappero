@@ -12,7 +12,7 @@ import { apiRequest } from "./client";
  * `packages/contracts/src/movedFixtures.ts` (stessi per server, sito e app).
  */
 
-/** Admin della lega: i casi (partite spostate fuori dalle date di un turno) con le tre scelte. */
+/** Admin della lega: i casi (partite spostate fuori dalle date di un turno) con le scelte. */
 export function fetchMovedFixtures(
   accessToken: string,
   leagueId: string,

@@ -12,8 +12,10 @@ import {
 } from "./movedFixtures.ts";
 
 describe("Partite spostate: testi e regole condivise", () => {
-  it("tre scelte, ognuna con nome e spiegazione; quella di sicurezza è «Escludi quei giocatori»", () => {
-    assert.deepEqual([...MOVED_FIXTURE_POLICIES], ["play_now", "skip_turn", "exclude_players"]);
+  it("due scelte, ognuna con nome e spiegazione; quella di sicurezza è «Escludi quei giocatori»", () => {
+    // «Schiera subito» (play_now) non si usa: resta nel tipo ma non si elenca e non si mostra.
+    assert.deepEqual([...MOVED_FIXTURE_POLICIES], ["skip_turn", "exclude_players"]);
+    assert.ok(!(MOVED_FIXTURE_POLICIES as readonly string[]).includes("play_now"));
     assert.equal(MOVED_FIXTURE_DEFAULT_POLICY, "exclude_players");
     for (const policy of MOVED_FIXTURE_POLICIES) {
       assert.ok(MOVED_FIXTURE_POLICY_TEXTS[policy].label.length > 0);
@@ -23,18 +25,28 @@ describe("Partite spostate: testi e regole condivise", () => {
 
   it("«Salta il turno»: motivo sul turno e motivi di non disponibilità, come nel server", () => {
     assert.equal(MOVED_FIXTURE_SKIP_TURN_REASON, "Partite spostate: turno saltato dall'admin");
-    assert.equal(
-      MOVED_FIXTURE_SKIP_UNAVAILABLE_TEXTS.notEnoughWindows,
-      "Non ci sono abbastanza finestre giocabili fino a fine stagione.",
-    );
-    assert.equal(
-      MOVED_FIXTURE_SKIP_UNAVAILABLE_TEXTS.calendarLocked,
-      "Calendario non modificabile per questa lega.",
-    );
+    // Il calendario non c'entra più: restano solo i motivi legati al turno e alla scelta.
+    assert.deepEqual(Object.keys(MOVED_FIXTURE_SKIP_UNAVAILABLE_TEXTS).sort(), [
+      "alreadyDecided",
+      "alreadySkipped",
+      "turnStarted",
+    ]);
     for (const text of Object.values(MOVED_FIXTURE_SKIP_UNAVAILABLE_TEXTS)) {
       assert.ok(text.endsWith("."));
     }
-    assert.ok(MOVED_FIXTURE_POLICY_TEXTS.skip_turn.description.includes("giornate successive"));
+  });
+
+  it("«Salta il turno» non scala niente: nessun testo parla di giornate che scalano", () => {
+    const { description } = MOVED_FIXTURE_POLICY_TEXTS.skip_turn;
+    assert.ok(description.includes("non si gioca"));
+    assert.ok(description.includes("non conta per nessuno"));
+    for (const text of [
+      description,
+      MOVED_FIXTURE_SKIP_TURN_REASON,
+      movedFixturesConfirmation({ roundNumber: 21, policy: "skip_turn" }).message,
+    ]) {
+      assert.ok(!/scal|diventa il 22|successive/i.test(text), text);
+    }
   });
 
   it("riassunto delle partite e conferma", () => {

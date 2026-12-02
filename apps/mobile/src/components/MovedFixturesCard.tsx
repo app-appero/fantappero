@@ -37,8 +37,8 @@ export type MovedFixturesCardProps = {
 /**
  * «Partite spostate» in Amministrazione lega (solo admin, 1.6): per ogni turno con partite
  * spostate fuori dalle sue date, le partite con la nuova data e ora (ora di Roma), lo stato e le
- * tre scelte con nome e spiegazione. Una scelta non disponibile resta visibile, spenta, con il
- * motivo. Prima di applicare si chiede «Sei sicuro?»; un caso già deciso mostra solo la scelta.
+ * due scelte con nome e spiegazione («Schiera subito» non si usa per ora). Una scelta non
+ * disponibile resta visibile, spenta, con il motivo. Prima di applicare si chiede «Sei sicuro?»; un caso già deciso mostra solo la scelta.
  * Si vede solo se ci sono casi. Testi e funzioni dal patto dei dati (`@fantappero/contracts`).
  */
 export function MovedFixturesCard({

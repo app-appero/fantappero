@@ -91,8 +91,11 @@ test("ogni numero che la lega può cambiare dice che è la regola standard e rim
     /almeno 9 titolari possibili in quel campionato \(è la regola standard: la tua lega può averne scelta un'altra, la trovi in «Regolamento»\)/,
   );
   assert.match(answer("regola-75"), /Il 75% è la regola standard: la percentuale la sceglie la lega/);
-  // Turno saltato: due motivi (Rosario 23/11), anche il minimo di partite della lega (25 standard).
-  assert.match(answer("turno-saltato"), /Per uno di questi due motivi/);
+  // Turno saltato: due motivi (Rosario 23/11), anche il minimo di partite della lega (25 standard);
+  // il terzo (3/12) è la scelta dell'admin sulle «Partite spostate».
+  assert.match(answer("turno-saltato"), /Per uno di questi tre motivi/);
+  assert.match(answer("turno-saltato"), /3\) l'admin della lega ha deciso di saltarlo/);
+  assert.match(answer("turno-saltato"), /«Partite spostate: turno saltato dall'admin»/);
   assert.match(
     answer("turno-saltato"),
     /25 con la regola standard \(la tua lega può averne scelto un altro, lo trovi in «Regolamento» alla voce «Partite minime per turno»\)/,

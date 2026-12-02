@@ -62,10 +62,17 @@ function H2HScoreLines({
   );
 }
 
-/** Prima giornata non ancora conclusa; se tutte finite, l'ultima. Port of the web helper. */
+/**
+ * Prima giornata non ancora conclusa; se tutte finite, l'ultima. Port of the web helper.
+ * Una giornata ospitata da un turno saltato non si gioca mai: non è la prossima.
+ */
 export function resolveDefaultH2HRound(calendar: H2HCalendar): number {
   for (const round of calendar.rounds) {
-    if (round.beforeLeagueCreation || round.homologationStatus === "homologated") {
+    if (
+      round.beforeLeagueCreation ||
+      round.homologationStatus === "homologated" ||
+      round.europeanTurnStatus === "skipped"
+    ) {
       continue;
     }
     const played = round.matchups.filter((matchup) => !matchup.isBye);

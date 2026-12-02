@@ -1,6 +1,6 @@
 /**
  * «Partite spostate fuori dal turno» (1.6): logica della scheda in Amministrazione lega e
- * dell'avviso ai membri. L'admin della lega sceglie fra tre pulsanti; qui si decide solo cosa
+ * dell'avviso ai membri. L'admin della lega sceglie fra due pulsanti; qui si decide solo cosa
  * mostrare (stato dei pulsanti, testi, ore che restano).
  *
  * Solo logica pura e import di tipo: i testi e le funzioni del patto dei dati restano in
@@ -20,7 +20,7 @@ import type {
 export interface MovedFixturesCopy {
   texts: typeof MOVED_FIXTURES_TEXTS;
   policyTexts: typeof MOVED_FIXTURE_POLICY_TEXTS;
-  /** Le tre scelte, nell'ordine dei pulsanti. */
+  /** Le scelte che si mostrano (due: «Schiera subito» non si usa), nell'ordine dei pulsanti. */
   policies: readonly MovedFixturePolicy[];
   /** Ore che restano alla scelta (per eccesso, minimo 0). */
   hoursLeft: (deadlineAtIso: string, nowMs: number) => number;
@@ -48,7 +48,7 @@ export interface MovedFixtureOptionView {
 }
 
 /**
- * I tre pulsanti di un caso ancora «da decidere», sempre nell'ordine del patto. Una scelta non
+ * I pulsanti di un caso ancora «da decidere», sempre nell'ordine del patto. Una scelta non
  * disponibile resta visibile ma spenta, con il motivo; mentre una scelta sta partendo (`busy`)
  * sono spenti tutti, così non se ne manda una seconda. Un caso già deciso non ha pulsanti.
  */

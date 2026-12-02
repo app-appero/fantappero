@@ -61,8 +61,8 @@ function deadlineText(movedCase: MovedFixturesCase): string {
 
 /**
  * «Partite spostate» in Amministrazione lega (solo admin, in cima alla pagina): quando il
- * fornitore sposta una partita fuori dalle date del turno, l'admin sceglie con tre pulsanti
- * cosa fare. Non c'è nulla da mostrare se non ci sono casi. Ogni scelta chiede «Sei sicuro?»
+ * fornitore sposta una partita fuori dalle date del turno, l'admin sceglie con due pulsanti
+ * («Salta il turno», «Escludi quei giocatori») cosa fare. «Schiera subito» non si usa per ora. Non c'è nulla da mostrare se non ci sono casi. Ogni scelta chiede «Sei sicuro?»
  * e poi la registra; non si cambia più dopo.
  */
 export function LeagueMovedFixturesPanel({ leagueId, isDemoMode, scrollToOnLoad = false }: Props) {

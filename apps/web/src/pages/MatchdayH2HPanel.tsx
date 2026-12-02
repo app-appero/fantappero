@@ -48,10 +48,17 @@ export function computedAtLabel(computedAt: string | null | undefined): string {
   return `Calcolato il ${KICKOFF_FORMATTER.format(parsed)}`;
 }
 
-/** Prima giornata non ancora conclusa; se tutte finite, l'ultima. */
+/**
+ * Prima giornata non ancora conclusa; se tutte finite, l'ultima. Una giornata ospitata da un turno
+ * saltato (anche dall'admin, «Partite spostate») non si gioca mai: non è la prossima.
+ */
 export function resolveDefaultH2HRound(calendar: H2HCalendar): number {
   for (const round of calendar.rounds) {
-    if (round.beforeLeagueCreation || round.homologationStatus === "homologated") {
+    if (
+      round.beforeLeagueCreation ||
+      round.homologationStatus === "homologated" ||
+      round.europeanTurnStatus === "skipped"
+    ) {
       continue;
     }
     const played = round.matchups.filter((matchup) => !matchup.isBye);

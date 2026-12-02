@@ -68,21 +68,21 @@ function caseOf(overrides: Partial<MovedFixturesCase> = {}): MovedFixturesCase {
     decidedByName: null,
     autoApplied: false,
     deadlineAt: "2026-12-02T15:00:00Z",
-    options: [option("play_now"), option("skip_turn"), option("exclude_players")],
+    options: [option("skip_turn"), option("exclude_players")],
     ...overrides,
   };
 }
 
-describe("partite spostate: i tre pulsanti", () => {
-  it("un caso da decidere ha i tre pulsanti nell'ordine del patto, con nome e spiegazione dal patto", () => {
+describe("partite spostate: i due pulsanti", () => {
+  it("un caso da decidere ha i due pulsanti nell'ordine del patto, con nome e spiegazione dal patto", () => {
     const views = movedFixtureOptionViews(caseOf(), COPY, false);
     assert.deepEqual(
       views.map((view) => view.policy),
-      ["play_now", "skip_turn", "exclude_players"],
+      ["skip_turn", "exclude_players"],
     );
     assert.deepEqual(
       views.map((view) => view.label),
-      ["Schiera subito", "Salta il turno", "Escludi quei giocatori"],
+      ["Salta il turno", "Escludi quei giocatori"],
     );
     for (const view of views) {
       assert.equal(view.description, MOVED_FIXTURE_POLICY_TEXTS[view.policy].description);
@@ -91,11 +91,11 @@ describe("partite spostate: i tre pulsanti", () => {
     }
   });
 
-  it("una scelta non disponibile resta visibile, spenta, con il motivo del server", () => {
+  it("«Schiera subito» non si mostra, nemmeno se un server vecchio lo manda ancora", () => {
     const views = movedFixtureOptionViews(
       caseOf({
         options: [
-          option("play_now", false, "Il turno è già iniziato."),
+          option("play_now", false, "Disponibile a breve."),
           option("skip_turn"),
           option("exclude_players"),
         ],
@@ -103,15 +103,35 @@ describe("partite spostate: i tre pulsanti", () => {
       COPY,
       false,
     );
-    const playNow = views.find((view) => view.policy === "play_now")!;
-    assert.equal(playNow.disabled, true);
-    assert.equal(playNow.unavailableReason, "Il turno è già iniziato.");
+    assert.deepEqual(
+      views.map((view) => view.policy),
+      ["skip_turn", "exclude_players"],
+    );
+    const text = JSON.stringify(views);
+    assert.ok(!text.includes("Schiera subito"));
+    assert.ok(!text.includes("Disponibile a breve"));
+  });
+
+  it("una scelta non disponibile resta visibile, spenta, con il motivo del server", () => {
+    const views = movedFixtureOptionViews(
+      caseOf({
+        options: [
+          option("skip_turn", false, "Il turno è già iniziato: non si può più saltare."),
+          option("exclude_players"),
+        ],
+      }),
+      COPY,
+      false,
+    );
+    const skip = views.find((view) => view.policy === "skip_turn")!;
+    assert.equal(skip.disabled, true);
+    assert.equal(skip.unavailableReason, "Il turno è già iniziato: non si può più saltare.");
     assert.equal(views.filter((view) => view.disabled).length, 1, "le altre restano accese");
   });
 
   it("spenta senza motivo dal server (o scelta mancante): il motivo c'è lo stesso, mai un pulsante spento muto", () => {
     const views = movedFixtureOptionViews(
-      caseOf({ options: [option("play_now", false, null), option("skip_turn", false, "  ")] }),
+      caseOf({ options: [option("skip_turn", false, null), option("exclude_players", false, "  ")] }),
       COPY,
       false,
     );
@@ -230,7 +250,7 @@ describe("partite spostate: conferma, avviso e aggiornamento", () => {
 
   it("dopo la scelta il caso deciso sostituisce quello di prima, gli altri restano", () => {
     const other = caseOf({ roundId: "round-22", roundNumber: 22 });
-    const decided = caseOf({ status: "decided", policy: "play_now", decidedByName: "Rosario" });
+    const decided = caseOf({ status: "decided", policy: "skip_turn", decidedByName: "Rosario" });
     const next = replaceMovedFixturesCase([caseOf(), other], decided);
     assert.equal(next.length, 2);
     assert.equal(next[0]!.status, "decided");

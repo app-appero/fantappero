@@ -141,7 +141,7 @@ describe("«Partite spostate» in Amministrazione lega", () => {
     expect(byTestId("moved-fixtures-panel")).toBeNull();
   });
 
-  it("caso in attesa: turno, partite con nuova data (ora di Roma), «Da decidere», ore rimaste e tre scelte", async () => {
+  it("caso in attesa: turno, partite con nuova data (ora di Roma), «Da decidere», ore rimaste e due scelte", async () => {
     fetchMovedFixturesMock.mockResolvedValue({ cases: [makeCase()] });
     await render();
 
@@ -177,6 +177,35 @@ describe("«Partite spostate» in Amministrazione lega", () => {
       const description = document.getElementById(button.getAttribute("aria-describedby")!);
       expect(description?.textContent).toBe(MOVED_FIXTURE_POLICY_TEXTS[policy].description);
     }
+    // Due pulsanti: «Salta il turno» ed «Escludi quei giocatori». Niente «Schiera subito».
+    const labels = Array.from(card.querySelectorAll(".fa-moved-option button")).map(
+      (button) => button.textContent,
+    );
+    expect(labels).toEqual(["Salta il turno", "Escludi quei giocatori"]);
+    expect(card.textContent).not.toContain("Schiera subito");
+    expect(card.textContent).not.toContain("Disponibile a breve");
+    expect(byTestId("moved-fixtures-choose-round-21-play_now")).toBeNull();
+  });
+
+  it("anche se un server vecchio manda ancora «Schiera subito» la scheda non lo mostra", async () => {
+    fetchMovedFixturesMock.mockResolvedValue({
+      cases: [
+        makeCase({
+          options: [
+            { policy: "play_now", available: false, unavailableReason: "Disponibile a breve." },
+            { policy: "skip_turn", available: true, unavailableReason: null },
+            { policy: "exclude_players", available: true, unavailableReason: null },
+          ],
+        }),
+      ],
+    });
+    await render();
+
+    expect(byTestId("moved-fixtures-choose-round-21-play_now")).toBeNull();
+    expect(byTestId("moved-fixtures-case-round-21")?.textContent).not.toContain("Schiera subito");
+    expect(byTestId("moved-fixtures-case-round-21")?.textContent).not.toContain(
+      "Disponibile a breve",
+    );
   });
 
   it("a un'ora dalla scadenza dice «1 ora», non «1 ore»", async () => {
@@ -225,11 +254,10 @@ describe("«Partite spostate» in Amministrazione lega", () => {
         makeCase({
           options: [
             {
-              policy: "play_now",
+              policy: "skip_turn",
               available: false,
-              unavailableReason: "Una delle partite spostate è già iniziata.",
+              unavailableReason: "Il turno è già iniziato: non si può più saltare.",
             },
-            { policy: "skip_turn", available: true, unavailableReason: null },
             { policy: "exclude_players", available: true, unavailableReason: null },
           ],
         }),
@@ -237,22 +265,22 @@ describe("«Partite spostate» in Amministrazione lega", () => {
     });
     await render();
 
-    const off = byTestId("moved-fixtures-choose-round-21-play_now") as HTMLButtonElement;
+    const off = byTestId("moved-fixtures-choose-round-21-skip_turn") as HTMLButtonElement;
     expect(off.disabled).toBe(true);
-    expect(byTestId("moved-fixtures-reason-round-21-play_now")?.textContent).toBe(
-      "Una delle partite spostate è già iniziata.",
+    expect(byTestId("moved-fixtures-reason-round-21-skip_turn")?.textContent).toBe(
+      "Il turno è già iniziato: non si può più saltare.",
     );
     // Il motivo è anche nella descrizione accessibile del pulsante spento.
     const describedBy = off.getAttribute("aria-describedby")!.split(" ");
     expect(describedBy.map((id) => document.getElementById(id)?.textContent)).toContain(
-      "Una delle partite spostate è già iniziata.",
+      "Il turno è già iniziato: non si può più saltare.",
     );
-    expect(byTestId("moved-fixtures-reason-round-21-skip_turn")).toBeNull();
-    expect((byTestId("moved-fixtures-choose-round-21-skip_turn") as HTMLButtonElement).disabled).toBe(
-      false,
-    );
+    expect(byTestId("moved-fixtures-reason-round-21-exclude_players")).toBeNull();
+    expect(
+      (byTestId("moved-fixtures-choose-round-21-exclude_players") as HTMLButtonElement).disabled,
+    ).toBe(false);
 
-    await click("moved-fixtures-choose-round-21-play_now");
+    await click("moved-fixtures-choose-round-21-skip_turn");
     expect(byTestId("moved-fixtures-confirm")).toBeNull();
   });
 
@@ -281,10 +309,10 @@ describe("«Partite spostate» in Amministrazione lega", () => {
 
   it("«Conferma» registra la scelta e la scheda si aggiorna con la risposta del server", async () => {
     fetchMovedFixturesMock.mockResolvedValue({ cases: [makeCase(), makeCase({ roundId: "round-22", roundNumber: 22 })] });
-    decideMovedFixturesMock.mockResolvedValue(decidedCase("play_now"));
+    decideMovedFixturesMock.mockResolvedValue(decidedCase("skip_turn"));
     await render();
 
-    await click("moved-fixtures-choose-round-21-play_now");
+    await click("moved-fixtures-choose-round-21-skip_turn");
     await click("moved-fixtures-confirm");
 
     expect(decideMovedFixturesMock).toHaveBeenCalledTimes(1);
@@ -292,20 +320,22 @@ describe("«Partite spostate» in Amministrazione lega", () => {
       "access-token",
       "league-1",
       "round-21",
-      "play_now",
+      "skip_turn",
     );
     expect(document.querySelector('[role="dialog"]')).toBeNull();
 
     const decided = byTestId("moved-fixtures-case-round-21")!;
     expect(decided.getAttribute("data-status")).toBe("decided");
+    // «Scelta fatta»: chi ha deciso e che cosa, e niente giornate che scalano.
     expect(byTestId("moved-fixtures-status-round-21")?.textContent).toContain(
-      "Deciso: Schiera subito da Rosario",
+      "Deciso: Salta il turno da Rosario",
     );
-    expect(byTestId("moved-fixtures-choose-round-21-play_now")).toBeNull();
+    expect(byTestId("moved-fixtures-status-round-21")?.textContent).not.toMatch(/scal/i);
+    expect(byTestId("moved-fixtures-choose-round-21-skip_turn")).toBeNull();
     expect(byTestId("moved-fixtures-done-round-21")?.textContent).toBe("Scelta registrata.");
     // L'altro turno resta da decidere.
     expect(byTestId("moved-fixtures-case-round-22")?.getAttribute("data-status")).toBe("pending");
-    expect(byTestId("moved-fixtures-choose-round-22-play_now")).not.toBeNull();
+    expect(byTestId("moved-fixtures-choose-round-22-skip_turn")).not.toBeNull();
   });
 
   it("se il server rifiuta la scelta mostra il suo messaggio in italiano e rilegge i casi", async () => {
@@ -315,7 +345,7 @@ describe("«Partite spostate» in Amministrazione lega", () => {
     );
     await render();
 
-    await click("moved-fixtures-choose-round-21-play_now");
+    await click("moved-fixtures-choose-round-21-skip_turn");
     await click("moved-fixtures-confirm");
 
     expect(document.querySelector('[role="dialog"]')).toBeNull();
