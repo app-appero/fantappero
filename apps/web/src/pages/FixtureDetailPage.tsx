@@ -30,6 +30,10 @@ import {
   RoleBadge,
   SubstitutionInIcon,
   SubstitutionOutIcon,
+  Tab,
+  TabList,
+  TabPanel,
+  Tabs,
   UiStatePanel,
   VarIcon,
   YellowCardIcon,
@@ -40,6 +44,7 @@ import { AthleteName, useAthleteCard } from "../athletes/AthleteCard";
 import { fetchFixtureLiveDetail } from "../api/leagues";
 import { getApiErrorMessage, useAuth } from "../auth/AuthContext";
 import { loadStoredSession } from "../auth/sessionStorage";
+import { useIsPhone } from "../layout/useIsPhone";
 import { useLiveFixturePolling } from "../matchday/useLiveFixturePolling";
 import { Link, useLocation } from "../router/simpleRouter";
 
@@ -530,6 +535,8 @@ export function wantsLineupsFocus(search: string): boolean {
 }
 
 export function FixtureDetailBody({ detail }: { detail: FixtureLiveDetail }) {
+  const isPhone = useIsPhone();
+  const [sideTab, setSideTab] = useState<"home" | "away">("home");
   const matchStatus = mapFixtureMatchStatus(detail.statusShort);
   const isFinished = matchStatus === "finished";
   const isLive = matchStatus === "live";
@@ -575,8 +582,33 @@ export function FixtureDetailBody({ detail }: { detail: FixtureLiveDetail }) {
       ) : null}
 
       <div className="fa-pitch-row" id={FIXTURE_LINEUPS_ANCHOR}>
-        <LineupBlock lineup={detail.homeLineup} events={detail.events} side="home" unavailable={unavailableFor("home")} />
-        <LineupBlock lineup={detail.awayLineup} events={detail.events} side="away" unavailable={unavailableFor("away")} />
+        {isPhone ? (
+          // A telefono (Stile n. 12b) una sola scheda «Squadra A | Squadra B» invece di due blocchi in fila:
+          // le formazioni restano tutte e due raggiungibili, la cronologia sta sotto, uguale a prima.
+          <div className="fa-fixture-sides" data-testid="fixture-sides">
+            <Tabs value={sideTab} onValueChange={(value) => setSideTab(value === "away" ? "away" : "home")} aria-label="Squadre">
+              <TabList>
+                <Tab value="home" testId="fixture-side-tab-home">
+                  {detail.homeClubName}
+                </Tab>
+                <Tab value="away" testId="fixture-side-tab-away">
+                  {detail.awayClubName}
+                </Tab>
+              </TabList>
+              <TabPanel value="home">
+                <LineupBlock lineup={detail.homeLineup} events={detail.events} side="home" unavailable={unavailableFor("home")} />
+              </TabPanel>
+              <TabPanel value="away">
+                <LineupBlock lineup={detail.awayLineup} events={detail.events} side="away" unavailable={unavailableFor("away")} />
+              </TabPanel>
+            </Tabs>
+          </div>
+        ) : (
+          <>
+            <LineupBlock lineup={detail.homeLineup} events={detail.events} side="home" unavailable={unavailableFor("home")} />
+            <LineupBlock lineup={detail.awayLineup} events={detail.events} side="away" unavailable={unavailableFor("away")} />
+          </>
+        )}
       </div>
 
       <section aria-labelledby="fixture-timeline-title">

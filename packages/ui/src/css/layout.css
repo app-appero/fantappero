@@ -2307,6 +2307,88 @@ button.fa-app-header__league-action {
   margin: 0;
 }
 
+/* Telefono (Stile n. 12a): i partecipanti sono una fila di avatar che scorre di lato (sfumatura sul bordo, classe
+   condivisa fa-scroll-fade) e il regolamento è chiuso di serie, «Regolamento ▸». */
+.fa-lhome__rules-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--fa-space-sm);
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+/* La freccia è piccola e dritta (non il glifo grande e corsivo del titolo). */
+.fa-lhome__rules-toggle > span[aria-hidden="true"] {
+  flex: 0 0 auto;
+  font-family: var(--fa-font-sans);
+  font-size: var(--fa-text-md);
+  font-style: normal;
+  font-weight: 400;
+  color: var(--fa-color-foreground-muted);
+}
+
+.fa-lhome__rules-toggle:focus-visible {
+  outline: 3px solid var(--fa-color-focus-ring);
+  outline-offset: 2px;
+  border-radius: var(--fa-radius-sm);
+}
+
+.fa-lhome__rules-toggle:hover {
+  color: var(--fa-color-accent);
+}
+
+#league-home-rules-body[hidden] {
+  display: none;
+}
+
+@media (max-width: 767px) {
+  .fa-lhome__members-scroll {
+    overflow-x: auto;
+    overflow-y: hidden;
+    overscroll-behavior-x: contain;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .fa-lhome__members {
+    display: flex;
+    flex-wrap: nowrap;
+    gap: var(--fa-space-md);
+    width: max-content;
+    padding-inline: var(--fa-space-xs);
+  }
+
+  .fa-lhome__members li {
+    flex: 0 0 5rem;
+    flex-direction: column;
+    justify-content: flex-start;
+    gap: var(--fa-space-xs);
+    padding: var(--fa-space-xs) 0;
+    border-top: 0;
+    text-align: center;
+  }
+
+  .fa-lhome__members li > span:last-child {
+    align-items: center;
+    max-width: 100%;
+  }
+
+  .fa-lhome__members li strong,
+  .fa-lhome__members li small {
+    max-width: 5rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
 .fa-lhome__rules div {
   display: flex;
   justify-content: space-between;

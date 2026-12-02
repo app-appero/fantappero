@@ -226,3 +226,32 @@ describe("Stile n. 11: barra delle azioni della Formazione", () => {
     );
   });
 });
+
+describe("Stile n. 12: «più orizzontale»", () => {
+  it("(b) la scheda «Squadra A | Squadra B» della Partita ha un solo riquadro con le due schede alla stessa larghezza", () => {
+    const sides = rule(".fa-fixture-sides");
+    expect(sides).toContain("border-radius: var(--fa-card-radius)");
+    expect(sides).toContain("box-shadow: var(--fa-card-shadow)");
+    expect(rule(".fa-fixture-sides .fa-tab")).toContain("flex: 1 1 0");
+    expect(rule(".fa-fixture-sides .fa-tab")).toContain("text-overflow: ellipsis");
+  });
+
+  it("(c) Turni europei: da 768 px due colonne di partite", () => {
+    const start = stylesCss.indexOf("@media (min-width: 768px) {\n  .fa-matchday-competition__fixtures {");
+    expect(start, "regola a due colonne delle partite").toBeGreaterThanOrEqual(0);
+    const block = stylesCss.slice(start, start + 260);
+    expect(block).toContain("grid-template-columns: repeat(2, minmax(0, 1fr))");
+    // Sotto 768 px resta una colonna sola (la regola base è una colonna flex).
+    expect(rule(".fa-matchday-competition__fixtures")).toContain("flex-direction: column");
+  });
+
+  it("(d) Formazione a 1280 px: la Tribuna prende due terzi accanto alla Panchina e si divide in due colonne", () => {
+    const start = stylesCss.indexOf("@media (min-width: 80rem) {\n  .fa-formation-layout__benches {");
+    expect(start, "regola della Tribuna a 1280 px").toBeGreaterThanOrEqual(0);
+    const block = stylesCss.slice(start, start + 700);
+    expect(block).toContain("grid-template-columns: minmax(0, 1fr) minmax(0, 2fr)");
+    expect(block).toContain('[data-testid="formation-bench-tribuna"]');
+    expect(block).toContain("column-count: 2");
+    expect(block).toContain("break-inside: avoid");
+  });
+});
