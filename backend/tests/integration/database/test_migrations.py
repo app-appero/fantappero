@@ -110,11 +110,12 @@ def test_upgrade_from_empty_database(clean_db: str) -> None:
                 .scalars()
                 .all()
             )
-            # Head aggiornata a e7c3a9d1b405 (registro di «Ricalcola turno», 1.6); prima
-            # d2b6f4a8c013 (audit dei job lanciati a mano, 1.5), a4d7c2e9f610 (formazioni probabili
+            # Head aggiornata a a9d4c7e2f163 (partite spostate fuori dal turno, 1.6); prima
+            # e7c3a9d1b405 (registro di «Ricalcola turno», 1.6), d2b6f4a8c013 (audit dei job lanciati a mano, 1.5), a4d7c2e9f610 (formazioni probabili
             # ogni ora) e c3e8a5f17b24 (sostituto dopo uno scambio sbilanciato). Aggiornare questa
             # costante ad ogni nuova migrazione in coda.
-            assert version == "e7c3a9d1b405"
+            assert version == "a9d4c7e2f163"
+            assert table_exists(engine, "moved_fixture_cases")
             assert table_exists(engine, "round_formula_recalcs")
             assert table_exists(engine, "trade_replacements")
             assert table_exists(engine, "system_job_runs")
@@ -175,8 +176,11 @@ def test_last_migration_applies_cleanly_to_a_populated_database(clean_db: str) -
     from database.session import create_session_factory
     from devtools.seed_performance_scenario import seed
 
+    # Il seed usa i modelli di oggi: non può scrivere su uno schema più vecchio (se l'ultima
+    # migrazione aggiunge una colonna a una tabella del seed, l'INSERT fallirebbe). Si popola
+    # quindi il database in testa, si torna un passo indietro con i dati dentro e si riapplica
+    # l'ultima migrazione sopra quei dati.
     upgrade_head(clean_db)
-    downgrade_one(clean_db)
 
     engine = create_engine_for_url(clean_db)
     try:
@@ -186,6 +190,13 @@ def test_last_migration_applies_cleanly_to_a_populated_database(clean_db: str) -
         finally:
             session.close()
         assert len(manifest["users"]) == 2
+    finally:
+        engine.dispose()
+
+    downgrade_one(clean_db)
+
+    engine = create_engine_for_url(clean_db)
+    try:
         with engine.connect() as conn:
             user_count_before = conn.execute(text("SELECT count(*) FROM users")).scalar_one()
             league_count_before = conn.execute(text("SELECT count(*) FROM leagues")).scalar_one()
