@@ -89,10 +89,11 @@ Dalla 1.4 queste risposte sono sul sito e nell'app, nella voce di menù «Domand
 - accanto al badge «In esubero» del giocatore in Rosa (sito e app; prima «In attesa», Rosario 23/11) → «Ho un giocatore «in esubero»: cosa faccio?»;
 - accanto all'orario del blocco in Formazione → «Quando si blocca la formazione?».
 
-**Perché un turno è «saltato»?** (due motivi, testo approvato da Rosario il 23/11)
-Per uno di questi due motivi:
+**Perché un turno è «saltato»?** (due motivi, testo approvato da Rosario il 23/11; il terzo, del 3/12, è da approvare)
+Per uno di questi tre motivi:
 1) in quella finestra si giocano troppo poche partite dei campionati della lega: sotto il minimo della lega, 25 con la regola standard (la tua lega può averne scelto un altro, lo trovi in «Regolamento» alla voce «Partite minime per turno»). Nel turno vedi il numero, per esempio «20 partite eleggibili su 25»;
-2) almeno una squadra della lega non avrebbe potuto schierare, con giocatori che giocano davvero, almeno 9 titolari (è la regola standard: la tua lega può averne scelta un'altra, la trovi in «Regolamento»). Succede per esempio durante una sosta di uno dei campionati.
+2) almeno una squadra della lega non avrebbe potuto schierare, con giocatori che giocano davvero, almeno 9 titolari (è la regola standard: la tua lega può averne scelta un'altra, la trovi in «Regolamento»). Succede per esempio durante una sosta di uno dei campionati;
+3) l'admin della lega ha deciso di saltarlo perché alcune sue partite sono state spostate fuori dalle date del turno. Nel turno vedi «Partite spostate: turno saltato dall'admin». Gli altri turni restano com'erano.
 Per non svantaggiare nessuno, il turno non conta per nessuno.
 
 **Se un mio titolare non gioca, prendo 0?**
