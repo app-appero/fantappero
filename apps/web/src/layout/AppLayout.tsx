@@ -9,7 +9,7 @@ import {
   type NavLinkAnchorProps,
 } from "@fantappero/ui";
 import { pendingInvitesA11yLabel } from "@fantappero/contracts";
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useLocation } from "../router/simpleRouter";
 import { useAuth } from "../auth/AuthContext";
 import { LogoutButton } from "../auth/LogoutButton";
@@ -22,40 +22,13 @@ import {
   filterNavItems,
   resolveNavGroups,
 } from "../navigation/navConfig";
-import {
-  IconCart,
-  IconHelp,
-  IconLayout,
-  IconMenu,
-  IconMessage,
-  IconShield,
-  IconTrophy,
-  IconUser,
-  IconUsers,
-} from "../navigation/NavIcons";
+import { IconMenu, NavIcon } from "../navigation/NavIcons";
 import { RouterNavLinkAdapter } from "../navigation/RouterNavLink";
 import { NotificationCenter } from "../notifications/NotificationCenter";
 import { ImpersonationBanner } from "../auth/ImpersonationBanner";
 import { rememberLastAppPath } from "../feedback/lastPage";
 import { SkipLink } from "./SkipLink";
 import { TradeReplacementProvider } from "../market/TradeReplacementContext";
-
-const APP_ICONS: Record<string, ReactNode> = {
-  "league-hub": <IconTrophy />,
-  "manager-directory": <IconUsers />,
-  "received-invites": <IconUsers />,
-  matchday: <IconLayout />,
-  standings: <IconTrophy />,
-  "market-hub": <IconCart />,
-  formation: <IconLayout />,
-  feedback: <IconMessage />,
-  faq: <IconHelp />,
-  profile: <IconUser />,
-};
-
-function NavIcon({ id }: { id: string }) {
-  return APP_ICONS[id] ?? null;
-}
 
 /** Gruppi chiusi manualmente: conservati per la sessione corrente (EP13-P01). */
 const COLLAPSED_GROUPS_STORAGE_KEY = "fa.nav.groups.collapsed";
@@ -445,7 +418,7 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
       label: item.label,
       href: item.path,
       active: item.active,
-      icon: <IconShield />,
+      icon: <NavIcon id={item.id} />,
     }),
   );
   const renderDrawerLink = useCallback(
