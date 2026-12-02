@@ -491,3 +491,38 @@ describe("scelta 10: la Rosa per ruolo senza pagine", () => {
     assert.ok(/LISTONE_PAGE_SIZE = 20/.test(read("screens/roster/listoneFilter.ts")));
   });
 });
+
+describe("scelta 12: «più orizzontale» (Home lega e dettaglio Partita)", () => {
+  it("Home lega: i partecipanti in una fila di avatar che scorre di lato, con il nome a capo (mai tagliato)", () => {
+    const home = read("screens/LeagueHomeScreen.tsx");
+    assert.ok(/<FadedScroll\b[^>]*testID="league-home-members-list"/s.test(home), "fila che scorre con la sfumatura sul bordo");
+    assert.ok(/testID=\{`league-home-member-\$\{member\.userId\}`\}/.test(home));
+    assert.ok(!/memberRow/.test(home), "niente più colonna lunga di righe");
+    const strip = /memberItemName: \{[^}]*\}/.exec(home)?.[0] ?? "";
+    assert.ok(strip.length > 0 && !/numberOfLines/.test(home.slice(home.indexOf("memberItemName}"), home.indexOf("memberItemName}") + 80)), "il nome va a capo");
+  });
+
+  it("Home lega: il regolamento è chiuso di serie («Regolamento ▸») e si apre con un tocco da almeno 44 dp", () => {
+    const home = read("screens/LeagueHomeScreen.tsx");
+    assert.ok(/const \[rulesOpen, setRulesOpen\] = useState\(false\)/.test(home), "chiuso di serie");
+    assert.ok(/rulesOpen \? "Regolamento ▾" : "Regolamento ▸"/.test(home));
+    assert.ok(/accessibilityState=\{\{ expanded: rulesOpen \}\}/.test(home));
+    assert.ok(/rulesToggle: \{[^}]*minHeight: 44/s.test(home));
+    assert.ok(/testID="league-home-rules-toggle"/.test(home) && /testID="league-home-rules"/.test(home));
+    // Senza regolamento impostato resta il messaggio, non un pulsante che non apre nulla.
+    assert.ok(/testID="league-home-rules-empty"/.test(home));
+  });
+
+  it("Partita: una sola scheda «Squadra A | Squadra B»; formazioni, panchina e cronologia restano raggiungibili", () => {
+    const fixture = read("screens/FixtureDetailScreen.tsx");
+    assert.ok(/testID=\{`fixture-lineups-tab-\$\{id\}`\}/.test(fixture), "interruttore fra le due squadre");
+    assert.equal((fixture.match(/<LineupBlock\b/g) ?? []).length, 1, "un solo blocco formazione per volta, non due in fila");
+    assert.ok(/embedded\b/.test(fixture) && /styles\.embedded/.test(fixture), "niente scheda dentro la scheda");
+    assert.ok(/\["home", detail\.homeClubName\],\s*\["away", detail\.awayClubName\]/.test(fixture), "i nomi delle due squadre");
+    assert.ok(/testID="fixture-lineups"/.test(fixture), "il punto a cui porta «Formazioni ufficiali» resta");
+    assert.ok(/SquadTabs bench=\{lineup\.bench\}/.test(fixture), "panchina e indisponibili restano");
+    assert.ok(/<Text style=\{styles\.heading\}>Cronologia<\/Text>/.test(fixture), "la cronologia resta");
+    // L'interruttore ha la stessa area di tocco degli altri tab.
+    assert.ok(/hitSlop=\{HIT_SLOP_CHIP\}[\s\S]{0,600}fixture-lineups-tab/.test(fixture));
+  });
+});
