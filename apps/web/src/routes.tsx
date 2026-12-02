@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { RequireAuth } from "./auth/RequireAuth";
 import { RequireGlobalOperator, RequirePermissions } from "./auth/RequirePermissions";
 import { AdminLayout, AppLayout } from "./layout/AppLayout";
@@ -38,7 +39,8 @@ import { FaqPage } from "./pages/FaqPage";
 import { FixtureDetailPage } from "./pages/FixtureDetailPage";
 import { PrivacyPage } from "./pages/PrivacyPage";
 import { WireframesHubPage } from "./pages/WireframesHubPage";
-import { useLocation } from "./router/simpleRouter";
+import { useLocation, useNavigate } from "./router/simpleRouter";
+import { leagueAdminAliasLeagueId, leagueAdminAliasTarget } from "./routes/leagueAdminAlias";
 
 function AppSection({ children }: { children: React.ReactNode }) {
   return (
@@ -369,5 +371,20 @@ export function AppRoutes() {
     );
   }
 
+  // `/leghe/<id>/amministrazione` (link con la lega nel percorso) apre l'Amministrazione di quella lega.
+  const aliasLeagueId = leagueAdminAliasLeagueId(pathname);
+  if (aliasLeagueId) {
+    return <LeagueAdminAlias leagueId={aliasLeagueId} />;
+  }
+
   return <NotFoundPage />;
+}
+
+function LeagueAdminAlias({ leagueId }: { leagueId: string }) {
+  const { search } = useLocation();
+  const navigate = useNavigate();
+  useEffect(() => {
+    navigate(leagueAdminAliasTarget(leagueId, search), { replace: true });
+  }, [leagueId, navigate, search]);
+  return null;
 }

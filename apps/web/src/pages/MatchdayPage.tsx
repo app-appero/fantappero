@@ -50,6 +50,7 @@ import {
 import { getApiErrorMessage, useAuth } from "../auth/AuthContext";
 import { loadStoredSession } from "../auth/sessionStorage";
 import { FaqHelpButton } from "../components/FaqHelpButton";
+import { MovedFixturesMemberNotice } from "../movedFixtures/MovedFixturesMemberNotice";
 import { useLiveH2HPolling } from "../matchday/useLiveH2HPolling";
 import { useLiveTurnPolling } from "../matchday/useLiveTurnPolling";
 import { useLockCountdown } from "../matchday/useLockCountdown";
@@ -822,6 +823,9 @@ export function MatchdayPage() {
           testId="matchday-no-league"
         />
       ) : null}
+
+      {/* Partite spostate fuori dal turno in attesa della scelta dell'admin (una sola richiesta). */}
+      {!showForbidden ? <MovedFixturesMemberNotice /> : null}
 
       {!showForbidden && (activeLeagueId || isDemoMode) ? (
           <Tabs value={tab} onValueChange={(value) => setTab(resolveMatchdayTab(value))}>

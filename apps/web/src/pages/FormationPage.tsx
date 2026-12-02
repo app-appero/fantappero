@@ -95,6 +95,9 @@ import {
 import { getApiErrorMessage, useAuth } from "../auth/AuthContext";
 import { loadStoredSession } from "../auth/sessionStorage";
 import { FaqHelpButton } from "../components/FaqHelpButton";
+import { MovedFixtureInfo } from "../movedFixtures/MovedFixtureInfo";
+import { MovedFixturesMemberNotice } from "../movedFixtures/MovedFixturesMemberNotice";
+import { movedFixtureAthleteIds, withMovedFixtureBlocked } from "../movedFixtures/unavailableReasons";
 import { doubtNoteText, isProbableDoubt, italianAbsenceText } from "@fantappero/contracts";
 import { useLockCountdown } from "../matchday/useLockCountdown";
 import { useTradeReplacement } from "../market/TradeReplacementContext";
@@ -428,6 +431,8 @@ type StarterSlotOption = {
   locked?: boolean;
   countdown?: string | null;
   note?: string | null;
+  /** Non inseribile perché la partita del suo club è stata spostata fuori dal turno: ha la «i». */
+  movedFixture?: boolean;
 };
 
 function StarterSlotField({
@@ -444,6 +449,7 @@ function StarterSlotField({
   tone,
   countdown,
   locked,
+  movedFixture,
 }: {
   label: string;
   role: LineupRole;
@@ -458,6 +464,8 @@ function StarterSlotField({
   tone?: ProbableState;
   countdown?: string | null;
   locked?: boolean;
+  /** Il giocatore nello slot ha la partita spostata fuori dal turno: «i» accanto alla riga. */
+  movedFixture?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const selected = options.find((option) => option.value === value);
@@ -466,69 +474,77 @@ function StarterSlotField({
 
   return (
     <div className="fa-field fa-starter-field">
-      <button
-        type="button"
-        className={`fa-starter-row${toneClass}${locked ? " fa-starter-row--locked" : ""}`}
-        data-testid={testId}
-        disabled={disabled || locked}
-        aria-expanded={open}
-        aria-haspopup="listbox"
-        aria-label={`${label}: ${displayLabel}`}
-        title={locked ? hint : undefined}
-        onClick={() => {
-          if (!disabled && !locked) {
-            setOpen((current) => !current);
-          }
-        }}
-      >
-        <Badge variant={roleBadgeVariant(role)}>{role}</Badge>
-        <strong className="fa-starter-row__name">{name || placeholder}</strong>
-        <span className="fa-starter-row__a11y">{displayLabel}</span>
-        {countdown ? <span className="fa-starter-row__count">{countdown}</span> : null}
-        {locked ? (
-          <span className="fa-starter-row__lock" role="img" aria-label="Bloccato">
-            🔒
-          </span>
-        ) : (
-          <span className="fa-starter-row__chev" aria-hidden="true">
-            ▾
-          </span>
-        )}
-      </button>
+      <MovedFixtureInfo show={movedFixture === true} athleteName={name ?? displayLabel} testId={testId}>
+        <button
+          type="button"
+          className={`fa-starter-row${toneClass}${locked ? " fa-starter-row--locked" : ""}`}
+          data-testid={testId}
+          disabled={disabled || locked}
+          aria-expanded={open}
+          aria-haspopup="listbox"
+          aria-label={`${label}: ${displayLabel}`}
+          title={locked ? hint : undefined}
+          onClick={() => {
+            if (!disabled && !locked) {
+              setOpen((current) => !current);
+            }
+          }}
+        >
+          <Badge variant={roleBadgeVariant(role)}>{role}</Badge>
+          <strong className="fa-starter-row__name">{name || placeholder}</strong>
+          <span className="fa-starter-row__a11y">{displayLabel}</span>
+          {countdown ? <span className="fa-starter-row__count">{countdown}</span> : null}
+          {locked ? (
+            <span className="fa-starter-row__lock" role="img" aria-label="Bloccato">
+              🔒
+            </span>
+          ) : (
+            <span className="fa-starter-row__chev" aria-hidden="true">
+              ▾
+            </span>
+          )}
+        </button>
+      </MovedFixtureInfo>
       {open && !disabled ? (
         <ul className="fa-starter-slot__list" role="listbox" data-testid={`${testId}-options`}>
           {options.map((option) => (
             <li key={option.value}>
-              <button
-                type="button"
-                role="option"
-                aria-selected={option.value === value}
-                className={`fa-starter-slot__option fa-starter-row${option.tone ? ` fa-starter-row--${option.tone}` : ""}${option.locked ? " fa-starter-row--locked" : ""}`}
-                data-testid={`${testId}-option-${option.value}`}
-                disabled={option.locked && option.value !== value}
-                onClick={() => {
-                  setOpen(false);
-                  onSelect(option.value);
-                }}
+              <MovedFixtureInfo
+                show={option.movedFixture === true}
+                athleteName={option.name ?? option.label}
+                testId={`${testId}-option-${option.value}`}
               >
-                <strong className="fa-starter-row__name">{option.name ?? option.label}</strong>
-                <span className="fa-starter-row__a11y">{option.label}</span>
-                {option.note || option.countdown ? (
-                  <span className="fa-starter-row__meta">
-                    {option.note ? <span className="fa-starter-row__tag">{option.note}</span> : null}
-                    {option.countdown ? <span className="fa-starter-row__count">{option.countdown}</span> : null}
-                  </span>
-                ) : null}
-                {option.locked ? (
-                  <span className="fa-starter-row__lock" role="img" aria-label="Bloccato">
-                    🔒
-                  </span>
-                ) : option.value === value ? (
-                  <span className="fa-starter-row__chev" aria-hidden="true">
-                    ✓
-                  </span>
-                ) : null}
-              </button>
+                <button
+                  type="button"
+                  role="option"
+                  aria-selected={option.value === value}
+                  className={`fa-starter-slot__option fa-starter-row${option.tone ? ` fa-starter-row--${option.tone}` : ""}${option.locked ? " fa-starter-row--locked" : ""}`}
+                  data-testid={`${testId}-option-${option.value}`}
+                  disabled={option.locked && option.value !== value}
+                  onClick={() => {
+                    setOpen(false);
+                    onSelect(option.value);
+                  }}
+                >
+                  <strong className="fa-starter-row__name">{option.name ?? option.label}</strong>
+                  <span className="fa-starter-row__a11y">{option.label}</span>
+                  {option.note || option.countdown ? (
+                    <span className="fa-starter-row__meta">
+                      {option.note ? <span className="fa-starter-row__tag">{option.note}</span> : null}
+                      {option.countdown ? <span className="fa-starter-row__count">{option.countdown}</span> : null}
+                    </span>
+                  ) : null}
+                  {option.locked ? (
+                    <span className="fa-starter-row__lock" role="img" aria-label="Bloccato">
+                      🔒
+                    </span>
+                  ) : option.value === value ? (
+                    <span className="fa-starter-row__chev" aria-hidden="true">
+                      ✓
+                    </span>
+                  ) : null}
+                </button>
+              </MovedFixtureInfo>
             </li>
           ))}
         </ul>
@@ -554,6 +570,7 @@ function BenchOrderRow({
   state,
   lockCountdown,
   badges = [],
+  movedFixture = false,
 }: {
   athleteId: string;
   index: number;
@@ -573,6 +590,8 @@ function BenchOrderRow({
     countdown?: string | null;
     role: LineupRole | null;
     disabled?: boolean;
+    /** Ha la partita spostata fuori dal turno: «i» accanto al nome. */
+    movedFixture?: boolean;
   }>;
   onAssign: (athleteId: string) => void;
   scoreLabel?: string | null;
@@ -581,6 +600,8 @@ function BenchOrderRow({
   lockCountdown?: string | null;
   /** Bonus e malus del turno, solo per conoscenza (anche in tribuna). */
   badges?: ReturnType<typeof playerBadges>;
+  /** Il giocatore in questo posto ha la partita spostata fuori dal turno: «i» accanto alla riga. */
+  movedFixture?: boolean;
 }) {
   const [pickerOpen, setPickerOpen] = useState(false);
   const tone: ProbableState = state ?? (probable ? "starter" : null);
@@ -615,34 +636,36 @@ function BenchOrderRow({
         {index + 1}°
       </span>
       <div className="fa-field fa-starter-field fa-bench-order__main">
-        <button
-          type="button"
-          className={`fa-starter-row${toneClass}${locked ? " fa-starter-row--locked" : ""}`}
-          disabled={disabled || locked}
-          aria-expanded={pickerOpen}
-          aria-label={`Cambia ${name}, ${index + 1}° in panchina`}
-          data-testid={`formation-bench-change-${index}`}
-          onClick={() => setPickerOpen((open) => !open)}
-        >
-          <Badge variant={roleBadgeVariant(role)}>{role ?? "?"}</Badge>
-          <strong className="fa-starter-row__name">{name}</strong>
-          {lockCountdown ? <span className="fa-starter-row__count fa-bench-order__lock">{lockCountdown}</span> : null}
-          {scoreLabel ? (
-            <strong className="fa-starter-row__count" data-testid={`formation-bench-score-${athleteId}`}>
-              {scoreLabel}
-            </strong>
-          ) : null}
-          <EventBadges badges={badges} size={12} />
-          {locked ? (
-            <span className="fa-starter-row__lock" role="img" aria-label="Bloccato">
-              🔒
-            </span>
-          ) : (
-            <span className="fa-starter-row__chev" aria-hidden="true">
-              ▾
-            </span>
-          )}
-        </button>
+        <MovedFixtureInfo show={movedFixture} athleteName={name} testId={`formation-bench-${index}`}>
+          <button
+            type="button"
+            className={`fa-starter-row${toneClass}${locked ? " fa-starter-row--locked" : ""}`}
+            disabled={disabled || locked}
+            aria-expanded={pickerOpen}
+            aria-label={`Cambia ${name}, ${index + 1}° in panchina`}
+            data-testid={`formation-bench-change-${index}`}
+            onClick={() => setPickerOpen((open) => !open)}
+          >
+            <Badge variant={roleBadgeVariant(role)}>{role ?? "?"}</Badge>
+            <strong className="fa-starter-row__name">{name}</strong>
+            {lockCountdown ? <span className="fa-starter-row__count fa-bench-order__lock">{lockCountdown}</span> : null}
+            {scoreLabel ? (
+              <strong className="fa-starter-row__count" data-testid={`formation-bench-score-${athleteId}`}>
+                {scoreLabel}
+              </strong>
+            ) : null}
+            <EventBadges badges={badges} size={12} />
+            {locked ? (
+              <span className="fa-starter-row__lock" role="img" aria-label="Bloccato">
+                🔒
+              </span>
+            ) : (
+              <span className="fa-starter-row__chev" aria-hidden="true">
+                ▾
+              </span>
+            )}
+          </button>
+        </MovedFixtureInfo>
         {pickerOpen && !disabled && !locked ? (
           <ul
             className="fa-starter-slot__list"
@@ -654,30 +677,36 @@ function BenchOrderRow({
             ) : (
               choices.map((choice) => (
                 <li key={choice.athleteId}>
-                  <button
-                    type="button"
-                    role="option"
-                    aria-selected={choice.athleteId === athleteId}
-                    className={`fa-starter-slot__option fa-starter-row${choice.tone ? ` fa-starter-row--${choice.tone}` : ""}`}
-                    disabled={choice.disabled && choice.athleteId !== athleteId}
-                    data-testid={`formation-bench-pick-${index}-${choice.athleteId}`}
-                    onClick={() => {
-                      if (choice.disabled && choice.athleteId !== athleteId) {
-                        return;
-                      }
-                      setPickerOpen(false);
-                      onAssign(choice.athleteId);
-                    }}
+                  <MovedFixtureInfo
+                    show={choice.movedFixture === true}
+                    athleteName={choice.plainName ?? choice.name}
+                    testId={`formation-bench-pick-${index}-${choice.athleteId}`}
                   >
-                    <strong className="fa-starter-row__name">{choice.plainName ?? choice.name}</strong>
-                    <span className="fa-starter-row__a11y">{choice.name}</span>
-                    {choice.note || choice.countdown ? (
-                      <span className="fa-starter-row__meta">
-                        {choice.note ? <span className="fa-starter-row__tag">{choice.note}</span> : null}
-                        {choice.countdown ? <span className="fa-starter-row__count">{choice.countdown}</span> : null}
-                      </span>
-                    ) : null}
-                  </button>
+                    <button
+                      type="button"
+                      role="option"
+                      aria-selected={choice.athleteId === athleteId}
+                      className={`fa-starter-slot__option fa-starter-row${choice.tone ? ` fa-starter-row--${choice.tone}` : ""}`}
+                      disabled={choice.disabled && choice.athleteId !== athleteId}
+                      data-testid={`formation-bench-pick-${index}-${choice.athleteId}`}
+                      onClick={() => {
+                        if (choice.disabled && choice.athleteId !== athleteId) {
+                          return;
+                        }
+                        setPickerOpen(false);
+                        onAssign(choice.athleteId);
+                      }}
+                    >
+                      <strong className="fa-starter-row__name">{choice.plainName ?? choice.name}</strong>
+                      <span className="fa-starter-row__a11y">{choice.name}</span>
+                      {choice.note || choice.countdown ? (
+                        <span className="fa-starter-row__meta">
+                          {choice.note ? <span className="fa-starter-row__tag">{choice.note}</span> : null}
+                          {choice.countdown ? <span className="fa-starter-row__count">{choice.countdown}</span> : null}
+                        </span>
+                      ) : null}
+                    </button>
+                  </MovedFixtureInfo>
                 </li>
               ))
             )}
@@ -755,7 +784,11 @@ export function FormationPage() {
     return !canView;
   }, [canView, demoState, isDemoMode]);
 
-  const roster = context?.roster ?? [];
+  // Giocatori non inseribili perché la partita del loro club è stata spostata fuori dal turno (scelta
+  // «Escludi quei giocatori»): per la pagina contano come `selectionBlocked` (giocatore spento) e
+  // hanno la «i» che spiega perché.
+  const movedFixtureIds = movedFixtureAthleteIds(context);
+  const roster = withMovedFixtureBlocked(context?.roster ?? [], movedFixtureIds);
   const lockMarginMinutes = context?.lineupLockMarginMinutes ?? 0;
   const template = starterTemplate(moduleCode);
   const clock = context?.serverNow ? new Date(context.serverNow) : new Date();
@@ -2003,6 +2036,7 @@ export function FormationPage() {
           role: playerRole(roster, row.athleteId),
           // Fuori rosa dopo uno scambio (ruolo o totale al completo): visibile ma non selezionabile (EP08-10).
           disabled: row.exceedsRoleQuota === true,
+          movedFixture: movedFixtureIds.has(row.athleteId),
         };
       });
   };
@@ -2061,6 +2095,7 @@ export function FormationPage() {
           tone: probableState(roster, row.athleteId),
           locked: playerLocked(roster, row.athleteId, clock, lockMarginMinutes) || row.exceedsRoleQuota === true,
           countdown: lockLabel(row.athleteId),
+          movedFixture: movedFixtureIds.has(row.athleteId),
           note:
             displayBench.includes(row.athleteId) && row.athleteId !== currentId
               ? displayBench.indexOf(row.athleteId) < benchActive
@@ -2299,6 +2334,9 @@ export function FormationPage() {
               </ul>
             </div>
           ) : null}
+
+          {/* Partite spostate fuori dal turno in attesa della scelta dell'admin (una sola richiesta). */}
+          <MovedFixturesMemberNotice />
 
           {clientEvaluation.issues.length > 0 ? (
             <div data-testid="formation-issues" className="fa-formation-layout__issues" role="alert">
@@ -2608,6 +2646,7 @@ export function FormationPage() {
                   tone={currentId ? probableState(roster, currentId) : null}
                   countdown={currentId ? lockLabel(currentId) : null}
                   locked={lockedSlot}
+                  movedFixture={Boolean(currentId) && movedFixtureIds.has(currentId)}
                   disabled={!canModify}
                   hint={
                     lockedSlot
@@ -2669,6 +2708,7 @@ export function FormationPage() {
                             state={probableState(roster, athleteId)}
                             lockCountdown={lockLabel(athleteId)}
                             badges={playerBadges(roster, athleteId)}
+                            movedFixture={movedFixtureIds.has(athleteId)}
                           />
                         ) : null,
                       )}
@@ -2708,6 +2748,7 @@ export function FormationPage() {
                             state={probableState(roster, athleteId)}
                             lockCountdown={lockLabel(athleteId)}
                             badges={playerBadges(roster, athleteId)}
+                            movedFixture={movedFixtureIds.has(athleteId)}
                           />
                         ) : null,
                       )}

@@ -32,6 +32,11 @@ vi.mock("../api/leagues", async (importOriginal) => ({
   saveLineupDraft: vi.fn(),
   saveMyLineup: vi.fn(),
 }));
+// L'avviso delle partite spostate chiede lo stato alla pagina: qui non c'entra e non deve passare
+// da `apiRequest`, di cui il test conta le chiamate.
+vi.mock("../api/movedFixtures", () => ({
+  fetchMovedFixturesStatus: vi.fn().mockResolvedValue({ pendingCount: 0, cases: [] }),
+}));
 vi.mock("../auth/AuthContext", () => ({
   // Fantallenatore della lega (non operatore): vede e modifica la propria formazione.
   useAuth: () => ({
