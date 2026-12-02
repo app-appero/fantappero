@@ -442,7 +442,7 @@ def test_the_admins_get_one_notice_per_case_with_the_fixtures_and_the_hours(
         note = notes[0]
         assert note.title == "Partite spostate: scegli cosa fare"
         assert note.category.value == "formazione"
-        assert note.deep_link == f"/lega/amministrazione?lega={world.league_id}"
+        assert note.deep_link == f"/lega/amministrazione?vai=partite-spostate&lega={world.league_id}"
         assert note.dedup_key == f"moved_fixtures:{world.round_id}:{admin_id}"
         assert "Turno 1" in note.body
         assert "entro 8 ore" in note.body or "entro 7 ore" in note.body

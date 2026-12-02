@@ -945,7 +945,8 @@ def _render_lega_partite_spostate(params: NotificationParams) -> NotificationCon
             "se non scegli, i giocatori di quelle partite non si potranno schierare.",
             params,
         ),
-        deep_link=_league_link("/lega/amministrazione", params),
+        # `vai=partite-spostate`: il sito porta la scheda delle scelte in vista.
+        deep_link=_league_link("/lega/amministrazione?vai=partite-spostate", params),
     )
 
 
