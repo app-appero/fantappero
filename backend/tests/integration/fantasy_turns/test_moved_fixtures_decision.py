@@ -230,7 +230,7 @@ def test_a_fixture_moved_back_inside_the_window_closes_the_pending_case(
 # --- percorsi --------------------------------------------------------------------------------
 
 
-def test_the_admin_reads_the_case_with_all_three_options(
+def test_the_admin_reads_the_case_with_the_two_options(
     client: TestClient, db_session: Session
 ) -> None:
     world = _detect(client, db_session)
@@ -259,14 +259,10 @@ def test_the_admin_reads_the_case_with_all_three_options(
     assert first["homeName"].startswith("Club ")
     assert first["awayName"].startswith("Club ")
     assert datetime.fromisoformat(first["kickoffAt"]) == world.moved_kickoff
-    # Le tre scelte ci sono sempre, nell'ordine del patto. «Escludi» è disponibile; «Salta il turno»
-    # lo è per questa lega (nessun calendario da spostare); «Schiera subito» ancora no.
+    # Le scelte sono due, nell'ordine del patto, entrambe disponibili. «Schiera subito» (play_now)
+    # non si usa per ora: l'elenco non lo contiene e nessun testo «Disponibile a breve».
     options = {item["policy"]: item for item in body["options"]}
-    assert [item["policy"] for item in body["options"]] == [
-        "play_now",
-        "skip_turn",
-        "exclude_players",
-    ]
+    assert [item["policy"] for item in body["options"]] == ["skip_turn", "exclude_players"]
     assert options["exclude_players"] == {
         "policy": "exclude_players",
         "available": True,
@@ -277,8 +273,8 @@ def test_the_admin_reads_the_case_with_all_three_options(
         "available": True,
         "unavailableReason": None,
     }
-    assert options["play_now"]["available"] is False
-    assert options["play_now"]["unavailableReason"] == "Disponibile a breve."
+    assert "play_now" not in options
+    assert "Disponibile a breve" not in str(body)
 
 
 def test_a_simple_member_cannot_read_or_decide(client: TestClient, db_session: Session) -> None:
@@ -383,7 +379,7 @@ def test_a_decision_already_taken_cannot_be_changed(
 
 
 @pytest.mark.parametrize("policy", ["play_now"])
-def test_a_choice_not_available_yet_answers_409_with_the_same_text(
+def test_a_choice_not_in_use_answers_409(
     client: TestClient, db_session: Session, policy: str
 ) -> None:
     world = _detect(client, db_session)
@@ -391,7 +387,7 @@ def test_a_choice_not_available_yet_answers_409_with_the_same_text(
     response = _decide(client, world, policy)
 
     assert response.status_code == 409
-    assert response.json()["message"] == "Disponibile a breve."
+    assert response.json()["message"] == "Questa scelta non è disponibile per questo turno."
     assert response.json()["code"] == "moved_fixtures_policy_unavailable"
     # Il caso resta in attesa e si può ancora scegliere.
     assert _case(db_session, world).status == "pending"

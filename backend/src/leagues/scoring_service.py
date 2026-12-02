@@ -17,7 +17,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from auth.exceptions import ValidationAuthError
-from database.enums import LineupSlotKind
+from database.enums import FantasyTurnStatus, LineupSlotKind
 from fantasy_lineups.models import EffectiveLineup, LineupPlayer
 from fantasy_ratings.models import PlayerMatchRating
 from fantasy_ratings.round_formula import formula_version_for_round
@@ -63,6 +63,11 @@ def compute_round_results(
     if fantasy_round is None:
         raise ValidationAuthError("Turno non trovato.", code="turn_not_found")
     assert_round_not_homologated(fantasy_round)
+    if fantasy_round.status == FantasyTurnStatus.SKIPPED:
+        # La giornata ospitata da un turno saltato non si gioca: nessun risultato, nessun punto.
+        raise ValidationAuthError(
+            "Il turno è saltato: non c'è niente da calcolare.", code="turn_skipped"
+        )
 
     calendar = session.execute(
         select(LeagueCalendar).where(LeagueCalendar.league_id == fantasy_round.league_id)

@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 
 from database.enums import (
     FantasyRoundHomologationStatus,
+    FantasyTurnStatus,
     LeagueAuditAction,
     LeagueCalendarStatus,
     LeagueMemberRole,
@@ -65,6 +66,10 @@ def try_conclude_league_if_season_complete(
         fantasy_round = mapped.get(number)
         if fantasy_round is None:
             return False
+        if fantasy_round.status == FantasyTurnStatus.SKIPPED:
+            # Una giornata ospitata da un turno saltato non si gioca mai (per esempio «Salta il
+            # turno» delle partite spostate): non tiene aperta la stagione.
+            continue
         if fantasy_round.homologation_status != FantasyRoundHomologationStatus.HOMOLOGATED:
             return False
 

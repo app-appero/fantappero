@@ -380,13 +380,11 @@ def notify_turn_skipped_by_admin(
     league_id: UUID,
     round_id: UUID,
     number: int,
-    calendar_shifted: bool,
 ) -> None:
-    """«Turno N saltato: le giornate successive scalano di una»: a tutti i membri della lega.
+    """«Turno N saltato»: a tutti i membri della lega.
 
     Una sola volta per turno e membro (dedup), qualunque cosa riprovi a mandarla. Il link porta
-    a Turni, dove si vede anche il Calendario. ``calendar_shifted`` falso (lega senza calendario o
-    turno che non ospitava giornate): il testo dice solo che il turno non si gioca.
+    a Turni. Il turno non si gioca e non conta per nessuno; non scala nessuna giornata.
     """
     league = session.get(League, league_id)
     if league is None:
@@ -402,7 +400,6 @@ def notify_turn_skipped_by_admin(
                 "league_name": league.name,
                 "league_id": str(league.id),
                 "number": number,
-                "calendar_shifted": calendar_shifted,
             },
             dedup_key=turn_skipped_by_admin_dedup_key(round_id, user_id),
         )

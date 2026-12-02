@@ -925,16 +925,14 @@ def _render_turni_aperto(params: NotificationParams) -> NotificationContent:
 
 @register_template("turni.saltato_admin", 1)
 def _render_turni_saltato_admin(params: NotificationParams) -> NotificationContent:
-    """L'admin ha saltato un turno per le partite spostate: le giornate successive scalano."""
+    """L'admin ha saltato un turno per le partite spostate: non si gioca e non conta per nessuno."""
     number = params.get("number")
     turn = f"Turno {number}" if number is not None else "Un turno"
-    shifted = bool(params.get("calendar_shifted"))
     return NotificationContent(
-        title=f"{turn} saltato: le giornate successive scalano di una"
-        if shifted
-        else f"{turn} saltato",
+        title=f"{turn} saltato",
         body=_league_body(
-            "Per le partite spostate l'admin ha deciso di saltare il turno: non si gioca.",
+            "Per le partite spostate l'admin ha deciso di saltare il turno: "
+            "non si gioca e non conta per nessuno.",
             params,
         ),
         deep_link=_league_link("/turni", params),

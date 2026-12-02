@@ -29,6 +29,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from auth.exceptions import ValidationAuthError
+from database.enums import FantasyTurnStatus
 from fantasy_lineups.fallback_service import (
     LineupFallbackResult,
     ensure_lineup_submissions_for_round,
@@ -72,6 +73,12 @@ def calculate_league_round(
     ).scalar_one_or_none()
     if fantasy_round is None:
         raise ValidationAuthError("Turno non trovato.", code="turn_not_found")
+    if fantasy_round.status == FantasyTurnStatus.SKIPPED:
+        # Un turno saltato (anche dall'admin, «Partite spostate») non si gioca: nessun voto da
+        # calcolare, nessuna formazione automatica, nessun risultato, nessun punto per nessuno.
+        raise ValidationAuthError(
+            "Il turno è saltato: non c'è niente da calcolare.", code="turn_skipped"
+        )
 
     fixture_ids = list(
         session.scalars(

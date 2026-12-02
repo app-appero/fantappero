@@ -8,9 +8,9 @@ fantallenatori **ancorato** (``league_calendar_round_windows``), generato dal mo
 
 - ``played`` turni già giocati e omologati, con le loro giornate e i loro risultati;
 - il turno con le partite spostate (numero ``played + 1``), poi ``after`` turni da giocare;
-- ``spare`` turni in più **creati dopo** il calendario: sono le finestre libere in fondo alla
-  stagione dove può scalare l'ultima giornata. Senza (``spare=0``) l'ultima giornata non trova
-  una finestra e «Salta il turno» non è disponibile.
+- ``spare`` turni in più **creati dopo** il calendario (finestre ancora senza giornata in fondo
+  alla stagione). «Salta il turno» non sposta niente: con o senza finestre libere il calendario
+  resta identico (``calendar_snapshot``).
 """
 
 from __future__ import annotations
