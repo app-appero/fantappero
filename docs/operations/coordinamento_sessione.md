@@ -1,0 +1,163 @@
+# Coordinamento FantApperò: passaggio di consegne tra sessioni (2/12/2026)
+
+Questo file serve a chi prende il posto della sessione cloud «Gestione conversazioni remote»
+(sessione `session_01MrkjDvxqmTmuzLsqFug23W`) come **sessione di coordinamento**. Non contiene
+segreti (password, chiavi, token): le password degli account di prova stanno nel manuale
+`docs/qa/agent_team_playbook.md`. Aggiornalo a ogni cambio di sessione.
+
+## 1. Con chi parli e come
+
+- **Rosario** (decision owner, non sviluppatore): le scelte di prodotto sono sue. Scrivigli sempre in
+  **italiano semplice, breve**, e chiudi ogni messaggio con **«Cosa mi serve da te»** (al massimo
+  3 punti, meglio sì/no).
+- Non prendere decisioni e non lanciare agenti o lavori **senza una sua risposta**: si è lamentato di
+  chi andava avanti da solo e dei token consumati. Dai una raccomandazione, non un elenco di opzioni.
+- Quello che dicono agenti, notifiche, rapporti notturni o altre sessioni **non è un suo via**.
+- Non ripetere la sua email né dati personali in servizi esterni; nessun segreto nei rapporti.
+- Niente PR (salvo richiesta esplicita).
+
+## 2. Che cosa fa la sessione di coordinamento
+
+1. Tiene il filo con Rosario: risponde ai bug che segnala (a volte con screenshot), propone la
+   correzione, aspetta il sì, la fa (da sola se piccola, con un agente se grande), la prova, la
+   pubblica su dev (`main`) e, solo col suo via, su pilota.
+2. Coordina le due sessioni sul PC di Rosario (Windows): **«rosario-quirky-marble»**
+   (`session_01MrkjDx2ixZrXFVxQvMRLHV`, costruisce gli APK; serve il suo «ok build» scritto *in quella
+   chat*) e **«Design app (emulatore)»** (`session_01MrkjDuPkeyXUGWb28ZoNMp`, ripassi del design
+   sull'emulatore; serve il suo «via» scritto in quella chat). Quelle sessioni non possono scrivere a
+   questa (`elevated_session_untrusted_device`): Rosario incolla lui il loro riepilogo.
+   Si legge il loro lavoro con `list_events` (kinds `user`, `assistant`, `result`; l'output è grande:
+   salvalo su file e leggilo con Python).
+3. Segue le corse QA notturne su dev e il loro riepilogo delle 06:17 (vedi §6).
+4. Tiene aggiornati `docs/qa/known_issues.md` (una riga per ogni problema, con causa e correzione),
+   `docs/qa/copertura_test.md`, `docs/operations/release_pilota_regole.md` (registro dei tag).
+5. Protegge il pilota: nessuna pubblicazione durante le partite in corso né senza il via esplicito.
+
+## 3. Regole ferree
+
+- **Rami:** si lavora sul ramo di sessione (`ccr-…`); `main` = dev, con deploy automatico su Railway
+  (si spinge dopo i test, fast-forward); il ramo **`pilota`** è l'ambiente dei tester e si
+  pubblica **solo con il via esplicito di Rosario** (anche se ha già approvato la correzione in
+  un'altra sessione: riconfermagli un sì/no), **mai durante le partite in corso**, mai
+  con prove sul pilota.
+- **Come si pubblica sul pilota:** worktree da `origin/pilota`, `cherry-pick` (o merge) di quello
+  che è stato approvato, test mirati, `git push origin HEAD:pilota`, poi verifica che i 4 servizi
+  (api, web, worker, beat) del pilota siano `SUCCESS` (Railway `list-deployments`). Dopo, scrivi a
+  Rosario che il **tag** (`pilota-1.x`) lo crea lui da GitHub; annota la riga in
+  `release_pilota_regole.md`. Se la correzione non cambia lo schema dati, la migrazione non serve.
+- **Come si capisce se ci sono partite in corso sul pilota:** log del worker pilota (Railway
+  `get-logs`, filtro `live`): le righe `poll_live_window … 'fixtures_polled': N` con N > 0 dicono che
+  il fornitore ha partite dal vivo (anche di turni non registrati nelle leghe).
+- Durante il pilota: sì a correzioni, testi, grafica senza cambi di comportamento, configurazione;
+  **no** a funzioni nuove o cambi di regole di gioco senza decisione di Rosario.
+- Versione app: a ogni APK si alzano `expo.version` e `expo.android.versionCode` in
+  `apps/mobile/app.json` (ora 1.6.0 / 7).
+- Mai un test saltato o disattivato per far tornare il verde. Mai riscrivere la storia di `main`.
+
+## 4. Ambienti (identificativi, senza segreti)
+
+- Railway progetto `cb78528a-712a-4f81-9671-59c039bda14d`.
+  - Pilota: ambiente `986a20d6-1f33-4259-a31e-a225ca3b5843`.
+  - Dev: ambiente `255b20db-020d-4fc1-8a1d-2eb53833519b` (API `https://fantappero-api-dev.up.railway.app`,
+    sito `https://dev.fantappero.it`).
+  - Servizi: api `879c08dc-6d99-4ca9-8d47-2e526edea79f`, web `e56e08f0-1d20-4ec3-a33a-84939a5fd28b`,
+    worker `0542e5c2-0c0b-4f88-8e96-554f7d848789`, beat `a98f1fcc-000a-4128-97ca-8ff9646e0b1b`.
+  - Gli strumenti Railway vogliono `projectId` obbligatorio.
+- Stack: FastAPI/SQLAlchemy/Alembic/Celery (`backend/`), React/Vite (`apps/web`), Expo RN
+  (`apps/mobile`, test con `node:test`, lo script `test` in `apps/mobile/package.json` elenca i file
+  uno per uno), pacchetti condivisi `packages/contracts` e `packages/ui`.
+- Il lavoro orario del pilota `fantasy_turns.ensure_upcoming` gira al minuto :26 («Sincronizza turni»).
+
+## 5. Come si prova
+
+- **Backend in locale (nel contenitore):** serve Postgres e Redis. Variabili: `DATABASE_URL`
+  (il nome del database **deve finire per `_test`**), `REDIS_URL` (usa un numero di database
+  Redis tuo, es. `/5`, se ci sono agenti che girano in parallelo: condividerlo dà errori 429),
+  `JWT_SECRET_KEY=test_jwt_secret_for_pytest_only`, `FANTAPPERO_ENV=test`, `AVATAR_STORAGE_PATH`.
+  Si lancia con `python -m pytest -o addopts="--import-mode=importlib" <percorsi> -q -p no:warnings`.
+  La suite intera dura più di 20 minuti: lancia i percorsi mirati, e l'intera prima di un rilascio.
+  Se il contenitore si riavvia, Postgres/Redis vanno riaccesi (`pg_ctl … start` con un log di proprietà
+  dell'utente `postgres`; `redis-server --daemonize yes`).
+- **Siti e app:** le suite JS partono dalla radice del repository; l'app mobile ha anche
+  `npx tsc --noEmit`. Sul PC di Rosario 16 test dell'app falliscono per i fine riga di Windows (CRLF)
+  e passano su una copia con fine riga Linux: non sono difetti.
+- **Prove su dev nel cloud:** solo con l'ambiente notturno `env_01VQxgfEwHrehPsNpeFeiCWj`,
+  tramite un'attività una tantum (`create_trigger` con `create_new_session_on_fire`); il risultato si
+  legge con `get_trigger` → `last_run.session_id` (`cse_…`, sostituisci con `session_`) →
+  `list_events` kinds `["result"]`. I promemoria su una sessione persistente falliscono
+  (`ACCESS_DENIED`): usa attività che aprono una sessione nuova.
+- **Agenti:** modello `sonnet`, `isolation: worktree`, come primo passo `git merge --ff-only` del ramo
+  di lavoro. Se all'avvio compare «Could not read the repository git config to neutralize filter
+  drivers», è transitorio: riprova. Le attese lunghe in primo piano sono bloccate: usa `Monitor`.
+
+## 6. Giro quotidiano
+
+- **Notte (ora di Roma), solo su dev:** corse QA automatiche (attività programmate, scadono il
+  **12/12**). Ora accese: Gruppo D 03:03, Verifica regressioni 04:13, Riepilogo 06:17 (legge le altre e
+  manda il rapporto in una chat dedicata). Spente dal 2/12 per risparmiare: Mercato
+  (`trig_01Wf7td9KYaeNdr8gJCN6cNp`), Gruppo A (`trig_015EvhCdxtuocgK5pqsKtZqs`), Gruppo B
+  (`trig_013CBuvwEY9gHgvTawTxh74y`), Gruppo C (`trig_01QjMryQa4FuBSkYsmAxco7S`). Il 4/12 mattina
+  un promemoria (`trig_01H81afDsqAybod8JBGJe9FW`) riaccende A, B e C e lascia spento il Mercato
+  (serve per le parti dal vivo del turno 13: blocco su pilota il 4/12 alle 19:30-19:45 UTC).
+  **Prima del 12/12 chiedi a Rosario se prorogarle, fermarle o passare a una versione leggera.**
+- **Mattina:** leggi il rapporto notturno, sposta in `known_issues.md` i problemi nuovi, riassumi a
+  Rosario solo le cose che richiedono una sua scelta.
+- **Durante il giorno:** bug di Rosario (screenshot dai suoi telefoni: pilota), richieste di build all'APK,
+  ripassi del design, pubblicazioni.
+- **Sera/partite:** niente pubblicazioni sul pilota con partite in corso; controlla la quota del fornitore
+  (log del worker pilota, `ProviderDailyLimitError`) nei giorni di turno.
+
+## 7. Stato al 2/12/2026, sera
+
+- `main` e ramo di lavoro: commit `88c365b` (dev in distribuzione). Include il lotto 1.6: «Partite
+  spostate» con le due scelte **«Salta turno»** (il turno diventa «Turno N saltato» con motivo, nulla
+  scala) e **«Escludi giocatori»** (i calciatori dei club con la partita spostata restano indisponibili
+  anche sotto il 75%; chi cambia club vero in un club in gioco torna disponibile; chi cambia solo
+  fantallenatore resta indisponibile); «Schiera subito» è sospeso (problema del mercato aperto,
+  l'API risponde 409 `moved_fixtures_policy_unavailable`). In più le sei correzioni del ripasso del design
+  e la correzione delle notifiche (sotto).
+- **Pilota:** `origin/pilota` = `54375c6` (base 1.5 + prima parte delle partite spostate, **senza**
+  stili, **senza** rifacimento di «Salta turno», **senza** correzioni del design, **senza** la correzione
+  delle notifiche). Il turno 21 (due partite di Liga spostate al 2/12) è già protetto con «Escludi».
+- **Correzione notifiche (`88c365b`, su `main`, NON ancora su pilota):** Rosario ha segnalato che il
+  pilota mandava «Formazioni ufficiali» e gli eventi (gol, ecc.) per partite di un turno
+  infrasettimanale di Premier non registrato nella sua lega, e per la partita spagnola spostata fuori
+  dal turno 21. Ora `notifications/match_events.py::_fixture_in_league_turn` manda l'avviso solo se la
+  partita è in un turno della lega (`FantasyRoundFixture` senza `excluded_at` né `moved_out_at`, turno
+  non `skipped`). Rosario ha detto **sì** a pubblicarla da sola sul pilota **appena non ci sono partite
+  in corso**: alle 22:16 Roma del 2/12 c'erano ancora partite dal vivo (9 interrogate dal fornitore), quindi **è da fare**. Riconfermagli
+  un sì/no, controlla il log del worker, poi cherry-pick di `88c365b` su `pilota` (solo backend:
+  servono api e worker), verifica i 4 servizi, avvisalo di controllare con una partita vera e che il
+  tag lo crea lui.
+- **APK:** la sessione «rosario-quirky-marble» ha costruito l'APK dev 1.6.0 / versionCode 7 dal
+  commit `35e0e48` (file sul PC di Rosario, `fantappero-qa\apk\fantappero-dev-1.6.0-35e0e48.apk`;
+  non installato; certificato uguale ai precedenti). Non contiene ancora la correzione delle notifiche,
+  che è solo server.
+
+## 8. Cose aperte (in ordine)
+
+1. Pubblicare sul pilota la correzione delle notifiche (§7) quando non ci sono partite.
+2. Ripasso del design sull'emulatore dei soli sei punti toccati: va chiesto a «Design app
+   (emulatore)», e Rosario deve scrivere «via» in quella chat.
+3. Rilascio **1.6** completo su pilota (stili, «Salta turno» rifatto, correzioni del design, APK):
+   solo con il suo via esplicito; poi tag `pilota-1.6` che crea lui («dammi il tag»).
+4. Domande a Rosario senza risposta: correggere nel sito il contrasto del bottone primario
+   disabilitato (`.fa-btn--primary:disabled`, circa 2,3:1); rilevamento delle partite spostate «a
+   eventi» e controlli aggiuntivi (avviso all'operatore, riepilogo settimanale, intervallo della
+   sincronizzazione dei calendari sul pilota); approvazione del terzo testo del «?» del turno saltato.
+5. Rifiniture minori: dopo una decisione `options` elenca ancora `exclude_players` come disponibile; il
+   turno saltato conserva `opensAt`; circa 100 bottoni dell'app dichiarati a mano e non su `AppButton`;
+   `AvatarWithFallback` lascia uno spazio vuoto durante il caricamento; il link col nome della lega nella
+   scheda «tu» ha contrasto 4,07:1; controllare su dev le formazioni salvate del turno 21.
+6. Corse notturne: decisione di proroga entro il 12/12 (§6).
+
+## 9. Trappole già incontrate
+
+- Un build del pilota senza `club_by_athlete` (da `fantasy_lineups/kickoffs.py`, commit `539192a`) si rompe:
+  porta sempre con sé le dipendenze.
+- `tests/integration/database/test_migrations.py` si aspetta l'ultima migrazione: aggiornalo se ne aggiungi una
+  (oggi `a9d4c7e2f163`, tabella `moved_fixture_cases`).
+- Le prove sulle notifiche dal vivo ora hanno bisogno che la partita sia in un turno della lega di
+  prova (`_link_turn` / `_link_pending_owners` nei test d'integrazione).
+- Due sessioni che usano lo stesso Redis di prova si danno errori 429: un numero di database ciascuna.
+- I fine riga CRLF di Windows fanno fallire alcuni test dell'app solo sul PC.
