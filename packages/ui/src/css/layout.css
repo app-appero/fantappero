@@ -1327,24 +1327,20 @@ button.fa-app-header__league-action {
   }
 }
 
+/* «S.V.» (Stile n. 7): grigio neutro dai token --fa-sv-bg / --fa-sv-fg (prima viola), senza alone. */
 .fa-pitch-player--sv .fa-pitch-player__card {
-  border-color: #c084fc;
-  box-shadow:
-    0 0 0 3px rgba(192, 132, 252, 0.9),
-    0 0 14px 4px rgba(168, 85, 247, 0.8);
+  border-color: var(--fa-sv-bg);
+  box-shadow: 0 0 0 3px var(--fa-sv-bg);
 }
 
-/* Testo bianco su viola: il gradiente finisce su #9333ea (5,4:1). Con #a855f7 si arrivava
-   solo a 3,96:1 (QA 21-22/11). Colori fissi, uguali nei due temi. */
 .fa-pitch-player--sv .fa-pitch-player__name {
-  background: linear-gradient(135deg, #7c3aed, #9333ea);
-  color: #fff;
+  background: var(--fa-sv-bg);
+  color: var(--fa-sv-fg);
 }
 
 .fa-pitch-player__score--sv {
-  background: linear-gradient(135deg, #6d28d9, #9333ea);
-  color: #fff;
-  box-shadow: 0 0 12px rgba(168, 85, 247, 0.8);
+  background: var(--fa-sv-bg);
+  color: var(--fa-sv-fg);
 }
 
 .fa-pitch-player__score--provisional {

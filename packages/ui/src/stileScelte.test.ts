@@ -126,3 +126,42 @@ describe("Stile n. 5: schede (card) con un solo raggio (24 px) e un'ombra legger
     });
   }
 });
+
+describe("Stile n. 7: «S.V.» (senza voto) in grigio neutro", () => {
+  const layout = readCss("layout.css");
+
+  for (const scheme of ["dark", "light"] as const) {
+    it(`tema ${scheme === "dark" ? "scuro" : "chiaro"}: testo e fondo del «S.V.» fanno almeno 4,5:1`, () => {
+      const { resolve } = tokenResolver(scheme);
+      const background = resolve("var(--fa-sv-bg)");
+      const text = resolve("var(--fa-sv-fg)");
+      expect(contrastRatio(text, background), `${text} su ${background}`).toBeGreaterThanOrEqual(4.5);
+    });
+  }
+
+  it("il fondo è un grigio neutro dei token (ardesia), non rosso né viola", () => {
+    const tokens = readCss("tokens.css");
+    expect(tokens).toMatch(/--fa-sv-bg:\s*var\(--fa-slate-500\);/);
+    for (const scheme of ["dark", "light"] as const) {
+      const hex = tokenResolver(scheme).resolve("var(--fa-sv-bg)");
+      const [r, g, b] = [1, 3, 5].map((i) => Number.parseInt(hex.slice(i, i + 2), 16)) as [number, number, number];
+      // Né rosso (r molto sopra b e g) né viola (r e b molto sopra g): poca saturazione, sfumatura verso il blu.
+      expect(r, `${hex} rosso?`).toBeLessThanOrEqual(b);
+      expect(Math.max(r, g, b) - Math.min(r, g, b), `${hex} troppo saturo`).toBeLessThanOrEqual(80);
+    }
+  });
+
+  it("sul campo il «S.V.» (cartellino, nome, bollino) usa i token e non ha più viola né alone", () => {
+    for (const selector of [
+      ".fa-pitch-player--sv .fa-pitch-player__card",
+      ".fa-pitch-player--sv .fa-pitch-player__name",
+      ".fa-pitch-player__score--sv",
+    ]) {
+      const body = ruleBody(layout, selector);
+      expect(body, selector).toContain("var(--fa-sv-bg)");
+      expect(body, selector).not.toMatch(/#[0-9a-fA-F]{3,6}\b|rgba?\(/);
+    }
+    expect(ruleBody(layout, ".fa-pitch-player__score--sv")).toContain("color: var(--fa-sv-fg)");
+    expect(ruleBody(layout, ".fa-pitch-player--sv .fa-pitch-player__name")).toContain("color: var(--fa-sv-fg)");
+  });
+});

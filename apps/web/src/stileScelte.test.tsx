@@ -129,3 +129,19 @@ describe("Stile n. 6: notifica non letta = pallino a sinistra da 8 px nel colore
     expect(rule(".fa-notification-center__item")).toContain("padding-left: var(--fa-notification-dot-gutter, 1.75rem)");
   });
 });
+
+describe("Stile n. 7: «S.V.» nelle righe dello scontro e della partita", () => {
+  it("il bollino «S.V.» prende fondo e testo dai token del grigio neutro", () => {
+    const body = rule(".fa-mrow__vote--sv");
+    expect(body).toContain("background: var(--fa-sv-bg)");
+    expect(body).toContain("color: var(--fa-sv-fg)");
+    expect(body).not.toMatch(/#[0-9a-fA-F]{3,6}\b|rgba?\(|gradient/);
+  });
+
+  it("la riga con «S.V.» ha bordo e fondo grigi dai token, senza alone viola", () => {
+    const body = rule(".fa-mrow--sv");
+    expect(body).toContain("border-color: var(--fa-sv-bg)");
+    expect(body).toContain("var(--fa-sv-bg)");
+    expect(body).not.toMatch(/#[0-9a-fA-F]{3,6}\b|rgba?\(|box-shadow/);
+  });
+});

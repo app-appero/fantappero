@@ -300,7 +300,7 @@ function playerScoreLabel(roster: LineupRosterPlayer[], athleteId: string): stri
   return player.fixtureStatusLabel === "LIVE" ? `${base} LIVE` : base;
 }
 
-/** Titolare senza voto a partita finita: viola fisso (non lampeggia). */
+/** Titolare senza voto a partita finita: grigio neutro fisso (non lampeggia). */
 function playerIsSv(player: LineupRosterPlayer): boolean {
   return player.fantasyScore == null && player.fixtureStatusLabel === "Terminata";
 }

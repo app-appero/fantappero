@@ -97,6 +97,11 @@
   /* Altezza unica di filtri, schede e pillole: 44 px (bersaglio di tocco). */
   --fa-pill-height: 2.75rem;
 
+  /* «S.V.» (senza voto), Stile n. 7: grigio neutro, non più viola o rosso (il rosso è solo per errore e
+     pericolo). Fondo e testo da token, almeno 4,5:1 in tutti e due i temi (test in stileScelte.test.ts). */
+  --fa-sv-bg: var(--fa-slate-500);
+  --fa-sv-fg: var(--fa-color-on-brand);
+
   /* Typography */
   --fa-font-sans: "Barlow", "Segoe UI", system-ui, sans-serif;
   --fa-font-display: "Barlow Condensed", "Barlow", system-ui, sans-serif;

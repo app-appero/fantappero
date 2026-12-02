@@ -4106,10 +4106,10 @@ h2 {
 }
 
 /* Voto sul campo: bianco su blu notte. Solo il colore di fondo, non «background:», che
-   azzerava il gradiente di «s.v.» (viola) e «provvisorio» (blu) di layout.css (QA 22→23/11).
-   Il voto definitivo ha i suoi colori (fondo bianco, testo scuro) e qui non si tocca: questa
-   regola viene dopo layout.css e li copriva entrambi. */
-.fa-pitch-player__score:not(.fa-pitch-player__score--final) {
+   azzerava il gradiente di «provvisorio» (blu) di layout.css (QA 22→23/11).
+   Il voto definitivo ha i suoi colori (fondo bianco, testo scuro) e anche «S.V.» (grigio neutro dei
+   token, Stile n. 7): qui non si toccano, questa regola viene dopo layout.css e li copriva. */
+.fa-pitch-player__score:not(.fa-pitch-player__score--final):not(.fa-pitch-player__score--sv) {
   color: #ffffff;
   background-color: rgba(8, 12, 30, 0.78);
   font-weight: 700;
@@ -4549,17 +4549,16 @@ h2 {
 }
 .fa-mrow__vote--live { background: linear-gradient(135deg, #2563eb, #3b82f6); color: #fff; }
 .fa-mrow__vote--provisional { border: 1.5px dashed var(--fa-color-border-strong); }
-/* Stesso viola del campo (packages/ui, layout.css): bianco su #9333ea fa 5,4:1, su #a855f7 solo 3,96:1. */
-.fa-mrow__vote--sv { background: linear-gradient(135deg, #6d28d9, #9333ea); color: #fff; box-shadow: 0 0 10px rgba(168, 85, 247, 0.7); }
+/* «S.V.» (Stile n. 7): grigio neutro dai token, uguale a quello del campo (packages/ui, layout.css). */
+.fa-mrow__vote--sv { background: var(--fa-sv-bg); color: var(--fa-sv-fg); }
 .fa-mrow--live {
   border-color: #60a5fa;
   background: rgba(59, 130, 246, 0.14);
   animation: fa-mrow-live 1.2s ease-in-out infinite;
 }
 .fa-mrow--sv {
-  border-color: #c084fc;
-  background: rgba(168, 85, 247, 0.14);
-  box-shadow: 0 0 12px rgba(168, 85, 247, 0.45);
+  border-color: var(--fa-sv-bg);
+  background: color-mix(in srgb, var(--fa-sv-bg) 14%, transparent);
 }
 .fa-mrow--final {
   border-color: var(--fa-color-border-strong);

@@ -54,7 +54,7 @@ export type MatchupRowProps = {
   as?: "li" | "div";
 };
 
-/** Riga giocatore: solo blu lampeggiante (in campo ora) e S.V. viola fisso. */
+/** Riga giocatore: solo blu lampeggiante (in campo ora) e S.V. grigio neutro fisso. */
 export function MatchupPlayerRow({ player, order, dim, compact, now, testIdPrefix, as = "li" }: MatchupRowProps) {
   const Tag = as;
   const vote = playerVoteState(player);

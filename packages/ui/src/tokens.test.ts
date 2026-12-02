@@ -150,30 +150,26 @@ describe("tema scuro (CSS)", () => {
 });
 
 describe("campo della Formazione: «senza voto»", () => {
-  /** Colori del gradiente di una regola di layout.css, nell'ordine. */
-  function gradientStops(selector: RegExp): string[] {
+  /** Corpo di una regola di layout.css. */
+  function layoutRule(selector: RegExp): string {
     const rule = new RegExp(`${selector.source}\\s*\\{([^}]*)\\}`).exec(readCss("layout.css"))?.[1] ?? "";
-    expect(rule, `regola ${selector.source}`).toContain("color: #fff;");
-    const gradient = /linear-gradient\(([^)]*)\)/.exec(rule)?.[1] ?? "";
-    return [...gradient.matchAll(/#[0-9a-fA-F]{6}/g)].map((match) => match[0]);
+    expect(rule, `regola ${selector.source}`).not.toBe("");
+    return rule;
   }
 
-  // Colori fissi, non token: sono gli stessi nel tema chiaro e in quello scuro.
-  it("il nome bianco del titolare senza voto si legge su tutto il gradiente (almeno 4,5:1)", () => {
-    const stops = gradientStops(/\.fa-pitch-player--sv \.fa-pitch-player__name/);
-    expect(stops).toEqual(["#7c3aed", "#9333ea"]);
-    for (const stop of stops) {
-      expect(contrastRatio("#ffffff", stop), `#ffffff su ${stop}`).toBeGreaterThanOrEqual(4.5);
-    }
-  });
-
-  it("anche il voto «s.v.» bianco sullo stesso viola si legge (almeno 4,5:1)", () => {
-    const stops = gradientStops(/\.fa-pitch-player__score--sv/);
-    expect(stops).toEqual(["#6d28d9", "#9333ea"]);
-    for (const stop of stops) {
-      expect(contrastRatio("#ffffff", stop), `#ffffff su ${stop}`).toBeGreaterThanOrEqual(4.5);
-    }
-  });
+  // Stile n. 7 (2/12): non più il viola con colori fissi, ma il grigio neutro dei token, nei due temi.
+  for (const scheme of ["dark", "light"] as const) {
+    it(`il nome e il voto «s.v.» (tema ${scheme === "dark" ? "scuro" : "chiaro"}) si leggono sul grigio (almeno 4,5:1)`, () => {
+      for (const selector of [/\.fa-pitch-player--sv \.fa-pitch-player__name/, /\.fa-pitch-player__score--sv/]) {
+        const rule = layoutRule(selector);
+        expect(rule).toContain("background: var(--fa-sv-bg);");
+        expect(rule).toContain("color: var(--fa-sv-fg);");
+      }
+      const resolve = tokenResolver(scheme);
+      const ratio = contrastRatio(resolve("var(--fa-sv-fg)"), resolve("var(--fa-sv-bg)"));
+      expect(ratio).toBeGreaterThanOrEqual(4.5);
+    });
+  }
 });
 
 describe("ambra «attenzione» nell'app", () => {
