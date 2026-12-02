@@ -4,6 +4,7 @@ import { describe, it } from "node:test";
 import { CARD_SHADOW, cardShadowFor } from "../theme/cardShadow.ts";
 import { SV_COLORS } from "../theme/svColors.ts";
 import { SCROLL_FADE_WIDTH_DP, scrollFadeState } from "./scrollFade.ts";
+import { MOBILE_ADMIN_NAV_ITEMS, MOBILE_DRAWER_NAV_ITEMS } from "../navigation/navConfig.ts";
 
 /**
  * Test «guardia» sulle 12 scelte di stile di Rosario (canvas «Scelte di stile», 2/12/2026) per
@@ -408,5 +409,37 @@ describe("scelta 3: tre soli tipi di pulsante (principale, secondario, pericolo)
       }
     }
     assert.deepEqual(low, []);
+  });
+});
+
+describe("scelta 1: ogni voce di menù ha un'icona propria, mai la stessa per voci diverse", () => {
+  const icons = read("navigation/NavIcons.tsx");
+  const mapBody = /NAV_ICON_MAP: Record<string, FeatherName> = \{([\s\S]*?)\n\};/.exec(icons)?.[1] ?? "";
+  const entries = [...mapBody.matchAll(/^\s*"?([\w-]+)"?:\s*"([\w-]+)",?\s*(?:\/\/.*)?$/gm)].map((m) => [m[1]!, m[2]!] as const);
+
+  it("nessun nome di icona compare per due voci diverse (Lega/Classifica, Turni/Formazione, Fantallenatori/Inviti…)", () => {
+    assert.ok(entries.length >= 20, `lette ${entries.length} icone`);
+    const seen = new Map<string, string>();
+    const repeated: string[] = [];
+    for (const [id, icon] of entries) {
+      const first = seen.get(icon);
+      if (first) repeated.push(`${icon}: ${first} e ${id}`);
+      else seen.set(icon, id);
+    }
+    assert.deepEqual(repeated, []);
+  });
+
+  it("ogni voce del menù dell'app e del pannello ha la sua icona, e anche «Notifiche» e «Torna all'app»", () => {
+    const ids = new Set(entries.map(([id]) => id));
+    for (const item of [...MOBILE_DRAWER_NAV_ITEMS, ...MOBILE_ADMIN_NAV_ITEMS]) {
+      assert.ok(ids.has(item.id), `manca l'icona di ${item.id}`);
+    }
+    for (const id of ["notifications", "back-to-app", "more", "profile"]) {
+      assert.ok(ids.has(id), `manca l'icona di ${id}`);
+    }
+    const drawer = read("components/AppDrawer.tsx");
+    assert.ok(/<NavIcon id="notifications"/.test(drawer), "«Notifiche» non usa più l'icona del pannello globale");
+    assert.ok(/<NavIcon id="back-to-app"/.test(drawer), "«Torna all'app» non usa più l'icona della lega");
+    assert.equal((drawer.match(/<NavIcon id="admin-home"/g) ?? []).length, 1, "l'icona del pannello è solo di «Pannello globale»");
   });
 });

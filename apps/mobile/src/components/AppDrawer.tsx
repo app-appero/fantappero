@@ -215,7 +215,7 @@ export function AppDrawer({
                 style={styles.row}
                 testID="app-drawer-item-notifications"
               >
-                <NavIcon id="admin-home" color={colors.foregroundMuted} size={20} />
+                <NavIcon id="notifications" color={colors.foregroundMuted} size={20} />
                 <Text style={styles.rowLabel}>Notifiche</Text>
               </Pressable>
             ) : null}
@@ -239,7 +239,7 @@ export function AppDrawer({
                 style={styles.row}
                 testID="app-drawer-item-back-to-app"
               >
-                <NavIcon id="league-hub" color={colors.accent} size={20} />
+                <NavIcon id="back-to-app" color={colors.accent} size={20} />
                 <Text style={styles.rowLabel}>Torna all'app</Text>
               </Pressable>
             ) : null}
