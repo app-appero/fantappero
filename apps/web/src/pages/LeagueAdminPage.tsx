@@ -37,6 +37,7 @@ import { parseWireframeStateFromSearch } from "../wireframes/useWireframeState";
 import { LeagueDeletePanel } from "./LeagueDeletePanel";
 import { LeagueInvitesPanel } from "./LeagueInvitesPanel";
 import { LeagueMembersPanel } from "./LeagueMembersPanel";
+import { LeagueMovedFixturesPanel } from "./LeagueMovedFixturesPanel";
 import { LeagueSeasonPanel } from "./LeagueSeasonPanel";
 
 type SetupHint = Exclude<LeagueLifecycleActionHint, "calendar" | "teams">;
@@ -416,6 +417,14 @@ export function LeagueAdminPage() {
         <LeagueBreadcrumb trail={[{ label: "Amministrazione" }]} />
       }
     >
+      {/* «Partite spostate»: in cima alla pagina, solo se ci sono casi da decidere o già decisi.
+          `?vai=partite-spostate` (link della notifica agli admin) porta alla scheda. */}
+      <LeagueMovedFixturesPanel
+        leagueId={activeLeagueId}
+        isDemoMode={isDemoMode}
+        scrollToOnLoad={new URLSearchParams(search).get("vai") === "partite-spostate"}
+      />
+
       {loading ? (
         <UiStatePanel
           state="loading"
