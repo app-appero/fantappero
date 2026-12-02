@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping
+from collections.abc import Collection, Iterable, Mapping
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from typing import Literal
@@ -104,6 +104,7 @@ from fantasy_teams.composition_service import (
 from fantasy_teams.factory import ensure_team_for_membership, find_team_for_membership
 from fantasy_teams.models import FantasyRosterSlot, FantasyTeam, RosterOwnershipInterval
 from fantasy_turns.models import FantasyRound
+from fantasy_turns.moved_fixtures import UNAVAILABLE_CODE, moved_out_athlete_ids
 from fantasy_turns.rules import derive_effective_status
 from fantasy_turns.service import FantasyTurnService
 from leagues.models.league import League
@@ -445,6 +446,9 @@ class FantasyLineupService:
             roster_athlete_ids,
             kickoffs,
             self._probable_hints(fantasy_round.id, roster_athlete_ids),
+            moved_out=self._moved_out_athletes(
+                fantasy_round.id, league_access.league.season_year, roster_athlete_ids
+            ),
         )
         evaluation = evaluate_lineup(
             module=module_code,
@@ -487,6 +491,7 @@ class FantasyLineupService:
             )
             self._reject_newly_blocked_starters(
                 round_id=fantasy_round.id,
+                season_year=league_access.league.season_year,
                 roster_ids=[row.athlete_id for row in roster],
                 starter_ids=starter_ids,
                 kickoffs=kickoffs,
@@ -1243,6 +1248,7 @@ class FantasyLineupService:
             # Anche in bozza: la bozza diventa la formazione se non se ne conferma un'altra.
             self._reject_newly_blocked_starters(
                 round_id=fantasy_round.id,
+                season_year=league_access.league.season_year,
                 roster_ids=[row.athlete_id for row in roster],
                 starter_ids=[UUID(item) for item in filled_starters],
                 kickoffs=kickoffs,
@@ -1479,8 +1485,13 @@ class FantasyLineupService:
             fantasy_round.id,
             [row.athlete_id for row in roster],
         )
+        # «Partite spostate» (2/12/2026): chi ha il club con la partita spostata fuori dal turno
+        # non si può schierare: il motivo è quello della scelta, non «nessuna partita».
+        moved_out = self._moved_out_athletes(
+            fantasy_round.id, season_year, [row.athlete_id for row in roster]
+        )
         no_vote_reasons = self._no_vote_reasons(
-            [row.athlete_id for row in roster], kickoffs, probable
+            [row.athlete_id for row in roster], kickoffs, probable, moved_out=moved_out
         )
         any_unlocked = any(not locked for locked in locked_flags.values()) if roster else True
         turn_editable = operator_bypass or is_lineup_modification_allowed(
@@ -1808,6 +1819,18 @@ class FantasyLineupService:
             copyIssues=copy_issues,
             issues=issues,
             leagueHasAiManager=self._league_has_ai_manager(league_id),
+            unavailableAthleteIds=[
+                str(row.athlete_id)
+                for row in roster
+                if row.role is not None and row.athlete_id in no_vote_reasons
+            ],
+            unavailableReasons={
+                str(row.athlete_id): UNAVAILABLE_CODE
+                for row in roster
+                if row.role is not None
+                and row.athlete_id in moved_out
+                and row.athlete_id in no_vote_reasons
+            },
         )
 
     @staticmethod
@@ -2221,14 +2244,30 @@ class FantasyLineupService:
         probable: dict[UUID, AthleteProbable],
         *,
         include_schedule: bool = True,
+        moved_out: Collection[UUID] = (),
     ) -> dict[UUID, str]:
         """Chi di sicuro non prende il voto in questo turno (``fantasy_lineups.availability``)."""
-        return no_vote_reasons(athlete_ids, kickoffs, probable, include_schedule=include_schedule)
+        return no_vote_reasons(
+            athlete_ids,
+            kickoffs,
+            probable,
+            include_schedule=include_schedule,
+            moved_out_athlete_ids=moved_out,
+        )
+
+    def _moved_out_athletes(
+        self, round_id: UUID, season_year: int, athlete_ids: list[UUID]
+    ) -> set[UUID]:
+        """Chi ha il club con la partita spostata fuori dal turno («Partite spostate», 2/12)."""
+        return moved_out_athlete_ids(
+            self._session, round_id=round_id, season_year=season_year, athlete_ids=athlete_ids
+        )
 
     def _reject_newly_blocked_starters(
         self,
         *,
         round_id: UUID,
+        season_year: int,
         roster_ids: list[UUID],
         starter_ids: list[UUID],
         kickoffs: dict[UUID, _KickoffRef],
@@ -2245,6 +2284,7 @@ class FantasyLineupService:
             kickoffs,
             self._probable_hints(round_id, roster_ids),
             include_schedule=True,
+            moved_out=self._moved_out_athletes(round_id, season_year, roster_ids),
         )
         entering = [
             item for item in starter_ids if item in reasons and item not in previous_starter_ids

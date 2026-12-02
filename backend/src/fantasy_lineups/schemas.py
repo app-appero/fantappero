@@ -164,6 +164,16 @@ class LineupContextResponse(ApiModel):
     copy_issues: list[LineupIssueResponse] = Field(default_factory=list, alias="copyIssues")
     issues: list[LineupIssueResponse] = Field(default_factory=list)
     league_has_ai_manager: bool = Field(default=False, alias="leagueHasAiManager")
+    # Chi oggi non si può schierare in questo turno (di sicuro senza voto: nessuna partita,
+    # partita rinviata, assente confermato, partita spostata fuori turno): gli stessi
+    # calciatori con ``selectionBlocked`` in ``roster``. Campo nuovo e opzionale.
+    unavailable_athlete_ids: list[str] = Field(default_factory=list, alias="unavailableAthleteIds")
+    # Perché, quando c'è un motivo tipizzato. Oggi solo ``fixture_moved``: il club del
+    # calciatore ha la partita spostata dal fornitore fuori dalle date del turno
+    # («Partite spostate», 2/12/2026). Campo nuovo e opzionale.
+    unavailable_reasons: dict[str, Literal["fixture_moved"]] = Field(
+        default_factory=dict, alias="unavailableReasons"
+    )
 
 
 class LineupLockCountdownResponse(ApiModel):
