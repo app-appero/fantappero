@@ -188,3 +188,41 @@ describe("Stile n. 3: «Elimina» sempre rosso, «Esci» e «Chiudi» pulsanti v
     expect(stylesCss).toMatch(/@media \(max-width: 1279px\) \{\s*\.fa-btn--sm \{\s*min-height: 2\.75rem/);
   });
 });
+
+describe("Stile n. 11: barra delle azioni della Formazione", () => {
+  const bar = ".fa-formation-layout__sidebar > .fa-formation-layout__actions";
+
+  it("la barra è fissa in basso (sticky), su una riga sola e uguale a ogni larghezza", () => {
+    const body = rule(bar);
+    expect(body).toContain("position: sticky");
+    expect(body).toContain("flex-wrap: nowrap");
+    // Niente più griglia a due colonne né 5 pulsanti impilati a telefono.
+    expect(stylesCss).not.toMatch(/\.fa-formation-layout__actions\s*\{[^}]*grid-template-columns:\s*repeat\(2/);
+    expect(stylesCss).not.toContain(".fa-formation-layout__actions > .fa-btn {\n    min-height: 2.25rem");
+  });
+
+  it("«Salva formazione» e «Altre azioni» sono alti 44 px (nessuna regola della barra li abbassa)", () => {
+    expect(stylesCss).not.toMatch(/\.fa-formation-layout__actions\s*>\s*\.fa-btn\s*\{[^}]*min-height:\s*2\.25rem/);
+    expect(rule(".fa-formation-more__item.fa-btn")).toContain("min-height: 2.75rem");
+  });
+
+  it("il menù «Altre azioni» si apre verso l'alto, sopra la barra, e a 390 px non esce dai margini", () => {
+    const menu = rule(".fa-formation-more__menu");
+    expect(menu).toContain("position: absolute");
+    expect(menu).toContain("bottom: calc(100% + var(--fa-space-sm))");
+    expect(menu).toContain("max-width: calc(100vw - 2 * var(--fa-space-md))");
+    expect(menu).toContain("var(--fa-shadow-lg)");
+    expect(rule(".fa-formation-more__menu[hidden]")).toContain("display: none");
+  });
+
+  it("le voci hanno l'anello di focus del sito (3 px) e «Svuota» il testo rosso di pericolo", () => {
+    expect(rule(".fa-formation-more__item.fa-btn:focus-visible")).toContain("outline: 3px solid var(--fa-color-focus-ring)");
+    expect(rule(".fa-btn.fa-formation-clear")).toContain("color: var(--fa-color-danger-text)");
+  });
+
+  it("la riga del «Modulo» lascia sotto uno spazio pari all'altezza della barra quando la pagina la porta in vista", () => {
+    expect(rule(".fa-formation-layout__module-row")).toContain(
+      "scroll-margin-bottom: calc(var(--fa-formation-bar-h, 5rem) + var(--fa-space-md))",
+    );
+  });
+});

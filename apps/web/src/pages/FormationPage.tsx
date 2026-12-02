@@ -81,7 +81,7 @@ import {
 } from "@fantappero/ui";
 import { LeagueBreadcrumb } from "../components/PageBreadcrumbs";
 import { useAthleteCard } from "../athletes/AthleteCard";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type KeyboardEvent as ReactKeyboardEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   fetchFantasyTeams,
   fetchFantasyTurns,
@@ -105,6 +105,9 @@ import {
 import { useLocation } from "../router/simpleRouter";
 import { parseWireframeStateFromSearch } from "../wireframes/useWireframeState";
 import { MOVES_DOCK_GAP, movesDockTop, stickyChromeBottom } from "./movesDockOffset";
+
+/** Spazio che resta fra la scelta del «Modulo» e la barra delle azioni quando la pagina la porta sopra la barra. */
+const MODULE_ROW_BAR_GAP = 16;
 
 const ROLE_LABEL: Record<LineupRole, string> = {
   P: "Portiere",
@@ -911,6 +914,82 @@ export function FormationPage() {
     };
   }, [actionsBar]);
 
+  // «Altre azioni» (Stile n. 11): le azioni meno usate (salva bozza, formazione migliore, svuota, …) stanno in un
+  // piccolo menù sopra «Salva formazione», uguale a 390, 768 e 1280 px. Tastiera: Freccia su/giù, Home e Fine
+  // scorrono le voci, Esc chiude e rimette il fuoco sul pulsante, Tab chiude; un clic fuori chiude.
+  const [moreOpen, setMoreOpen] = useState(false);
+  const moreRootRef = useRef<HTMLDivElement | null>(null);
+  const moreTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const moreMenuRef = useRef<HTMLDivElement | null>(null);
+  const moreItems = useCallback(
+    () =>
+      Array.from(
+        moreMenuRef.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]:not(:disabled)') ?? [],
+      ),
+    [],
+  );
+  const closeMore = useCallback((restoreFocus = true) => {
+    setMoreOpen(false);
+    if (restoreFocus) {
+      moreTriggerRef.current?.focus({ preventScroll: true });
+    }
+  }, []);
+  useEffect(() => {
+    if (!moreOpen) {
+      return;
+    }
+    moreItems()[0]?.focus({ preventScroll: true });
+    const onPointerDown = (event: PointerEvent) => {
+      if (!moreRootRef.current?.contains(event.target as Node)) {
+        setMoreOpen(false);
+      }
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    return () => document.removeEventListener("pointerdown", onPointerDown);
+  }, [moreOpen, moreItems]);
+  const onMoreMenuKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      event.stopPropagation();
+      closeMore();
+      return;
+    }
+    if (event.key === "Tab") {
+      // Il menù è piccolo: Tab lo chiude e riporta il fuoco sul pulsante, da dove si prosegue.
+      event.preventDefault();
+      closeMore();
+      return;
+    }
+    const items = moreItems();
+    if (items.length === 0) {
+      return;
+    }
+    const current = items.indexOf(document.activeElement as HTMLButtonElement);
+    let next = -1;
+    if (event.key === "ArrowDown") {
+      next = (current + 1) % items.length;
+    } else if (event.key === "ArrowUp") {
+      next = (current - 1 + items.length) % items.length;
+    } else if (event.key === "Home") {
+      next = 0;
+    } else if (event.key === "End") {
+      next = items.length - 1;
+    }
+    if (next >= 0) {
+      event.preventDefault();
+      items[next]?.focus({ preventScroll: true });
+    }
+  };
+  const onMoreTriggerKeyDown = (event: ReactKeyboardEvent<HTMLButtonElement>) => {
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      setMoreOpen(true);
+    } else if (event.key === "Escape" && moreOpen) {
+      event.preventDefault();
+      closeMore();
+    }
+  };
+
   // Quando la riga delle mosse esce dalla vista, mosse e countdown si uniscono in una barra fissa sotto l'header.
   const movesRowRef = useRef<HTMLDivElement | null>(null);
   const [movesDocked, setMovesDocked] = useState(false);
@@ -950,6 +1029,26 @@ export function FormationPage() {
       document.body.classList.remove("fa-moves-docked");
     };
   }, [movesDocked]);
+  // «Modulo» coperto dalla barra alla prima apertura (verifica 2/12): la barra sta fissa in fondo allo schermo e,
+  // a 768 e 1280 px, la scelta del modulo capitava proprio lì sotto. Se alla prima apertura di un turno la riga è in
+  // parte sotto la barra, la pagina scorre quanto basta per lasciarle sotto uno spazio pari a un margine; se è
+  // tutta più in basso della barra non si tocca niente (non si trascina chi sta ancora leggendo l'intestazione).
+  const scrolledForRound = useRef<string | null>(null);
+  useEffect(() => {
+    const roundId = context?.roundId;
+    const bar = actionsBar;
+    const row = movesRowRef.current;
+    if (!roundId || !bar || !row || scrolledForRound.current === roundId) {
+      return;
+    }
+    scrolledForRound.current = roundId;
+    const barTop = bar.getBoundingClientRect().top;
+    const rowRect = row.getBoundingClientRect();
+    const covered = rowRect.top < barTop && rowRect.bottom > barTop - MODULE_ROW_BAR_GAP;
+    if (covered && typeof window.scrollBy === "function") {
+      window.scrollBy({ top: Math.ceil(rowRect.bottom - (barTop - MODULE_ROW_BAR_GAP)) });
+    }
+  }, [context?.roundId, actionsBar]);
   const tacticalSaveBlocked =
     blockingLineupSaveIssue({
       isPlatformOperator: isOperator && Boolean(targetTeamId),
@@ -2115,6 +2214,37 @@ export function FormationPage() {
     isUnreachable: (code) => (displayStarters.every(Boolean) ? planForModule(code) === null : !lockedStartersFit(code)),
   });
 
+  // Barra delle azioni (Stile n. 11): fissa in basso solo «Salva formazione» + «Altre azioni». A turno concluso, con
+  // tutti i pulsanti spenti, la barra si nasconde (niente più cinque pulsanti grigi). Durante un salvataggio o con una
+  // finestra aperta resta, e resta anche per l'avviso di una sostituzione da scegliere.
+  const copyShown = Boolean(context?.copyAvailable);
+  const draftShown = displayStarters.some(Boolean);
+  const resetShown = Boolean(context?.lineup && (context.draft || hasUnsavedChanges));
+  const saveDisabled =
+    busy || !canModify || tacticalSaveBlocked || !clientEvaluation.valid || Boolean(replacementBanner);
+  const copyDisabled = busy || !canModify;
+  const bestDisabled = busy || !canModify;
+  const revertDisabled = busy || !canEdit || !hasUnsavedChanges;
+  const resetDisabled = busy;
+  const clearDisabled = busy || !canModify || nothingToClear;
+  const draftDisabled = busy || !canModify;
+  const moreAllDisabled =
+    (!copyShown || copyDisabled) &&
+    bestDisabled &&
+    revertDisabled &&
+    (!resetShown || resetDisabled) &&
+    clearDisabled &&
+    (!draftShown || draftDisabled);
+  const showActionsBar = !(
+    saveDisabled &&
+    moreAllDisabled &&
+    !busy &&
+    pendingAction === null &&
+    !bestModalOpen &&
+    !clearModalOpen &&
+    !replacementBanner
+  );
+
   return (
     <PageContainer
       title="Formazione"
@@ -2371,27 +2501,149 @@ export function FormationPage() {
             </p>
           ) : null}
 
-          <div className="fa-formation-layout__actions" ref={setActionsBar}>
-            {context.copyAvailable ? (
+          {showActionsBar ? (
+          <div className="fa-formation-layout__actions" ref={setActionsBar} data-testid="formation-actions">
+            <div className="fa-formation-more" ref={moreRootRef}>
               <Button
+                ref={moreTriggerRef}
                 type="button"
                 variant="secondary"
-                disabled={busy || !canModify}
-                onClick={() => void copyFromPrevious()}
-                data-testid="formation-copy"
+                className="fa-formation-more__trigger"
+                aria-haspopup="menu"
+                aria-expanded={moreOpen}
+                aria-controls="formation-more-menu"
+                disabled={moreAllDisabled}
+                onClick={() => setMoreOpen((open) => !open)}
+                onKeyDown={onMoreTriggerKeyDown}
+                data-testid="formation-more"
               >
-                Copia formazione precedente
+                Altre azioni
               </Button>
-            ) : null}
+              <div
+                id="formation-more-menu"
+                ref={moreMenuRef}
+                role="menu"
+                aria-label="Altre azioni"
+                hidden={!moreOpen}
+                className="fa-formation-more__menu"
+                onKeyDown={onMoreMenuKeyDown}
+                data-testid="formation-more-menu"
+              >
+                {/* Con la formazione tutta vuota non c'è nulla da salvare in bozza. */}
+                {draftShown ? (
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    role="menuitem"
+                    tabIndex={-1}
+                    className="fa-formation-more__item"
+                    disabled={draftDisabled}
+                    onClick={() => {
+                      closeMore();
+                      void saveDraft();
+                    }}
+                    loading={pendingAction === "draft"}
+                    data-testid="formation-draft"
+                  >
+                    Salva bozza
+                  </Button>
+                ) : null}
+                <Button
+                  type="button"
+                  variant="secondary"
+                  role="menuitem"
+                  tabIndex={-1}
+                  className="fa-formation-more__item"
+                  disabled={bestDisabled}
+                  onClick={() => {
+                    closeMore();
+                    setBestModalOpen(true);
+                  }}
+                  data-testid="formation-apply-best"
+                >
+                  Applica formazione migliore
+                </Button>
+                {copyShown ? (
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    role="menuitem"
+                    tabIndex={-1}
+                    className="fa-formation-more__item"
+                    disabled={copyDisabled}
+                    onClick={() => {
+                      closeMore();
+                      void copyFromPrevious();
+                    }}
+                    data-testid="formation-copy"
+                  >
+                    Copia formazione precedente
+                  </Button>
+                ) : null}
+                <Button
+                  type="button"
+                  variant="secondary"
+                  role="menuitem"
+                  tabIndex={-1}
+                  className="fa-formation-more__item"
+                  disabled={revertDisabled}
+                  onClick={() => {
+                    closeMore();
+                    revertChanges();
+                  }}
+                  data-testid="formation-revert"
+                >
+                  Annulla modifiche
+                </Button>
+                {resetShown && context.lineup ? (
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    role="menuitem"
+                    tabIndex={-1}
+                    className="fa-formation-more__item"
+                    disabled={resetDisabled}
+                    loading={pendingAction === "reset"}
+                    onClick={() => {
+                      closeMore();
+                      void resetToSavedLineup();
+                    }}
+                    title={`Elimina bozza e modifiche e rimette la formazione confermata di questo turno (${context.lineup.module}).`}
+                    data-testid="formation-reset"
+                  >
+                    Ripristina formazione salvata
+                  </Button>
+                ) : null}
+                <Button
+                  type="button"
+                  variant="secondary"
+                  role="menuitem"
+                  tabIndex={-1}
+                  className="fa-formation-more__item fa-formation-clear"
+                  disabled={clearDisabled}
+                  onClick={() => {
+                    closeMore();
+                    setClearModalOpen(true);
+                  }}
+                  title={CLEAR_LINEUP_DESCRIPTION}
+                  data-testid="formation-clear"
+                >
+                  {CLEAR_LINEUP_TITLE}
+                </Button>
+              </div>
+            </div>
             <Button
               type="button"
-              variant="secondary"
-              disabled={busy || !canModify}
-              onClick={() => setBestModalOpen(true)}
-              data-testid="formation-apply-best"
+              variant="primary"
+              className="fa-formation-save"
+              disabled={saveDisabled}
+              onClick={() => void save()}
+              loading={pendingAction === "save"}
+              data-testid="formation-save"
             >
-              Applica formazione migliore
+              {pendingAction === "save" ? "Salvataggio…" : "Salva formazione"}
             </Button>
+            {replacementBanner ? <ReplacementAutoLineupNote /> : null}
             <Modal
               open={bestModalOpen}
               onClose={() => setBestModalOpen(false)}
@@ -2448,39 +2700,6 @@ export function FormationPage() {
                 </button>
               </div>
             </Modal>
-            <Button
-              type="button"
-              variant="ghost"
-              disabled={busy || !canEdit || !hasUnsavedChanges}
-              onClick={() => revertChanges()}
-              data-testid="formation-revert"
-            >
-              Annulla modifiche
-            </Button>
-            {context.lineup && (context.draft || hasUnsavedChanges) ? (
-              <Button
-                type="button"
-                variant="ghost"
-                disabled={busy}
-                loading={pendingAction === "reset"}
-                onClick={() => void resetToSavedLineup()}
-                title={`Elimina bozza e modifiche e rimette la formazione confermata di questo turno (${context.lineup.module}).`}
-                data-testid="formation-reset"
-              >
-                Ripristina formazione salvata
-              </Button>
-            ) : null}
-            <Button
-              type="button"
-              variant="secondary"
-              className="fa-formation-clear"
-              disabled={busy || !canModify || nothingToClear}
-              onClick={() => setClearModalOpen(true)}
-              title={CLEAR_LINEUP_DESCRIPTION}
-              data-testid="formation-clear"
-            >
-              {CLEAR_LINEUP_TITLE}
-            </Button>
             <Modal
               open={clearModalOpen}
               onClose={() => setClearModalOpen(false)}
@@ -2516,37 +2735,8 @@ export function FormationPage() {
                 ))}
               </ul>
             </Modal>
-            {/* Con la formazione tutta vuota non c'è nulla da salvare in bozza. */}
-            {displayStarters.some(Boolean) ? (
-              <Button
-                type="button"
-                variant="secondary"
-                disabled={busy || !canModify}
-                onClick={() => void saveDraft()}
-                loading={pendingAction === "draft"}
-                data-testid="formation-draft"
-              >
-                Salva bozza
-              </Button>
-            ) : null}
-            <Button
-              type="button"
-              variant="primary"
-              disabled={
-                busy ||
-                !canModify ||
-                tacticalSaveBlocked ||
-                !clientEvaluation.valid ||
-                Boolean(replacementBanner)
-              }
-              onClick={() => void save()}
-              loading={pendingAction === "save"}
-              data-testid="formation-save"
-            >
-              {pendingAction === "save" ? "Salvataggio…" : "Salva formazione"}
-            </Button>
-            {replacementBanner ? <ReplacementAutoLineupNote /> : null}
           </div>
+          ) : null}
           </aside>
 
           <div className="fa-formation-layout__main">
