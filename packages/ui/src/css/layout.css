@@ -720,6 +720,16 @@ button.fa-app-header__league-action {
   border-radius: var(--fa-radius-sm);
 }
 
+/* Telefono (verifica 2/12, N9): i link del percorso in alto («Leghe», «Profilo»…) erano 32×18px in tutte le pagine
+   dell'app. Area di tocco 44×44 col padding, e il margine negativo la tiene nello stesso posto: nulla si sposta. */
+@media (max-width: 767px) {
+  .fa-breadcrumb__link {
+    display: inline-block;
+    padding: 13px 6px;
+    margin: -13px -6px;
+  }
+}
+
 .fa-breadcrumb__current {
   color: var(--fa-color-foreground-muted);
 }

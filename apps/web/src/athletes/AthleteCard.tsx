@@ -17,6 +17,7 @@ import { loadStoredSession } from "../auth/sessionStorage";
 import { MarketValueBadge } from "../market/AthleteValueTags";
 import { formatAverageValue } from "../market/athleteValue";
 import { AthleteCareer } from "./AthleteCareer";
+import { AthleteMatchRatings } from "./AthleteMatchRatings";
 
 const ROLE_LABEL: Record<string, string> = {
   P: "Portiere",
@@ -182,6 +183,8 @@ export function AthleteCardView({ card }: { card: AthleteCard }) {
           </div>
         ))}
       </dl>
+      {/* 1.6: voto e fantavoto di ogni partita, nella formula del turno della lega (prima della carriera). */}
+      <AthleteMatchRatings ratings={card.seasonStats?.matchRatings} />
       {card.career ? (
         // 1.3: l'elenco «Stagioni» diventa la carriera stagione per stagione.
         <AthleteCareer rows={card.career} role={card.role ?? card.effectiveRole} />

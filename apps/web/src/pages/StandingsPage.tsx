@@ -150,7 +150,8 @@ function StandingsTableBlock({
   onManagerClick?: (row: StandingsRow) => void;
 }) {
   return (
-    <WireframeSection label="Classifica" testId="wireframe-region-standings">
+    // Niente titoletto «Classifica» sopra la tabella: c'è già il titolo della pagina (verifica 2/12, N19).
+    <WireframeSection label="Classifica" hideLabel testId="wireframe-region-standings">
       <StandingsTable
         caption="Classifica lega"
         positionLabel="Pos."

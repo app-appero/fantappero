@@ -419,6 +419,21 @@ a.fa-member-list__identity:focus-visible {
   gap: var(--fa-space-md);
 }
 
+/* «Elimina account» (verifica 2/12, N11): «Conferma digitando ELIMINA» e «Password» stavano attaccati al testo sopra.
+   Stesso spazio del modulo delle preferenze (16px fra un campo e l'altro); il pulsante resta largo quanto il testo. */
+.fa-profile-privacy-actions {
+  display: grid;
+  gap: var(--fa-space-md);
+}
+
+.fa-profile-privacy-actions > :is(h3, p) {
+  margin: 0;
+}
+
+.fa-profile-privacy-actions > .fa-btn {
+  justify-self: start;
+}
+
 .fa-manager-directory__title {
   margin: 0;
   font-size: var(--fa-text-lg);
@@ -801,6 +816,19 @@ a.fa-member-list__identity:focus-visible {
 
 .fa-roster-listone__search {
   margin-bottom: 0.75rem;
+}
+
+/* Listone in caricamento: righe fantasma sotto il riquadro «Caricamento listone» (prima solo «Nessuna squadra»). */
+.fa-roster-listone__skeleton {
+  display: grid;
+  gap: var(--fa-space-sm);
+  margin-top: var(--fa-space-md);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fa-roster-listone__skeleton .fa-skeleton {
+    animation: none;
+  }
 }
 
 .fa-roster-listone__free {
@@ -1361,8 +1389,10 @@ a.fa-member-list__identity:focus-visible {
     text-align: center;
   }
 
+  /* Colonna del «+» e della ✕ larga 44px (verifica 2/12, N16): era 30px e il pulsante da 43px usciva dalla colonna e
+     toccava il bordo della scheda. */
   .fa-roster-col--action {
-    width: 1.9rem;
+    width: 2.75rem;
     overflow: visible;
     text-align: center;
   }
@@ -1580,8 +1610,10 @@ a.fa-member-list__identity:focus-visible {
     text-align: center;
   }
 
+  /* Colonna del «+» e della ✕ larga 44px (verifica 2/12, N16): era 30px e il pulsante da 43px usciva dalla colonna e
+     toccava il bordo della scheda. */
   .fa-roster-col--action {
-    width: 1.9rem;
+    width: 2.75rem;
     overflow: visible;
     text-align: center;
   }
@@ -3758,6 +3790,23 @@ h2 {
   max-width: 52rem;
 }
 
+/* Verifica 2/12 (N11): in «Crea lega» i campi e «Campionati (minimo 3)» stavano attaccati al testo sopra (0px).
+   Lo spazio standard fra un campo e l'altro è 16px, come nel modulo del Profilo: i margini propri dei figli si
+   azzerano perché non si sommino allo spazio. */
+[data-testid="create-league-form"] {
+  display: grid;
+  gap: var(--fa-space-md);
+}
+
+[data-testid="create-league-form"] > .fa-competition-picker {
+  margin: 0;
+}
+
+[data-testid="create-league-form"] > .fa-state-panel,
+[data-testid="create-league-form"] > .fa-create-league-page__actions {
+  margin-top: 0;
+}
+
 /* ── Notifiche: pannello con puntino non letto ───────────────────────── */
 
 .fa-notification-center__panel {
@@ -3918,9 +3967,67 @@ h2 {
   border-radius: var(--fa-radius-xl);
 }
 
+/* Verifica 2/12 (voce 29 e N7): a 390px l'intestazione e i riquadri erano più larghi dello schermo (411px su 358) e la
+   frase finale veniva tagliata. La griglia aveva una colonna «auto» che cresce col contenuto (un nome lungo, il
+   numero in corsivo): colonna che si può restringere, blocchi al massimo larghi quanto la pagina, nome che va a capo. */
+.fa-coach-profile {
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  max-width: 100%;
+}
+
+.fa-coach-profile > * {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.fa-coach-profile__header > div {
+  flex: 1 1 12rem;
+  min-width: 0;
+}
+
+.fa-coach-profile__title,
+.fa-coach-profile__summary,
+.fa-coach-profile__hint {
+  overflow-wrap: anywhere;
+}
+
+.fa-coach-profile__tiles strong {
+  overflow-wrap: anywhere;
+}
+
+/* A telefono i tre numeri stanno su una riga (a 390px: 114px l'uno); sotto i 330px vanno a capo. */
 @media (max-width: 767px) {
+  .fa-coach-profile__header {
+    flex-wrap: wrap;
+    padding: var(--fa-space-md);
+  }
+
+  .fa-coach-profile__avatar {
+    width: 4rem;
+    height: 4rem;
+  }
+
+  .fa-coach-profile__title {
+    font-size: clamp(1.5rem, 7vw, 2rem);
+  }
+
   .fa-coach-profile__tiles {
-    grid-template-columns: minmax(0, 1fr);
+    grid-template-columns: repeat(auto-fit, minmax(6.5rem, 1fr));
+    gap: var(--fa-space-sm);
+  }
+
+  .fa-coach-profile__tiles li {
+    padding: var(--fa-space-sm) var(--fa-space-sm);
+  }
+
+  .fa-coach-profile__tiles span {
+    letter-spacing: 0.06em;
+    overflow-wrap: anywhere;
+  }
+
+  .fa-coach-profile__tiles strong {
+    font-size: 1.5rem;
   }
 }
 
@@ -4589,8 +4696,10 @@ h2 {
   font-size: var(--fa-text-sm); color: var(--fa-color-foreground-muted);
 }
 .fa-manager-directory__reset { border: 0; background: transparent; color: var(--fa-color-accent); font-weight: 600; cursor: pointer; text-decoration: underline; }
+/* «113 FANTALLENATORI» (verifica 2/12, N10): stava attaccato al riquadro dei filtri e alle schede (0px sopra e sotto:
+   il «gap» della directory non vale, la sezione è un blocco e non una griglia). Spazio standard: 24px sopra, 16px sotto. */
 .fa-manager-directory__count {
-  margin: 0; font-size: var(--fa-text-xl, 1.5rem); font-style: italic; font-weight: 800; text-transform: uppercase;
+  margin: var(--fa-space-lg) 0 var(--fa-space-md); font-size: var(--fa-text-xl, 1.5rem); font-style: italic; font-weight: 800; text-transform: uppercase;
 }
 .fa-manager-directory__list { gap: var(--fa-space-lg); }
 .fa-manager-directory__email { overflow-wrap: anywhere; }
@@ -5584,6 +5693,10 @@ h2 {
 .fa-feedback__row-text { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
 .fa-feedback__empty { margin: 0; color: var(--fa-color-foreground-muted); }
 .fa-feedback__status { flex: none; padding: 2px 10px; border-radius: 999px; font-size: var(--fa-text-xs); font-weight: 700; background: var(--fa-color-accent-muted); color: var(--fa-color-foreground); white-space: nowrap; }
+/* «Ricevuta» (verifica 2/12, N1): era testo chiaro su azzurro chiaro (1,4:1 nello scuro) e scuro su blu scuro (2,3:1 nel
+   chiaro). Sul fondo azzurro (token accent-muted) il testo è quello «a contrasto» dell'accento: scuro nel tema scuro,
+   bianco nel chiaro. Gli altri stati sono testo normale su un fondo tenue (oltre 9:1 nei due temi). */
+.fa-feedback__status--new { color: var(--fa-color-accent-contrast); }
 .fa-feedback__status--in_review { background: rgba(245, 158, 11, 0.25); }
 .fa-feedback__status--resolved { background: rgba(34, 197, 94, 0.25); }
 .fa-feedback__status--dismissed { background: rgba(148, 163, 184, 0.25); }
@@ -7095,14 +7208,28 @@ button.fa-starter-row:disabled {
   line-height: 1.4;
 }
 
+/* La «i» (verifica 2/12, N15): il bersaglio era solo un'area invisibile attorno ai 24×24px del disco e chi misura la
+   pagina trovava 24×24. Ora il pulsante stesso è 44×44 (margine negativo: nel flusso occupa sempre 24×24, nulla si
+   sposta) e il cerchio da 24px lo disegna uno pseudo-elemento al centro. */
 .fa-market-gate .fa-info-badge {
   position: relative;
-  width: 1.5rem;
-  height: 1.5rem;
+  box-sizing: border-box;
+  width: 2.75rem;
+  height: 2.75rem;
+  margin: -0.625rem;
+  border: 0;
   font-size: 0.8125rem;
 }
 
-.fa-market-gate .fa-info-badge::after,
+.fa-market-gate .fa-info-badge::before {
+  content: "";
+  position: absolute;
+  inset: 0.625rem;
+  border: 1px solid var(--fa-color-border);
+  border-radius: 999px;
+  pointer-events: none;
+}
+
 .fa-market-gate .fa-switch__control::after {
   content: "";
   position: absolute;
@@ -9755,9 +9882,12 @@ body:has(.fa-listone-refresh-bar) .fa-page-container {
   --fa-market-previous-color: var(--fa-color-foreground-muted);
 }
 
+/* Tema chiaro: «Valore» e «Media» (verifica 2/12, N12) facevano 4,48:1 e 4,24:1 sulla pagina e fino a 3,9:1 sul fondo
+   tenue o su una riga scelta, a 11px. Ambra e verde sono quelli del tema, scuriti un poco verso il blu notte: oltre
+   4,8:1 su pagina, fondo tenue, scheda e righe scelte. */
 [data-color-scheme="light"] {
-  --fa-market-value-color: var(--fa-warning-700);
-  --fa-market-current-color: #08765a;
+  --fa-market-value-color: color-mix(in srgb, var(--fa-warning-700) 88%, var(--fa-navy-900));
+  --fa-market-current-color: color-mix(in srgb, var(--fa-success-600) 82%, var(--fa-navy-900));
   --fa-market-previous-color: var(--fa-color-foreground-muted);
 }
 
@@ -9836,6 +9966,13 @@ body:has(.fa-listone-refresh-bar) .fa-page-container {
   border-color: var(--fa-market-value-color);
   color: var(--fa-market-value-color);
   font-weight: 700;
+}
+
+/* Rosa piena (verifica 2/12, N14): il campo è spento ma aveva ancora il bordo ambra e sembrava da compilare.
+   Spento = bordo neutro e testo normale (il colore del testo spento lo dà già «.fa-input:disabled»). */
+.fa-roster-price-input--suggested:disabled {
+  border-color: var(--fa-color-input-border);
+  font-weight: inherit;
 }
 
 /* «Solo disponibili» e «Ordina per media» affiancati; il conto va a capo a destra se serve. */
@@ -9981,6 +10118,72 @@ body:has(.fa-listone-refresh-bar) .fa-page-container {
 /* Scheda calciatore: «Valore N» sotto il club e la carriera. */
 .fa-athlete-card__hero .fa-market-value {
   margin-top: 0.3rem;
+}
+
+/* Scheda calciatore: «Voti per partita» (1.6). Tre colonne: stanno anche a 390px senza scorrere. */
+.fa-athlete-ratings__table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.fa-athlete-ratings__table th,
+.fa-athlete-ratings__table td {
+  padding: 0.375rem 0.25rem;
+  border-bottom: 1px solid var(--fa-color-border);
+  color: var(--fa-color-foreground);
+  text-align: left;
+  vertical-align: baseline;
+}
+
+.fa-athlete-ratings__table th {
+  color: var(--fa-color-foreground-muted);
+  font-size: 0.625rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  line-height: 1.25;
+  text-transform: uppercase;
+}
+
+.fa-athlete-ratings__table .fa-athlete-ratings__num {
+  text-align: right;
+}
+
+/* «formula nuova»: piccola etichetta con bordo, il testo grigio resta sopra 4,5:1 nei due temi. */
+.fa-athlete-ratings__tag {
+  display: inline-block;
+  margin-left: var(--fa-space-sm);
+  padding: 0 0.375rem;
+  border: 1px solid var(--fa-color-border-strong);
+  border-radius: var(--fa-radius-pill);
+  color: var(--fa-color-foreground-muted);
+  font-size: 0.6875rem;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+
+.fa-athlete-ratings__toggle {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  margin-top: var(--fa-space-xs);
+  padding: 0 var(--fa-space-sm);
+  border: 0;
+  background: none;
+  color: var(--fa-color-accent);
+  font: inherit;
+  font-size: var(--fa-text-sm);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.fa-athlete-ratings__toggle:focus-visible {
+  outline: none;
+  box-shadow: var(--fa-shadow-focus);
+  border-radius: var(--fa-radius-sm);
 }
 
 .fa-athlete-career__table-wrap {
@@ -11470,8 +11673,72 @@ html:has(.fa-formation-layout__actions) {
 
 /* ── «Ricalcola turno» (pannello operatore, 1.6) ───────────────────────── */
 
-.fa-recalc-dialog {
+/* La finestra è una colonna: intestazione (titolo e ✕) in cima e piede (motivo, «Ricalcola con…»,
+   «Chiudi») in fondo restano sempre in vista, scorre da solo il corpo con formule, turni e registro
+   (con 93 turni il motivo era a 11934px su 13992). Niente posizione «fixed»: il piede è parte della
+   colonna e a telefono non copre la tastiera ma si accorcia insieme alla finestra. */
+.fa-modal__dialog.fa-recalc-dialog {
+  display: flex;
+  flex-direction: column;
   width: min(100%, 44rem);
+  overflow: hidden;
+  max-height: calc(100vh - var(--fa-space-xl) - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+  max-height: calc(100dvh - var(--fa-space-xl) - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+}
+
+.fa-recalc-dialog .fa-modal__header,
+.fa-recalc-dialog .fa-modal__footer {
+  flex: 0 0 auto;
+}
+
+.fa-recalc-dialog .fa-modal__body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.fa-recalc-dialog .fa-modal__footer {
+  display: block;
+  padding: var(--fa-space-sm) var(--fa-space-md);
+}
+
+.fa-recalc-footer {
+  display: grid;
+  gap: var(--fa-space-sm);
+  min-width: 0;
+}
+
+.fa-recalc-footer .fa-textarea {
+  min-height: 3.5rem;
+}
+
+.fa-recalc-footer__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--fa-space-sm) var(--fa-space-md);
+}
+
+.fa-recalc-footer__actions > .fa-recalc__submit {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.fa-recalc__load-error {
+  display: grid;
+  justify-items: start;
+  gap: var(--fa-space-sm);
+}
+
+.fa-recalc__load-error > .fa-state-panel {
+  justify-self: stretch;
+}
+
+/* I riquadri di stato (caricamento, vuoto, errore) dentro la finestra non hanno il margine alto da pagina (40px). */
+.fa-recalc .fa-state-panel {
+  margin-top: 0;
 }
 
 .fa-recalc {
@@ -11548,9 +11815,12 @@ html:has(.fa-formation-layout__actions) {
   background: color-mix(in srgb, var(--fa-color-accent) 8%, transparent);
 }
 
+/* Anello pieno (non l'alone chiaro, che sul tema chiaro faceva circa 1,1:1): colore del token di focus,
+   azzurro chiaro nello scuro e cobalto scuro nel chiaro, sempre oltre 3:1 sul fondo della scheda. */
 .fa-recalc-card:has(input:focus-visible),
 .fa-recalc-round__label:has(input:focus-visible) {
-  box-shadow: var(--fa-shadow-focus);
+  outline: 3px solid var(--fa-color-focus-ring);
+  outline-offset: 2px;
 }
 
 .fa-recalc-card input,
@@ -11727,14 +11997,24 @@ html:has(.fa-formation-layout__actions) {
   text-align: center;
 }
 
-.fa-recalc-dialog .fa-modal__footer {
-  flex-wrap: wrap;
-}
 
 /* Telefono (360px): finestra a tutta larghezza, bottoni a tutta larghezza uno sotto l'altro. */
 @media (max-width: 640px) {
   .fa-recalc-dialog .fa-modal__body {
     padding: var(--fa-space-sm) var(--fa-space-md);
+  }
+
+  .fa-recalc-dialog .fa-modal__header {
+    padding: var(--fa-space-sm) var(--fa-space-md);
+  }
+
+  .fa-recalc-dialog .fa-modal__footer {
+    padding: var(--fa-space-sm) var(--fa-space-md);
+  }
+
+  .fa-recalc-footer__actions {
+    display: grid;
+    gap: var(--fa-space-xs);
   }
 
   .fa-recalc__submit {

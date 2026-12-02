@@ -34,7 +34,7 @@ import {
   WireframeSection,
 } from "@fantappero/ui";
 import { type FormEvent, useCallback, useEffect, useMemo, useState } from "react";
-import { useIsPhone } from "../layout/useIsPhone";
+import { useIsSingleColumn } from "../layout/useIsPhone";
 import { applyVoluntaryRelease, previewTradeProposal, previewVoluntaryRelease } from "../api/market";
 import {
   fetchFantasyTeams,
@@ -129,6 +129,9 @@ const DEMO_TEAM: FantasyTeam = {
 // scambi tra squadre. Una squadra non può restare con uno slot vuoto — uno svincolo va
 // sempre seguito da un acquisto, e questo flusso vive già in Rosa (rimborso pieno,
 // tracciato nello storico rosa). Codice/test tenuti per un eventuale ripristino. ADR-0006.
+/** Al posto di un numero che non si conosce (proposte non arrivate): mai uno zero, che sembrerebbe un dato vero. */
+const NO_DATA = "—";
+
 const SHOW_VOLUNTARY_RELEASE = false;
 const SHOW_MARKET_HISTORY = false;
 
@@ -549,9 +552,13 @@ export function MarketPage() {
     );
   }
 
-  // A telefono la proposta da gestire (Accetta/Rifiuta) sta prima del modulo «Nuova proposta», che si apre con
-  // un pulsante (verifica grafica 1/12: il modulo veniva prima e le proposte comparivano dopo ~1100px).
-  const isPhone = useIsPhone();
+  // Con una sola colonna (telefono e 768px, fino a 1024px) la proposta da gestire (Accetta/Rifiuta) sta prima del
+  // modulo «Nuova proposta», che si apre con un pulsante (verifica grafica 1/12: il modulo veniva prima e le
+  // proposte comparivano dopo ~1100px; il 2/12, N5: lo stesso a 768px, con Accetta a 2040px su 3055). Sopra i
+  // 1024px ci sono due colonne e l'ordine resta com'è.
+  const isSingleColumn = useIsSingleColumn();
+  // Proposte non arrivate: i numeri sono sconosciuti, non zero, e i filtri (Ricevute · Inviate · …) non servono.
+  const tradeDataMissing = Boolean(trade.loadError);
   const [tradeFormOpen, setTradeFormOpen] = useState(false);
   const [tradeTab, setTradeTab] = useState<"received" | "sent" | "open" | "all">("open");
   const [counteringProposalId, setCounteringProposalId] = useState<string | null>(null);
@@ -907,28 +914,30 @@ export function MarketPage() {
         </>
       ) : null}
 
-      <div className="fa-trade-tabs" role="tablist" data-testid="market-trade-tabs">
-        {(
-          [
-            ["received", "Ricevute", receivedTrades.length],
-            ["sent", "Inviate", sentTrades.length],
-            ["open", "In corso", openTrades.length],
-            ["all", "Tutte", trade.proposals.length],
-          ] as const
-        ).map(([id, label, count]) => (
-          <button
-            key={id}
-            type="button"
-            role="tab"
-            aria-selected={tradeTab === id}
-            className={tradeTab === id ? "fa-trade-tabs__tab fa-trade-tabs__tab--active" : "fa-trade-tabs__tab"}
-            onClick={() => setTradeTab(id)}
-            data-testid={`market-trade-tab-${id}`}
-          >
-            {count > 0 ? `${label} ${count}` : label}
-          </button>
-        ))}
-      </div>
+      {tradeDataMissing ? null : (
+        <div className="fa-trade-tabs" role="tablist" data-testid="market-trade-tabs">
+          {(
+            [
+              ["received", "Ricevute", receivedTrades.length],
+              ["sent", "Inviate", sentTrades.length],
+              ["open", "In corso", openTrades.length],
+              ["all", "Tutte", trade.proposals.length],
+            ] as const
+          ).map(([id, label, count]) => (
+            <button
+              key={id}
+              type="button"
+              role="tab"
+              aria-selected={tradeTab === id}
+              className={tradeTab === id ? "fa-trade-tabs__tab fa-trade-tabs__tab--active" : "fa-trade-tabs__tab"}
+              onClick={() => setTradeTab(id)}
+              data-testid={`market-trade-tab-${id}`}
+            >
+              {count > 0 ? `${label} ${count}` : label}
+            </button>
+          ))}
+        </div>
+      )}
 
       {!trade.loading && !trade.loadError && visibleTrades.length === 0 ? (
         <UiStatePanel
@@ -1323,8 +1332,8 @@ export function MarketPage() {
             </div>
             <div className="fa-trade-stat">
               <span>Da gestire</span>
-              <strong>{pendingForMe}</strong>
-              {awaitingCreditsForMe > 0 ? (
+              <strong>{tradeDataMissing ? NO_DATA : pendingForMe}</strong>
+              {!tradeDataMissing && awaitingCreditsForMe > 0 ? (
                 <small data-testid="market-trade-stat-awaiting">
                   + {awaitingCreditsForMe} in attesa di crediti
                 </small>
@@ -1332,23 +1341,23 @@ export function MarketPage() {
             </div>
             <div className="fa-trade-stat">
               <span>Inviate in corso</span>
-              <strong>{sentTrades.length}</strong>
+              <strong>{tradeDataMissing ? NO_DATA : sentTrades.length}</strong>
             </div>
             {canManageMarket ? (
               <div className="fa-trade-stat" data-testid="market-trade-stat-to-approve">
                 <span>Da approvare</span>
-                <strong>{toApproveCount}</strong>
+                <strong>{tradeDataMissing ? NO_DATA : toApproveCount}</strong>
               </div>
             ) : null}
             <div className="fa-trade-stat">
               <span>Scambi conclusi</span>
-              <strong>{doneTrades.length}</strong>
+              <strong>{tradeDataMissing ? NO_DATA : doneTrades.length}</strong>
             </div>
           </div>
         ) : null}
 
         <div className="fa-market-cols" data-testid="market-trade-cols">
-          {isPhone ? (
+          {isSingleColumn ? (
             <>
               {tradeProposalsSection}
               {tradeFormSection ? (

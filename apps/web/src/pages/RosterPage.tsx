@@ -165,6 +165,8 @@ export function RosterPage() {
   const [adminMessage, setAdminMessage] = useState<string | null>(null);
   const [adminError, setAdminError] = useState<string | null>(null);
   const [adminLoadError, setAdminLoadError] = useState<string | null>(null);
+  /** Listone e squadre in arrivo dal server: finché non arrivano la scheda dell'inserimento manuale è in caricamento, non «vuota». */
+  const [adminLoading, setAdminLoading] = useState(false);
   const [ledgerPage, setLedgerPage] = useState(0);
   const [csvPreview, setCsvPreview] = useState<RosterImportPreview | null>(null);
   const [csvResolutions, setCsvResolutions] = useState<Record<number, string>>({});
@@ -340,6 +342,7 @@ export function RosterPage() {
         return;
       }
 
+      setAdminLoading(true);
       try {
         const [entries, occupancyData] = await Promise.all([
           fetchLeagueListone(stored.accessToken, activeLeagueId),
@@ -367,6 +370,8 @@ export function RosterPage() {
         );
         setAdminTeam(null);
         setTeamDetails([]);
+      } finally {
+        setAdminLoading(false);
       }
     },
     [activeLeagueId, canEdit, demoState, isAdmin, isDemoMode],
@@ -1691,6 +1696,7 @@ export function RosterPage() {
               <RosterAdminManualCard
                 isAdmin={isAdmin}
                 adminLoadError={adminLoadError}
+                adminLoading={adminLoading}
                 leagueTeams={leagueTeams}
                 targetTeam={targetTeam}
                 ownTeamId={team?.id ?? null}

@@ -10,6 +10,7 @@ import {
 } from "@fantappero/contracts";
 import { AthleteName } from "../../athletes/AthleteCard";
 import { AthleteMarketTags } from "../../market/AthleteValueTags";
+import { creditsLabel } from "../../market/athleteValue";
 
 function seatPosition(index: number, total: number): { left: string; top: string } {
   const angle = (index / total) * 2 * Math.PI - Math.PI / 2;
@@ -68,7 +69,7 @@ export function LiveAuctionTable({
                 seasonAverage={currentLot.seasonAverage}
                 testId="auction-live-table-value"
               />
-              <p className="fa-live-auction-table__amount">{currentLot.currentAmountCredits} crediti</p>
+              <p className="fa-live-auction-table__amount">{creditsLabel(currentLot.currentAmountCredits)}</p>
               {secondsRemaining !== null ? (
                 <p className="fa-live-auction-table__countdown">{secondsRemaining}s</p>
               ) : null}

@@ -31,6 +31,7 @@ export type { TabListProps, TabPanelProps, TabProps, TabsProps } from "./compone
 
 export { Modal } from "./components/Modal.js";
 export type { ModalProps } from "./components/Modal.js";
+export { getTabbableElements, nextFocusMove } from "./components/focusTrap.js";
 export { ProgressBar } from "./components/ProgressBar.js";
 export type { ProgressBarProps } from "./components/ProgressBar.js";
 

@@ -236,7 +236,7 @@ export function RecipientPicker(props: {
         </span>
       </div>
       <footer className="fa-nop-pickfoot">
-        <strong>{selected.size} selezionati</strong>
+        <strong>{selected.size === 1 ? "1 selezionato" : `${selected.size} selezionati`}</strong>
         <span>
           <Button type="button" variant="secondary" onClick={() => onChange(new Map())}>
             Svuota

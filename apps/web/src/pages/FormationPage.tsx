@@ -862,6 +862,17 @@ export function FormationPage() {
   // Mosse finite: ogni altro cambio verrebbe rifiutato, quindi la formazione non si tocca più.
   const movesExhausted = Boolean(context?.lineup) && movesUsed >= maxMoves;
   const canModify = Boolean(context?.modificationAllowed) && canEdit && !movesExhausted;
+  // Panchina di partenza per contare le mosse: la formazione CONFERMATA passata dallo stesso percorso di quella
+  // mostrata (`baselineLineupBench`, come per «modifiche non salvate»). La panchina salvata «grezza» non ha tutta la
+  // rosa nell'ordine mostrato, e un editor intatto sembrava già una mossa («Mossa in bozza → 1/3» senza toccare
+  // niente, turno bloccato, verifica del 2/12).
+  const confirmedStarterIds = context?.lineup?.starters.map((player) => player.athleteId) ?? [];
+  const confirmedBaselineBench = baselineLineupBench({
+    rosterAthleteIds: withoutRoleQuotaExcess(roster.map((row) => row.athleteId), roster),
+    starterIds: confirmedStarterIds,
+    savedBench,
+    isBlocked: (athleteId) => playerBlocked(roster, athleteId),
+  });
   const tacticalEvaluation = evaluateTacticalMove({
     hasSavedLineup: Boolean(context?.lineup),
     anyAthleteLocked: lockedAthleteIds.length > 0,
@@ -870,8 +881,8 @@ export function FormationPage() {
     proposedStarterIds: displayStarters,
     proposedBenchIds: lineupBench,
     previousModule: context?.lineup?.module,
-    previousStarterIds: context?.lineup?.starters.map((player) => player.athleteId) ?? [],
-    previousBenchIds: withoutRoleQuotaExcess(savedBench, roster),
+    previousStarterIds: confirmedStarterIds,
+    previousBenchIds: confirmedBaselineBench,
     maximum: maxMoves,
   });
   // Mosse *già usate*, non un'anteprima di quante ne resterebbero dopo un
