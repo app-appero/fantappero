@@ -1,6 +1,6 @@
 import { lazyStyles } from "../theme/lazyStyles";
 import { secondaryButtonStyle } from "../theme/buttonStyle";
-import { dangerButtonStyle, dangerLabelStyle } from "../theme/buttonStyle";
+import { closeButtonStyle, dangerButtonStyle, dangerLabelStyle } from "../theme/buttonStyle";
 import { InitialsAvatar } from "../components/InitialsAvatar";
 import { LeagueBreadcrumb } from "../components/PageBreadcrumb";
 import type {
@@ -1436,7 +1436,7 @@ export function LeagueAdminScreen() {
               <Pressable
                 accessibilityRole="button"
                 onPress={() => setAdminOpen(false)}
-                style={styles.dialogGhost}
+                style={styles.dialogCloseButton}
               >
                 <Text style={styles.dialogGhostLabel}>Chiudi</Text>
               </Pressable>
@@ -1925,6 +1925,8 @@ const styles = lazyStyles(() => StyleSheet.create({
     borderTopColor: colors.border,
   },
   dialogGhost: { ...secondaryButtonStyle(), paddingHorizontal: spacing.lg },
+  // «Chiudi» di una finestra: alto 48 dp, spazio occupato 44 (vedi `closeButtonStyle`).
+  dialogCloseButton: { ...closeButtonStyle(), paddingHorizontal: spacing.lg },
   dialogGhostLabel: { color: colors.foreground, fontWeight: typography.fontWeight.semibold },
   dialogPrimary: {
     minHeight: 44,

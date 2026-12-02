@@ -188,7 +188,7 @@ export function RosterCreditsPanel({
                 {adjustError}
               </Text>
             ) : null}
-            <Pressable style={styles.creditsButton} onPress={() => setOpen(false)}>
+            <Pressable style={styles.creditsCloseButton} onPress={() => setOpen(false)}>
               <Text style={styles.creditsButtonLabel}>Chiudi</Text>
             </Pressable>
           </View>

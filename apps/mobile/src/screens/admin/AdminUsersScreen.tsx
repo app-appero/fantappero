@@ -10,6 +10,7 @@ import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { useCallback, useEffect, useState } from "react";
 import { Modal, Pressable, StyleSheet, Text, View } from "react-native";
 import { theme } from "@fantappero/ui/theme";
+import { closeButtonExtraStyle } from "../../theme/buttonStyle";
 import { lazyStyles } from "../../theme/lazyStyles";
 import { AppTextInput as TextInput } from "../../components/AppTextInput";
 import {
@@ -722,7 +723,7 @@ export function AdminUsersScreen() {
               </View>
             ) : null}
             <Pressable
-              style={styles.secondaryButton}
+              style={[styles.secondaryButton, local.closeExtra]}
               onPress={() => setTestersOpen(false)}
               testID="admin-testers-close"
             >
@@ -803,6 +804,8 @@ export function AdminUsersScreen() {
 }
 
 const local = lazyStyles(() => StyleSheet.create({
+  // «Chiudi» della finestra dei tester: alto 48 dp, spazio occupato 44 (vedi `closeButtonExtraStyle`).
+  closeExtra: closeButtonExtraStyle(),
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   chip: {
     flexDirection: "row",

@@ -1,5 +1,5 @@
 import { HIT_SLOP_LINK, HIT_SLOP_NAME } from "../layout/touchTarget";
-import { secondaryButtonStyle, secondaryLabelStyle } from "../theme/buttonStyle";
+import { closeButtonStyle, secondaryLabelStyle } from "../theme/buttonStyle";
 import type { AthleteCard } from "@fantappero/contracts";
 import { athleteAverageView, avatarInitials, formatFantasyPoints,
   playerAvatarUrl,
@@ -421,7 +421,7 @@ const styles = lazyStyles(() =>
       fontWeight: "700",
     },
     // «Chiudi» è un pulsante secondario vero (scelta di stile 3), non più testo semplice.
-    closeButton: secondaryButtonStyle(),
+    closeButton: closeButtonStyle(),
     close: secondaryLabelStyle(),
     body: {
       padding: spacing.md,

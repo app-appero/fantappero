@@ -95,3 +95,21 @@ export const HIT_SLOP_PILL: HitSlop = { top: 2, bottom: 2, left: 0, right: 0 };
 
 /** Nome di un calciatore toccabile dentro una riga di elenco: sopra e sotto poco, per non rubare il tocco alla riga vicina. */
 export const HIT_SLOP_NAME: HitSlop = { top: 6, bottom: 6, left: 4, right: 4 };
+
+/**
+ * «Chiudi» ed «Esci» (pulsanti secondari a pillola, ripasso del design sul 1.6 del 2/12): misurati
+ * sull'emulatore alti circa 41 dp, anche se lo stile secondario dichiarava già `minHeight: 44` (la
+ * causa dei 3 dp non si vede dal codice e non è stata provata sull'emulatore). Qui sono 48 dp (la
+ * misura consigliata da Android): sopra i 44 anche con 3 dp di scarto nella misura. Il margine
+ * negativo (-2 dp sopra e sotto) tiene lo spazio occupato a 44 dp, così le altre voci non si spostano.
+ */
+export const CLOSE_BUTTON_HEIGHT_DP = 48;
+
+/** Margine (negativo) sopra e sotto una pillola alta `height` perché occupi solo `MIN_TOUCH_TARGET_DP`. */
+export function closeButtonFootprintMargin(
+  height: number = CLOSE_BUTTON_HEIGHT_DP,
+  min: number = MIN_TOUCH_TARGET_DP,
+): number {
+  if (!Number.isFinite(height) || height <= min) return 0;
+  return -((height - min) / 2);
+}

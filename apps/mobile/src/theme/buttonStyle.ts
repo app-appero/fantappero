@@ -1,4 +1,5 @@
 import { getActiveColorScheme, theme } from "@fantappero/ui/theme";
+import { CLOSE_BUTTON_HEIGHT_DP, closeButtonFootprintMargin } from "../layout/touchTarget";
 
 const { colors, spacing, radius, typography } = theme;
 
@@ -63,6 +64,19 @@ export function dangerButtonStyle() {
 
 export function dangerLabelStyle() {
   return { color: dangerColor(), fontWeight: typography.fontWeight.semibold };
+}
+
+/**
+ * «Chiudi» ed «Esci»: pulsante secondario alto 48 dp (mai sotto i 44, vedi `CLOSE_BUTTON_HEIGHT_DP`)
+ * che occupa solo 44 dp di spazio (margine negativo): le altre voci non si spostano. Si aggiunge a uno
+ * stile secondario già esistente con `closeButtonExtraStyle()`, o si usa intero con `closeButtonStyle()`.
+ */
+export function closeButtonExtraStyle() {
+  return { minHeight: CLOSE_BUTTON_HEIGHT_DP, marginVertical: closeButtonFootprintMargin() };
+}
+
+export function closeButtonStyle() {
+  return { ...secondaryButtonStyle(), ...closeButtonExtraStyle() };
 }
 
 /**

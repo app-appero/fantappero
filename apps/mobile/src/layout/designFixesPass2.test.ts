@@ -128,8 +128,8 @@ describe("app: area di tocco di almeno 44 dp (secondo giro dell'agente design, 1
     assert.ok(/hitSlop=\{HIT_SLOP_CHIP\}/.test(read("../screens/NotificationsScreen.tsx")), "filtri Notifiche");
     const card = read("../athletes/AthleteCard.tsx");
     assert.ok(/hitSlop=\{HIT_SLOP_NAME\}/.test(card), "nome del calciatore");
-    // «Chiudi» ora è un pulsante secondario vero, alto 44 dp (scelta di stile 3): niente più hitSlop.
-    assert.ok(/onPress=\{close\} style=\{styles\.closeButton\}/.test(card) && /closeButton: secondaryButtonStyle\(\)/.test(card), "«Chiudi» della scheda");
+    // «Chiudi» è un pulsante secondario vero (scelta di stile 3), alto 48 dp con spazio 44 (`closeButtonStyle`): niente hitSlop.
+    assert.ok(/onPress=\{close\} style=\{styles\.closeButton\}/.test(card) && /closeButton: closeButtonStyle\(\)/.test(card), "«Chiudi» della scheda");
   });
 
   it("ogni pulsante a pillola o scheda delle schermate ha l'area di tocco allargata", () => {

@@ -1,5 +1,6 @@
 import { lazyStyles } from "../theme/lazyStyles";
 import { cardShape } from "../theme/cardStyle";
+import { AppButton } from "../components/AppButton";
 import { GradientFill } from "../components/GradientFill";
 import { selectedChipStyle } from "../theme/brandGradient";
 import type { H2HMatchupDetail, H2HPlayerScore, H2HSideLineup } from "@fantappero/contracts";
@@ -241,9 +242,14 @@ export function MatchupDetailScreen() {
       refreshing={pull.refreshing}
       onRefresh={pull.onRefresh}
     >
-      <Pressable onPress={() => navigation.goBack()} testID="matchup-back">
-        <Text style={styles.link}>← Torna al calendario fantallenatori</Text>
-      </Pressable>
+      {/* Pulsante secondario vero (scelta di stile 3), alto almeno 44 dp: non più un piccolo link blu. */}
+      <AppButton
+        label="← Torna al calendario fantallenatori"
+        variant="secondary"
+        onPress={() => navigation.goBack()}
+        style={styles.backSelf}
+        testID="matchup-back"
+      />
 
       {loading ? (
         <UiStatePanel
@@ -471,9 +477,9 @@ const styles = lazyStyles(() => StyleSheet.create({
     color: colors.foreground,
     fontSize: typography.fontSize.sm,
   },
-  link: {
-    color: colors.accent,
-    fontSize: typography.fontSize.sm,
+  // «Torna al calendario fantallenatori»: pulsante secondario a larghezza del testo, a sinistra.
+  backSelf: {
+    alignSelf: "flex-start",
   },
   badgeRow: {
     flexDirection: "row",

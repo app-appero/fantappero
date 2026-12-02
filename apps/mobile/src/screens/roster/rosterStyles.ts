@@ -1,5 +1,5 @@
 import { DISPLAY_FONT } from "../../theme/fonts";
-import { secondaryButtonStyle } from "../../theme/buttonStyle";
+import { closeButtonStyle, secondaryButtonStyle } from "../../theme/buttonStyle";
 import { cardShape } from "../../theme/cardStyle";
 import { selectedChipStyle } from "../../theme/brandGradient";
 import { lazyStyles } from "../../theme/lazyStyles";
@@ -85,6 +85,8 @@ export const rosterStyles = lazyStyles(() => StyleSheet.create({
     color: colors.foreground,
   },
   creditsButton: secondaryButtonStyle(),
+  // «Chiudi» della finestra dei crediti: alto 48 dp, spazio occupato 44 (vedi `closeButtonStyle`).
+  creditsCloseButton: closeButtonStyle(),
   creditsButtonLabel: {
     fontSize: typography.fontSize.sm,
     fontWeight: typography.fontWeight.semibold,

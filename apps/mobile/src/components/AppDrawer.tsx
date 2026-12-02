@@ -1,5 +1,5 @@
 import { lazyStyles } from "../theme/lazyStyles";
-import { secondaryButtonStyle, secondaryLabelStyle } from "../theme/buttonStyle";
+import { closeButtonStyle, secondaryLabelStyle } from "../theme/buttonStyle";
 import { pendingInvitesA11yLabel } from "@fantappero/contracts";
 import { theme } from "@fantappero/ui/theme";
 import { useEffect, useMemo, useRef } from "react";
@@ -289,7 +289,7 @@ const styles = lazyStyles(() => StyleSheet.create({
     gap: spacing.sm,
   },
   // «Chiudi» è un pulsante secondario vero (scelta di stile 3), non più testo semplice.
-  closeBtn: secondaryButtonStyle(),
+  closeBtn: closeButtonStyle(),
   closeLabel: { ...secondaryLabelStyle(), fontSize: typography.fontSize.sm },
   user: {
     color: colors.foregroundMuted,
@@ -373,6 +373,6 @@ const styles = lazyStyles(() => StyleSheet.create({
     paddingLeft: spacing.xs,
   },
   // «Esci» è un pulsante secondario vero (scelta di stile 3).
-  logoutBtn: secondaryButtonStyle(),
+  logoutBtn: closeButtonStyle(),
   logoutLabel: { ...secondaryLabelStyle(), fontSize: typography.fontSize.md },
 }));

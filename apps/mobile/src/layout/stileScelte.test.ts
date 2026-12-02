@@ -319,11 +319,13 @@ describe("scelta 3: tre soli tipi di pulsante (principale, secondario, pericolo)
 
   it("«Chiudi», «Esci» e «Cambia foto» sono pulsanti veri (secondario), non testo semplice", () => {
     const drawer = read("components/AppDrawer.tsx");
-    assert.ok(/closeBtn: secondaryButtonStyle\(\)/.test(drawer));
-    assert.ok(/logoutBtn: secondaryButtonStyle\(\)/.test(drawer));
-    assert.ok(/linkButton: \{ \.\.\.secondaryButtonStyle\(\)/.test(read("layout/AppHeader.tsx")));
-    assert.ok(/closeButton: secondaryButtonStyle\(\)/.test(read("athletes/AthleteCard.tsx")));
+    // «Chiudi» ed «Esci» partono dallo stile secondario (alti 48 dp, spazio 44: `closeButtonStyle`, vedi `closeExitButtons.test.ts`).
+    assert.ok(/closeBtn: closeButtonStyle\(\)/.test(drawer));
+    assert.ok(/logoutBtn: closeButtonStyle\(\)/.test(drawer));
+    assert.ok(/linkButton: \{ \.\.\.closeButtonStyle\(\)/.test(read("layout/AppHeader.tsx")));
+    assert.ok(/closeButton: closeButtonStyle\(\)/.test(read("athletes/AthleteCard.tsx")));
     assert.ok(/creditsButton: secondaryButtonStyle\(\)/.test(read("screens/roster/rosterStyles.ts")));
+    assert.ok(/creditsCloseButton: closeButtonStyle\(\)/.test(read("screens/roster/rosterStyles.ts")));
     assert.ok(/dialogGhost: \{ \.\.\.secondaryButtonStyle\(\)/.test(read("screens/LeagueAdminScreen.tsx")));
     // «Cambia foto» (il caricamento dell'avatar) era già un pulsante secondario con bordo.
     const profile = read("screens/ProfileScreen.tsx");
@@ -404,7 +406,7 @@ describe("scelta 3: tre soli tipi di pulsante (principale, secondario, pericolo)
           }
         }
         const body = text.slice((match.index ?? 0) + match[0].length, end);
-        if (/\.\.\.(primary|secondary|danger)ButtonStyle\(\)/.test(body)) continue;
+        if (/\.\.\.(primary|secondary|danger|close)ButtonStyle\(\)/.test(body)) continue;
         const heights = [...body.matchAll(/(?:minHeight|height):\s*(\d+)/g)].map((entry) => Number(entry[1]));
         if (!heights.some((value) => value >= 44)) low.push(`${file}:${key}`);
       }
