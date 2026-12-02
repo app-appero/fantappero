@@ -267,6 +267,8 @@ def test_starter_and_bench_player_traded_together_get_one_notice_each(
     fantasy_round = db_session.get(FantasyRound, UUID(setup["round_id"]))
     assert fantasy_round is not None
     fantasy_round.cutoff_at = kickoff
+    # La finestra del turno contiene le partite (altrimenti sarebbero «partite spostate»).
+    fantasy_round.window_start_at = kickoff - timedelta(days=1)
     for fixture in db_session.scalars(
         select(Fixture)
         .join(FantasyRoundFixture, FantasyRoundFixture.fixture_id == Fixture.id)
@@ -578,6 +580,10 @@ def test_departed_player_whose_match_is_locked_leaves_the_lineup_at_turn_start(
     # Entro il margine di blocco della lega (15 minuti) ma prima della chiusura del turno.
     fixture = _fixture_of(db_session, setup, departed)
     fixture.kickoff_at = datetime.now(UTC) + timedelta(minutes=5)
+    # La finestra del turno contiene la partita (altrimenti sarebbe «spostata fuori dal turno»).
+    fantasy_round = db_session.get(FantasyRound, UUID(setup["round_id"]))
+    assert fantasy_round is not None
+    fantasy_round.window_start_at = fixture.kickoff_at - timedelta(days=1)
     db_session.commit()
 
     body = client.get(_lineup_url(setup), headers=_headers(setup["token_a"])).json()

@@ -92,6 +92,9 @@ def _start_turn(db_session: Session, setup: dict) -> None:
     fantasy_round = db_session.get(FantasyRound, UUID(setup["round_id"]))
     assert fantasy_round is not None
     fantasy_round.cutoff_at = kickoff
+    # Le partite cominciano fra 5 minuti: la finestra del turno le contiene (altrimenti sarebbero
+    # «partite spostate fuori dal turno», docs/api/moved_fixtures.md).
+    fantasy_round.window_start_at = kickoff - timedelta(days=1)
     for fixture in _round_clubs(db_session, setup["round_id"]):
         fixture.kickoff_at = kickoff
     db_session.commit()

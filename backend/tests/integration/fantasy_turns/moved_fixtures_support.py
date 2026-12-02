@@ -51,6 +51,17 @@ def competition_ids(db_session: Session) -> list[str]:
     return [str(row.id) for row in rows[:3]]
 
 
+def create_league(client: TestClient, db_session: Session, token: str, name: str) -> UUID:
+    """Una lega in più per lo stesso admin (senza altre registrazioni: i login hanno un limite)."""
+    created = client.post(
+        "/leagues",
+        headers={"Authorization": f"Bearer {token}"},
+        json={"name": name, "seasonYear": 2026, "competitionIds": competition_ids(db_session)},
+    )
+    assert created.status_code == 201
+    return UUID(created.json()["id"])
+
+
 @dataclass
 class World:
     league_id: UUID
