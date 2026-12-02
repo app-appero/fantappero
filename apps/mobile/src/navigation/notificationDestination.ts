@@ -16,6 +16,13 @@ const EXTERNAL_HTTPS_LINK = /^https:\/\/[^\s/?#:@]+(:\d+)?([/?#]\S*)?$/;
 /** Titolo della notifica della nuova versione (backend, template `sistema.versione_app`). */
 const APP_UPDATE_TITLE = /^È disponibile (la versione \S+|una nuova versione) dell'app$/;
 
+/**
+ * Titolo della notifica agli admin della lega «Partite spostate: scegli cosa fare» (1.6, template
+ * `partite_spostate.*` del server): porta all'Amministrazione lega, dove la scheda «Partite
+ * spostate» sta in cima. Il titolo è il segnale sicuro anche se il link del server è diverso.
+ */
+const MOVED_FIXTURES_ADMIN_TITLE = /^Partite spostate: scegli cosa fare/i;
+
 const TRADE_TITLES = new Set([
   "Nuova proposta di scambio",
   "Scambio accettato",
@@ -92,6 +99,14 @@ export function resolveNotificationRoute(
   if (APP_UPDATE_TITLE.test(item.title) && EXTERNAL_HTTPS_LINK.test(external)) {
     return { kind: "external", url: external };
   }
+  // «Partite spostate: scegli cosa fare» (1.6, solo admin della lega): l'Amministrazione lega della
+  // lega della notifica (`?lega=`), con la scheda in cima.
+  if (MOVED_FIXTURES_ADMIN_TITLE.test(item.title)) {
+    const leagueId = extractQueryParam(item.deepLink, "lega");
+    return leagueId
+      ? { kind: "stack", name: "LeagueAdmin", params: { leagueId } }
+      : { kind: "stack", name: "LeagueAdmin" };
+  }
   // Gli scambi e le aste condividono il percorso web «/mercato»: sull'app hanno schermate diverse.
   // Il titolo v2 è dinamico (interpola il nome della squadra avversaria, es. "Squadra X ti
   // propone uno scambio") e non combacia mai con TRADE_TITLES: il segnale affidabile è il
@@ -135,8 +150,8 @@ export function resolveNotificationRoute(
       return { kind: "tab", screen: "Roster", params: { sostituto: "1" } };
     }
     // «La lega è al completo: puoi aprire il mercato» (20/11): l'amministrazione della lega
-    // della notifica, che la schermata rende attiva.
-    if (/^\/lega\/amministrazione/.test(path)) {
+    // della notifica, che la schermata rende attiva. Lo stesso per «Partite spostate» (1.6).
+    if (/^\/(lega\/amministrazione|lega\/partite-spostate|partite-spostate)/.test(path)) {
       const leagueId = extractQueryParam(item.deepLink, "lega");
       return leagueId
         ? { kind: "stack", name: "LeagueAdmin", params: { leagueId } }

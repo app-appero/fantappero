@@ -88,6 +88,8 @@ import {
   clearLineupSuccessMessage,
 } from "./formation/clearLineup";
 import { LockCountdown } from "../components/LockCountdown";
+import { MovedFixturesNotice } from "../components/MovedFixturesNotice";
+import { useMovedFixturesStatus } from "../leagues/useMovedFixtures";
 import { FaqHelpButton } from "../components/FaqHelpButton";
 import { EventBadges } from "../components/match/EventBadges";
 import { setMovesDock } from "../layout/movesDock";
@@ -100,7 +102,9 @@ import { showsPageLockNote } from "../matchday/pageLockNote";
 import { useLockCountdown } from "../matchday/useLockCountdown";
 import { getApiErrorMessage, useAuthSession } from "../session/DemoSessionContext";
 import { AvatarImage } from "../components/AvatarImage";
-import { doubtNoteText, italianAbsenceText } from "@fantappero/contracts";
+import { MOVED_FIXTURE_UNAVAILABLE_CODE, doubtNoteText, italianAbsenceText } from "@fantappero/contracts";
+import { MovedFixtureInfoButton, MovedFixtureInfoText } from "./formation/MovedFixtureInfo";
+import { movedFixtureAthleteIds } from "./formation/movedFixtureReasons";
 import { isProbableDoubt } from "./formation/pitchHalo";
 import { STARTERS_COUNTER_COLOR_TOKEN, startersCounterTone } from "./formation/startersCounter";
 import { BenchRoleDot } from "./formation/BenchRoleDot";
@@ -192,6 +196,8 @@ export function FormationScreen() {
   const [benchPickerIndex, setBenchPickerIndex] = useState<number | null>(null);
   const [toolsOpen, setToolsOpen] = useState(false);
   const [showAllBench, setShowAllBench] = useState(false);
+  /** Panchinaro o tribuna della cui «i» (partita spostata, 1.6) è aperto il testo. */
+  const [movedInfoId, setMovedInfoId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     if (!canView) {
@@ -268,7 +274,9 @@ export function FormationScreen() {
   useEffect(() => {
     void load();
   }, [load]);
-  const pull = usePullRefresh(load);
+  // Partite spostate (1.6): una richiesta all'apertura per l'avviso ai membri, nessun polling.
+  const movedFixturesStatus = useMovedFixturesStatus(accessToken, activeLeagueId);
+  const pull = usePullRefresh(load, movedFixturesStatus.reload);
 
   useEffect(() => {
     if (!isOperator || !activeLeagueId || !accessToken) {
@@ -435,7 +443,11 @@ export function FormationScreen() {
       isAthleteKickoffLocked(clock, player.kickoffAt, player.fixtureStatus, player.lockLatched, lockMarginMinutes)
     );
   };
+  // Partite spostate fuori dal turno (1.6): chi ha il club con la partita spostata non si può
+  // schierare e ha accanto la «i». Il motivo lo manda il server; si legge in `movedFixtureReasons.ts`.
+  const movedFixtureIds = movedFixtureAthleteIds(context, MOVED_FIXTURE_UNAVAILABLE_CODE);
   const playerBlocked = (athleteId: string) =>
+    movedFixtureIds.has(athleteId) ||
     roster.some(
       (row) =>
         row.athleteId === athleteId &&
@@ -1359,7 +1371,11 @@ export function FormationScreen() {
             } else if (row.exceedsRoleQuota) {
               state = "bloccato";
               stateLabel = "Fuori rosa, in esubero";
-            } else if (row.selectionBlocked || row.probableAbsence === "suspended") {
+            } else if (
+              row.selectionBlocked ||
+              row.probableAbsence === "suspended" ||
+              movedFixtureIds.has(row.athleteId)
+            ) {
               state = "bloccato";
               stateLabel = italianAbsenceText(row.probableNote) ?? "Indisponibile";
             } else if (playerLocked(row.athleteId)) {
@@ -1389,6 +1405,7 @@ export function FormationScreen() {
               scoreLabel: playerScoreLabel(row.athleteId),
               current: isCurrent,
               tone: probableTone(row),
+              movedFixture: movedFixtureIds.has(row.athleteId),
             };
           })
       : [];
@@ -1439,7 +1456,11 @@ export function FormationScreen() {
                 state = "panchina";
                 stateLabel = `Panchina ${benchPos + 1}°`;
               }
-              if (row.selectionBlocked || row.probableAbsence === "suspended") {
+              if (
+                row.selectionBlocked ||
+                row.probableAbsence === "suspended" ||
+                movedFixtureIds.has(row.athleteId)
+              ) {
                 stateLabel = `${stateLabel} · ${italianAbsenceText(row.probableNote) ?? "Indisponibile"}`;
               } else if (isProbableDoubt(row)) {
                 stateLabel = `${stateLabel} · ${doubtNoteText(row.probableNote)}`;
@@ -1460,6 +1481,7 @@ export function FormationScreen() {
               tone: probableTone(row),
               scoreLabel: playerScoreLabel(row.athleteId),
               current: isCurrent,
+              movedFixture: movedFixtureIds.has(row.athleteId),
             };
           })
       : [];
@@ -1534,6 +1556,8 @@ export function FormationScreen() {
             ) : null}
           </View>
         </View>
+        {/* Partite spostate fuori dal turno (1.6): finché l'admin decide, lo si dice a tutti i membri. */}
+        {movedFixturesStatus.showNotice ? <MovedFixturesNotice testID="formation-moved-fixtures-notice" /> : null}
         {/* «Prossimo blocco»: con il conto alla rovescia in corso c'è una sola riga, la fascia sotto
             l'intestazione (LockCountdownBar), e qui non si ripete (Rosario, 28/11). Senza conto («Turno
             non ancora aperto», «Turno saltato», «Formazione confermata»…) resta il testo di stato. */}
@@ -1751,6 +1775,14 @@ export function FormationScreen() {
                         {name}
                       </AthleteName>
                       {lockLabel(id) ? <Text style={styles.benchLock}>{lockLabel(id)}</Text> : null}
+                      {movedFixtureIds.has(id) ? (
+                        <MovedFixtureInfoButton
+                          athleteName={name}
+                          open={movedInfoId === id}
+                          onPress={() => setMovedInfoId(movedInfoId === id ? null : id)}
+                          testID={`formation-bench-info-${index}`}
+                        />
+                      ) : null}
                     </View>
                     <View style={styles.benchMetaRow}>
                       <Text style={styles.meta}>
@@ -1759,6 +1791,9 @@ export function FormationScreen() {
                       </Text>
                       <EventBadges badges={fantasyBadgesFromBonusMalus(row?.bonusMalus ?? [])} size={11} />
                     </View>
+                    {movedFixtureIds.has(id) && movedInfoId === id ? (
+                      <MovedFixtureInfoText testID={`formation-bench-info-text-${index}`} />
+                    ) : null}
                   </View>
                   {editable && !locked ? (
                     <Pressable
@@ -1823,6 +1858,14 @@ export function FormationScreen() {
                             {name}
                           </AthleteName>
                           {lockLabel(id) ? <Text style={styles.benchLock}>{lockLabel(id)}</Text> : null}
+                          {movedFixtureIds.has(id) ? (
+                            <MovedFixtureInfoButton
+                              athleteName={name}
+                              open={movedInfoId === id}
+                              onPress={() => setMovedInfoId(movedInfoId === id ? null : id)}
+                              testID={`formation-bench-info-${index}`}
+                            />
+                          ) : null}
                         </View>
                         {/* Solo per conoscenza: chi è in tribuna non entra mai nei cambi automatici. */}
                         <View style={styles.benchMetaRow}>
@@ -1832,6 +1875,9 @@ export function FormationScreen() {
                           </Text>
                           <EventBadges badges={fantasyBadgesFromBonusMalus(row?.bonusMalus ?? [])} size={11} />
                         </View>
+                        {movedFixtureIds.has(id) && movedInfoId === id ? (
+                          <MovedFixtureInfoText testID={`formation-bench-info-text-${index}`} />
+                        ) : null}
                       </View>
                       {editable && !playerLocked(id) && !roleQuotaExcessIds.includes(id) ? (
                         <Pressable

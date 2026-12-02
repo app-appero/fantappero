@@ -69,6 +69,7 @@ import { AvatarWithFallback } from "../components/AvatarWithFallback";
 import { CalendarActionDialog } from "../components/CalendarActionDialog";
 import { CoachDirectoryPanel } from "../components/CoachDirectoryPanel";
 import { ConfirmDialog } from "../components/ConfirmDialog";
+import { MovedFixturesCard } from "../components/MovedFixturesCard";
 import { ScreenTabs } from "../components/ScreenTabs";
 import { UiStatePanel } from "../components/UiStatePanel";
 import { useScreenData } from "../hooks/useScreenData";
@@ -81,6 +82,7 @@ import {
   participantsShortcutTab,
 } from "../leagues/calendarModalFlow";
 import { isLeagueDeletable, stackAfterLeagueDeleted } from "../leagues/leagueDeleteHelpers";
+import { useMovedFixturesAdmin } from "../leagues/useMovedFixtures";
 import { leagueStateLabel } from "../leagues/leagueLabels";
 import {
   RANDOM_ROSTER_FALLBACK_ERROR,
@@ -152,6 +154,9 @@ export function LeagueAdminScreen() {
   } = useAuthSession();
 
   const leagueId = route.params?.leagueId ?? activeLeagueId;
+  // «Partite spostate» (1.6): i casi su cui l'admin sceglie cosa fare; si rileggono con gli altri dati.
+  const movedFixtures = useMovedFixturesAdmin(can(["league:admin"]) ? accessToken : null, leagueId ?? null);
+  const reloadMovedFixtures = movedFixtures.reload;
 
   useEffect(() => {
     if (route.params?.leagueId) {
@@ -224,6 +229,7 @@ export function LeagueAdminScreen() {
         setLoading(true);
       }
       setLoadError(null);
+      void reloadMovedFixtures();
       try {
         const [panel, memberRows, inviteRows, cal] = await Promise.all([
           fetchLeagueAdminPanel(accessToken, leagueId),
@@ -253,7 +259,7 @@ export function LeagueAdminScreen() {
         setLoading(false);
       }
     },
-    [accessToken, leagueId],
+    [accessToken, leagueId, reloadMovedFixtures],
   );
 
   const { refreshing, onRefresh } = useScreenData(loadAll);
@@ -678,6 +684,15 @@ export function LeagueAdminScreen() {
           }
         }}
         testID="league-hub-tabs"
+      />
+      {/* Partite spostate fuori dal turno (1.6): in cima, solo se ci sono casi. */}
+      <MovedFixturesCard
+        cases={movedFixtures.cases}
+        loadError={movedFixtures.loadError}
+        decideError={movedFixtures.decideError}
+        busyRoundId={movedFixtures.busyRoundId}
+        onDecide={movedFixtures.decide}
+        testID="league-admin-moved-fixtures"
       />
       {loading ? (
         <UiStatePanel

@@ -35,6 +35,8 @@ export function notificationKind(item: Pick<NotificationItem, "title" | "categor
   if (title.startsWith("esce ")) return { group: "giocatori", glyph: "🔁" };
   // «Formazioni ufficiali: Inter–Genoa» (release 1.5): riguarda i calciatori della rosa, non un turno.
   if (title.startsWith("formazioni ufficiali")) return { group: "giocatori", glyph: "📋" };
+  // «Partite spostate: scegli cosa fare» (1.6, agli admin della lega): riguarda un turno, non una formazione.
+  if (title.startsWith("partite spostate")) return { group: "turni", glyph: "📅" };
   if (title.includes("scambio") || title.includes("controproposta")) {
     return { group: "scambi", glyph: title.includes("proposta") || title.includes("propone") ? "⇄" : "✓" };
   }

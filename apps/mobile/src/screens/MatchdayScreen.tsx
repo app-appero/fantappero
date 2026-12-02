@@ -43,6 +43,8 @@ import {
 } from "../api/leagues";
 import { OptionPicker } from "../components/OptionPicker";
 import { LockCountdown } from "../components/LockCountdown";
+import { MovedFixturesNotice } from "../components/MovedFixturesNotice";
+import { useMovedFixturesStatus } from "../leagues/useMovedFixtures";
 import { StatusBadge } from "../components/StatusBadge";
 import { UiStatePanel } from "../components/UiStatePanel";
 import { PageContainer } from "../layout/PageContainer";
@@ -233,7 +235,9 @@ export function MatchdayScreen() {
     }
   }, [accessToken, activeLeagueId]);
 
-  const pull = usePullRefresh(loadH2H, loadTurns, loadPendingFixtures);
+  // Partite spostate (1.6): una richiesta all'apertura per l'avviso ai membri, nessun polling.
+  const movedFixturesStatus = useMovedFixturesStatus(accessToken, activeLeagueId);
+  const pull = usePullRefresh(loadH2H, loadTurns, loadPendingFixtures, movedFixturesStatus.reload);
 
   useEffect(() => {
     void loadH2H();
@@ -343,6 +347,9 @@ export function MatchdayScreen() {
             <Text style={[styles.chipLabel, tab === "europei" ? styles.chipLabelActive : null]}>Turni europei</Text>
           </Pressable>
         </HScroll>
+
+        {/* Partite spostate fuori dal turno (1.6): finché l'admin decide, lo si dice a tutti i membri. */}
+        {movedFixturesStatus.showNotice ? <MovedFixturesNotice testID="matchday-moved-fixtures-notice" /> : null}
 
         {tab === "calendario" ? (
           <View testID="matchday-h2h">
