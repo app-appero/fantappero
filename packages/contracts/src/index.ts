@@ -1098,6 +1098,8 @@ export {
   roundRecalcErrorLine,
   roundRecalcProgressPath,
   roundRecalcSubmitLabel,
+  recalcBlockedToggleLabel,
+  visibleRecalcRounds,
 } from "./roundRecalc.js";
 export type {
   RatingFormulaInfo,
