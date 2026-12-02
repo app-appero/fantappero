@@ -262,6 +262,7 @@ def test_tied_bids_open_a_tiebreak_session(
     lower = _bid(client, league_id, tiebreak_id, admin_token, athlete.id, 50)
     assert lower.status_code == 400
     assert lower.json()["code"] == "tiebreak_bid_below_tied_amount"
+    assert lower.json()["message"] == "Nello spareggio l'offerta deve essere almeno 100 crediti."
     assert _bid(client, league_id, tiebreak_id, member_token, athlete.id, 100).status_code == 200
 
     # A tied team can now rebid inside the tiebreak session.

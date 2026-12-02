@@ -213,6 +213,36 @@ def test_resolve_default_turn_returns_first_not_completed() -> None:
     assert resolve_default_turn(entries) == "t3"
 
 
+def test_resolve_default_turn_skips_a_skipped_turn_when_a_later_one_is_not_finished() -> None:
+    # Caso QA-PREP-DISPARI: il turno 13 è saltato, il 14 è aperto.
+    entries = [
+        ("t12", "completed"),
+        ("t13", "scheduled"),
+        ("t14", "scheduled"),
+        ("t15", "scheduled"),
+    ]
+    assert resolve_default_turn(entries, is_skipped=lambda item: item == "t13") == "t14"
+    # Anche più turni saltati di fila: vince il primo giocabile che segue.
+    assert resolve_default_turn(entries, is_skipped=lambda item: item in {"t13", "t14"}) == "t15"
+    # Un turno saltato dopo il primo giocabile non cambia niente.
+    assert resolve_default_turn(entries, is_skipped=lambda item: item == "t15") == "t13"
+
+
+def test_resolve_default_turn_keeps_the_old_choice_when_no_playable_turn_is_left() -> None:
+    # Tutti i turni dopo il saltato sono conclusi: resta la scelta di prima.
+    entries = [("t12", "completed"), ("t13", "scheduled"), ("t14", "completed")]
+    assert resolve_default_turn(entries, is_skipped=lambda item: item == "t13") == "t13"
+    # Solo turni saltati non conclusi: il primo, come prima.
+    entries = [("t12", "completed"), ("t13", "needs_update"), ("t14", "needs_update")]
+    assert resolve_default_turn(entries, is_skipped=lambda item: item in {"t13", "t14"}) == "t13"
+    # Un turno saltato ma già concluso si salta come ogni turno concluso; tutti conclusi: l'ultimo.
+    entries = [("t12", "completed"), ("t13", "completed")]
+    assert resolve_default_turn(entries, is_skipped=lambda item: item == "t13") == "t13"
+    # Senza `is_skipped` nessun turno è saltato: scelta invariata.
+    entries = [("t12", "completed"), ("t13", "scheduled"), ("t14", "scheduled")]
+    assert resolve_default_turn(entries) == "t13"
+
+
 def test_apply_cutoff_recalculation_simultaneous_and_timezones() -> None:
     rome = ZoneInfo("Europe/Rome")
     first = datetime(2026, 8, 15, 18, 0, tzinfo=rome)

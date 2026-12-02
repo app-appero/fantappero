@@ -8,10 +8,14 @@ from __future__ import annotations
 
 import random
 
+import pytest
+
+from auth.exceptions import ValidationAuthError
 from market.live_validators import (
     compute_turn_team_index,
     shuffle_athlete_ids,
     sort_athletes_alphabetical_by_role,
+    validate_raise_amount,
 )
 
 
@@ -89,3 +93,23 @@ def test_compute_turn_team_index_single_team_always_zero() -> None:
 
 def test_compute_turn_team_index_returns_none_without_teams() -> None:
     assert compute_turn_team_index(nominated_count=0, team_count=0) is None
+
+
+def test_raise_below_the_minimum_says_one_credit_in_the_singular() -> None:
+    with pytest.raises(ValidationAuthError) as one:
+        validate_raise_amount(
+            amount_credits=0,
+            current_amount_credits=0,
+            has_leader=False,
+            min_increment_credits=1,
+        )
+    assert one.value.message == "Il rilancio deve essere di almeno 1 credito."
+
+    with pytest.raises(ValidationAuthError) as many:
+        validate_raise_amount(
+            amount_credits=5,
+            current_amount_credits=10,
+            has_leader=True,
+            min_increment_credits=2,
+        )
+    assert many.value.message == "Il rilancio deve essere di almeno 12 crediti."

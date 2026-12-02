@@ -15,6 +15,7 @@ from dataclasses import dataclass, replace
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
+from app.text_credits import credits_text
 from notifications.absence_text import italian_absence_text
 
 NotificationParams = dict[str, object]
@@ -235,7 +236,9 @@ def _render_mercato_esito_busta(params: NotificationParams) -> NotificationConte
         amount = params.get("amount_credits")
         return NotificationContent(
             title="Busta aggiudicata",
-            body=_league_body(f"Hai aggiudicato {athlete_name} per {amount} crediti.", params),
+            body=_league_body(
+                f"Hai aggiudicato {athlete_name} per {credits_text(amount)}.", params
+            ),
             deep_link=_league_link(_AUCTION_PATH, params),
         )
     if params.get("tiebreak_cancelled"):
@@ -280,7 +283,8 @@ def _render_esito_svincolati(params: NotificationParams) -> NotificationContent:
         return NotificationContent(
             title="Svincolato aggiudicato",
             body=_league_body(
-                f"Hai aggiudicato {athlete_name} dagli svincolati per {amount} crediti.", params
+                f"Hai aggiudicato {athlete_name} dagli svincolati per {credits_text(amount)}.",
+                params,
             ),
             deep_link=_league_link(_WAIVER_PATH, params),
         )
@@ -332,7 +336,10 @@ def _render_mercato_esito_busta_v2(params: NotificationParams) -> NotificationCo
     ):
         return content
     released = params.get("released_athlete_name") or "il calciatore svincolato"
-    return replace(content, body=f"{content.body} +{refund} crediti di rimborso per {released}.")
+    return replace(
+        content,
+        body=f"{content.body} +{credits_text(refund)} di rimborso per {released}.",
+    )
 
 
 @register_template("mercato.asta_live_aggiudicato", 1)
@@ -341,7 +348,7 @@ def _render_mercato_asta_live_aggiudicato(params: NotificationParams) -> Notific
     amount = params.get("amount_credits")
     return NotificationContent(
         title="Lotto aggiudicato",
-        body=_league_body(f"Hai aggiudicato {athlete_name} per {amount} crediti.", params),
+        body=_league_body(f"Hai aggiudicato {athlete_name} per {credits_text(amount)}.", params),
         deep_link=_league_link(_LIVE_AUCTION_PATH, params),
     )
 
@@ -394,7 +401,7 @@ def _render_mercato_asta_live_perso(params: NotificationParams) -> NotificationC
     else:
         title = "Lotto perso: crediti insufficienti"
         amount = params.get("amount_credits")
-        cause = f"Alla chiusura non avevi più i crediti per {athlete_name} ({amount} crediti)"
+        cause = f"Alla chiusura non avevi più i crediti per {athlete_name} ({credits_text(amount)})"
     outcome = (
         "il calciatore va all'offerta successiva."
         if params.get("reassigned")

@@ -651,14 +651,20 @@ export function resolveTurnDisplayStates<T extends TurnDisplayInput>(
  * sono tutti conclusi, l'ultimo. Il backfill copre l'intera stagione, quindi
  * "il primo della lista" sarebbe sempre l'inizio stagione — questo riporta
  * la vista di default a "adesso", come già fa `resolveDefaultH2HRound`.
+ *
+ * Un turno saltato (sotto la soglia partite, non si gioca) non prende il
+ * posto di quello giocabile che viene dopo: se esiste un turno non concluso
+ * e non saltato, vince quello. Se i turni saltati non conclusi sono gli
+ * unici rimasti, vale la scelta di prima (il primo non concluso). Specchio
+ * di `resolve_default_turn` in `backend/src/fantasy_turns/rules.py`.
  */
-export function resolveDefaultEuropeanTurn<
-  T extends { matchStatus: FantasyTurnAggregateStatus },
->(turns: readonly T[]): T | null {
-  for (const turn of turns) {
-    if (turn.matchStatus !== "completed") {
-      return turn;
-    }
+export function resolveDefaultEuropeanTurn<T extends TurnDisplayInput>(
+  turns: readonly T[],
+): T | null {
+  const unfinished = turns.filter((turn) => turn.matchStatus !== "completed");
+  const playable = unfinished.find((turn) => !isSkippedTurn(turn));
+  if (playable) {
+    return playable;
   }
-  return turns[turns.length - 1] ?? null;
+  return unfinished[0] ?? turns[turns.length - 1] ?? null;
 }

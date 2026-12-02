@@ -251,7 +251,9 @@ class FantasyTurnService:
         for round_id, status_short, kickoff_at in fixture_rows:
             by_round.setdefault(round_id, []).append((status_short, kickoff_at))
         entries = [(row, aggregate_turn_status(by_round.get(row.id, []))) for row in rounds]
-        return resolve_default_turn(entries)
+        return resolve_default_turn(
+            entries, is_skipped=lambda row: row.status == FantasyTurnStatus.SKIPPED
+        )
 
     def list_pending_fixtures(self, league_access: LeagueAccess) -> list[PendingFixtureResponse]:
         """Fixture note (competizione/squadre/round) ma senza data/ora dal provider.

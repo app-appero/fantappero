@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
 from typing import TypeVar
@@ -199,7 +199,11 @@ def aggregate_turn_status(
     return "scheduled"
 
 
-def resolve_default_turn(entries: Sequence[tuple[_T, str]]) -> _T | None:  # noqa: UP047
+def resolve_default_turn(  # noqa: UP047
+    entries: Sequence[tuple[_T, str]],
+    *,
+    is_skipped: Callable[[_T], bool] | None = None,
+) -> _T | None:
     """Turno di default da mostrare: il primo non ancora concluso, o l'ultimo.
 
     Specchio Python di `resolveDefaultEuropeanTurn` in
@@ -207,10 +211,23 @@ def resolve_default_turn(entries: Sequence[tuple[_T, str]]) -> _T | None:  # noq
     countdown risolto lato server e la pagina Turni lato client puntano
     sempre allo stesso turno. Il chiamante passa le voci già ordinate per
     numero crescente.
+
+    Un turno saltato (sotto la soglia partite, non si gioca) non prende il
+    posto di quello giocabile che viene dopo: se esiste un turno non
+    concluso e non saltato, vince quello. Se i turni saltati non conclusi
+    sono gli unici rimasti, vale la scelta di prima (il primo non concluso).
+    `is_skipped` dice se una voce è un turno saltato; senza, nessuno lo è.
     """
+    first_unfinished: _T | None = None
     for item, match_status in entries:
-        if match_status != "completed":
+        if match_status == "completed":
+            continue
+        if is_skipped is None or not is_skipped(item):
             return item
+        if first_unfinished is None:
+            first_unfinished = item
+    if first_unfinished is not None:
+        return first_unfinished
     return entries[-1][0] if entries else None
 
 
