@@ -1082,6 +1082,7 @@ export {
   italianAbsenceText,
 } from "./providerAbsence.js";
 export { italianVarEventText } from "./providerEventText.js";
+export { AVATAR_COLORS, AVATAR_TEXT_COLOR, avatarColorForName } from "./avatarColor.js";
 export {
   ROUND_RECALC_PATHS,
   ROUND_RECALC_REASON_REQUIRED,
