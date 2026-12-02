@@ -40,6 +40,27 @@
   opacity: 0.55;
 }
 
+/* Pulsante spento leggibile (2/12, Rosario): con la sola opacità il testo bianco sul fondo indaco
+   faceva circa 2,3:1 nel tema chiaro e 3,2:1 nello scuro. I tre tipi di pulsante, da spenti,
+   non hanno più il colore pieno: testo attenuato su fondo tenue con bordo netto (come «Salva
+   formazione» spento dell'app, almeno 4,5:1 nei due temi), sempre non tappabili. */
+.fa-btn.fa-btn--primary:disabled,
+.fa-btn.fa-btn--primary[aria-disabled="true"],
+.fa-btn.fa-btn--danger:disabled,
+.fa-btn.fa-btn--danger[aria-disabled="true"],
+.fa-btn.fa-btn--secondary:disabled,
+.fa-btn.fa-btn--secondary[aria-disabled="true"],
+.fa-btn.fa-btn--ghost:disabled,
+.fa-btn.fa-btn--ghost[aria-disabled="true"] {
+  opacity: 1;
+  background-color: var(--fa-color-background-subtle);
+  background-image: none;
+  border-color: var(--fa-color-border-strong);
+  color: var(--fa-color-foreground-muted);
+  box-shadow: none;
+  filter: none;
+}
+
 .fa-btn--primary {
   background-color: var(--fa-color-accent);
   background-image: var(--fa-gradient-accent);

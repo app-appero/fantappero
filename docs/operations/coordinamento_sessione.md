@@ -137,12 +137,15 @@ segreti (password, chiavi, token): le password degli account di prova stanno nel
 ## 8. Cose aperte (in ordine)
 
 1. Pubblicare sul pilota la correzione delle notifiche (§7) quando non ci sono partite.
-2. Ripasso del design sull'emulatore dei soli sei punti toccati: va chiesto a «Design app
-   (emulatore)», e Rosario deve scrivere «via» in quella chat.
+2. Ripasso del design sull'emulatore dei soli sei punti toccati: **richiesta già inviata il 2/12 sera
+   alla sessione «Design app (emulatore)»** (con APK `35e0e48` e i 6 punti); Rosario deve scrivere
+   «via» in quella chat e poi incollarti il suo riepilogo. Se non lo fa, ricordaglielo.
 3. Rilascio **1.6** completo su pilota (stili, «Salta turno» rifatto, correzioni del design, APK):
    solo con il suo via esplicito; poi tag `pilota-1.6` che crea lui («dammi il tag»).
-4. Domande a Rosario senza risposta: correggere nel sito il contrasto del bottone primario
-   disabilitato (`.fa-btn--primary:disabled`, circa 2,3:1); rilevamento delle partite spostate «a
+4. Fatto il 2/12 sera, da pubblicare con il prossimo rilascio del sito: contrasto dei pulsanti
+   spenti del sito (`packages/ui/src/css/components.css`, regola `.fa-btn.fa-btn--primary:disabled` e
+   simili; prova `apps/web/src/buttonDisabledContrast.test.ts`). Domande a Rosario senza risposta:
+   rilevamento delle partite spostate «a
    eventi» e controlli aggiuntivi (avviso all'operatore, riepilogo settimanale, intervallo della
    sincronizzazione dei calendari sul pilota); approvazione del terzo testo del «?» del turno saltato.
 5. Rifiniture minori: dopo una decisione `options` elenca ancora `exclude_players` come disponibile; il
