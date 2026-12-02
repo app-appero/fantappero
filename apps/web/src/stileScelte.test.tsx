@@ -164,3 +164,10 @@ describe("Stile n. 8: gli avatar senza immagine non hanno più sfondi o colori f
     });
   }
 });
+
+describe("Stile n. 9: le file di filtri del sito che scorrono usano la sfumatura condivisa", () => {
+  it("pillole dei ruoli e filtri dell'operatore scorrono senza barra (la sfumatura dice che c'è altro)", () => {
+    expect(rule(".fa-athlete-chooser__pills")).toContain("overflow-x: auto");
+    expect(rule(".fa-nop-filters")).toContain("overflow-x: auto");
+  });
+});

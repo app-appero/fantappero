@@ -165,3 +165,26 @@ describe("Stile n. 7: «S.V.» (senza voto) in grigio neutro", () => {
     expect(ruleBody(layout, ".fa-pitch-player--sv .fa-pitch-player__name")).toContain("color: var(--fa-sv-fg)");
   });
 });
+
+describe("Stile n. 9: sfumatura sul bordo delle file che scorrono di lato", () => {
+  const components = readCss("components.css");
+
+  it("la classe condivisa fa-scroll-fade ha le sfumature a destra, a sinistra e su entrambi i lati, senza barra di scorrimento", () => {
+    expect(ruleBody(components, ".fa-scroll-fade")).toContain("scrollbar-width: none");
+    expect(ruleBody(components, ".fa-scroll-fade::-webkit-scrollbar")).toContain("display: none");
+    const end = ruleBody(components, '.fa-scroll-fade[data-fade="end"]');
+    expect(end).toContain("mask-image: linear-gradient(to right, #000 calc(100% - var(--fa-fade-size)), transparent)");
+    expect(end).toContain("-webkit-mask-image");
+    const start = ruleBody(components, '.fa-scroll-fade[data-fade="start"]');
+    expect(start).toContain("mask-image: linear-gradient(to left, #000 calc(100% - var(--fa-fade-size)), transparent)");
+    const both = ruleBody(components, '.fa-scroll-fade[data-fade="start end"]');
+    expect(both).toContain("transparent,");
+    expect(both).toContain("#000 var(--fa-fade-size)");
+    expect(both).toContain("#000 calc(100% - var(--fa-fade-size))");
+  });
+
+  it("senza data-fade (contenuto che ci sta tutto) nessuna sfumatura: la maschera è solo sui tre stati", () => {
+    const withoutMask = components.replace(/\.fa-scroll-fade\[data-fade="[^"]+"\]\s*\{[^}]*\}/g, "");
+    expect(withoutMask).not.toMatch(/mask-image/);
+  });
+});

@@ -1374,6 +1374,45 @@ button.fa-pitch-player {
   color: var(--fa-selected-fg);
 }
 
+/* Sfumatura sul bordo delle file di filtri che scorrono di lato (Stile n. 9). La classe va sulla fila;
+   `data-fade` lo imposta useScrollFade solo quando il contenuto è più largo e la fila scorre: «end» =
+   altro contenuto a destra, «start» = si è scorsi e c'è altro a sinistra. Niente barra di scorrimento. */
+.fa-scroll-fade {
+  --fa-fade-size: 2rem;
+  scrollbar-width: none;
+}
+
+.fa-scroll-fade::-webkit-scrollbar {
+  display: none;
+}
+
+.fa-scroll-fade[data-fade="end"] {
+  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - var(--fa-fade-size)), transparent);
+  mask-image: linear-gradient(to right, #000 calc(100% - var(--fa-fade-size)), transparent);
+}
+
+.fa-scroll-fade[data-fade="start"] {
+  -webkit-mask-image: linear-gradient(to left, #000 calc(100% - var(--fa-fade-size)), transparent);
+  mask-image: linear-gradient(to left, #000 calc(100% - var(--fa-fade-size)), transparent);
+}
+
+.fa-scroll-fade[data-fade="start end"] {
+  -webkit-mask-image: linear-gradient(
+    to right,
+    transparent,
+    #000 var(--fa-fade-size),
+    #000 calc(100% - var(--fa-fade-size)),
+    transparent
+  );
+  mask-image: linear-gradient(
+    to right,
+    transparent,
+    #000 var(--fa-fade-size),
+    #000 calc(100% - var(--fa-fade-size)),
+    transparent
+  );
+}
+
 /* Classe condivisa per ogni altra pillola o filtro «selezionato» (Stile n. 4): stesso fondo e
    stesso testo della scheda sopra e della voce attiva del menù. */
 .fa-is-selected {

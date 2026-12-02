@@ -1,6 +1,6 @@
 import type { OperatorEmailHistoryItem } from "@fantappero/contracts";
 import { usersLabel } from "@fantappero/contracts";
-import { Breadcrumb, Button, Input, PageContainer, UiStatePanel } from "@fantappero/ui";
+import { Breadcrumb, Button, Input, PageContainer, ScrollFade, UiStatePanel } from "@fantappero/ui";
 import { useCallback, useEffect, useState } from "react";
 import { fetchOperatorEmails, sendOperatorEmail } from "../api/notifications";
 import { getApiErrorMessage } from "../auth/AuthContext";
@@ -190,7 +190,7 @@ export function AdminEmailPage() {
         <p className="fa-jobs__intro">
           Scrivi e invia email agli utenti dal portale: solo per segnalazioni e comunicazioni particolari.
         </p>
-        <div className="fa-nop-filters" role="tablist" aria-label="Sezioni email">
+        <ScrollFade className="fa-nop-filters" role="tablist" aria-label="Sezioni email">
           {(["nuova", "storico"] as const).map((value) => (
             <button
               key={value}
@@ -204,7 +204,7 @@ export function AdminEmailPage() {
               {value === "nuova" ? "Nuova" : "Storico"}
             </button>
           ))}
-        </div>
+        </ScrollFade>
         {tab === "nuova" ? <ComposeTab /> : <HistoryTab />}
       </div>
     </PageContainer>
