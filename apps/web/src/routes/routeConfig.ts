@@ -20,6 +20,8 @@ export const APP_ROUTE_DEFINITIONS: readonly AppRouteDefinition[] = [
   { id: "auth-reset", path: "/accedi/reimposta-password", layout: "none" },
   { id: "auth-verify", path: "/accedi/verifica", layout: "none" },
   { id: "leagues", path: "/leghe", layout: "app", requiredPermissions: ["league:view"] },
+  // «Le mie leghe» (Stile n. 2): l'elenco delle leghe dell'utente, dove porta «Leghe» nel percorso in alto.
+  { id: "my-leagues", path: "/leghe/elenco", layout: "app", requiredPermissions: ["league:view"] },
   {
     id: "league-create",
     path: "/leghe/crea",

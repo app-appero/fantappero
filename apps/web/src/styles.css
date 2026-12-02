@@ -3120,6 +3120,67 @@ h2 {
   overflow-x: auto;
 }
 
+/* ── Le mie leghe (Stile n. 2) ───────────────────────────────────────── */
+
+.fa-my-leagues {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--fa-space-md);
+}
+
+.fa-my-leagues__item {
+  display: flex;
+  align-items: center;
+  gap: var(--fa-space-md);
+  padding: var(--fa-space-md);
+  border: 1px solid var(--fa-color-border);
+  border-radius: var(--fa-card-radius);
+  box-shadow: var(--fa-card-shadow);
+  background: var(--fa-color-background-elevated);
+}
+
+.fa-my-leagues__avatar {
+  width: 3rem;
+  height: 3rem;
+  font-size: var(--fa-text-md);
+}
+
+.fa-my-leagues__text {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--fa-space-xs);
+}
+
+.fa-my-leagues__name {
+  overflow-wrap: anywhere;
+}
+
+.fa-my-leagues__meta {
+  color: var(--fa-color-foreground-muted);
+  font-size: var(--fa-text-sm);
+}
+
+.fa-my-leagues__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--fa-space-sm);
+  margin-top: var(--fa-space-md);
+}
+
+@media (max-width: 34rem) {
+  .fa-my-leagues__item {
+    flex-wrap: wrap;
+  }
+
+  .fa-my-leagues__item > .fa-btn {
+    flex: 1 1 100%;
+  }
+}
+
 /* ── Inviti ricevuti ─────────────────────────────────────────────────── */
 
 .fa-received-invites__item {

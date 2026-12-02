@@ -2,7 +2,6 @@ import type { LeagueStanding } from "@fantappero/contracts";
 import { formatFantasyPoints, standingRecordShort } from "@fantappero/contracts";
 import {
   AvatarInitials,
-  Breadcrumb,
   Button,
   PageContainer,
   StandingsTable,
@@ -10,6 +9,7 @@ import {
   UiStatePanel,
   WireframeSection,
 } from "@fantappero/ui";
+import { LeagueBreadcrumb } from "../components/PageBreadcrumbs";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { fetchLeagueStandings, fetchMyFantasyTeam } from "../api/leagues";
 import { getApiErrorMessage, useAuth } from "../auth/AuthContext";
@@ -173,7 +173,7 @@ function StandingsTableBlock({
 
 /** Classifica lega aggiornata dai risultati H2H (EP07-06). */
 export function StandingsPage() {
-  const { isDemoMode, activeLeagueId, activeLeague } = useAuth();
+  const { isDemoMode, activeLeagueId } = useAuth();
   const { search } = useLocation();
   const navigate = useNavigate();
   const demoState = isDemoMode ? parseWireframeStateFromSearch(search) : null;
@@ -280,12 +280,7 @@ export function StandingsPage() {
         title="Classifica"
         density="compact"
         header={
-          <Breadcrumb
-            items={[
-              { label: "Leghe", href: "/leghe" },
-              { label: "Classifica" },
-            ]}
-          />
+          <LeagueBreadcrumb trail={[{ label: "Classifica" }]} />
         }
       >
         <WireframePage
@@ -309,12 +304,7 @@ export function StandingsPage() {
       title="Classifica"
       density="compact"
       header={
-        <Breadcrumb
-          items={[
-            { label: "Leghe", href: "/leghe" },
-            { label: activeLeague?.name ?? "Classifica" },
-          ]}
-        />
+        <LeagueBreadcrumb trail={[{ label: "Classifica" }]} />
       }
     >
       {loading ? (

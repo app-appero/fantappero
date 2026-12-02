@@ -13,7 +13,6 @@ import {
 } from "@fantappero/contracts";
 import {
   AvatarInitials,
-  Breadcrumb,
   Button,
   Input,
   Modal,
@@ -23,6 +22,7 @@ import {
   Switch,
   UiStatePanel,
 } from "@fantappero/ui";
+import { AdminBreadcrumb } from "../components/PageBreadcrumbs";
 import { useCallback, useEffect, useState } from "react";
 import {
   createBroadcast,
@@ -667,7 +667,7 @@ export function AdminNotificationsPage() {
   return (
     <PageContainer
       title="Notifiche"
-      header={<Breadcrumb items={[{ label: "Operazioni", href: "/admin" }, { label: "Notifiche" }]} />}
+      header={<AdminBreadcrumb page="Notifiche" />}
     >
       <div className="fa-nop" data-testid="admin-notifications">
         <p className="fa-jobs__intro">

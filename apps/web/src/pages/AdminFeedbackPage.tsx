@@ -8,7 +8,8 @@ import {
   type FeedbackAttachment,
   type FeedbackStatus,
 } from "@fantappero/contracts";
-import { Breadcrumb, Button, Modal, PageContainer, Select, Textarea, UiStatePanel } from "@fantappero/ui";
+import { Button, Modal, PageContainer, Select, Textarea, UiStatePanel } from "@fantappero/ui";
+import { AdminBreadcrumb } from "../components/PageBreadcrumbs";
 import { useCallback, useEffect, useState } from "react";
 import { impersonateUser } from "../api/admin";
 import { deleteAdminFeedback, fetchAdminFeedback, updateAdminFeedback } from "../api/feedback";
@@ -314,7 +315,7 @@ export function AdminFeedbackPage() {
   return (
     <PageContainer
       title="Segnalazioni degli utenti"
-      header={<Breadcrumb items={[{ label: "Pannello", href: "/admin" }, { label: "Segnalazioni" }]} />}
+      header={<AdminBreadcrumb page="Segnalazioni" />}
     >
       <div className="fa-feedback-admin__toolbar">
         <Select

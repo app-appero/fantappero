@@ -1,4 +1,5 @@
-import { Breadcrumb, PageContainer } from "@fantappero/ui";
+import { PageContainer } from "@fantappero/ui";
+import { AdminBreadcrumb } from "../components/PageBreadcrumbs";
 import { useState } from "react";
 import { AdminAppUsagePanel } from "./AdminAppUsagePanel";
 import { AdminAppVersionPanel } from "./AdminAppVersionPanel";
@@ -17,7 +18,7 @@ export function AdminAppVersionPage() {
     <PageContainer
       title="Versione app"
       header={
-        <Breadcrumb items={[{ label: "Operazioni", href: "/admin" }, { label: "Versione app" }]} />
+        <AdminBreadcrumb page="Versione app" />
       }
     >
       <div className="fa-admin-appversion-page" data-testid="admin-appversion-page">

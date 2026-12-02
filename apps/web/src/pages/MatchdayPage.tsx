@@ -21,7 +21,6 @@ import {
 } from "@fantappero/contracts";
 import {
   Badge,
-  Breadcrumb,
   Button,
   Card,
   CardBody,
@@ -37,6 +36,7 @@ import {
   UiStatePanel,
   useOptionalToast,
 } from "@fantappero/ui";
+import { LeagueBreadcrumb } from "../components/PageBreadcrumbs";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   excludeFantasyTurnFixture,
@@ -797,12 +797,7 @@ export function MatchdayPage() {
       title="Turni"
       className="fa-matchday-page"
       header={
-        <Breadcrumb
-          items={[
-            { label: "Leghe", href: "/leghe" },
-            { label: "Turni" },
-          ]}
-        />
+        <LeagueBreadcrumb trail={[{ label: "Turni" }]} />
       }
     >
       {showForbidden ? (

@@ -12,7 +12,8 @@ import type {
   RosterTurnSnapshotSummary,
 } from "@fantappero/contracts";
 import { canConfirmRosterImport, roleQuotaErrorMessage, rosterRoleQuota, teamUnderQuotaNotice } from "@fantappero/contracts";
-import { Breadcrumb, Button, PageContainer, UiStatePanel } from "@fantappero/ui";
+import { Button, PageContainer, UiStatePanel } from "@fantappero/ui";
+import { LeagueBreadcrumb } from "../components/PageBreadcrumbs";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   assignRandomAiRoster,
@@ -90,7 +91,7 @@ import {
 } from "./roster/rosterXlsx";
 
 export function RosterPage() {
-  const { isDemoMode, activeLeagueId, activeLeague, can } = useAuth();
+  const { isDemoMode, activeLeagueId, can } = useAuth();
   const { search } = useLocation();
   const demoState = isDemoMode ? parseWireframeStateFromSearch(search) : null;
   const isAdmin = can(["league:admin"]);
@@ -1523,12 +1524,7 @@ export function RosterPage() {
       density="compact"
       className="fa-roster-page"
       header={
-        <Breadcrumb
-          items={[
-            { label: "Leghe", href: "/leghe" },
-            { label: activeLeague?.name ?? "Rosa" },
-          ]}
-        />
+        <LeagueBreadcrumb trail={[{ label: "Rosa" }]} />
       }
       actions={
         !loading && !showForbidden && !loadError && (viewedTeam || team) ? (

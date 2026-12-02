@@ -1,4 +1,5 @@
-import { AvatarInitials, Breadcrumb, Button, PageContainer, UiStatePanel } from "@fantappero/ui";
+import { AvatarInitials, Button, PageContainer, UiStatePanel } from "@fantappero/ui";
+import { LeaguesBreadcrumb } from "../components/PageBreadcrumbs";
 import { useCallback, useEffect, useState } from "react";
 import {
   acceptReceivedNamedInvite,
@@ -155,7 +156,7 @@ export function ReceivedInvitesPage() {
   return (
     <PageContainer
       title="Inviti ricevuti"
-      header={<Breadcrumb items={[{ label: "Leghe", href: "/leghe" }, { label: "Inviti ricevuti" }]} />}
+      header={<LeaguesBreadcrumb page="Inviti ricevuti" />}
     >
       {success ? <UiStatePanel state="success" title="Operazione completata" message={success} testId="received-invites-success" /> : null}
       {loading ? <UiStatePanel state="loading" title="Caricamento inviti" message="Recupero degli inviti nominativi in corso…" testId="received-invites-loading" /> : null}

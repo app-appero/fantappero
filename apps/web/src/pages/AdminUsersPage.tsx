@@ -6,7 +6,6 @@ import type {
 } from "@fantappero/contracts";
 import {
   Badge,
-  Breadcrumb,
   Button,
   Input,
   Modal,
@@ -17,6 +16,7 @@ import {
   Tabs,
   UiStatePanel,
 } from "@fantappero/ui";
+import { AdminBreadcrumb } from "../components/PageBreadcrumbs";
 import { useCallback, useEffect, useState } from "react";
 import {
   addBlocked,
@@ -268,7 +268,7 @@ export function AdminUsersPage() {
     <PageContainer
       title="Utenti"
       header={
-        <Breadcrumb items={[{ label: "Operazioni", href: "/admin" }, { label: "Utenti" }]} />
+        <AdminBreadcrumb page="Utenti" />
       }
     >
       <Tabs defaultValue="utenti" aria-label="Utenti e lista nera">

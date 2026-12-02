@@ -63,7 +63,6 @@ import {
   withoutRoleQuotaExcess,
 } from "@fantappero/contracts";
 import {
-  Breadcrumb,
   Button,
   Badge,
   Card,
@@ -80,6 +79,7 @@ import {
   type PitchPlayer,
   EventBadges,
 } from "@fantappero/ui";
+import { LeagueBreadcrumb } from "../components/PageBreadcrumbs";
 import { useAthleteCard } from "../athletes/AthleteCard";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -2120,12 +2120,7 @@ export function FormationPage() {
       title="Formazione"
       className="fa-formation-page"
       header={
-        <Breadcrumb
-          items={[
-            { label: "Leghe", href: "/leghe" },
-            { label: "Formazione" },
-          ]}
-        />
+        <LeagueBreadcrumb trail={[{ label: "Formazione" }]} />
       }
     >
       {showForbidden ? (

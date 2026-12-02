@@ -17,7 +17,6 @@ import {
   splitJobInterval,
 } from "@fantappero/contracts";
 import {
-  Breadcrumb,
   Button,
   Input,
   PageContainer,
@@ -25,6 +24,7 @@ import {
   Switch,
   UiStatePanel,
 } from "@fantappero/ui";
+import { AdminBreadcrumb } from "../components/PageBreadcrumbs";
 import { useCallback, useEffect, useState } from "react";
 import { fetchSystemJobs, runAllSystemJobs, runSystemJob, updateSystemJob } from "../api/admin";
 import { ApiError } from "../api/client";
@@ -302,7 +302,7 @@ export function AdminJobsPage() {
     <PageContainer
       title="Job automatici"
       header={
-        <Breadcrumb items={[{ label: "Operazioni", href: "/admin" }, { label: "Job automatici" }]} />
+        <AdminBreadcrumb page="Job automatici" />
       }
     >
       <div className="fa-jobs" data-testid="admin-jobs">

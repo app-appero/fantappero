@@ -8,11 +8,11 @@ import {
 import { countWithNoun, pendingInvitesLabel } from "@fantappero/contracts";
 import {
   AvatarInitials,
-  Breadcrumb,
   Button,
-    PageContainer,
+  PageContainer,
   UiStatePanel,
 } from "@fantappero/ui";
+import { LeagueBreadcrumb } from "../components/PageBreadcrumbs";
 import { useCallback, useEffect, useState } from "react";
 import {
   fetchLeague,
@@ -222,12 +222,7 @@ export function LeagueHomePage() {
     <PageContainer
       title="Home lega"
       header={
-        <Breadcrumb
-          items={[
-            { label: "Leghe", href: "/leghe" },
-            { label: league?.name ?? "Home" },
-          ]}
-        />
+        <LeagueBreadcrumb leagueName={league?.name} />
       }
     >
       {loading ? (

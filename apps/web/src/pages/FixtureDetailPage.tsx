@@ -18,7 +18,6 @@ import type { TimelineEntry } from "@fantappero/ui";
 import {
   AssistIcon,
   Badge,
-  Breadcrumb,
   Button,
   FootballPitch,
   GoalIcon,
@@ -35,6 +34,7 @@ import {
   VarIcon,
   YellowCardIcon,
 } from "@fantappero/ui";
+import { LeagueBreadcrumb } from "../components/PageBreadcrumbs";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { AthleteName, useAthleteCard } from "../athletes/AthleteCard";
 import { fetchFixtureLiveDetail } from "../api/leagues";
@@ -673,13 +673,7 @@ export function FixtureDetailPage() {
     <PageContainer
       title={detail ? `${detail.homeClubName} – ${detail.awayClubName}` : "Partita"}
       header={
-        <Breadcrumb
-          items={[
-            { label: "Le mie leghe", href: "/leghe" },
-            { label: "Turni", href: "/turni" },
-            { label: "Partita" },
-          ]}
-        />
+        <LeagueBreadcrumb trail={[{ label: "Turni", href: "/turni" }, { label: "Partita" }]} />
       }
     >
       <p>
