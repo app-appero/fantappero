@@ -1154,7 +1154,7 @@ export function LeagueAdminScreen() {
             />
           ) : null}
 
-          <Text style={styles.heading}>Directory fantallenatori</Text>
+          <Text style={styles.heading}>Fantallenatori</Text>
           {leagueId ? (
             <CoachDirectoryPanel
               leagueId={leagueId}

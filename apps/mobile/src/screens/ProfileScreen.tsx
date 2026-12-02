@@ -575,9 +575,9 @@ export function ProfileScreen() {
       <ThemePreferenceSection onBeforeChange={rememberScroll} />
 
       <View style={styles.section} testID="profile-directory-availability-section">
-        <Text style={styles.sectionTitle}>Directory fantallenatori</Text>
+        <Text style={styles.sectionTitle}>Fantallenatori</Text>
         <Text style={styles.hint}>
-          Se attivo, gli amministratori di lega possono invitarti dalla directory.
+          Se attivo, gli amministratori di lega possono invitarti dall'elenco dei fantallenatori.
         </Text>
         <View style={styles.switchRow}>
           <Text style={styles.label}>

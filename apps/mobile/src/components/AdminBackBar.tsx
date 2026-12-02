@@ -11,7 +11,7 @@ const { colors, spacing, typography, radius } = theme;
  * menù in alto e il tasto indietro del telefono. Sta sopra il contenuto che scorre, quindi si
  * vede sempre.
  */
-export function AdminBackBar({ onPress }: { onPress: () => void }) {
+export function AdminBackBar({ onPress, breadcrumb }: { onPress: () => void; breadcrumb?: string }) {
   return (
     <View style={styles.bar}>
       <Pressable
@@ -25,6 +25,12 @@ export function AdminBackBar({ onPress }: { onPress: () => void }) {
         <Feather name="chevron-left" size={22} color={colors.foreground} />
         <Text style={styles.label}>{ADMIN_BACK_LABEL}</Text>
       </Pressable>
+      {/* Scelta di stile 2: «dove sono» come il percorso del sito, «Operazioni › pagina». */}
+      {breadcrumb ? (
+        <Text style={styles.breadcrumb} accessibilityRole="header" testID="admin-breadcrumb">
+          {breadcrumb}
+        </Text>
+      ) : null}
     </View>
   );
 }
@@ -35,7 +41,15 @@ const styles = lazyStyles(() => StyleSheet.create({
     paddingTop: spacing.sm,
     paddingBottom: spacing.xs,
     backgroundColor: colors.background,
-    alignItems: "flex-start",
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.sm,
+  },
+  breadcrumb: {
+    flexShrink: 1,
+    color: colors.foregroundMuted,
+    fontSize: typography.fontSize.sm,
+    fontWeight: typography.fontWeight.semibold,
   },
   button: {
     minHeight: 44,

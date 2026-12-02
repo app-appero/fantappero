@@ -5,6 +5,7 @@ import { CARD_SHADOW, cardShadowFor } from "../theme/cardShadow.ts";
 import { SV_COLORS } from "../theme/svColors.ts";
 import { SCROLL_FADE_WIDTH_DP, scrollFadeState } from "./scrollFade.ts";
 import { MOBILE_ADMIN_NAV_ITEMS, MOBILE_DRAWER_NAV_ITEMS } from "../navigation/navConfig.ts";
+import { adminBreadcrumb } from "../navigation/adminScreens.ts";
 
 /**
  * Test «guardia» sulle 12 scelte di stile di Rosario (canvas «Scelte di stile», 2/12/2026) per
@@ -441,5 +442,35 @@ describe("scelta 1: ogni voce di menù ha un'icona propria, mai la stessa per vo
     assert.ok(/<NavIcon id="notifications"/.test(drawer), "«Notifiche» non usa più l'icona del pannello globale");
     assert.ok(/<NavIcon id="back-to-app"/.test(drawer), "«Torna all'app» non usa più l'icona della lega");
     assert.equal((drawer.match(/<NavIcon id="admin-home"/g) ?? []).length, 1, "l'icona del pannello è solo di «Pannello globale»");
+  });
+});
+
+describe("scelta 2: «dove sono», con gli stessi nomi del sito", () => {
+  it("nel pannello operatore la barra in alto mostra «Operazioni › pagina», con il nome della voce di menù", () => {
+    assert.equal(adminBreadcrumb("Segnalazioni"), "Operazioni › Segnalazioni");
+    assert.equal(adminBreadcrumb("Turni"), "Operazioni › Turni");
+    assert.equal(adminBreadcrumb(""), "Operazioni");
+    assert.equal(adminBreadcrumb(undefined), "Operazioni");
+    const navigator = read("navigation/AdminNavigator.tsx");
+    assert.ok(/breadcrumb=\{adminBreadcrumb\(NAV_LABELS\[ADMIN_NAV_ID_BY_ROUTE\[name\] \?\? ""\]\)\}/.test(navigator));
+    const bar = read("components/AdminBackBar.tsx");
+    assert.ok(/testID="admin-breadcrumb"/.test(bar) && /accessibilityRole="header"/.test(bar));
+    assert.ok(!/numberOfLines/.test(bar), "il percorso non si taglia");
+    // L'area di tocco di «Indietro» non cambia: 44 dp.
+    assert.ok(/minHeight: 44/.test(bar));
+  });
+
+  it("i nomi sono quelli del sito: «Fantallenatori» e «Turni» ovunque, niente più «Directory» nei titoli", () => {
+    const labels = read("navigation/navConfig.ts");
+    assert.ok(/"manager-directory": "Fantallenatori"/.test(labels));
+    assert.ok(/matchday: "Turni"/.test(labels) && /"admin-turni": "Turni"/.test(labels));
+    assert.ok(/title: "Fantallenatori"/.test(read("navigation/RootNavigator.tsx")));
+    assert.ok(/<PageContainer title="Fantallenatori"/.test(read("screens/ManagerDirectoryScreen.tsx")));
+    assert.ok(/<PageContainer title="Turni"/.test(read("screens/MatchdayScreen.tsx")));
+    for (const file of ["screens/ProfileScreen.tsx", "screens/LeagueAdminScreen.tsx", "components/CoachDirectoryPanel.tsx"]) {
+      const text = read(file);
+      assert.ok(!/>Directory|title="Directory/.test(text), `${file}: nessun titolo «Directory»`);
+    }
+    assert.ok(/<Text style=\{styles\.heading\}>Fantallenatori<\/Text>/.test(read("screens/LeagueAdminScreen.tsx")));
   });
 });

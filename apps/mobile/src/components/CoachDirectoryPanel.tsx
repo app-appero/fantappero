@@ -387,7 +387,7 @@ export function CoachDirectoryPanel({
         <View>
           <UiStatePanel
             state="error"
-            title="Directory non disponibile"
+            title="Fantallenatori non disponibili"
             message={loadError}
             testID={`${testIDPrefix}-error`}
           />
