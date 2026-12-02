@@ -236,6 +236,20 @@ def kickoff_in_window(kickoff_at: datetime, window: TimeWindow) -> bool:
     return window.start_at <= ko < window.end_at
 
 
+def cutoff_inside_window(
+    cutoff_at: datetime | None, window_start_at: datetime, window_end_at: datetime
+) -> bool:
+    """Il blocco di un turno cade dentro le date del turno?
+
+    Un blocco fuori finestra viene da una partita spostata dal fornitore fuori dal turno
+    («Partite spostate», 2/12/2026): non è il blocco vero e non deve aprire il turno né
+    generare avvisi o promemoria. Senza blocco (``None``) la domanda non ha senso: vero.
+    """
+    if cutoff_at is None:
+        return True
+    return ensure_utc(window_start_at) <= ensure_utc(cutoff_at) < ensure_utc(window_end_at)
+
+
 def evaluate_threshold(eligible_count: int, min_required: int) -> ThresholdResult:
     if min_required < MIN_FIXTURES_PER_ROUND or min_required > MAX_FIXTURES_PER_ROUND:
         raise ValidationAuthError(

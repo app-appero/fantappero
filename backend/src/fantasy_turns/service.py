@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from uuid import UUID
 
-from sqlalchemy import delete, exists, func, select
+from sqlalchemy import delete, exists, func, or_, select
 from sqlalchemy.orm import Session, selectinload
 
 from auth.exceptions import ValidationAuthError
@@ -39,7 +39,8 @@ from fantasy_turns.live_view import (
     FixtureFreshness,
     fixture_feed_state,
 )
-from fantasy_turns.models import FantasyRound, FantasyRoundFixture
+from fantasy_turns.models import FantasyRound, FantasyRoundFixture, MovedFixtureCase
+from fantasy_turns.moved_fixtures import MovedFixturesService
 from fantasy_turns.round_calculation_service import calculate_league_round
 from fantasy_turns.rules import (
     DEFAULT_LEAGUE_TZ,
@@ -49,6 +50,7 @@ from fantasy_turns.rules import (
     apply_cutoff_recalculation,
     assert_modification_allowed,
     compute_cutoff,
+    cutoff_inside_window,
     derive_effective_status,
     ensure_utc,
     evaluate_threshold,
@@ -1085,6 +1087,12 @@ class FantasyTurnService:
                 homologated=False,
                 message="La partita è già nel turno.",
             )
+        if link.moved_out_at is not None:
+            raise ValidationAuthError(
+                "Questa partita è stata spostata dal fornitore fuori dalle date del turno: "
+                "si decide da «Partite spostate» in Amministrazione lega.",
+                code="fixture_moved_out",
+            )
         link.excluded_at = None
         link.excluded_by_user_id = None
         self._session.flush()
@@ -1579,7 +1587,12 @@ class FantasyTurnService:
                 select(FantasyRoundFixture.round_id, func.count(FantasyRoundFixture.id))
                 .where(
                     FantasyRoundFixture.round_id.in_([row.id for row in rounds]),
-                    FantasyRoundFixture.excluded_at.is_(None),
+                    # Le partite spostate fuori turno contano ancora: la validità del turno non
+                    # si ricontrolla («Partite spostate», 2/12/2026).
+                    or_(
+                        FantasyRoundFixture.excluded_at.is_(None),
+                        FantasyRoundFixture.moved_out_at.is_not(None),
+                    ),
                 )
                 .group_by(FantasyRoundFixture.round_id)
             ).all()
@@ -1674,6 +1687,18 @@ class FantasyTurnService:
             fantasy_round.cutoff_at
         ):
             return False
+        # Un blocco fuori dalle date del turno viene da una partita spostata dal fornitore fuori
+        # finestra («Partite spostate», 2/12/2026): non è il blocco vero e non apre il turno.
+        if not cutoff_inside_window(
+            fantasy_round.cutoff_at, fantasy_round.window_start_at, fantasy_round.window_end_at
+        ):
+            return False
+        # Un turno con partite spostate si apre solo quando tocca a lui: nessun turno con numero
+        # più alto si apre prima di uno precedente ancora da giocare (i turni già aperti restano).
+        if self._has_moved_fixtures_case(fantasy_round.id) and self._has_earlier_round_to_play(
+            fantasy_round, now=now
+        ):
+            return False
         if trigger == "schedule" and fantasy_round.cutoff_at is not None:
             # Il batch e "sincronizza" aprono solo i turni vicini: quelli lontani restano
             # modificabili (esclusione di partite rinviate) e si apriranno a loro tempo.
@@ -1705,6 +1730,28 @@ class FantasyTurnService:
         )
         get_metrics().incr("fantasy_turn_opened_total", labels={"result": "auto"})
         return True
+
+    def _has_moved_fixtures_case(self, round_id: UUID) -> bool:
+        return self._session.get(MovedFixtureCase, round_id) is not None
+
+    def _has_earlier_round_to_play(self, fantasy_round: FantasyRound, *, now: datetime) -> bool:
+        """C'è un turno precedente della lega ancora da giocare (in programma o aperto)?"""
+        return bool(
+            self._session.scalar(
+                select(
+                    exists().where(
+                        FantasyRound.league_id == fantasy_round.league_id,
+                        FantasyRound.number < fantasy_round.number,
+                        FantasyRound.status.in_(
+                            (FantasyTurnStatus.SCHEDULED, FantasyTurnStatus.OPEN)
+                        ),
+                        FantasyRound.homologation_status
+                        == FantasyRoundHomologationStatus.PROVISIONAL,
+                        or_(FantasyRound.cutoff_at.is_(None), FantasyRound.cutoff_at > now),
+                    )
+                )
+            )
+        )
 
     def _auto_open_due_rounds(
         self,
@@ -1850,10 +1897,19 @@ class FantasyTurnService:
         commit: bool,
         force_audit: bool = False,
     ) -> bool:
+        all_links = self._load_round_fixtures(fantasy_round.id)
+        # «Partite spostate» (2/12/2026): una partita il cui calcio d'inizio cade fuori dalle date
+        # del turno esce dal turno prima di calcolare il blocco, così non lo sposta, non lo apre
+        # e non avvisa. Idempotente; valuta anche la scadenza della scelta dell'admin.
+        held = MovedFixturesService(self._session).hold(
+            fantasy_round, all_links, now=now, actor_id=actor_id
+        )
         active_links = [
             link
-            for link in self._load_round_fixtures(fantasy_round.id)
-            if link.excluded_at is None and link.fixture is not None
+            for link in all_links
+            # Una partita spostata fuori turno non conta mai per il blocco, nemmeno quando
+            # «Schiera subito» la rimette nel turno: si blocca da sola al suo calcio d'inizio.
+            if link.excluded_at is None and link.fixture is not None and link.moved_out_at is None
         ]
         fixture_changes: list[dict[str, object]] = []
         live_kickoffs: list[datetime] = []
@@ -1918,8 +1974,21 @@ class FantasyTurnService:
             and ensure_utc(now) >= previous_utc
         )
         if not changed and not force_audit:
-            return False
+            if held.changed:
+                if commit:
+                    self._session.commit()
+                else:
+                    self._session.flush()
+            return held.changed
         fantasy_round.cutoff_at = new_cutoff
+        if held.newly_moved:
+            self._reopen_as_scheduled_if_held(
+                fantasy_round,
+                previous_cutoff=previous_utc,
+                new_cutoff=new_cutoff,
+                now=now,
+                actor_id=actor_id,
+            )
         if fantasy_round.status == FantasyTurnStatus.OPEN and new_cutoff is not None:
             if (
                 derive_effective_status(
@@ -1959,7 +2028,79 @@ class FantasyTurnService:
             self._session.commit()
         else:
             self._session.flush()
-        return changed
+        return changed or held.changed
+
+    def _reopen_as_scheduled_if_held(
+        self,
+        fantasy_round: FantasyRound,
+        *,
+        previous_cutoff: datetime | None,
+        new_cutoff: datetime | None,
+        now: datetime,
+        actor_id: UUID | None,
+    ) -> bool:
+        """Turno aperto per colpa di una partita spostata fuori finestra: torna «in programma».
+
+        Vale solo se il vecchio blocco veniva da fuori finestra (la partita spostata), il nuovo
+        blocco, sulle sole partite dentro la finestra, è oltre l'orizzonte di apertura (o non c'è)
+        e nessuno ha ancora salvato una formazione. Se ci sono formazioni il turno resta aperto.
+        Gli avvisi partiti per quel blocco sbagliato («Turno aperto», promemoria) si ritirano:
+        senza, il dedup impedirebbe l'avviso giusto quando il turno si aprirà davvero.
+        """
+        if fantasy_round.status != FantasyTurnStatus.OPEN or previous_cutoff is None:
+            return False
+        if cutoff_inside_window(
+            previous_cutoff, fantasy_round.window_start_at, fantasy_round.window_end_at
+        ):
+            return False
+        horizon = timedelta(days=get_api_settings().fantasy_turns_horizon_days)
+        if new_cutoff is not None and ensure_utc(new_cutoff) - ensure_utc(now) <= horizon:
+            return False
+        has_lineups = self._session.scalar(
+            select(
+                or_(
+                    exists().where(LineupSubmission.round_id == fantasy_round.id),
+                    exists().where(EffectiveLineup.round_id == fantasy_round.id),
+                )
+            )
+        )
+        if has_lineups:
+            return False
+        fantasy_round.status = FantasyTurnStatus.SCHEDULED
+        fantasy_round.opens_at = None
+        fantasy_round.closes_at = None
+        withdrawn = self._withdraw_open_notifications(fantasy_round.id)
+        self._add_audit(
+            league_id=fantasy_round.league_id,
+            actor_id=actor_id,
+            action=LeagueAuditAction.FANTASY_TURN_MOVED_FIXTURES_DETECTED,
+            details={
+                "roundId": str(fantasy_round.id),
+                "number": fantasy_round.number,
+                "revertedToScheduled": True,
+                "previousCutoffAt": previous_cutoff.isoformat(),
+                "cutoffAt": new_cutoff.isoformat() if new_cutoff else None,
+                "withdrawnNotifications": withdrawn,
+            },
+        )
+        get_metrics().incr("fantasy_turn_opened_total", labels={"result": "reverted_moved"})
+        return True
+
+    def _withdraw_open_notifications(self, round_id: UUID) -> int:
+        """Toglie gli avvisi di apertura e di promemoria partiti per un blocco sbagliato."""
+        from notifications.models import Notification
+
+        prefixes = (
+            f"turn_opened:{round_id}:",
+            f"lineup_reminder:{round_id}:",
+            f"lineup_lock_reminder:{round_id}:",
+        )
+        result = self._session.execute(
+            delete(Notification).where(
+                or_(*(Notification.dedup_key.startswith(prefix) for prefix in prefixes))
+            )
+        )
+        return int(result.rowcount or 0)
 
     def _reconcile_existing_rounds(
         self,
@@ -2392,6 +2533,9 @@ class FantasyTurnService:
                     FantasyRound.homologation_status == FantasyRoundHomologationStatus.PROVISIONAL,
                     ~exists().where(LineupSubmission.round_id == FantasyRound.id),
                     ~exists().where(EffectiveLineup.round_id == FantasyRound.id),
+                    # Un turno con partite spostate fuori finestra non si pota: la sua validità
+                    # non si ricontrolla («Partite spostate», 2/12/2026).
+                    ~exists().where(MovedFixtureCase.round_id == FantasyRound.id),
                 )
                 .with_for_update()
             ).all()
