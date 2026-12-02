@@ -37,7 +37,11 @@ from uuid import UUID
 from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import Session
 
-from database.enums import FantasyRoundHomologationStatus, NotificationCategory
+from database.enums import (
+    FantasyRoundHomologationStatus,
+    FantasyTurnStatus,
+    NotificationCategory,
+)
 from fantasy_teams.models import FantasyRosterSlot, FantasyTeam
 from fantasy_turns.models import FantasyRound, FantasyRoundFixture
 from notifications.league_context import league_params
@@ -180,6 +184,33 @@ def _round_homologated(session: Session, *, team_id: UUID, fixture_id: UUID | No
     return status == FantasyRoundHomologationStatus.HOMOLOGATED
 
 
+def _fixture_in_league_turn(session: Session, *, team_id: UUID, fixture_id: UUID | None) -> bool:
+    """La partita fa parte di un turno della lega di ``team_id``, e quel turno la tiene dentro.
+
+    Gli avvisi «dal vivo» (formazioni ufficiali, gol, assist, cartellini, cambi) parlano di una
+    partita che chi li riceve deve poter aprire nel suo turno. Non lo sono, e quindi non partono
+    (2/12, Rosario): la partita di un turno infrasettimanale che la lega non ha registrato (nessun
+    ``FantasyRoundFixture``), la partita tolta dal turno (``excluded_at``), quella spostata fuori
+    dalle sue date (``moved_out_at``, «Partite spostate») e quella di un turno saltato.
+    Senza partita nota non si può dire nulla e non si toglie nessuno."""
+    if fixture_id is None:
+        return True
+    link_id = session.scalar(
+        select(FantasyRoundFixture.id)
+        .join(FantasyRound, FantasyRound.id == FantasyRoundFixture.round_id)
+        .join(FantasyTeam, FantasyTeam.league_id == FantasyRoundFixture.league_id)
+        .where(
+            FantasyTeam.id == team_id,
+            FantasyRoundFixture.fixture_id == fixture_id,
+            FantasyRoundFixture.excluded_at.is_(None),
+            FantasyRoundFixture.moved_out_at.is_(None),
+            FantasyRound.status != FantasyTurnStatus.SKIPPED,
+        )
+        .limit(1)
+    )
+    return link_id is not None
+
+
 def _fixture_context(event: object) -> dict[str, object]:
     """Squadre e risultato della partita, se disponibili (mai bloccante)."""
     fixture = getattr(event, "fixture", None)
@@ -210,6 +241,7 @@ def _notify_owners(
     original_dedup_prefix: str | None = None,
     original_extra_prefixes: Sequence[str] = (),
     skip_dedup_prefixes: Sequence[str] = (),
+    require_fixture_in_turn: bool = False,
 ) -> int:
     """Notifica ogni proprietario, con un deep link allo scontro H2H del
     destinatario (EP09-05 / TASK4): per squadre diverse la stessa fixture può
@@ -219,7 +251,9 @@ def _notify_owners(
     Con ``original_dedup_prefix`` (la notifica di annullamento) si avvisa solo chi aveva
     ricevuto l'originale di quell'evento (o di una riga sorella, ``original_extra_prefixes``),
     e non chi ha il turno già omologato. Con ``skip_dedup_prefixes`` si salta chi ha già
-    ricevuto l'avviso di una riga sorella (lo stesso gol ricodificato dal fornitore)."""
+    ricevuto l'avviso di una riga sorella (lo stesso gol ricodificato dal fornitore).
+    Con ``require_fixture_in_turn`` (gli avvisi dal vivo di gol, assist, cartellini e cambi) si
+    avvisa solo chi ha la partita dentro un turno della sua lega (``_fixture_in_league_turn``)."""
     athlete = session.get(Athlete, athlete_id)
     if athlete is None:
         return 0
@@ -235,6 +269,12 @@ def _notify_owners(
             team_id: user_id
             for team_id, user_id in owners.items()
             if not _round_homologated(session, team_id=team_id, fixture_id=fixture_id)
+        }
+    if require_fixture_in_turn and fixture_id is not None:
+        owners = {
+            team_id: user_id
+            for team_id, user_id in owners.items()
+            if _fixture_in_league_turn(session, team_id=team_id, fixture_id=fixture_id)
         }
     if skip_dedup_prefixes:
         already = _owners_with_notification(session, owners, skip_dedup_prefixes)
@@ -302,6 +342,7 @@ def notify_match_event(session: Session, *, event: object, fixture_status: str |
                 params=base,
                 dedup_prefix=f"match_event:{event_id}",
                 fixture_id=fixture_id,
+                require_fixture_in_turn=True,
                 skip_dedup_prefixes=[f"match_event:{other}" for other in same_goal_ids],
             )
             if related_id is not None:
@@ -321,6 +362,7 @@ def notify_match_event(session: Session, *, event: object, fixture_status: str |
                     params={**base, "scorer": getattr(scorer, "canonical_name", None)},
                     dedup_prefix=f"match_event_assist:{event_id}",
                     fixture_id=fixture_id,
+                    require_fixture_in_turn=True,
                     skip_dedup_prefixes=[
                         f"match_event_assist:{other}" for other in same_assist_ids
                     ],
@@ -334,6 +376,7 @@ def notify_match_event(session: Session, *, event: object, fixture_status: str |
                 params=base,
                 dedup_prefix=f"match_event:{event_id}",
                 fixture_id=fixture_id,
+                require_fixture_in_turn=True,
             )
         elif event_type == "card" and "yellow" in detail:
             sent += _notify_owners(
@@ -344,6 +387,7 @@ def notify_match_event(session: Session, *, event: object, fixture_status: str |
                 params=base,
                 dedup_prefix=f"match_event:{event_id}",
                 fixture_id=fixture_id,
+                require_fixture_in_turn=True,
             )
         elif event_type == "subst":
             # Il provider indica in «player» chi esce e in «assist» chi entra.
@@ -376,6 +420,7 @@ def notify_match_event(session: Session, *, event: object, fixture_status: str |
                     params=params,
                     dedup_prefix=dedup_prefix,
                     fixture_id=fixture_id,
+                    require_fixture_in_turn=True,
                 )
         return sent
     except Exception:
@@ -585,8 +630,10 @@ def notify_official_lineups(session: Session, *, fixture: Fixture) -> int:
     nella formazione ufficiale, «non convocato» se è nella rosa reale di una delle due squadre
     (appartenenza attiva nella stagione della partita) ma in nessuna formazione.
 
-    Non per partite già finite; non a chi ha già omologato il turno che comprende la partita; solo a
-    chi ha il calciatore in rosa adesso. Mai bloccante, come le altre notifiche di partita."""
+    Non per partite già finite; non a chi ha già omologato il turno che comprende la partita; solo
+    a chi ha il calciatore in rosa adesso; non a chi non ha la partita in un turno della sua lega
+    (turno non registrato, partita spostata fuori o turno saltato). Mai bloccante, come le altre
+    notifiche di partita."""
     if fixture.status_short in FINISHED_STATUSES:
         return 0
     try:
@@ -628,6 +675,10 @@ def notify_official_lineups(session: Session, *, fixture: Fixture) -> int:
         sent = 0
         for team_id, user_id in owners.items():
             if _round_homologated(session, team_id=team_id, fixture_id=fixture.id):
+                continue
+            # Solo se la partita è in un turno della sua lega (2/12): il turno infrasettimanale
+            # non registrato, la partita spostata fuori o il turno saltato non mandano l'avviso.
+            if not _fixture_in_league_turn(session, team_id=team_id, fixture_id=fixture.id):
                 continue
             mine = athletes_by_team[team_id]
             team = session.get(FantasyTeam, team_id)
