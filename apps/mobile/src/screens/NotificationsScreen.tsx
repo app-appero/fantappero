@@ -1,4 +1,5 @@
 import { lazyStyles } from "../theme/lazyStyles";
+import { cardShape } from "../theme/cardStyle";
 import { GradientFill } from "../components/GradientFill";
 import { selectedChipStyle } from "../theme/brandGradient";
 import type { NotificationItem } from "@fantappero/contracts";
@@ -390,7 +391,7 @@ const styles = lazyStyles(() => StyleSheet.create({
   card: {
     borderWidth: 1,
     borderColor: colors.border,
-    borderRadius: radius.xl,
+    ...cardShape(),
     padding: spacing.md,
     gap: spacing.xs,
     backgroundColor: colors.backgroundElevated,

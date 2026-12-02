@@ -15,6 +15,7 @@ import {
   usersLabel,
 } from "@fantappero/contracts";
 import { getActiveColorScheme, theme } from "@fantappero/ui/theme";
+import { cardShape } from "../../theme/cardStyle";
 import { GradientFill } from "../../components/GradientFill";
 import { selectedChipStyle } from "../../theme/brandGradient";
 import { switchTrackColors } from "../../theme/switchColors";
@@ -635,7 +636,7 @@ export function AdminNotificationsScreen() {
 const styles = lazyStyles(() => StyleSheet.create({
   stack: { gap: spacing.md },
   flex: { flex: 1, minWidth: 0 },
-  card: { gap: spacing.sm, padding: spacing.md, borderRadius: radius.xl, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.backgroundElevated },
+  card: { gap: spacing.sm, padding: spacing.md, ...cardShape(), borderWidth: 1, borderColor: colors.border, backgroundColor: colors.backgroundElevated },
   cardTitle: { color: colors.foreground, fontSize: 20, fontWeight: "800", fontStyle: "italic", textTransform: "uppercase" },
   label: { color: colors.foregroundMuted, fontSize: 11, letterSpacing: 1.4, textTransform: "uppercase" },
   hint: { color: colors.foregroundMuted, fontSize: 13 },

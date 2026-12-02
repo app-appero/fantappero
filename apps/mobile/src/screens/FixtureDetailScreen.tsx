@@ -1,4 +1,5 @@
 import { lazyStyles } from "../theme/lazyStyles";
+import { cardShape } from "../theme/cardStyle";
 import { getActiveColorScheme } from "@fantappero/ui/theme";
 import { GradientFill } from "../components/GradientFill";
 import { selectedChipStyle } from "../theme/brandGradient";
@@ -721,7 +722,7 @@ const styles = lazyStyles(() => StyleSheet.create({
     gap: spacing.xs,
     borderWidth: 1,
     borderColor: colors.border,
-    borderRadius: radius.md,
+    ...cardShape(),
     padding: spacing.sm,
     backgroundColor: colors.backgroundElevated,
   },

@@ -1,4 +1,5 @@
 import { lazyStyles } from "../theme/lazyStyles";
+import { cardShape } from "../theme/cardStyle";
 import type { LeagueStanding } from "@fantappero/contracts";
 import {
   STANDING_RECORD_LABEL,
@@ -362,7 +363,7 @@ const styles = lazyStyles(() => StyleSheet.create({
     gap: 6,
     paddingVertical: spacing.sm,
     paddingHorizontal: spacing.xs,
-    borderRadius: radius.xl,
+    ...cardShape(),
     borderWidth: 1,
     borderColor: colors.border,
     backgroundColor: colors.backgroundElevated,
@@ -447,7 +448,7 @@ const styles = lazyStyles(() => StyleSheet.create({
     gap: 0,
     paddingVertical: spacing.sm,
     paddingHorizontal: spacing.md,
-    borderRadius: radius.xl,
+    ...cardShape(),
     borderWidth: 1,
     borderColor: colors.border,
     backgroundColor: colors.backgroundElevated,

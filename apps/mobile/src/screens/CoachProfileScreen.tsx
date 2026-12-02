@@ -1,4 +1,5 @@
 import { lazyStyles } from "../theme/lazyStyles";
+import { cardShape } from "../theme/cardStyle";
 import { avatarInitials, formatFantasyPoints } from "@fantappero/contracts";
 import type { FantasyCoachProfile } from "@fantappero/contracts";
 import { theme } from "@fantappero/ui/theme";
@@ -175,7 +176,7 @@ const styles = lazyStyles(() => StyleSheet.create({
     alignItems: "center",
     gap: spacing.md,
     padding: spacing.lg,
-    borderRadius: radius.xl,
+    ...cardShape(),
     borderWidth: 2,
     borderColor: colors.accentSecondary,
     backgroundColor: colors.backgroundElevated,

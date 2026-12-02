@@ -1,4 +1,5 @@
 import { lazyStyles } from "../theme/lazyStyles";
+import { cardShape } from "../theme/cardStyle";
 import type { WireframeUiState } from "@fantappero/contracts";
 import { StyleSheet, Text, View } from "react-native";
 import { theme } from "@fantappero/ui/theme";
@@ -45,7 +46,7 @@ const styles = lazyStyles(() => StyleSheet.create({
     padding: spacing.md,
     borderWidth: 1,
     borderColor: colors.border,
-    borderRadius: radius.xl,
+    ...cardShape(),
     backgroundColor: colors.backgroundElevated,
   },
   panelEmpty: {

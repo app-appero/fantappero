@@ -1,4 +1,5 @@
 import { DISPLAY_FONT } from "../../theme/fonts";
+import { cardShape } from "../../theme/cardStyle";
 import { selectedChipStyle } from "../../theme/brandGradient";
 import { lazyStyles } from "../../theme/lazyStyles";
 import { getActiveColorScheme, theme } from "@fantappero/ui/theme";
@@ -250,7 +251,7 @@ export const rosterStyles = lazyStyles(() => StyleSheet.create({
   excelCard: {
     borderWidth: 1,
     borderColor: colors.border,
-    borderRadius: radius.xl,
+    ...cardShape(),
     padding: spacing.md,
     marginBottom: spacing.sm,
     backgroundColor: colors.backgroundElevated,
@@ -533,7 +534,7 @@ export const rosterStyles = lazyStyles(() => StyleSheet.create({
   heroCard: {
     gap: spacing.sm,
     padding: spacing.md,
-    borderRadius: radius.xl,
+    ...cardShape(),
     borderWidth: 1,
     borderColor: colors.brand,
     backgroundColor: colors.backgroundElevated,
@@ -659,7 +660,7 @@ export const rosterStyles = lazyStyles(() => StyleSheet.create({
   toolsCard: {
     gap: spacing.xs,
     padding: spacing.md,
-    borderRadius: radius.xl,
+    ...cardShape(),
     borderWidth: 1,
     borderColor: colors.border,
     backgroundColor: colors.backgroundElevated,

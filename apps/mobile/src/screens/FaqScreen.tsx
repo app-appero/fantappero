@@ -1,4 +1,5 @@
 import { useRoute, type RouteProp } from "@react-navigation/core";
+import { cardShape } from "../theme/cardStyle";
 import {
   FAQ_GROUPS,
   FAQ_INTRO,
@@ -95,7 +96,7 @@ const styles = lazyStyles(() =>
       textTransform: "uppercase",
     },
     card: {
-      borderRadius: radius.lg,
+      ...cardShape(),
       borderWidth: 1,
       borderColor: colors.border,
       backgroundColor: colors.backgroundElevated,

@@ -1,4 +1,5 @@
 import type { RootStackParamList } from "../navigation/types";
+import { cardShape } from "../theme/cardStyle";
 import { lazyStyles } from "../theme/lazyStyles";
 import {
   avatarInitials,
@@ -86,7 +87,7 @@ function ThemePreferenceSection({ onBeforeChange }: { onBeforeChange?: () => voi
           gap: spacing.sm,
           marginBottom: spacing.lg,
           padding: spacing.lg,
-          borderRadius: radius.xl,
+          ...cardShape(),
           borderWidth: 1,
           borderColor: resolvedColors.border,
           backgroundColor: resolvedColors.backgroundElevated,
@@ -723,7 +724,7 @@ const styles = lazyStyles(() => StyleSheet.create({
     gap: spacing.sm,
     marginBottom: spacing.lg,
     padding: spacing.lg,
-    borderRadius: radius.xl,
+    ...cardShape(),
     borderWidth: 1,
     borderColor: colors.border,
     backgroundColor: colors.backgroundElevated,

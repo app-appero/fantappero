@@ -1,4 +1,5 @@
 import { lazyStyles } from "../theme/lazyStyles";
+import { cardShape } from "../theme/cardStyle";
 import { GradientFill } from "../components/GradientFill";
 import { selectedChipStyle } from "../theme/brandGradient";
 import type {
@@ -2399,7 +2400,7 @@ const styles = lazyStyles(() => StyleSheet.create({
     gap: spacing.xs,
     borderWidth: 1,
     borderColor: colors.brand,
-    borderRadius: radius.lg,
+    ...cardShape(),
     backgroundColor: colors.backgroundElevated,
     padding: spacing.md,
   },

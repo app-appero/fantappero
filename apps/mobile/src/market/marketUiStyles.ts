@@ -1,4 +1,5 @@
 import { DISPLAY_FONT } from "../theme/fonts";
+import { cardShape } from "../theme/cardStyle";
 import { selectedChipStyle } from "../theme/brandGradient";
 import { lazyStyles } from "../theme/lazyStyles";
 import { getActiveColorScheme, theme } from "@fantappero/ui/theme";
@@ -9,7 +10,7 @@ const { colors, spacing, typography, radius } = theme;
 export const marketUiStyles = lazyStyles(() => StyleSheet.create({
   section: {
     padding: spacing.md,
-    borderRadius: radius.xl,
+    ...cardShape(),
     borderWidth: 1,
     borderColor: colors.border,
     backgroundColor: colors.backgroundElevated,
@@ -41,7 +42,7 @@ export const marketUiStyles = lazyStyles(() => StyleSheet.create({
   lotCard: {
     gap: spacing.sm,
     padding: spacing.lg,
-    borderRadius: radius.xl,
+    ...cardShape(),
     borderWidth: 1,
     borderColor: colors.border,
     backgroundColor: colors.backgroundElevated,
@@ -219,7 +220,7 @@ export const marketUiStyles = lazyStyles(() => StyleSheet.create({
   },
   listRow: {
     padding: spacing.lg,
-    borderRadius: radius.xl,
+    ...cardShape(),
     borderWidth: 1,
     borderColor: colors.border,
     backgroundColor: colors.backgroundElevated,
@@ -337,7 +338,7 @@ export const marketUiStyles = lazyStyles(() => StyleSheet.create({
   heroCard: {
     gap: spacing.sm,
     padding: spacing.md,
-    borderRadius: radius.xl,
+    ...cardShape(),
     borderWidth: 1,
     borderColor: colors.brand,
     backgroundColor: colors.backgroundElevated,
@@ -438,7 +439,7 @@ export const marketUiStyles = lazyStyles(() => StyleSheet.create({
   proposalCard: {
     gap: spacing.sm,
     padding: spacing.md,
-    borderRadius: radius.xl,
+    ...cardShape(),
     borderWidth: 1,
     borderColor: colors.border,
     backgroundColor: colors.backgroundElevated,

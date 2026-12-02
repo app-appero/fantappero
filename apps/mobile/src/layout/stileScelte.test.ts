@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
+import { CARD_SHADOW, cardShadowFor } from "../theme/cardShadow.ts";
 
 /**
  * Test «guardia» sulle 12 scelte di stile di Rosario (canvas «Scelte di stile», 2/12/2026) per
@@ -80,5 +81,75 @@ describe("scelta 4: filtro, scheda e pillola selezionata con la sfumatura indaco
     const tabs = read("components/ScreenTabs.tsx");
     assert.ok(/scrollRowTouchInsets\(TAB_CHIP_HEIGHT_DP\)/.test(tabs));
     assert.ok(/hitSlop=\{HIT_SLOP_CHIP\}/.test(tabs));
+  });
+});
+
+describe("scelta 5: schede con raggio 24 e ombra leggera uguali ovunque", () => {
+  /** Schede (stili di contenitori a pagina) che prendono `cardShape()`: raggio e ombra dal token unico. */
+  const CARD_FILES = [
+    "admin/adminUiStyles.ts",
+    "auth/EmailAccessCard.tsx",
+    "components/CoachDirectoryPanel.tsx",
+    "components/UiStatePanel.tsx",
+    "market/marketUiStyles.ts",
+    "screens/CoachProfileScreen.tsx",
+    "screens/FaqScreen.tsx",
+    "screens/FixtureDetailScreen.tsx",
+    "screens/FormationScreen.tsx",
+    "screens/LeagueHomeScreen.tsx",
+    "screens/MatchdayScreen.tsx",
+    "screens/MatchupDetailScreen.tsx",
+    "screens/NotificationsScreen.tsx",
+    "screens/ProfileScreen.tsx",
+    "screens/ReceivedInvitesScreen.tsx",
+    "screens/StandingsScreen.tsx",
+    "screens/admin/AdminJobsScreen.tsx",
+    "screens/admin/AdminNotificationsScreen.tsx",
+    "screens/matchday/MatchdayH2HPanel.tsx",
+    "screens/roster/rosterStyles.ts",
+  ];
+
+  it("il raggio delle schede è il token radius.xl (24) e lo stile viene da un solo posto", () => {
+    const radius = read("../../../packages/ui/src/tokens/radius.ts");
+    assert.ok(/xl:\s*24,/.test(radius), "radius.xl = 24");
+    const style = read("theme/cardStyle.ts");
+    assert.ok(/CARD_RADIUS = theme\.radius\.xl/.test(style));
+    assert.ok(/cardShadowFor\(getActiveColorScheme\(\)\)/.test(style));
+    for (const file of CARD_FILES) {
+      const text = read(file);
+      assert.ok(/\.\.\.cardShape\(\)/.test(text), `${file} usa cardShape()`);
+      assert.ok(/from "(\.\.\/)+theme\/cardStyle"/.test(text), `${file} importa cardStyle`);
+    }
+  });
+
+  it("le schede principali non hanno più raggi propri da 16 o 20: tutte e solo cardShape", () => {
+    for (const [file, key] of [
+      ["screens/FaqScreen.tsx", "card"],
+      ["screens/FormationScreen.tsx", "startCard"],
+      ["screens/FixtureDetailScreen.tsx", "section"],
+      ["market/marketUiStyles.ts", "lotCard"],
+      ["screens/NotificationsScreen.tsx", "card"],
+    ] as const) {
+      const text = read(file);
+      const start = text.search(new RegExp(`(?<![\\w.])${key}:\\s*\\{`));
+      assert.ok(start >= 0, `${file} ${key}`);
+      const block = text.slice(start, text.indexOf("}", start));
+      assert.ok(block.includes("...cardShape()"), `${file} ${key}`);
+      assert.ok(!/borderRadius/.test(block), `${file} ${key} non ha un raggio suo`);
+    }
+  });
+
+  it("ombra leggera: una per tema, con colore e opacità fissi (nessun numero sparso nei file)", () => {
+    for (const scheme of ["light", "dark"] as const) {
+      const shadow = cardShadowFor(scheme);
+      assert.equal(shadow, CARD_SHADOW[scheme]);
+      assert.ok(shadow.shadowOpacity > 0 && shadow.shadowOpacity <= 0.4, "leggera");
+      assert.ok(shadow.shadowRadius >= 4 && shadow.shadowRadius <= 12);
+      assert.equal(shadow.elevation, 2);
+    }
+    assert.ok(CARD_SHADOW.light.shadowOpacity < CARD_SHADOW.dark.shadowOpacity, "nel chiaro più tenue che nello scuro");
+    for (const file of CARD_FILES) {
+      assert.ok(!/shadowOpacity/.test(read(file)), `${file}: l'ombra delle schede viene solo da cardShadow.ts`);
+    }
   });
 });

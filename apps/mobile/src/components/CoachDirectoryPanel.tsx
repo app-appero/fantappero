@@ -1,4 +1,5 @@
 import { lazyStyles } from "../theme/lazyStyles";
+import { cardShape } from "../theme/cardStyle";
 import type { FantasyCoachDirectoryItem } from "@fantappero/contracts";
 import {
   COACH_RESET_FILTERS_LABEL,
@@ -636,7 +637,7 @@ const styles = lazyStyles(() => StyleSheet.create({
     padding: spacing.md,
     borderWidth: 1,
     borderColor: colors.border,
-    borderRadius: radius.xl,
+    ...cardShape(),
     backgroundColor: colors.backgroundElevated,
     marginBottom: spacing.sm,
   },
@@ -652,7 +653,7 @@ const styles = lazyStyles(() => StyleSheet.create({
     padding: spacing.md,
     borderWidth: 1,
     borderColor: colors.border,
-    borderRadius: radius.xl,
+    ...cardShape(),
     backgroundColor: colors.backgroundElevated,
     gap: spacing.sm,
     marginBottom: spacing.xs,

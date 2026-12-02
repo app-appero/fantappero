@@ -1,4 +1,5 @@
 import { lazyStyles } from "../theme/lazyStyles";
+import { cardShape } from "../theme/cardStyle";
 import { selectedChipStyle } from "../theme/brandGradient";
 import { getActiveColorScheme, theme } from "@fantappero/ui/theme";
 import { StyleSheet } from "react-native";
@@ -9,7 +10,7 @@ const { colors, spacing, typography, radius } = theme;
 export const adminUiStyles = lazyStyles(() => StyleSheet.create({
   section: {
     padding: spacing.md,
-    borderRadius: radius.xl,
+    ...cardShape(),
     backgroundColor: colors.backgroundElevated,
     gap: spacing.sm,
   },
@@ -83,7 +84,7 @@ export const adminUiStyles = lazyStyles(() => StyleSheet.create({
   linkCard: {
     borderWidth: 1,
     borderColor: colors.border,
-    borderRadius: radius.xl,
+    ...cardShape(),
     padding: spacing.md,
     backgroundColor: colors.background,
     gap: 2,
@@ -99,7 +100,7 @@ export const adminUiStyles = lazyStyles(() => StyleSheet.create({
   },
   listRow: {
     padding: spacing.md,
-    borderRadius: radius.xl,
+    ...cardShape(),
     backgroundColor: colors.background,
     borderWidth: 1,
     borderColor: colors.border,
@@ -163,7 +164,7 @@ export const adminUiStyles = lazyStyles(() => StyleSheet.create({
   confirmBox: {
     borderWidth: 1,
     borderColor: colors.warning,
-    borderRadius: radius.xl,
+    ...cardShape(),
     padding: spacing.md,
     gap: spacing.sm,
     backgroundColor: colors.backgroundElevated,

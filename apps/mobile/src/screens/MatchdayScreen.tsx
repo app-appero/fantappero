@@ -1,4 +1,5 @@
 import { lazyStyles } from "../theme/lazyStyles";
+import { cardShape } from "../theme/cardStyle";
 import { GradientFill } from "../components/GradientFill";
 import { selectedChipStyle } from "../theme/brandGradient";
 import { HScroll } from "../components/HScroll";
@@ -774,7 +775,7 @@ const styles = lazyStyles(() => StyleSheet.create({
   fixtureCard: {
     gap: spacing.xs,
     padding: spacing.md,
-    borderRadius: radius.xl,
+    ...cardShape(),
     borderWidth: 1,
     borderColor: colors.border,
     backgroundColor: colors.backgroundElevated,

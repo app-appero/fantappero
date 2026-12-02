@@ -1,4 +1,5 @@
 import { lazyStyles } from "../theme/lazyStyles";
+import { cardShape } from "../theme/cardStyle";
 import {
   leagueHomeNextStep,
   type LeagueCalendar,
@@ -365,7 +366,7 @@ const styles = lazyStyles(() => StyleSheet.create({
   hero: {
     gap: spacing.md,
     padding: spacing.lg,
-    borderRadius: radius.xl,
+    ...cardShape(),
     borderWidth: 1,
     borderColor: colors.accentSecondary,
     backgroundColor: colors.backgroundElevated,
@@ -479,7 +480,7 @@ const styles = lazyStyles(() => StyleSheet.create({
     padding: spacing.md,
     borderWidth: 1,
     borderColor: colors.border,
-    borderRadius: radius.xl,
+    ...cardShape(),
     backgroundColor: colors.backgroundElevated,
   },
   cardTitle: {

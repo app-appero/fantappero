@@ -1,4 +1,5 @@
 import { lazyStyles } from "../../theme/lazyStyles";
+import { cardShape } from "../../theme/cardStyle";
 import type { H2HCalendar, H2HCalendarMatchup, H2HCalendarRound } from "@fantappero/contracts";
 import {
   H2H_GOALS_LABEL,
@@ -434,7 +435,7 @@ const styles = lazyStyles(() => StyleSheet.create({
   matchup: {
     borderWidth: 1,
     borderColor: colors.border,
-    borderRadius: radius.xl,
+    ...cardShape(),
     padding: spacing.md,
     gap: spacing.sm,
     backgroundColor: colors.backgroundElevated,

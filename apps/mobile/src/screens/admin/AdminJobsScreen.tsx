@@ -1,4 +1,5 @@
 import type { ConfirmCopy, RunOutcomeLine, RunTone, SystemJob } from "@fantappero/contracts";
+import { cardShape } from "../../theme/cardStyle";
 import {
   JOBS_INTRO,
   JOBS_POLL_MS,
@@ -465,7 +466,7 @@ const local = lazyStyles(() => StyleSheet.create({
   card: {
     gap: spacing.sm,
     padding: spacing.lg,
-    borderRadius: radius.xl,
+    ...cardShape(),
     borderWidth: 1,
     borderColor: colors.border,
     backgroundColor: colors.backgroundElevated,
