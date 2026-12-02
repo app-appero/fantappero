@@ -2438,10 +2438,6 @@ a.fa-member-list__identity:focus-visible {
   font: inherit;
 }
 
-.fa-notification-center__item--unread {
-  background-color: color-mix(in srgb, var(--fa-color-accent) 8%, transparent);
-}
-
 .fa-notification-center__item-category {
   font-size: var(--fa-text-xs);
   text-transform: uppercase;
@@ -3834,21 +3830,25 @@ h2 {
   font-size: 1.25rem;
 }
 
+/* Notifica non letta (Stile n. 6): un pallino a sinistra della riga, 8 px, nel colore del tema
+   (--fa-color-accent, che cambia fra chiaro e scuro). Niente bordo viola, niente alone, niente fondo
+   colorato. Tutte le righe hanno lo stesso rientro, così il testo resta allineato anche per quelle
+   già lette. */
 .fa-notification-center__item {
   position: relative;
   border-radius: var(--fa-radius-lg);
+  padding-left: var(--fa-notification-dot-gutter, 1.75rem);
 }
 
 .fa-notification-center__item--unread::before {
   content: "";
   position: absolute;
-  top: 0.9rem;
-  right: 0.9rem;
-  width: 0.6rem;
-  height: 0.6rem;
+  top: 0.8rem;
+  left: 0.75rem;
+  width: 8px;
+  height: 8px;
   border-radius: 50%;
-  background: var(--fa-violet-500);
-  box-shadow: 0 0 10px var(--fa-violet-500);
+  background: var(--fa-color-accent);
 }
 
 .fa-notification-center__item-title {

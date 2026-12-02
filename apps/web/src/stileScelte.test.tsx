@@ -105,3 +105,27 @@ describe("Stile n. 5: ogni scheda del sito ha lo stesso raggio e la stessa ombra
     }
   });
 });
+
+describe("Stile n. 6: notifica non letta = pallino a sinistra da 8 px nel colore del tema", () => {
+  it("il pallino sta a sinistra, è 8×8, tondo e usa il colore di accento del tema", () => {
+    const dot = rule(".fa-notification-center__item--unread::before");
+    expect(dot).toContain("left:");
+    expect(dot).not.toContain("right:");
+    expect(dot).toContain("width: 8px");
+    expect(dot).toContain("height: 8px");
+    expect(dot).toContain("border-radius: 50%");
+    expect(dot).toContain("background: var(--fa-color-accent)");
+    // Niente alone, niente colore fisso.
+    expect(dot).not.toContain("box-shadow");
+    expect(dot).not.toMatch(/#[0-9a-fA-F]{3,6}\b/);
+  });
+
+  it("non c'è più il bordo viola né il fondo colorato sulla riga non letta", () => {
+    expect(stylesCss).not.toMatch(/\.fa-notification-center__item--unread\s*\{/);
+    expect(stylesCss).not.toMatch(/\.fa-notification-center__item[^{}]*\{[^}]*border-left/);
+  });
+
+  it("tutte le righe hanno lo stesso rientro a sinistra, così il testo si allinea anche per le già lette", () => {
+    expect(rule(".fa-notification-center__item")).toContain("padding-left: var(--fa-notification-dot-gutter, 1.75rem)");
+  });
+});
