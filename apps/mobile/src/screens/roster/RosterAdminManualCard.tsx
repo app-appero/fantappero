@@ -18,6 +18,7 @@ import type {
   ListonePlaceFilters,
 } from "@fantappero/contracts";
 import { HScroll } from "../../components/HScroll";
+import { GradientFill } from "../../components/GradientFill";
 import { PlayerPhotoRing } from "../../components/PlayerPhotoRing";
 import { useEffect, useMemo, useState } from "react";
 import { AccessibilityInfo, Pressable, ScrollView, Text, View } from "react-native";
@@ -412,6 +413,7 @@ export function RosterAdminManualCard({
                   disabled={adminBusy}
                   onPress={() => onSelectTargetTeam?.(row.id)}
                 >
+                  {selected ? <GradientFill /> : null}
                   <Text style={[styles.pillLabel, selected && styles.pillLabelActive]} numberOfLines={1}>
                     {row.name}
                   </Text>
@@ -531,6 +533,7 @@ export function RosterAdminManualCard({
                       testID={`roster-admin-listone-tab-${tab.value}`}
                       onPress={() => setRoleTab(tab.value)}
                     >
+                      {selected ? <GradientFill /> : null}
                       <Text style={[styles.pillLabel, selected && styles.pillLabelActive]}>
                         {tab.value === "all" ? tab.label : roleTabLabel(tab.label, quota?.roles[tab.value])}
                       </Text>

@@ -1,4 +1,6 @@
 import { DISPLAY_FONT } from "../../theme/fonts";
+import { GradientFill } from "../../components/GradientFill";
+import { selectedChipStyle } from "../../theme/brandGradient";
 import { lazyStyles } from "../../theme/lazyStyles";
 import type { H2HPlayerScore, H2HSideLineup } from "@fantappero/contracts";
 import {
@@ -16,7 +18,7 @@ import {
   movesBadgeValue,
   sideModuleLabel,
 } from "@fantappero/contracts";
-import { theme } from "@fantappero/ui/theme";
+import { getActiveColorScheme, theme } from "@fantappero/ui/theme";
 import { useEffect, useRef, useState, type ReactElement } from "react";
 import { Animated, Easing, Pressable, StyleSheet, Text, View } from "react-native";
 import { AthleteName } from "../../athletes/AthleteCard";
@@ -197,6 +199,7 @@ export function BenchTabs({ side, title, compact }: { side: H2HSideLineup; title
             style={[styles.tab, tab === id ? styles.tabActive : null]}
             testID={`matchup-tab-${id}-${title}`}
           >
+            {tab === id ? <GradientFill /> : null}
             <Text style={[styles.tabText, tab === id ? styles.tabTextActive : null]}>
               {label} {count}
             </Text>
@@ -449,7 +452,7 @@ const styles = lazyStyles(() =>
       borderColor: colors.border,
     },
     tab: { flex: 1, alignItems: "center", paddingVertical: 8, borderRadius: 999 },
-    tabActive: { backgroundColor: colors.brand },
+    tabActive: { ...selectedChipStyle(getActiveColorScheme()), borderColor: "transparent" },
     tabText: { color: colors.foreground, fontWeight: "600", fontSize: typography.fontSize.sm },
     tabTextActive: { color: colors.onBrand },
     vcell: {

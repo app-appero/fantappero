@@ -1,7 +1,9 @@
 import { lazyStyles } from "../theme/lazyStyles";
-import { theme } from "@fantappero/ui/theme";
+import { getActiveColorScheme, theme } from "@fantappero/ui/theme";
 import { Pressable, ScrollView, StyleSheet, Text } from "react-native";
 import { HIT_SLOP_CHIP, scrollRowTouchInsets } from "../layout/touchTarget";
+import { selectedChipStyle } from "../theme/brandGradient";
+import { GradientFill } from "./GradientFill";
 
 const { colors, spacing, typography, radius } = theme;
 
@@ -59,6 +61,7 @@ export function ScreenTabs({
             style={[styles.chip, selected && styles.chipSelected, disabled && styles.chipDisabled]}
             testID={`${testID}-${item.id}`}
           >
+            {selected ? <GradientFill testID={`${testID}-${item.id}-gradient`} /> : null}
             <Text style={[styles.label, selected && styles.labelSelected]}>{item.label}</Text>
           </Pressable>
         );
@@ -87,10 +90,8 @@ const styles = lazyStyles(() => StyleSheet.create({
   chipDisabled: {
     opacity: 0.45,
   },
-  chipSelected: {
-    borderColor: colors.brand,
-    backgroundColor: colors.brand,
-  },
+  // Scelta di stile 4: la scheda selezionata ha la sfumatura indaco → viola (`GradientFill`).
+  chipSelected: selectedChipStyle(getActiveColorScheme()),
   label: {
     fontSize: typography.fontSize.sm,
     color: colors.foreground,

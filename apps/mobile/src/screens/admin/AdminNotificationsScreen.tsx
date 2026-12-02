@@ -15,6 +15,8 @@ import {
   usersLabel,
 } from "@fantappero/contracts";
 import { getActiveColorScheme, theme } from "@fantappero/ui/theme";
+import { GradientFill } from "../../components/GradientFill";
+import { selectedChipStyle } from "../../theme/brandGradient";
 import { switchTrackColors } from "../../theme/switchColors";
 import { useCallback, useEffect, useState } from "react";
 import { Pressable, StyleSheet, Switch, Text, View } from "react-native";
@@ -52,6 +54,7 @@ export function Pill({ label, on, onPress, testID }: { label: string; on: boolea
       accessibilityState={{ selected: on }}
       testID={testID}
     >
+      {on ? <GradientFill /> : null}
       <Text style={[styles.pillLabel, on && styles.pillLabelOn]}>{label}</Text>
     </Pressable>
   );
@@ -647,7 +650,7 @@ const styles = lazyStyles(() => StyleSheet.create({
   radioDotOn: { borderColor: colors.brand },
   radioDotInner: { width: 10, height: 10, borderRadius: 5, backgroundColor: colors.brand },
   pill: { paddingHorizontal: spacing.md, paddingVertical: spacing.sm, borderRadius: radius.pill, borderWidth: 1, borderColor: colors.border },
-  pillOn: { backgroundColor: colors.brand, borderColor: colors.brand },
+  pillOn: selectedChipStyle(getActiveColorScheme()),
   pillLabel: { color: colors.foreground, fontWeight: "600" },
   pillLabelOn: { color: colors.onBrand },
   pillSel: { backgroundColor: colors.backgroundElevated },

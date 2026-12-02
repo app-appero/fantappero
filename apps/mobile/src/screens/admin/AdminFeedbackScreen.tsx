@@ -7,7 +7,9 @@ import {
   type FeedbackAdminReport,
   type FeedbackStatus,
 } from "@fantappero/contracts";
-import { theme } from "@fantappero/ui/theme";
+import { getActiveColorScheme, theme } from "@fantappero/ui/theme";
+import { GradientFill } from "../../components/GradientFill";
+import { selectedChipStyle } from "../../theme/brandGradient";
 import { useNavigation } from "@react-navigation/core";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { useCallback, useState } from "react";
@@ -313,6 +315,7 @@ export function AdminFeedbackScreen() {
             }}
             style={[local.chip, filter === item.id && local.chipSelected]}
           >
+            {filter === item.id ? <GradientFill /> : null}
             <Text style={[local.chipLabel, filter === item.id && local.chipLabelSelected]}>{item.label}</Text>
           </Pressable>
         ))}
@@ -476,7 +479,7 @@ const local = lazyStyles(() =>
       borderWidth: 1,
       borderColor: colors.border,
     },
-    chipSelected: { backgroundColor: colors.brand, borderColor: colors.brand },
+    chipSelected: selectedChipStyle(getActiveColorScheme()),
     chipLabel: { color: colors.foreground },
     chipLabelSelected: { color: colors.onBrand, fontWeight: typography.fontWeight.semibold },
     status: {

@@ -1,5 +1,6 @@
 import { lazyStyles } from "../theme/lazyStyles";
-import { theme } from "@fantappero/ui/theme";
+import { selectedChipStyle } from "../theme/brandGradient";
+import { getActiveColorScheme, theme } from "@fantappero/ui/theme";
 import { StyleSheet } from "react-native";
 
 const { colors, spacing, typography, radius } = theme;
@@ -130,16 +131,13 @@ export const adminUiStyles = lazyStyles(() => StyleSheet.create({
     borderColor: colors.border,
     justifyContent: "center",
   },
-  chipActive: {
-    borderColor: colors.accent,
-    backgroundColor: colors.backgroundElevated,
-  },
+  chipActive: selectedChipStyle(getActiveColorScheme()),
   chipLabel: {
     color: colors.foregroundMuted,
     fontSize: typography.fontSize.sm,
   },
   chipLabelActive: {
-    color: colors.foreground,
+    color: colors.onBrand,
     fontWeight: typography.fontWeight.semibold,
   },
   tableRow: {

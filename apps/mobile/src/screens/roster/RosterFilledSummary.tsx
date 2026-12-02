@@ -1,4 +1,5 @@
 import { FAQ_HELP, playerAvatarUrl } from "@fantappero/contracts";
+import { GradientFill } from "../../components/GradientFill";
 import type { FantasyRole, FantasyTeam } from "@fantappero/contracts";
 import { useEffect, useState } from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
@@ -366,6 +367,7 @@ export function RosterFilledSummary({
             onPress={() => setRoleFilter(value)}
             testID={`roster-role-filter-${value}`}
           >
+            {roleFilter === value ? <GradientFill /> : null}
             <Text style={[styles.pillLabel, roleFilter === value && styles.pillLabelActive]}>
               {value === "all" ? `Tutti ${viewedTeam.filledSlots}` : `${value} ${filledByRole[value].length}`}
             </Text>

@@ -1,4 +1,6 @@
 import { lazyStyles } from "../theme/lazyStyles";
+import { GradientFill } from "../components/GradientFill";
+import { selectedChipStyle } from "../theme/brandGradient";
 import type { H2HMatchupDetail, H2HPlayerScore, H2HSideLineup } from "@fantappero/contracts";
 import {
   H2H_GOALS_LABEL,
@@ -18,7 +20,7 @@ import {
   layoutFromModule,
   playerAvatarUrl,
 } from "@fantappero/contracts";
-import { theme } from "@fantappero/ui/theme";
+import { getActiveColorScheme, theme } from "@fantappero/ui/theme";
 import { useNavigation, useRoute, type RouteProp } from "@react-navigation/core";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { useCallback, useEffect, useState } from "react";
@@ -343,6 +345,7 @@ export function MatchupDetailScreen() {
                     style={[styles.viewButton, view === id ? styles.viewButtonActive : null]}
                     testID={`matchup-view-${id}`}
                   >
+                    {view === id ? <GradientFill /> : null}
                     <Text style={[styles.viewLabel, view === id ? styles.viewLabelActive : null]}>{label}</Text>
                   </Pressable>
                 ))}
@@ -408,7 +411,7 @@ const styles = lazyStyles(() => StyleSheet.create({
     borderColor: colors.border,
   },
   viewButton: { paddingHorizontal: spacing.md, paddingVertical: 8, borderRadius: 999 },
-  viewButtonActive: { backgroundColor: colors.brand },
+  viewButtonActive: { ...selectedChipStyle(getActiveColorScheme()), borderColor: "transparent" },
   viewLabel: { color: colors.foreground, fontWeight: "600" },
   viewLabelActive: { color: colors.onBrand },
   side: {

@@ -1,5 +1,7 @@
 import Feather from "@expo/vector-icons/Feather";
-import { theme } from "@fantappero/ui/theme";
+import { GradientFill } from "./GradientFill";
+import { selectedChipStyle } from "../theme/brandGradient";
+import { getActiveColorScheme, theme } from "@fantappero/ui/theme";
 import { useMemo, useState } from "react";
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { lazyStyles } from "../theme/lazyStyles";
@@ -177,6 +179,7 @@ export function DateTimeField({
                   style={[styles.timeChip, draft.getHours() === hour && styles.timeChipActive]}
                   onPress={() => pickTime(hour, draft.getMinutes())}
                 >
+                  {draft.getHours() === hour ? <GradientFill /> : null}
                   <Text style={[styles.timeLabel, draft.getHours() === hour && styles.timeLabelActive]}>{pad(hour)}</Text>
                 </Pressable>
               ))}
@@ -190,6 +193,7 @@ export function DateTimeField({
                   style={[styles.timeChip, draft.getMinutes() === minute && styles.timeChipActive]}
                   onPress={() => pickTime(draft.getHours(), minute)}
                 >
+                  {draft.getMinutes() === minute ? <GradientFill /> : null}
                   <Text style={[styles.timeLabel, draft.getMinutes() === minute && styles.timeLabelActive]}>{pad(minute)}</Text>
                 </Pressable>
               ))}
@@ -278,7 +282,7 @@ const styles = lazyStyles(() =>
       borderWidth: 1,
       borderColor: colors.border,
     },
-    timeChipActive: { backgroundColor: colors.brand, borderColor: colors.brand },
+    timeChipActive: selectedChipStyle(getActiveColorScheme()),
     timeLabel: { color: colors.foreground, fontWeight: "600" },
     timeLabelActive: { color: colors.onBrand },
     summary: { color: colors.foreground, fontSize: 20, fontFamily: DISPLAY_FONT, textAlign: "center", marginTop: spacing.xs },

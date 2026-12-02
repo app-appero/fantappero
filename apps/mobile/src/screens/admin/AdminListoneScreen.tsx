@@ -1,4 +1,5 @@
 import { lazyStyles } from "../../theme/lazyStyles";
+import { GradientFill } from "../../components/GradientFill";
 import { HScroll } from "../../components/HScroll";
 import type {
   AdminListoneEntry,
@@ -333,6 +334,7 @@ export function AdminListoneScreen() {
                   onPress={() => setActiveTab(tab.value)}
                   testID={`admin-listone-tab-${tab.value}`}
                 >
+                  {activeTab === tab.value ? <GradientFill /> : null}
                   <Text
                     style={[
                       styles.chipLabel,

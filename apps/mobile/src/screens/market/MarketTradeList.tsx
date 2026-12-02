@@ -16,6 +16,7 @@ import {
   type TradeAfterNotice,
 } from "@fantappero/contracts";
 import { HScroll } from "../../components/HScroll";
+import { GradientFill } from "../../components/GradientFill";
 import { HIT_SLOP_CHIP } from "../../layout/touchTarget";
 import { DateTimeField, formatDateTimeValue } from "../../components/DateTimeField";
 import { useEffect, useState } from "react";
@@ -292,6 +293,7 @@ export function MarketTradeList({
             accessibilityState={{ selected: tab === item.id }}
             testID={`market-trade-tab-${item.id}`}
           >
+            {tab === item.id ? <GradientFill /> : null}
             <Text style={[styles.pillLabel, tab === item.id && styles.pillLabelActive]}>
               {item.count > 0 ? `${item.label} ${item.count}` : item.label}
             </Text>

@@ -1,4 +1,6 @@
 import { lazyStyles } from "../theme/lazyStyles";
+import { GradientFill } from "../components/GradientFill";
+import { selectedChipStyle } from "../theme/brandGradient";
 import { HScroll } from "../components/HScroll";
 import type {
   FantasyTurnDetail,
@@ -18,7 +20,7 @@ import {
   clubCrestUrl,
   leagueBadgeUrl,
 } from "@fantappero/contracts";
-import { theme } from "@fantappero/ui/theme";
+import { getActiveColorScheme, theme } from "@fantappero/ui/theme";
 import { liveStringMap } from "../theme/liveColors";
 import { useNavigation, type NavigationProp } from "@react-navigation/core";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -327,7 +329,8 @@ export function MatchdayScreen() {
             onPress={() => setTab("calendario")}
             testID="matchday-tab-calendario"
           >
-            <Text style={styles.chipLabel}>Calendario fantallenatori</Text>
+            {tab === "calendario" ? <GradientFill /> : null}
+            <Text style={[styles.chipLabel, tab === "calendario" ? styles.chipLabelActive : null]}>Calendario fantallenatori</Text>
           </Pressable>
           <Pressable
             hitSlop={HIT_SLOP_CHIP}
@@ -335,7 +338,8 @@ export function MatchdayScreen() {
             onPress={() => setTab("europei")}
             testID="matchday-tab-europei"
           >
-            <Text style={styles.chipLabel}>Turni europei</Text>
+            {tab === "europei" ? <GradientFill /> : null}
+            <Text style={[styles.chipLabel, tab === "europei" ? styles.chipLabelActive : null]}>Turni europei</Text>
           </Pressable>
         </HScroll>
 
@@ -437,7 +441,8 @@ export function MatchdayScreen() {
                 onPress={() => setFixtureFilter("all")}
                 testID="matchday-filter-all"
               >
-                <Text style={styles.chipLabel}>Tutte</Text>
+                {fixtureFilter === "all" ? <GradientFill /> : null}
+                <Text style={[styles.chipLabel, fixtureFilter === "all" ? styles.chipLabelActive : null]}>Tutte</Text>
               </Pressable>
               <Pressable
                 hitSlop={HIT_SLOP_CHIP}
@@ -445,7 +450,8 @@ export function MatchdayScreen() {
                 onPress={() => setFixtureFilter("unplayed")}
                 testID="matchday-filter-unplayed"
               >
-                <Text style={styles.chipLabel}>
+                {fixtureFilter === "unplayed" ? <GradientFill /> : null}
+                <Text style={[styles.chipLabel, fixtureFilter === "unplayed" ? styles.chipLabelActive : null]}>
                   Non disputate e rinviate ({selected.fixtures.filter((fixture) => isUnplayedFixtureStatus(fixture.statusShort)).length})
                 </Text>
               </Pressable>
@@ -488,18 +494,22 @@ export function MatchdayScreen() {
                 contentContainerStyle={styles.chipScroll}
                 testID="matchday-competition-tabs"
               >
-                {[...groupFixtures(selected.fixtures).keys()].map((competition) => (
-                  <Pressable
-                    hitSlop={HIT_SLOP_CHIP}
-                    key={competition}
-                    style={[styles.chip, (competitionTab || [...groupFixtures(selected.fixtures).keys()][0]) === competition ? styles.chipActive : null]}
-                    onPress={() => setCompetitionTab(competition)}
-                    testID={`matchday-competition-tab-${competition}`}
-                  >
-                    <AvatarImage uri={leagueBadgeUrl(competition)} size={18} />
-                    <Text style={styles.chipLabel}>{competition}</Text>
-                  </Pressable>
-                ))}
+                {[...groupFixtures(selected.fixtures).keys()].map((competition) => {
+                  const competitionActive = (competitionTab || [...groupFixtures(selected.fixtures).keys()][0]) === competition;
+                  return (
+                    <Pressable
+                      hitSlop={HIT_SLOP_CHIP}
+                      key={competition}
+                      style={[styles.chip, competitionActive ? styles.chipActive : null]}
+                      onPress={() => setCompetitionTab(competition)}
+                      testID={`matchday-competition-tab-${competition}`}
+                    >
+                      {competitionActive ? <GradientFill /> : null}
+                      <AvatarImage uri={leagueBadgeUrl(competition)} size={18} />
+                      <Text style={[styles.chipLabel, competitionActive ? styles.chipLabelActive : null]}>{competition}</Text>
+                    </Pressable>
+                  );
+                })}
               </ScrollView>
             ) : null}
             {(fixtureFilter === "unplayed"
@@ -718,11 +728,14 @@ const styles = lazyStyles(() => StyleSheet.create({
     flexWrap: "wrap",
     gap: spacing.sm,
   },
-  chipActive: {
-    borderColor: colors.accent,
-  },
+  // Scelta di stile 4: filtro/scheda selezionata con la sfumatura indaco → viola (`GradientFill`).
+  chipActive: selectedChipStyle(getActiveColorScheme()),
   chipLabel: {
     color: colors.foreground,
+  },
+  chipLabelActive: {
+    color: colors.onBrand,
+    fontWeight: "600",
   },
   button: {
     backgroundColor: colors.brand,

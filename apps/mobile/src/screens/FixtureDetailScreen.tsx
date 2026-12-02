@@ -1,4 +1,7 @@
 import { lazyStyles } from "../theme/lazyStyles";
+import { getActiveColorScheme } from "@fantappero/ui/theme";
+import { GradientFill } from "../components/GradientFill";
+import { selectedChipStyle } from "../theme/brandGradient";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import type {
   FixtureLineup,
@@ -179,6 +182,7 @@ function SquadTabs({
             style={[styles.tab, tab === id ? styles.tabActive : null]}
             testID={`fixture-tab-${id}-${side}`}
           >
+            {tab === id ? <GradientFill /> : null}
             <Text style={[styles.tabText, tab === id ? styles.tabTextActive : null]}>
               {label} {count}
             </Text>
@@ -764,7 +768,7 @@ const styles = lazyStyles(() => StyleSheet.create({
   squad: { gap: spacing.xs },
   tabBar: { flexDirection: "row", gap: 4, padding: 4, borderRadius: 999, borderWidth: 1, borderColor: colors.border },
   tab: { flex: 1, alignItems: "center", paddingVertical: 8, borderRadius: 999 },
-  tabActive: { backgroundColor: colors.brand },
+  tabActive: { ...selectedChipStyle(getActiveColorScheme()), borderColor: "transparent" },
   tabText: { color: colors.foreground, fontWeight: "600", fontSize: typography.fontSize.sm },
   tabTextActive: { color: colors.onBrand },
   squadList: { gap: spacing.xs },

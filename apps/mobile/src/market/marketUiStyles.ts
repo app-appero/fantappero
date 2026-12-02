@@ -1,6 +1,7 @@
 import { DISPLAY_FONT } from "../theme/fonts";
+import { selectedChipStyle } from "../theme/brandGradient";
 import { lazyStyles } from "../theme/lazyStyles";
-import { theme } from "@fantappero/ui/theme";
+import { getActiveColorScheme, theme } from "@fantappero/ui/theme";
 import { StyleSheet } from "react-native";
 
 const { colors, spacing, typography, radius } = theme;
@@ -361,7 +362,7 @@ export const marketUiStyles = lazyStyles(() => StyleSheet.create({
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.sm,
   },
-  pillActive: { backgroundColor: colors.brand, borderColor: colors.brand },
+  pillActive: selectedChipStyle(getActiveColorScheme()),
   pillLabel: { color: colors.foreground, fontWeight: "600" },
   pillLabelActive: { color: colors.onBrand },
   bigButton: {

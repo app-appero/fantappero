@@ -1,4 +1,5 @@
 import type { AthleteMarketFields, FantasyRosterSlot, TeamRosterPlayer } from "@fantappero/contracts";
+import { GradientFill } from "../../components/GradientFill";
 import { DateTimeField, formatDateTimeValue } from "../../components/DateTimeField";
 import { AthleteMarketTags } from "../../market/AthleteMarketTags";
 import { Pressable, Text, View } from "react-native";
@@ -133,6 +134,7 @@ export function PickPanel({
           <HScroll>
             {(["all", "P", "D", "C", "A"] as const).map((value) => (
               <Pressable hitSlop={HIT_SLOP_CHIP} key={value} style={[styles.pill, role === value && styles.pillActive]} onPress={() => setRole(value)}>
+                {role === value ? <GradientFill /> : null}
                 <Text style={[styles.pillLabel, role === value && styles.pillLabelActive]}>{value === "all" ? "Tutti" : value}</Text>
               </Pressable>
             ))}
@@ -200,6 +202,7 @@ export function CreditsDirectionField({
           accessibilityState={{ selected: direction === "offer" }}
           testID={`${testIDPrefix}-credits-direction-offer`}
         >
+          {direction === "offer" ? <GradientFill /> : null}
           <Text style={[styles.pillLabel, direction === "offer" && styles.pillLabelActive]}>Offri</Text>
         </Pressable>
         <Pressable
@@ -211,6 +214,7 @@ export function CreditsDirectionField({
           accessibilityState={{ selected: direction === "request" }}
           testID={`${testIDPrefix}-credits-direction-request`}
         >
+          {direction === "request" ? <GradientFill /> : null}
           <Text style={[styles.pillLabel, direction === "request" && styles.pillLabelActive]}>Chiedi</Text>
         </Pressable>
       </View>
@@ -317,6 +321,7 @@ export function MarketTradeCreateForm({
               onPress={() => onRecipientTeamIdChange(option.value)}
               testID={`market-trade-recipient-${option.value}`}
             >
+              {recipientTeamId === option.value ? <GradientFill /> : null}
               <Text style={[styles.pillLabel, recipientTeamId === option.value && styles.pillLabelActive]}>{option.label}</Text>
             </Pressable>
           ))}

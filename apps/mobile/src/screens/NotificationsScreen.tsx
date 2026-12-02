@@ -1,6 +1,8 @@
 import { lazyStyles } from "../theme/lazyStyles";
+import { GradientFill } from "../components/GradientFill";
+import { selectedChipStyle } from "../theme/brandGradient";
 import type { NotificationItem } from "@fantappero/contracts";
-import { theme } from "@fantappero/ui/theme";
+import { getActiveColorScheme, theme } from "@fantappero/ui/theme";
 import { useNavigation, type NavigationProp } from "@react-navigation/core";
 import { useCallback, useMemo, useState } from "react";
 import {
@@ -304,6 +306,7 @@ export function NotificationsScreen() {
                   accessibilityState={{ selected: active }}
                   testID={`notifications-filter-${value}`}
                 >
+                  {active ? <GradientFill /> : null}
                   <Text style={[styles.filterLabel, active && styles.filterLabelActive]}>
                     {`${value === "tutte" ? "Tutte" : NOTIFICATION_GROUP_LABEL[value]}${countLabel ? ` ${countLabel}` : ""}`}
                   </Text>
@@ -437,7 +440,7 @@ const styles = lazyStyles(() => StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.border,
   },
-  filterPillActive: { backgroundColor: colors.brand, borderColor: colors.brand },
+  filterPillActive: selectedChipStyle(getActiveColorScheme()),
   filterLabel: { color: colors.foreground, fontWeight: "600" },
   filterLabelActive: { color: colors.onBrand },
   dayLabel: {

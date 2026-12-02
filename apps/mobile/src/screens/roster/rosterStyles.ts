@@ -1,6 +1,7 @@
 import { DISPLAY_FONT } from "../../theme/fonts";
+import { selectedChipStyle } from "../../theme/brandGradient";
 import { lazyStyles } from "../../theme/lazyStyles";
-import { theme } from "@fantappero/ui/theme";
+import { getActiveColorScheme, theme } from "@fantappero/ui/theme";
 import { StyleSheet } from "react-native";
 import { PENDING_BADGE_COLORS } from "./pendingBadge";
 
@@ -222,10 +223,7 @@ export const rosterStyles = lazyStyles(() => StyleSheet.create({
     paddingVertical: spacing.xs,
     backgroundColor: colors.background,
   },
-  chipSelected: {
-    borderColor: colors.brand,
-    backgroundColor: colors.brand,
-  },
+  chipSelected: selectedChipStyle(getActiveColorScheme()),
   chipLabel: {
     fontSize: typography.fontSize.sm,
     color: colors.foreground,
@@ -572,7 +570,7 @@ export const rosterStyles = lazyStyles(() => StyleSheet.create({
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.sm,
   },
-  pillActive: { backgroundColor: colors.brand, borderColor: colors.brand },
+  pillActive: selectedChipStyle(getActiveColorScheme()),
   pillLabel: { color: colors.foreground, fontWeight: "600" },
   pillLabelActive: { color: colors.onBrand },
   searchBox: {
@@ -624,7 +622,7 @@ export const rosterStyles = lazyStyles(() => StyleSheet.create({
     backgroundColor: colors.backgroundElevated,
   },
   segmentItem: { flex: 1, alignItems: "center", paddingVertical: spacing.sm, borderRadius: radius.pill },
-  segmentItemActive: { backgroundColor: colors.brand },
+  segmentItemActive: { ...selectedChipStyle(getActiveColorScheme()), borderColor: "transparent" },
   segmentLabel: { color: colors.foregroundMuted, fontWeight: "600" },
   segmentLabelActive: { color: colors.onBrand },
   emptyCard: {

@@ -1,4 +1,6 @@
 import { lazyStyles } from "../theme/lazyStyles";
+import { GradientFill } from "../components/GradientFill";
+import { selectedChipStyle } from "../theme/brandGradient";
 import type {
   AiLineupRun,
   FantasyModule,
@@ -42,7 +44,7 @@ import {
   countWithNoun,
   missingStartersLabel,
 } from "@fantappero/contracts";
-import { theme } from "@fantappero/ui/theme";
+import { getActiveColorScheme, theme } from "@fantappero/ui/theme";
 import { useIsFocused } from "@react-navigation/core";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ActivityIndicator, Alert, Image, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
@@ -1587,6 +1589,7 @@ export function FormationScreen() {
               ]}
               testID={`formation-module-${code}`}
             >
+              {moduleCode === code ? <GradientFill /> : null}
               <Text
                 style={[styles.pillText, moduleCode === code ? styles.pillTextActive : null]}
                 numberOfLines={1}
@@ -2074,7 +2077,8 @@ export function FormationScreen() {
                   style={[styles.chip, targetTeamId === "" ? styles.chipActive : null]}
                   testID="formation-team-self"
                 >
-                  <Text style={styles.chipLabel}>La mia squadra</Text>
+                  {targetTeamId === "" ? <GradientFill /> : null}
+                  <Text style={[styles.chipLabel, targetTeamId === "" ? styles.chipLabelActive : null]}>La mia squadra</Text>
                 </Pressable>
                 {teams.map((team) => (
                   <Pressable
@@ -2086,7 +2090,8 @@ export function FormationScreen() {
                     style={[styles.chip, targetTeamId === team.id ? styles.chipActive : null]}
                     testID={`formation-team-${team.id}`}
                   >
-                    <Text style={styles.chipLabel}>{team.name}</Text>
+                    {targetTeamId === team.id ? <GradientFill /> : null}
+                    <Text style={[styles.chipLabel, targetTeamId === team.id ? styles.chipLabelActive : null]}>{team.name}</Text>
                   </Pressable>
                 ))}
               </View>
@@ -2344,7 +2349,7 @@ const styles = lazyStyles(() => StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  pillActive: { backgroundColor: colors.brand, borderColor: colors.brand },
+  pillActive: selectedChipStyle(getActiveColorScheme()),
   pillLocked: { opacity: 0.45 },
   pillText: {
     color: colors.foreground,
@@ -2513,8 +2518,9 @@ const styles = lazyStyles(() => StyleSheet.create({
     paddingHorizontal: spacing.sm,
     paddingVertical: spacing.xs,
   },
-  chipActive: { borderColor: colors.brand, borderWidth: 2 },
+  chipActive: selectedChipStyle(getActiveColorScheme()),
   chipLabel: { color: colors.foreground, fontSize: typography.fontSize.sm },
+  chipLabelActive: { color: colors.onBrand, fontWeight: "600" },
   button: {
     backgroundColor: colors.brand,
     borderRadius: radius.pill,
