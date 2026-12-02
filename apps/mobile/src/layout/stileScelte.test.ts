@@ -153,3 +153,23 @@ describe("scelta 5: schede con raggio 24 e ombra leggera uguali ovunque", () => 
     }
   });
 });
+
+describe("scelta 6: notifica non letta = pallino a sinistra, non più il bordo viola", () => {
+  const screen = read("screens/NotificationsScreen.tsx");
+
+  it("il pallino è 8 dp, nel colore d'accento del tema, e sta a sinistra dell'icona", () => {
+    assert.ok(/UNREAD_DOT_SIZE_DP = 8;/.test(screen));
+    assert.ok(/unreadDot:\s*\{[^}]*backgroundColor:\s*colors\.accent\b/.test(screen));
+    assert.ok(!/#FF6B8A/i.test(screen), "niente rosa fisso");
+    const slot = screen.indexOf("styles.unreadSlot");
+    const glyph = screen.indexOf("styles.glyphBox");
+    assert.ok(slot > 0 && glyph > slot, "il pallino viene prima dell'icona");
+  });
+
+  it("nessun bordo viola per le non lette; il lettore di schermo continua a sentire «non letta»", () => {
+    assert.ok(!/cardUnread/.test(screen));
+    assert.ok(!/borderColor:\s*colors\.accentSecondary/.test(screen));
+    assert.ok(/non letta/.test(screen));
+    assert.ok(/testID=\{`notification-unread-\$\{item\.id\}`\}/.test(screen), "il testID per i test automatici resta");
+  });
+});

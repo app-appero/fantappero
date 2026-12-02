@@ -38,6 +38,9 @@ import { HIT_SLOP_CHIP } from "../layout/touchTarget";
 
 const { colors, spacing, typography, radius } = theme;
 
+/** Pallino delle notifiche non lette (scelta di stile 6): 8 dp. */
+const UNREAD_DOT_SIZE_DP = 8;
+
 const CATEGORY_LABELS: Record<string, string> = {
   sistema: "Sistema",
   formazione: "Formazione",
@@ -336,10 +339,15 @@ export function NotificationsScreen() {
                       accessibilityRole="button"
                       accessibilityLabel={`${item.title}${item.read ? "" : ", non letta"}`}
                       onPress={() => void onOpen(item)}
-                      style={[styles.card, !item.read && styles.cardUnread]}
+                      style={styles.card}
                       testID={`notification-${item.id}`}
                     >
                       <View style={styles.cardRow}>
+                        {/* Scelta di stile 6: non letta = pallino a sinistra (8 dp, colore del tema), non più il bordo viola.
+                            Lo spazio c'è anche per le lette, così le icone restano allineate. */}
+                        <View style={styles.unreadSlot}>
+                          {item.read ? null : <View style={styles.unreadDot} testID={`notification-unread-${item.id}`} />}
+                        </View>
                         <View style={[styles.glyphBox, { backgroundColor: color.bg }]}>
                           <Text style={styles.glyph}>{kind.glyph}</Text>
                         </View>
@@ -350,7 +358,6 @@ export function NotificationsScreen() {
                             {`${NOTIFICATION_GROUP_LABEL[kind.group]} · ${formatTime(item.createdAt)}`}
                           </Text>
                         </View>
-                        {item.read ? null : <View style={styles.unreadDot} testID={`notification-unread-${item.id}`} />}
                       </View>
                     </Pressable>
                   );
@@ -395,10 +402,6 @@ const styles = lazyStyles(() => StyleSheet.create({
     padding: spacing.md,
     gap: spacing.xs,
     backgroundColor: colors.backgroundElevated,
-  },
-  cardUnread: {
-    borderColor: colors.accentSecondary,
-    borderWidth: 2,
   },
   category: {
     color: colors.foregroundMuted,
@@ -455,5 +458,7 @@ const styles = lazyStyles(() => StyleSheet.create({
   cardText: { flex: 1, minWidth: 0, gap: 2 },
   glyphBox: { width: 40, height: 40, borderRadius: 13, alignItems: "center", justifyContent: "center" },
   glyph: { fontSize: 20 },
-  unreadDot: { width: 10, height: 10, borderRadius: 5, backgroundColor: "#FF6B8A", marginTop: 6 },
+  // 8 dp, colore d'accento del tema (almeno 3:1 sulla scheda, sia chiaro sia scuro).
+  unreadSlot: { width: UNREAD_DOT_SIZE_DP, alignItems: "center", paddingTop: 16 },
+  unreadDot: { width: UNREAD_DOT_SIZE_DP, height: UNREAD_DOT_SIZE_DP, borderRadius: UNREAD_DOT_SIZE_DP / 2, backgroundColor: colors.accent },
 }));
