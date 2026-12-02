@@ -52,24 +52,19 @@
   filter: brightness(1.07);
 }
 
-.fa-btn--secondary {
+/* Tre soli tipi di pulsante (Stile n. 3): principale, secondario, pericolo. «ghost» resta come
+   nome per compatibilità ma ha l'aspetto del secondario: nessun quarto stile. */
+.fa-btn--secondary,
+.fa-btn--ghost {
   background-color: var(--fa-color-background-elevated);
   border-color: var(--fa-color-border);
   color: var(--fa-color-foreground);
 }
 
-.fa-btn--secondary:hover:not(:disabled):not([aria-disabled="true"]) {
+.fa-btn--secondary:hover:not(:disabled):not([aria-disabled="true"]),
+.fa-btn--ghost:hover:not(:disabled):not([aria-disabled="true"]) {
   border-color: var(--fa-color-border-strong);
   background-color: var(--fa-pitch-600);
-}
-
-.fa-btn--ghost {
-  background-color: transparent;
-  color: var(--fa-color-accent);
-}
-
-.fa-btn--ghost:hover:not(:disabled):not([aria-disabled="true"]) {
-  background-color: var(--fa-pitch-700);
 }
 
 /* Colori fissi (non dipendono dal tema): testo bianco su rosso scuro, contrasto >= 4.5 */
@@ -82,10 +77,20 @@
   background-color: #a61f1f;
 }
 
+/* Pulsante «piccolo» (Stile n. 3): alto 44 px come gli altri fino a 1279 px; compatto (32 px) solo da
+   1280 px in su e mai come azione principale (il principale resta sempre da 44 px). */
 .fa-btn--sm {
-  min-height: 2rem;
-  padding: 0 var(--fa-space-sm);
-  font-size: var(--fa-text-xs);
+  min-height: 2.75rem;
+  padding: 0 var(--fa-space-md);
+  font-size: var(--fa-text-sm);
+}
+
+@media (min-width: 80rem) {
+  .fa-btn--sm:not(.fa-btn--primary) {
+    min-height: 2rem;
+    padding: 0 var(--fa-space-sm);
+    font-size: var(--fa-text-xs);
+  }
 }
 
 .fa-btn--lg {
@@ -1303,13 +1308,15 @@ button.fa-pitch-player {
   background-color: var(--fa-color-background-elevated);
 }
 
-.fa-btn--secondary {
+.fa-btn--secondary,
+.fa-btn--ghost {
   background-color: transparent;
   border-color: color-mix(in srgb, var(--fa-color-foreground) 22%, transparent);
   color: var(--fa-color-foreground);
 }
 
-.fa-btn--secondary:hover:not(:disabled):not([aria-disabled="true"]) {
+.fa-btn--secondary:hover:not(:disabled):not([aria-disabled="true"]),
+.fa-btn--ghost:hover:not(:disabled):not([aria-disabled="true"]) {
   background-color: color-mix(in srgb, var(--fa-color-foreground) 8%, transparent);
   border-color: color-mix(in srgb, var(--fa-color-foreground) 40%, transparent);
 }

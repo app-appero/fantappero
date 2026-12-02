@@ -35,13 +35,17 @@
   color: var(--fa-color-accent);
 }
 
-button.fa-link-muted,
-.fa-logout-button {
+button.fa-link-muted {
   background: none;
   border: none;
   cursor: pointer;
   padding: 0;
   font: inherit;
+}
+
+/* «Esci» è un pulsante secondario vero (Stile n. 3), non più testo grigio. */
+.fa-logout-button {
+  white-space: nowrap;
 }
 
 .fa-logout-button:disabled {
@@ -1479,11 +1483,6 @@ a.fa-member-list__identity:focus-visible {
     min-height: 1.65rem;
     padding: 0 0.3rem;
     font-size: 0.68rem;
-  }
-
-  .fa-logout-button {
-    font-size: var(--fa-text-xs);
-    white-space: nowrap;
   }
 
   .fa-auction-col--extra {
@@ -7790,9 +7789,7 @@ button.fa-starter-row:disabled {
   .fa-app-header__actions .fa-logout-button {
     min-width: 2.75rem;
     min-height: 2.75rem;
-    margin-right: -0.375rem;
-    padding: 0 0.25rem;
-    font-size: var(--fa-text-sm);
+    padding: 0 var(--fa-space-sm);
   }
 }
 
@@ -8005,9 +8002,10 @@ button.fa-starter-row:disabled {
 }
 
 /* [Comune 10] Bottoni piccoli (Amministratori, Sostituisci fantallenatore, Invita, Sei
-   tu, …) su telefono alti 44px con testo da 14px (erano 32px e 12px). Dove una pagina ha
-   già misure sue più specifiche (tabelle della Rosa, Formazione) restano quelle. */
-@media (max-width: 767px) {
+   tu, …) alti 44px con testo da 14px fino a 1279px (erano 32px e 12px); il piccolo da 32px
+   resta solo da 1280px in su e mai come azione principale (Stile n. 3, components.css). Dove una
+   pagina ha già misure sue più specifiche (tabelle della Rosa, Formazione) restano quelle. */
+@media (max-width: 1279px) {
   .fa-btn--sm {
     min-height: 2.75rem;
     padding-inline: var(--fa-space-md);
@@ -9292,22 +9290,7 @@ body:has(.fa-listone-refresh-bar) .fa-page-container {
   filter: none;
 }
 
-.fa-admin-leagues__item > .fa-btn--danger {
-  border-color: color-mix(in srgb, var(--fa-danger-500) 60%, transparent);
-  background-color: transparent;
-  color: var(--fa-danger-400);
-  box-shadow: none;
-}
-
-[data-color-scheme="light"] .fa-admin-leagues__item > .fa-btn--danger {
-  color: var(--fa-danger-600);
-}
-
-.fa-admin-leagues__item > .fa-btn--danger:hover:not(:disabled) {
-  border-color: transparent;
-  background-color: var(--fa-danger-600);
-  color: #ffffff;
-}
+/* «Elimina» (Stile n. 3): sempre il pulsante di pericolo pieno, uguale ovunque (components.css). */
 
 /* [Operatore Utenti/Leghe 7] Stato delle leghe a colori: prima tutti i bollini erano grigi
    e Attiva, Asta o Conclusa si distinguevano solo leggendo. Ora Attiva è verde, Asta
@@ -9619,22 +9602,7 @@ body:has(.fa-listone-refresh-bar) .fa-page-container {
   filter: none;
 }
 
-.fa-feedback-admin__actions > .fa-btn--danger {
-  border-color: color-mix(in srgb, var(--fa-danger-500) 60%, transparent);
-  background-color: transparent;
-  color: var(--fa-danger-400);
-  box-shadow: none;
-}
-
-[data-color-scheme="light"] .fa-feedback-admin__actions > .fa-btn--danger {
-  color: var(--fa-danger-600);
-}
-
-.fa-feedback-admin__actions > .fa-btn--danger:hover:not(:disabled) {
-  border-color: transparent;
-  background-color: var(--fa-danger-600);
-  color: #ffffff;
-}
+/* «Elimina» (Stile n. 3): sempre il pulsante di pericolo pieno, uguale ovunque (components.css). */
 
 @media (max-width: 640px) {
   .fa-feedback-admin__actions {

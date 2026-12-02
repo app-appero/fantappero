@@ -509,23 +509,9 @@ button.fa-app-header__league-action {
   min-width: 0;
 }
 
+/* «Chiudi» è un pulsante secondario vero (Stile n. 3): fa-btn fa-btn--secondary dà aspetto e anello di focus. */
 .fa-nav-drawer__close {
   flex-shrink: 0;
-  min-height: 2.75rem;
-  padding: 0 var(--fa-space-sm);
-  border: 0;
-  background: transparent;
-  color: var(--fa-color-accent);
-  font: inherit;
-  font-size: var(--fa-text-sm);
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.fa-nav-drawer__close:focus-visible {
-  outline: none;
-  box-shadow: var(--fa-shadow-focus);
-  border-radius: var(--fa-radius-md);
 }
 
 .fa-nav-drawer__user {
@@ -547,14 +533,6 @@ button.fa-app-header__league-action {
 .fa-nav-drawer__logout button {
   display: flex;
   width: 100%;
-  min-height: 3rem;
-  align-items: center;
-  justify-content: center;
-  border: 1px solid var(--fa-color-border);
-  border-radius: var(--fa-radius-md);
-  background-color: var(--fa-color-background);
-  color: var(--fa-color-foreground);
-  font-weight: 600;
 }
 
 .fa-nav-drawer__extra {

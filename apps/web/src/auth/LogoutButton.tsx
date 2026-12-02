@@ -1,3 +1,4 @@
+import { Button } from "@fantappero/ui";
 import { useState } from "react";
 import { useNavigate } from "../router/simpleRouter";
 import { useAuth } from "./AuthContext";
@@ -21,14 +22,15 @@ export function LogoutButton() {
   }
 
   return (
-    <button
+    <Button
       type="button"
-      className="fa-link-muted fa-logout-button"
+      variant="secondary"
+      className="fa-logout-button"
       onClick={() => void handleLogout()}
       disabled={loading}
       data-testid="logout-button"
     >
       {loading ? "Uscita…" : "Esci"}
-    </button>
+    </Button>
   );
 }

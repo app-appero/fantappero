@@ -8,6 +8,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { classNames } from "../../utils/classNames.js";
+import { Button } from "../Button.js";
 
 export type NavDrawerProps = {
   open: boolean;
@@ -101,16 +102,17 @@ export function NavDrawer({
           <div className="fa-nav-drawer__brand" id={titleId}>
             {brand ?? ariaLabel}
           </div>
-          <button
+          <Button
             ref={closeRef}
             type="button"
+            variant="secondary"
             className="fa-nav-drawer__close"
             onClick={onClose}
             aria-label={closeLabel}
             data-testid="nav-drawer-close"
           >
             {closeLabel}
-          </button>
+          </Button>
         </header>
         {userDisplayName ? (
           <p className="fa-nav-drawer__user" data-testid="nav-drawer-user">

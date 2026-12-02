@@ -1027,12 +1027,13 @@ export function MarketPage() {
 
                 {proposal.status === "proposed" && isProposer ? (
                   <Button
-                    variant="secondary"
+                    variant="danger"
                     size="sm"
                     disabled={pending}
                     onClick={() => void trade.cancelProposal(proposal.id)}
+                    data-testid={`market-trade-cancel-${proposal.id}`}
                   >
-                    Annulla
+                    Ritira proposta
                   </Button>
                 ) : null}
 

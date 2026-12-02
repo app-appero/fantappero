@@ -188,3 +188,44 @@ describe("Stile n. 9: sfumatura sul bordo delle file che scorrono di lato", () =
     expect(withoutMask).not.toMatch(/mask-image/);
   });
 });
+
+describe("Stile n. 3: tre soli tipi di pulsante, alti 44 px", () => {
+  const components = readCss("components.css");
+  const layout = readCss("layout.css");
+
+  it("il pulsante normale è alto 44 px", () => {
+    expect(ruleBody(components, ".fa-btn")).toContain("min-height: 2.75rem");
+  });
+
+  it("il «piccolo» è alto 44 px fino a 1279 px e compatto (32 px) solo da 1280 px in su", () => {
+    const base = /\n\.fa-btn--sm\s*\{([^}]*)\}/.exec(stripComments(components))?.[1] ?? "";
+    expect(base).toContain("min-height: 2.75rem");
+    const wide = /@media \(min-width: 80rem\)\s*\{\s*\.fa-btn--sm:not\(\.fa-btn--primary\)\s*\{([^}]*)\}/.exec(
+      stripComments(components),
+    )?.[1];
+    expect(wide, "regola del piccolo da 1280 px").toBeDefined();
+    expect(wide).toContain("min-height: 2rem");
+  });
+
+  it("il «piccolo» non è mai l'azione principale: il compatto esclude il principale", () => {
+    expect(stripComments(components)).toMatch(/\.fa-btn--sm:not\(\.fa-btn--primary\)/);
+    expect(stripComments(components)).not.toMatch(/\.fa-btn--primary\s*\{[^}]*min-height:\s*2(?:rem|\.\d)/);
+  });
+
+  it("«ghost» non è un quarto stile: sta nella stessa lista di selettori del secondario", () => {
+    expect(stripComments(components)).toMatch(/\.fa-btn--secondary,\s*\.fa-btn--ghost\s*\{/);
+    expect(ruleBody(components, ".fa-btn--ghost")).not.toContain("color: var(--fa-color-accent)");
+  });
+
+  it("il pericolo è rosso pieno con testo bianco, senza varianti", () => {
+    const body = ruleBody(components, ".fa-btn--danger");
+    expect(body).toContain("background-color: var(--fa-danger-600)");
+    expect(body).toContain("color: #ffffff");
+  });
+
+  it("«Chiudi» del cassetto non ha più uno stile suo da testo semplice", () => {
+    const body = ruleBody(layout, ".fa-nav-drawer__close");
+    expect(body).not.toMatch(/background:\s*transparent/);
+    expect(body).not.toMatch(/border:\s*0/);
+  });
+});

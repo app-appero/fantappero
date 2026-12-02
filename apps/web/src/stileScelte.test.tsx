@@ -171,3 +171,20 @@ describe("Stile n. 9: le file di filtri del sito che scorrono usano la sfumatura
     expect(rule(".fa-nop-filters")).toContain("overflow-x: auto");
   });
 });
+
+describe("Stile n. 3: «Elimina» sempre rosso, «Esci» e «Chiudi» pulsanti veri", () => {
+  it("nessun foglio di stile rende trasparente il pulsante di pericolo (Elimina, Ritira proposta, Elimina account)", () => {
+    expect(stylesCss).not.toMatch(/\.fa-btn--danger\s*\{[^}]*background-color:\s*transparent/);
+    expect(stylesCss).not.toContain(".fa-admin-leagues__item > .fa-btn--danger");
+    expect(stylesCss).not.toContain(".fa-feedback-admin__actions > .fa-btn--danger");
+  });
+
+  it("«Esci» non è più testo grigio senza bordo", () => {
+    expect(stylesCss).not.toMatch(/button\.fa-link-muted,\s*\.fa-logout-button/);
+    expect(rule(".fa-logout-button")).not.toMatch(/background:\s*none/);
+  });
+
+  it("a telefono e a tablet il pulsante piccolo resta da 44 px (fino a 1279 px)", () => {
+    expect(stylesCss).toMatch(/@media \(max-width: 1279px\) \{\s*\.fa-btn--sm \{\s*min-height: 2\.75rem/);
+  });
+});

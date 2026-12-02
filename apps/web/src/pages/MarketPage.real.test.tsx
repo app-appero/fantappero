@@ -620,7 +620,7 @@ describe("Mercato — scambi collegati alle API reali (EP08-05/06)", () => {
     });
   });
 
-  it("proposta ricevuta mostra Accetta/Rifiuta/Controproponi, proposta inviata mostra Annulla", async () => {
+  it("proposta ricevuta mostra Accetta/Rifiuta/Controproponi, proposta inviata mostra «Ritira proposta» (rosso di pericolo)", async () => {
     fetchTradeProposalsMock.mockReset().mockResolvedValue({
       proposals: [
         {
@@ -659,7 +659,7 @@ describe("Mercato — scambi collegati alle API reali (EP08-05/06)", () => {
     expect(html).toContain("Accetta");
     expect(html).toContain("Rifiuta");
     expect(html).toContain("Controproponi");
-    expect(html).toContain("Annulla");
+    expect(html).toContain("Ritira proposta");
     unmount();
   });
 
