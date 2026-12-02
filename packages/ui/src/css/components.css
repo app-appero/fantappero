@@ -1336,7 +1336,7 @@ button.fa-pitch-player {
 }
 
 .fa-tab {
-  min-height: 2.5rem;
+  min-height: var(--fa-pill-height, 2.75rem);
   padding: 0 var(--fa-space-lg);
   border: none;
   border-radius: var(--fa-radius-pill);
@@ -1348,16 +1348,23 @@ button.fa-pitch-player {
 }
 
 .fa-tab[aria-selected="true"] {
-  background-color: var(--fa-color-accent);
-  background-image: var(--fa-gradient-accent);
-  color: var(--fa-color-on-brand);
+  background: var(--fa-selected-bg);
+  color: var(--fa-selected-fg);
   border-bottom-color: transparent;
   box-shadow: var(--fa-glow-accent);
 }
 
 /* «.fa-tab:hover:not(:disabled)» è più specifica e, nel tema chiaro, metteva il testo scuro sul gradiente. */
 .fa-tab[aria-selected="true"]:hover:not(:disabled) {
-  color: var(--fa-color-on-brand);
+  color: var(--fa-selected-fg);
+}
+
+/* Classe condivisa per ogni altra pillola o filtro «selezionato» (Stile n. 4): stesso fondo e
+   stesso testo della scheda sopra e della voce attiva del menù. */
+.fa-is-selected {
+  background: var(--fa-selected-bg);
+  border-color: transparent;
+  color: var(--fa-selected-fg);
 }
 
 /* Tabelle */

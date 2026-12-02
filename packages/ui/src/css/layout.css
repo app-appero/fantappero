@@ -344,9 +344,8 @@ button.fa-app-header__league-action {
 
 .fa-sidebar-nav__link--active,
 .fa-sidebar-nav__link--active:hover {
-  background-color: var(--fa-color-accent);
-  background-image: var(--fa-gradient-accent);
-  color: var(--fa-color-on-brand);
+  background: var(--fa-selected-bg);
+  color: var(--fa-selected-fg);
   font-weight: 600;
 }
 
@@ -1843,8 +1842,8 @@ button.fa-app-header__league-action {
 }
 
 .fa-bottom-nav__link--active {
-  background-image: var(--fa-gradient-accent);
-  color: var(--fa-color-on-brand);
+  background: var(--fa-selected-bg);
+  color: var(--fa-selected-fg);
 }
 
 .fa-app-header__league-menu {

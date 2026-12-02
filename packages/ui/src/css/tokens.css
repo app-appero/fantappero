@@ -88,6 +88,15 @@
   --fa-color-danger-text: var(--fa-danger-300);
   --fa-color-focus-ring: var(--fa-electric-300);
 
+  /* Stato «selezionato» UNICO (Stile n. 4): filtri, schede e pillole selezionati usano la stessa
+     sfumatura indaco → viola dei pulsanti principali e della voce attiva del menù, con testo
+     bianco (almeno 4,5:1 sui due estremi, in tutti e due i temi). Il secondo valore è il colore
+     pieno di riserva. Nessun altro stile (blu pieno, azzurro) per il «selezionato». */
+  --fa-selected-bg: var(--fa-gradient-accent), var(--fa-color-accent);
+  --fa-selected-fg: var(--fa-color-on-brand);
+  /* Altezza unica di filtri, schede e pillole: 44 px (bersaglio di tocco). */
+  --fa-pill-height: 2.75rem;
+
   /* Typography */
   --fa-font-sans: "Barlow", "Segoe UI", system-ui, sans-serif;
   --fa-font-display: "Barlow Condensed", "Barlow", system-ui, sans-serif;

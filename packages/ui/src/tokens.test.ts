@@ -130,7 +130,9 @@ describe("tema chiaro (CSS)", () => {
   it("la tab selezionata resta bianca anche al passaggio del mouse", () => {
     // «.fa-tab:hover:not(:disabled)» è più specifica della tab selezionata e la scuriva sul gradiente.
     const rule = /\.fa-tab\[aria-selected="true"\]:hover:not\(:disabled\)\s*\{([^}]*)\}/.exec(readCss("components.css"))?.[1] ?? "";
-    expect(rule).toContain("color: var(--fa-color-on-brand)");
+    // Il testo del selezionato è il token condiviso, che è il bianco «su brand» (Stile n. 4).
+    expect(rule).toContain("color: var(--fa-selected-fg)");
+    expect(resolve("var(--fa-selected-fg)")).toBe(resolve("var(--fa-color-on-brand)"));
   });
 });
 

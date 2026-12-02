@@ -1,0 +1,91 @@
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import { contrastRatio } from "./accessibility/contrast.js";
+
+/**
+ * «Scelte di stile» del sito (2/12): le regole dei fogli di stile condivisi. Un blocco per scelta,
+ * con il numero della scelta nel titolo. Contrasti calcolati sui token come in `graphicFixes.test.ts`.
+ */
+
+const readCss = (name: string) => readFileSync(new URL(`./css/${name}`, import.meta.url), "utf8");
+const stripComments = (css: string) => css.replace(/\/\*[\s\S]*?\*\//g, "");
+
+function customProperties(block: string): Record<string, string> {
+  return Object.fromEntries(
+    [...block.matchAll(/(--fa-[\w-]+):\s*([^;]+);/g)].map((match) => [match[1], (match[2] ?? "").trim()]),
+  );
+}
+
+/** Token come li vede il browser: nel tema chiaro prima il blocco chiaro, poi quello di base. */
+function tokenResolver(scheme: "light" | "dark") {
+  const tokensCss = readCss("tokens.css");
+  const base = customProperties(/\[data-theme="fantappero"\]\s*\{([^}]*)\}/.exec(tokensCss)?.[1] ?? "");
+  const light =
+    scheme === "light"
+      ? customProperties(/\[data-color-scheme="light"\]\s*\{([^}]*)\}/.exec(tokensCss)?.[1] ?? "")
+      : {};
+  const raw = (name: string): string => light[name] ?? base[name] ?? "";
+  const resolve = (value: string): string => {
+    const reference = /^var\((--fa-[\w-]+)\)$/.exec(value.trim())?.[1];
+    if (!reference) {
+      return value.trim();
+    }
+    return resolve(raw(reference));
+  };
+  return { resolve, raw };
+}
+
+/** I corpi di TUTTE le regole con quel selettore esatto (anche in una lista), senza commenti, uno dopo l'altro. */
+function ruleBody(css: string, selector: string): string {
+  const escaped = selector.replace(/[.*+?^${}()|[\]\\>~]/g, "\\$&");
+  const bodies = [
+    ...stripComments(css).matchAll(
+      new RegExp(`(?:^|[}\\n])\\s*(?:[^{}]*,\\s*)?${escaped}\\s*(?:,[^{}]*)?\\{([^}]*)\\}`, "gm"),
+    ),
+  ].map((match) => match[1] ?? "");
+  if (bodies.length === 0) {
+    throw new Error(`regola «${selector}» non trovata`);
+  }
+  return bodies.join("\n");
+}
+
+describe("Stile n. 4: un solo «selezionato» per filtri, schede e pillole", () => {
+  const tokens = readCss("tokens.css");
+  const components = readCss("components.css");
+  const layout = readCss("layout.css");
+
+  it("i token del selezionato esistono: sfumatura dei pulsanti principali + colore pieno di riserva, testo bianco", () => {
+    expect(tokens).toMatch(/--fa-selected-bg:\s*var\(--fa-gradient-accent\),\s*var\(--fa-color-accent\);/);
+    expect(tokens).toMatch(/--fa-selected-fg:\s*var\(--fa-color-on-brand\);/);
+    expect(tokens).toMatch(/--fa-pill-height:\s*2\.75rem;/);
+  });
+
+  for (const scheme of ["dark", "light"] as const) {
+    it(`tema ${scheme === "dark" ? "scuro" : "chiaro"}: il testo del selezionato fa almeno 4,5:1 su entrambi gli estremi della sfumatura`, () => {
+      const { resolve, raw } = tokenResolver(scheme);
+      const gradient = raw("--fa-gradient-accent");
+      const stops = [...gradient.matchAll(/var\((--fa-[\w-]+)\)/g)].map((match) => resolve(`var(${match[1]})`));
+      expect(stops.length).toBe(2);
+      const text = resolve("var(--fa-selected-fg)");
+      for (const stop of stops) {
+        expect(contrastRatio(text, stop), `${text} su ${stop}`).toBeGreaterThanOrEqual(4.5);
+      }
+    });
+  }
+
+  it("scheda (Tabs), pillola condivisa, voce attiva del menù laterale e della barra in basso usano gli stessi token", () => {
+    for (const body of [
+      ruleBody(components, '.fa-tab[aria-selected="true"]'),
+      ruleBody(components, ".fa-is-selected"),
+      ruleBody(layout, ".fa-sidebar-nav__link--active"),
+      ruleBody(layout, ".fa-bottom-nav__link--active"),
+    ]) {
+      expect(body).toContain("background: var(--fa-selected-bg)");
+      expect(body).toContain("color: var(--fa-selected-fg)");
+    }
+  });
+
+  it("le schede sono alte 44 px come le pillole", () => {
+    expect(ruleBody(components, ".fa-tab")).toContain("min-height: var(--fa-pill-height, 2.75rem)");
+  });
+});
