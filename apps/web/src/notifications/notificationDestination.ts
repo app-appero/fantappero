@@ -24,6 +24,8 @@ const DESTINATION_BY_TITLE: Record<string, string> = {
   "Aggiornamento scambio": "/mercato",
   "Turno omologato": "/classifica",
   "Correzione al turno omologato": "/classifica",
+  // Agli admin di lega: la scheda «Partite spostate» sta in cima all'Amministrazione lega.
+  "Partite spostate: scegli cosa fare": "/lega/amministrazione?vai=partite-spostate",
 };
 
 /** Titolo della notifica della nuova versione (backend, template `sistema.versione_app`). */

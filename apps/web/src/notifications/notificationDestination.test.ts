@@ -42,6 +42,22 @@ describe("resolveNotificationDestination", () => {
     }
   });
 
+  it("manda gli admin di lega alla scheda «Partite spostate» dell'Amministrazione lega", () => {
+    expect(
+      resolveNotificationDestination({
+        title: "Partite spostate: scegli cosa fare",
+        deepLink: "/lega/amministrazione?lega=lega-a&vai=partite-spostate",
+      }),
+    ).toBe("/lega/amministrazione?lega=lega-a&vai=partite-spostate");
+    // Senza link nel payload: stessa pagina, con l'ancora alla scheda.
+    expect(
+      resolveNotificationDestination({
+        title: "Partite spostate: scegli cosa fare",
+        deepLink: null,
+      }),
+    ).toBe("/lega/amministrazione?vai=partite-spostate");
+  });
+
   it("ignora un link esterno", () => {
     expect(
       resolveNotificationDestination({
