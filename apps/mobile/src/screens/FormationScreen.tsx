@@ -1,5 +1,5 @@
 import { lazyStyles } from "../theme/lazyStyles";
-import { secondaryButtonStyle, secondaryLabelStyle } from "../theme/buttonStyle";
+import { disabledButtonStyle, disabledLabelStyle, secondaryButtonStyle, secondaryLabelStyle } from "../theme/buttonStyle";
 import { FORMATION_OTHER_ACTIONS_LABEL, FORMATION_SAVE_LABEL, formationActionBarVisible } from "./formation/actionBar";
 import { cardShape } from "../theme/cardStyle";
 import { GradientFill } from "../components/GradientFill";
@@ -1486,6 +1486,8 @@ export function FormationScreen() {
           })
       : [];
   const toolDisabled = busy || !editable;
+  // «Salva formazione» spento (mancano titolari, salvataggio in corso…): fondo e testo leggibili.
+  const saveDisabledNow = toolDisabled || missing > 0 || tacticalSaveBlocked || Boolean(replacementBanner);
   const actionBarVisible = formationActionBarVisible({
     editable,
     canChangeTurn,
@@ -1986,21 +1988,19 @@ export function FormationScreen() {
           </Pressable>
           <Pressable
             accessibilityRole="button"
-            disabled={toolDisabled || missing > 0 || tacticalSaveBlocked || Boolean(replacementBanner)}
+            accessibilityState={{ disabled: saveDisabledNow }}
+            disabled={saveDisabledNow}
             onPress={() => void save()}
-            style={[
-              styles.saveButton,
-              toolDisabled || missing > 0 || tacticalSaveBlocked || replacementBanner ? styles.saveDisabled : null,
-            ]}
+            style={[styles.saveButton, saveDisabledNow ? styles.saveDisabled : null]}
             testID="formation-save"
           >
             {pendingAction === "save" ? (
               <View style={styles.savingRow} testID="formation-save-loading">
-                <ActivityIndicator size="small" color={colors.onBrand} />
-                <Text style={styles.buttonLabel}>Salvataggio…</Text>
+                <ActivityIndicator size="small" color={colors.foregroundMuted} />
+                <Text style={styles.saveLabelDisabled}>Salvataggio…</Text>
               </View>
             ) : (
-              <Text style={styles.buttonLabel}>
+              <Text style={saveDisabledNow ? styles.saveLabelDisabled : styles.buttonLabel}>
                 {missing > 0 ? missingStartersLabel(missing) : FORMATION_SAVE_LABEL}
               </Text>
             )}
@@ -2677,7 +2677,9 @@ const styles = lazyStyles(() => StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  saveDisabled: { backgroundColor: colors.border },
+  // Spento: testo scuro su fondo chiaro del tema (≥ 4,5:1 in tutti e due i temi), non più bianco su grigio.
+  saveDisabled: { ...disabledButtonStyle() },
+  saveLabelDisabled: disabledLabelStyle(),
   toolsBody: { gap: spacing.sm, paddingBottom: spacing.md },
   bestButtonLabel: { color: colors.foreground, fontWeight: "700" },
   bestOptionOn: { borderColor: colors.brand, borderWidth: 1.5 },

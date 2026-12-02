@@ -64,3 +64,22 @@ export function dangerButtonStyle() {
 export function dangerLabelStyle() {
   return { color: dangerColor(), fontWeight: typography.fontWeight.semibold };
 }
+
+/**
+ * Pulsante SPENTO (non tappabile), leggibile in tutti e due i temi: fondo `backgroundSubtle`, bordo
+ * `borderStrong` e testo `foregroundMuted` (almeno 4,5:1 sul fondo: #4f5c78 su #e8eef2 = 5,72:1
+ * nel chiaro). Prima il pulsante di salvataggio della Formazione spento era bianco su `border`
+ * (#d3dde4): 1,38:1, e il suo testo spiega perché non si può salvare («Mancano 11 titolari»).
+ * Mai `opacity` sul testo: si fonde col fondo. Va con `disabledLabelStyle()` sull'etichetta.
+ */
+export function disabledButtonStyle() {
+  return {
+    backgroundColor: colors.backgroundSubtle,
+    borderWidth: 1,
+    borderColor: colors.borderStrong,
+  };
+}
+
+export function disabledLabelStyle() {
+  return { color: colors.foregroundMuted, fontWeight: typography.fontWeight.semibold };
+}
