@@ -50,6 +50,7 @@ import { useMarketGate } from "../market/MarketGateContext";
 import { loadStoredSession } from "../auth/sessionStorage";
 import { useLiveAuctionPolling } from "../market/useLiveAuctionPolling";
 import { AthleteMarketTags } from "../market/AthleteValueTags";
+import { creditsLabel } from "../market/athleteValue";
 import { LiveAuctionTable } from "./auction-live/LiveAuctionTable";
 
 const SESSION_STATUS_LABEL: Record<string, string> = {
@@ -773,7 +774,7 @@ export function AuctionLivePage() {
                     />
                     <div className="fa-auction-live-lot__summary">
                       <p>
-                        Prezzo attuale: <strong>{currentLot.currentAmountCredits}</strong> crediti
+                        Prezzo attuale: <strong>{creditsLabel(currentLot.currentAmountCredits)}</strong>
                         {currentLot.currentLeaderTeamName ? ` · in testa: ${currentLot.currentLeaderTeamName}` : " · nessun rilancio"}
                       </p>
                       {secondsRemaining !== null ? <p data-testid="auction-live-countdown">Tempo residuo: {secondsRemaining}s</p> : null}
@@ -867,7 +868,7 @@ export function AuctionLivePage() {
                       <li key={lot.id}>
                         <AthleteName athleteId={lot.athleteId}>{lot.athleteName}</AthleteName>:{" "}
                         {LOT_STATUS_LABEL[lot.status]}
-                        {lot.status === "sold" ? ` (${lot.currentLeaderTeamName} · ${lot.currentAmountCredits} crediti)` : null}
+                        {lot.status === "sold" ? ` (${lot.currentLeaderTeamName} · ${creditsLabel(lot.currentAmountCredits)})` : null}
                         <AthleteMarketTags marketValue={lot.marketValue} seasonAverage={lot.seasonAverage} />
                       </li>
                     ))}
@@ -895,7 +896,7 @@ export function AuctionLivePage() {
                 <AthleteName athleteId={pendingSwap.athleteId}>{pendingSwap.athleteName}</AthleteName>
               </strong>{" "}
               per{" "}
-              {pendingSwap.amountCredits} crediti, ma la tua rosa di {pendingSwap.roleLabel} è al
+              {creditsLabel(pendingSwap.amountCredits)}, ma la tua rosa di {pendingSwap.roleLabel} è al
               completo. Scegli chi scambiare, oppure rinuncia al giocatore.
             </p>
             {swapError ? (
@@ -906,7 +907,7 @@ export function AuctionLivePage() {
                 <li key={candidate.athleteId} className="fa-ds-showcase__row">
                   <span>
                     <AthleteName athleteId={candidate.athleteId}>{candidate.athleteName}</AthleteName> (
-                    {candidate.purchaseCredits} crediti)
+                    {creditsLabel(candidate.purchaseCredits)})
                   </span>
                   <Button
                     variant="primary"

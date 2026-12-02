@@ -172,7 +172,9 @@ function HistoryTab() {
               <strong>{item.subject}</strong>
               <small>{item.audienceLabel} · {formatSent(item.sentAt)}</small>
             </div>
-            <span className="fa-nop-hist__nums">{item.recipientCount} destinatari</span>
+            <span className="fa-nop-hist__nums">
+              {item.recipientCount === 1 ? "1 destinatario" : `${item.recipientCount} destinatari`}
+            </span>
           </li>
         ))}
       </ul>
