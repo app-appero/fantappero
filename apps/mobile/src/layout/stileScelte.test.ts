@@ -474,3 +474,20 @@ describe("scelta 2: «dove sono», con gli stessi nomi del sito", () => {
     assert.ok(/<Text style=\{styles\.heading\}>Fantallenatori<\/Text>/.test(read("screens/LeagueAdminScreen.tsx")));
   });
 });
+
+describe("scelta 10: la Rosa per ruolo senza pagine", () => {
+  const summary = read("screens/roster/RosterFilledSummary.tsx");
+
+  it("ogni ruolo mostra tutti i suoi giocatori: niente «Pagina 1 di 2», niente Precedente/Successiva", () => {
+    assert.ok(!/ROSTER_PAGE_SIZE|pagedSlots|setPage|pageCount|safePage/.test(summary));
+    assert.ok(!/Pagina \{|Precedente|Successiva|-pagination/.test(summary));
+    assert.ok(/\{slots\.map\(\(slot\) => \{/.test(summary), "tutte le righe del ruolo");
+    assert.ok(!/ROSTER_PAGE_SIZE/.test(read("screens/roster/listoneFilter.ts")), "il numero di righe per pagina non esiste più");
+  });
+
+  it("le altre paginazioni restano (Listone dell'inserimento manuale, storico crediti, Admin)", () => {
+    assert.ok(/Pagina \{safePage \+ 1\} di \{pageCount\}/.test(read("screens/roster/RosterAdminManualCard.tsx")));
+    assert.ok(/Pagina \{history\.page\} di \{history\.totalPages\}/.test(read("screens/market/MarketHistorySection.tsx")));
+    assert.ok(/LISTONE_PAGE_SIZE = 20/.test(read("screens/roster/listoneFilter.ts")));
+  });
+});

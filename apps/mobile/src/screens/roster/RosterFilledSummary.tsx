@@ -11,7 +11,6 @@ import {
   compositionStatusLabel,
   ROLE_SECTION_ORDER,
   ROLE_SECTION_TITLE,
-  ROSTER_PAGE_SIZE,
   roleBadgeColors,
 } from "./rosterHelpers";
 import { AthleteName } from "../../athletes/AthleteCard";
@@ -136,13 +135,7 @@ function RosterRoleSection({
     purchaseCredits: number,
   ) => void | Promise<void>;
 }) {
-  const [page, setPage] = useState(0);
-  const pageCount = Math.max(1, Math.ceil(slots.length / ROSTER_PAGE_SIZE));
-  const safePage = Math.min(page, pageCount - 1);
-  const pagedSlots = slots.slice(
-    safePage * ROSTER_PAGE_SIZE,
-    safePage * ROSTER_PAGE_SIZE + ROSTER_PAGE_SIZE,
-  );
+  // Scelta di stile 10: tutto il ruolo in un colpo solo, senza «Pagina 1 di 2» per 11 difensori.
   const roleColors = badge ? roleBadgeColors(badge) : null;
 
   return (
@@ -164,7 +157,7 @@ function RosterRoleSection({
         <>
           {canEdit && showHint ? <SwipeHint left="scorri a sinistra per rimuovere" /> : null}
           <View testID={`${testId}-cards`}>
-            {pagedSlots.map((slot) => {
+            {slots.map((slot) => {
               const dot = roleBadgeColors(slot.role);
               return (
                 <SwipeRow
@@ -218,27 +211,6 @@ function RosterRoleSection({
               );
             })}
           </View>
-          {pageCount > 1 ? (
-            <View style={styles.pagination} testID={`${testId}-pagination`}>
-              <Pressable
-                style={[styles.ghostButton, safePage === 0 && styles.disabled]}
-                disabled={safePage === 0}
-                onPress={() => setPage((current) => Math.max(0, current - 1))}
-              >
-                <Text style={styles.ghostButtonLabel}>Precedente</Text>
-              </Pressable>
-              <Text style={styles.meta}>
-                Pagina {safePage + 1} di {pageCount}
-              </Text>
-              <Pressable
-                style={[styles.ghostButton, safePage >= pageCount - 1 && styles.disabled]}
-                disabled={safePage >= pageCount - 1}
-                onPress={() => setPage((current) => Math.min(pageCount - 1, current + 1))}
-              >
-                <Text style={styles.ghostButtonLabel}>Successiva</Text>
-              </Pressable>
-            </View>
-          ) : null}
         </>
       )}
     </View>
