@@ -179,6 +179,11 @@ describe("Stile n. 3: «Elimina» sempre rosso, «Esci» e «Chiudi» pulsanti v
     expect(stylesCss).not.toContain(".fa-feedback-admin__actions > .fa-btn--danger");
   });
 
+  it("nel pannello non c'è più il «principale attenuato» azzurro: i pulsanti principali sono tutti pieni", () => {
+    expect(stylesCss).not.toContain(".fa-admin-users__col--access > .fa-btn--primary");
+    expect(stylesCss).not.toContain(".fa-feedback-admin__actions > .fa-btn--primary");
+  });
+
   it("«Esci» non è più testo grigio senza bordo", () => {
     expect(stylesCss).not.toMatch(/button\.fa-link-muted,\s*\.fa-logout-button/);
     expect(rule(".fa-logout-button")).not.toMatch(/background:\s*none/);

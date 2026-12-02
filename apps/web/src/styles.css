@@ -9411,20 +9411,8 @@ body:has(.fa-listone-refresh-bar) .fa-page-container {
    colorati ma tenui: azzurro chiaro con testo blu, ed «Elimina» rosso con il bordo e
    senza alone (pieno al passaggio del mouse). Restano pieni i bottoni che confermano
    davvero l'azione, nelle finestre e nella conferma di eliminazione. */
-.fa-admin-users__col--access > .fa-btn--primary,
-[data-testid="admin-requests-list"] .fa-admin-users__actions > .fa-btn--primary {
-  border-color: color-mix(in srgb, var(--fa-color-accent) 45%, transparent);
-  background-color: color-mix(in srgb, var(--fa-color-accent) 14%, var(--fa-color-background-elevated));
-  background-image: none;
-  color: var(--fa-color-accent-muted);
-  box-shadow: none;
-}
-
-.fa-admin-users__col--access > .fa-btn--primary:hover:not(:disabled),
-[data-testid="admin-requests-list"] .fa-admin-users__actions > .fa-btn--primary:hover:not(:disabled) {
-  background-color: color-mix(in srgb, var(--fa-color-accent) 24%, var(--fa-color-background-elevated));
-  filter: none;
-}
+/* (Stile n. 3: i tre soli tipi di pulsante valgono anche nel pannello: nessun «principale attenuato» azzurro.
+   «Abilita tester» e «Approva» sono il pulsante principale pieno, come ovunque.) */
 
 /* «Elimina» (Stile n. 3): sempre il pulsante di pericolo pieno, uguale ovunque (components.css). */
 
@@ -9725,18 +9713,7 @@ body:has(.fa-listone-refresh-bar) .fa-page-container {
    «Elimina segnalazione» e «Impersona utente» i bottoni sono uno sotto l'altro a tutta
    larghezza, la conferma sopra; «Precedente · Pagina 1 di 2 · Successiva» come nelle altre
    pagine del pannello (a 360px «Pagina 1 di 2» andava a capo). */
-.fa-feedback-admin__actions > .fa-btn--primary {
-  border-color: color-mix(in srgb, var(--fa-color-accent) 45%, transparent);
-  background-color: color-mix(in srgb, var(--fa-color-accent) 14%, var(--fa-color-background-elevated));
-  background-image: none;
-  color: var(--fa-color-accent-muted);
-  box-shadow: none;
-}
-
-.fa-feedback-admin__actions > .fa-btn--primary:hover:not(:disabled) {
-  background-color: color-mix(in srgb, var(--fa-color-accent) 24%, var(--fa-color-background-elevated));
-  filter: none;
-}
+/* (Stile n. 3: «Segna come risolta» è il pulsante principale pieno, senza la versione azzurra attenuata.) */
 
 /* «Elimina» (Stile n. 3): sempre il pulsante di pericolo pieno, uguale ovunque (components.css). */
 
