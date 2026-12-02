@@ -1,3 +1,4 @@
+import { creditsLabel } from "@fantappero/contracts";
 import { Pressable, Text, View } from "react-native";
 import { DateTimeField } from "../../components/DateTimeField";
 import { formatRomeDateTime } from "../../utils/romeTime";
@@ -138,7 +139,7 @@ export function AuctionAdminPanel({
                   <Text style={styles.meta}>
                     :{" "}
                     {outcome.outcome === "assigned"
-                      ? `assegnato per ${outcome.amountCredits} crediti`
+                      ? `assegnato per ${creditsLabel(outcome.amountCredits ?? 0)}`
                       : outcome.outcome === "tiebreak"
                         ? "spareggio aperto (parità)"
                         : "non assegnato"}

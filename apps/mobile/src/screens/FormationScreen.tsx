@@ -713,6 +713,27 @@ export function FormationScreen() {
   const replacementBanner = !targetTeamId ? replacement.banner : null;
   const maxMoves = context?.maxTacticalMoves ?? MAX_TACTICAL_MOVES;
   const movesUsed = context?.tacticalMovesUsed ?? 0;
+  // La formazione già salvata (NON la bozza) è il punto di partenza delle mosse tattiche. Titolari e
+  // panchina passano dallo stesso percorso di quelli mostrati (come per «modifiche non salvate»):
+  // con la panchina salvata così com'è, un turno bloccato con la rosa incompleta (es. 34/35) o con
+  // calciatori arrivati dopo il salvataggio mostrava «Mossa in bozza → 1/3» senza aver toccato niente.
+  const savedLineupBaseline = (() => {
+    const lineup = context?.lineup;
+    if (!lineup) {
+      return null;
+    }
+    const starters = savedStarterSlotIds(lineup.starters, starterTemplate(lineup.module).length);
+    return {
+      module: lineup.module,
+      starters,
+      bench: baselineLineupBench({
+        rosterAthleteIds: withoutRoleQuotaExcess(roster.map((row) => row.athleteId), roster),
+        starterIds: starters,
+        savedBench: withoutRoleQuotaExcess(savedBench, roster),
+        isBlocked: playerBlocked,
+      }),
+    };
+  })();
   const tacticalEvaluation = evaluateTacticalMove({
     hasSavedLineup: Boolean(context?.lineup),
     anyAthleteLocked: lockedAthleteIds.length > 0,
@@ -720,9 +741,9 @@ export function FormationScreen() {
     proposedModule: moduleCode,
     proposedStarterIds: displayStarters,
     proposedBenchIds: lineupBench,
-    previousModule: context?.lineup?.module,
-    previousStarterIds: context?.lineup?.starters.map((player) => player.athleteId) ?? [],
-    previousBenchIds: withoutRoleQuotaExcess(savedBench, roster),
+    previousModule: savedLineupBaseline?.module,
+    previousStarterIds: savedLineupBaseline?.starters ?? [],
+    previousBenchIds: savedLineupBaseline?.bench ?? [],
     maximum: maxMoves,
   });
   // Mosse *già usate*, non un'anteprima di quante ne resterebbero dopo un

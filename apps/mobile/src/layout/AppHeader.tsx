@@ -85,6 +85,7 @@ export function AppHeader({
                 onChange={onLeagueChange}
                 onCreatePress={onCreateLeaguePress}
                 onJoinPress={onJoinLeaguePress}
+                fullWidth={stackLeague}
               />
             ) : null}
             {canAddLeague && !(showLeagueSelector && activeLeagueId && onLeagueChange && leagues.length > 0) ? (

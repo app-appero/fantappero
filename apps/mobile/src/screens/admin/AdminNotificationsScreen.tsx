@@ -5,6 +5,7 @@ import {
   BROADCAST_CATEGORY_OPTIONS,
   BROADCAST_DESTINATIONS,
   BROADCAST_KIND_OPTIONS,
+  countWithNoun,
   type BroadcastItem,
   type BroadcastKind,
   type NotificationCategory,
@@ -241,7 +242,7 @@ export function RecipientPicker({
         </View>
       </View>
       <View style={styles.footer}>
-        <Text style={styles.strong}>{`${selected.size} selezionati`}</Text>
+        <Text style={styles.strong}>{countWithNoun(selected.size, "selezionato", "selezionati")}</Text>
         <View style={styles.inline}>
           <Pressable style={base.secondaryButton} onPress={() => onChange(new Map())}>
             <Text style={base.secondaryButtonLabel}>Svuota</Text>

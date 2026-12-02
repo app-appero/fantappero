@@ -45,6 +45,11 @@ export type LeagueSelectorProps = {
   /** Se presenti, la modale mostra anche «Crea lega» / «Unisciti». */
   onCreatePress?: () => void;
   onJoinPress?: () => void;
+  /**
+   * Il selettore occupa tutta la riga in cui sta (nome a sinistra, freccia a destra) invece dei
+   * 220 dp massimi: serve all'intestazione quando va sulla seconda riga (sotto 380 dp, 1/12).
+   */
+  fullWidth?: boolean;
 };
 
 /** Selettore lega compatto: nome della lega corrente + tasto che apre l'elenco in una modale. */
@@ -59,6 +64,7 @@ export function LeagueSelector({
   accessory,
   onCreatePress,
   onJoinPress,
+  fullWidth = false,
 }: LeagueSelectorProps) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -77,7 +83,7 @@ export function LeagueSelector({
   }
 
   return (
-    <View style={styles.wrapper} testID={testID}>
+    <View style={[styles.wrapper, fullWidth && styles.wrapperFull]} testID={testID}>
       {showLabel || accessory ? (
         <View style={styles.labelRow}>
           {showLabel ? (
@@ -93,11 +99,11 @@ export function LeagueSelector({
         accessibilityLabel={`${label}: ${current?.label ?? placeholder}. Cambia lega`}
         onPress={() => setOpen(true)}
         hitSlop={HIT_SLOP_PILL}
-        style={styles.pill}
+        style={[styles.pill, fullWidth && styles.pillFull]}
         testID={`${testID}-trigger`}
       >
         <StateDot state={current?.state} style={styles.pillDot} />
-        <Text style={styles.pillLabel} numberOfLines={1}>
+        <Text style={[styles.pillLabel, fullWidth && styles.pillLabelFull]} numberOfLines={1}>
           {current?.label ?? placeholder}
         </Text>
         <View style={styles.pillCaret}>
@@ -201,6 +207,11 @@ const styles = lazyStyles(() => StyleSheet.create({
   wrapper: {
     flexShrink: 1,
   },
+  // A tutta riga: il selettore prende lo spazio che c'è (anche dentro una riga con `flex-start`).
+  wrapperFull: {
+    flexGrow: 1,
+    minWidth: 0,
+  },
   labelRow: {
     flexDirection: "row",
     alignItems: "center",
@@ -223,6 +234,14 @@ const styles = lazyStyles(() => StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.border,
     backgroundColor: colors.backgroundSubtle,
+  },
+  // A tutta riga niente tetto di 220 dp e il nome spinge la freccia sul bordo destro.
+  pillFull: {
+    maxWidth: "100%",
+    alignSelf: "stretch",
+  },
+  pillLabelFull: {
+    flexGrow: 1,
   },
   pillLabel: {
     flexShrink: 1,

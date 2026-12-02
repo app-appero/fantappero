@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { Pressable, Text, View } from "react-native";
 import type { AthleteMarketFields, LeagueListoneEntry } from "@fantappero/contracts";
+import { creditsLabel } from "@fantappero/contracts";
 import { formatRomeDateTime } from "../../utils/romeTime";
 import { AthleteMarketTags } from "../../market/AthleteMarketTags";
 import { AthleteChooser } from "../../components/AthleteChooser";
@@ -90,7 +91,7 @@ export function AuctionBidPanel({
         />
       ) : (
         <View style={styles.field} testID={`${testIdPrefix}-bid-panel`}>
-          <Text style={styles.meta}>Budget residuo: {balance !== null ? `${balance} crediti` : "—"}</Text>
+          <Text style={styles.meta}>Budget residuo: {balance !== null ? creditsLabel(balance) : "—"}</Text>
           {chooserEntries && ownedAthleteIds ? (
             <View style={{ gap: 6 }}>
               <Text style={styles.fieldLabel}>Giocatore</Text>
@@ -176,7 +177,7 @@ export function AuctionBidPanel({
                 </AthleteName>
                 <AthleteMarketTags fields={bid} testID={`${testIdPrefix}-my-bid-tags-${bid.athleteId}`} />
               </View>
-              <Text style={styles.tableCell}>{bid.amountCredits} crediti</Text>
+              <Text style={styles.tableCell}>{creditsLabel(bid.amountCredits)}</Text>
               <StatusBadge
                 label={BID_STATUS_LABEL[bid.status]}
                 color={bid.status === "submitted" ? colors.success : colors.backgroundElevated}

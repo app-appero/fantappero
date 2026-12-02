@@ -1,4 +1,5 @@
 import type { LeagueListoneEntry, MarketLiveNominationMode } from "@fantappero/contracts";
+import { countWithNoun } from "@fantappero/contracts";
 import { DateTimeField } from "../../components/DateTimeField";
 import { Pressable, Text, View } from "react-native";
 import { AthleteChooser } from "../../components/AthleteChooser";
@@ -165,7 +166,7 @@ export function LiveSessionConfigForm({
       </Section>
 
       {nominationMode === "sequential" ? (
-        <Section title="Lista di chiamata" subtitle={`${queueAthleteIds.length} selezionati · in ordine di selezione`}>
+        <Section title="Lista di chiamata" subtitle={`${countWithNoun(queueAthleteIds.length, "selezionato", "selezionati")} · in ordine di selezione`}>
           <AthleteChooser
             entries={entries}
             ownedAthleteIds={ownedAthleteIds}

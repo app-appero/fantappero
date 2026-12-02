@@ -1,6 +1,7 @@
 import type { FantasyTeamSummary, LiveLot, LiveTurnOrderEntry, MarketLiveNominationMode } from "@fantappero/contracts";
 import {
   avatarInitial,
+  creditsLabel,
   LIVE_SEAT_LEGEND,
   LIVE_SEAT_ME_COLOR,
   liveSeatCueColor,
@@ -62,7 +63,7 @@ export function LiveAuctionTable({
               <AthleteName athleteId={currentLot.athleteId} style={styles.athlete} numberOfLines={2}>
                 {currentLot.athleteName}
               </AthleteName>
-              <Text style={styles.amount}>{currentLot.currentAmountCredits} crediti</Text>
+              <Text style={styles.amount}>{creditsLabel(currentLot.currentAmountCredits)}</Text>
               {secondsRemaining !== null ? (
                 <Text style={styles.countdown} testID="auction-live-table-countdown">
                   {secondsRemaining}s
