@@ -37,6 +37,7 @@ from fantasy_ratings.exceptions import FantasyRatingError
 from fantasy_ratings.router import rating_error_handler
 from fantasy_ratings.router import router as fantasy_ratings_router
 from fantasy_teams.router import router as fantasy_teams_router
+from fantasy_turns.moved_fixtures_router import router as moved_fixtures_router
 from fantasy_turns.router import router as fantasy_turns_router
 from feedback.router import admin_router as admin_feedback_router
 from feedback.router import router as feedback_router
@@ -121,6 +122,7 @@ app.include_router(fantasy_teams_router)
 app.include_router(market_router)
 app.include_router(market_live_router)
 app.include_router(fantasy_turns_router)
+app.include_router(moved_fixtures_router)
 app.include_router(fantasy_lineups_router)
 app.include_router(effective_lineup_router)
 app.include_router(fantasy_ratings_router)
