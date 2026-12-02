@@ -139,11 +139,12 @@ segreti (password, chiavi, token): le password degli account di prova stanno nel
    rilevamento delle partite spostate «a
    eventi» e controlli aggiuntivi (avviso all'operatore, riepilogo settimanale, intervallo della
    sincronizzazione dei calendari sul pilota); approvazione del terzo testo del «?» del turno saltato.
-5. Rifiniture minori: dopo una decisione `options` elenca ancora `exclude_players` come disponibile; il
+5. **Per il rilascio 1.6 della prossima settimana (deciso da Rosario il 2/12 sera):** dal ripasso del design sull'APK dev `35e0e48` restano da correggere (a) **avatar senza foto: in Classifica (podio e lista) e nella Home lega «QA Agente 8» resta un cerchio blu vuoto, senza «QA» né «?»** (selettore lega e «Le mie leghe» sono già a posto); (b) percorso in alto a 360 dp con nome lega lungo: nome e pagina corrente troncati con i puntini (gravità bassa); (c) titolo Home lega a 360 dp con nome lungo che va a capo a metà (già noto). Non verificati: avatar «RO» e «?», avatar con foto lenta, podio «tu» in tema scuro, percorso a 360 dp da una pagina dentro una scheda. Screenshot sul PC di Rosario in `C:\Users\trott\fantappero-qa\design\2026-12-02-35e0e48\`.
+6. Rifiniture minori: dopo una decisione `options` elenca ancora `exclude_players` come disponibile; il
    turno saltato conserva `opensAt`; circa 100 bottoni dell'app dichiarati a mano e non su `AppButton`;
    `AvatarWithFallback` lascia uno spazio vuoto durante il caricamento; il link col nome della lega nella
    scheda «tu» ha contrasto 4,07:1; controllare su dev le formazioni salvate del turno 21.
-6. Corse notturne: decisione di proroga entro il 12/12 (§6).
+7. Corse notturne: decisione di proroga entro il 12/12 (§6).
 
 ## 9. Trappole già incontrate
 
