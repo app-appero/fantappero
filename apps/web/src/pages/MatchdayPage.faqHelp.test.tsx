@@ -62,7 +62,7 @@ function detail(base: FantasyTurnSummary): FantasyTurnDetail {
   return { ...base, homologationStatus: "provisional", fixtures: [], excludedFixtures: [] };
 }
 
-// Il turno 11 (sosta per le nazionali) è saltato ed è quello mostrato all'apertura.
+// Il turno 11 (sosta per le nazionali) è saltato; il 12 è il primo giocabile e si apre di serie.
 const SKIPPED = summary("turn-11", 11, "skipped");
 const OPEN = summary("turn-12", 12, "open");
 
@@ -87,6 +87,15 @@ describe("Turni › Turni europei: il «?» accanto a «Turno saltato» (FAQ 1.4
         }),
       );
     });
+    // Dal 2/12 all'apertura si vede il primo turno giocabile (il 12), non quello saltato:
+    // per provare il «?» si sceglie a mano il turno 11 dal menù.
+    const select = container.querySelector<HTMLSelectElement>('[data-testid="matchday-turn-select"]');
+    if (select && select.value !== SKIPPED.id) {
+      await act(async () => {
+        select.value = SKIPPED.id;
+        select.dispatchEvent(new Event("change", { bubbles: true }));
+      });
+    }
   }
 
   beforeEach(() => {
