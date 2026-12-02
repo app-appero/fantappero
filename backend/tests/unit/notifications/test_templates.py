@@ -148,6 +148,60 @@ _WAIVER_WON = {
 }
 
 
+def test_render_mercato_credits_use_the_singular_for_one_credit() -> None:
+    """QA notturna: «per 1 crediti» era sbagliato; con importo 1 si scrive «1 credito»."""
+    sealed = render_notification(
+        "mercato.esito_busta",
+        1,
+        {
+            "outcome": "assigned",
+            "athlete_name": "Bomber",
+            "amount_credits": 1,
+            "league_id": "abc",
+            "league_name": "Lega Test",
+        },
+    )
+    assert sealed.body == "«Lega Test» · Hai aggiudicato Bomber per 1 credito."
+
+    waiver = render_notification("mercato.esito_busta", 1, {**_WAIVER_WON, "amount_credits": 1})
+    assert waiver.body == "«Lega Test» · Hai aggiudicato Bomber dagli svincolati per 1 credito."
+
+    refund = render_notification(
+        "mercato.esito_busta",
+        2,
+        {
+            **_WAIVER_WON,
+            "amount_credits": 1,
+            "release_refund_credits": 1,
+            "released_athlete_name": "Rossi",
+        },
+    )
+    assert refund.body == (
+        "«Lega Test» · Hai aggiudicato Bomber dagli svincolati per 1 credito. "
+        "+1 credito di rimborso per Rossi."
+    )
+
+    live_won = render_notification(
+        "mercato.asta_live_aggiudicato",
+        1,
+        {"athlete_name": "Bomber", "amount_credits": 1, "league_id": "abc"},
+    )
+    assert live_won.body == "Hai aggiudicato Bomber per 1 credito."
+
+    live_lost = render_notification(
+        "mercato.asta_live_perso",
+        1,
+        {
+            "athlete_name": "Bomber",
+            "amount_credits": 1,
+            "reason": "insufficient_credits",
+            "reassigned": True,
+        },
+    )
+    assert "(1 credito)" in live_lost.body
+    assert "1 crediti" not in live_lost.body
+
+
 def test_render_mercato_esito_busta_v2_waiver_won_shows_the_release_refund() -> None:
     """KI-23 (24/11): chi esce per fare posto è rimborsato, e l'esito lo dice al vincitore."""
     content = render_notification(

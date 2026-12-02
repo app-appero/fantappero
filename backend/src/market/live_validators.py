@@ -5,6 +5,7 @@ from __future__ import annotations
 import random
 from collections.abc import Sequence
 
+from app.text_credits import credits_text
 from auth.exceptions import ValidationAuthError
 
 # P→D→C→A: same canonical role order used league-wide (fantasy_teams.composition
@@ -67,7 +68,7 @@ def validate_raise_amount(
     )
     if amount_credits < minimum:
         raise ValidationAuthError(
-            f"Il rilancio deve essere di almeno {minimum} crediti.",
+            f"Il rilancio deve essere di almeno {credits_text(minimum)}.",
             code="market_live_raise_stale",
         )
 

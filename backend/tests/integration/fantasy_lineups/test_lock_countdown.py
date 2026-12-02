@@ -95,6 +95,70 @@ def test_turn_not_open_when_the_reference_round_is_scheduled(
     assert body["roundNumber"] == 1
 
 
+def _add_round(
+    db_session: Session,
+    league_id: str,
+    *,
+    number: int,
+    status: FantasyTurnStatus,
+    days_from_now: int,
+) -> FantasyRound:
+    now = datetime.now(UTC)
+    fantasy_round = FantasyRound(
+        league_id=UUID(league_id),
+        number=number,
+        kind=FantasyTurnKind.WEEKEND,
+        window_start_at=now + timedelta(days=days_from_now),
+        window_end_at=now + timedelta(days=days_from_now + 3),
+        status=status,
+        generated_at=now,
+    )
+    db_session.add(fantasy_round)
+    db_session.commit()
+    return fantasy_round
+
+
+def test_a_skipped_round_does_not_take_the_place_of_the_next_playable_one(
+    client: TestClient,
+    db_session: Session,
+    competition_ids: list[str],
+) -> None:
+    """Caso QA-PREP-DISPARI: il turno 13 è saltato, il 14 è il prossimo da giocare.
+
+    Il riferimento deve essere il 14 (stesso turno che la pagina Turni mostra
+    come predefinito), non il 13 «Turno saltato».
+    """
+    token, _ = _register_and_login(client, "countdown.skipped.next@example.com")
+    league_id = _create_league(client, token, competition_ids, "Lega Countdown Saltato")
+    _add_round(db_session, league_id, number=13, status=FantasyTurnStatus.SKIPPED, days_from_now=1)
+    playable = _add_round(
+        db_session, league_id, number=14, status=FantasyTurnStatus.SCHEDULED, days_from_now=5
+    )
+
+    body = _countdown(client, token, league_id)
+    assert body["roundNumber"] == 14
+    assert body["roundId"] == str(playable.id)
+    assert body["roundStatus"] == "scheduled"
+    assert body["state"] == "turn_not_open"
+
+
+def test_a_skipped_round_stays_the_reference_when_nothing_playable_follows(
+    client: TestClient,
+    db_session: Session,
+    competition_ids: list[str],
+) -> None:
+    token, _ = _register_and_login(client, "countdown.skipped.alone@example.com")
+    league_id = _create_league(client, token, competition_ids, "Lega Countdown Solo Saltato")
+    skipped = _add_round(
+        db_session, league_id, number=1, status=FantasyTurnStatus.SKIPPED, days_from_now=1
+    )
+
+    body = _countdown(client, token, league_id)
+    assert body["roundId"] == str(skipped.id)
+    assert body["roundStatus"] == "skipped"
+    assert body["state"] == "turn_not_open"
+
+
 def test_no_roster_when_the_team_has_no_players_assigned(
     client: TestClient,
     db_session: Session,

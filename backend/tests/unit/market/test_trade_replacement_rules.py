@@ -16,6 +16,7 @@ from market.trade_replacement import (
     replacement_price,
     role_count_label,
 )
+from market.trade_replacement_service import insufficient_credits_message
 from notifications.templates import render_notification
 
 D, C, A, P = FantasyRole.D, FantasyRole.C, FantasyRole.A, FantasyRole.P
@@ -170,4 +171,14 @@ def test_replacement_notification_says_what_is_missing_and_opens_the_choice() ->
     assert many.body == (
         "Scambio fatto: ti mancano 2 Difensori. Sceglili dagli svincolati, al loro Valore, per "
         "schierare la formazione."
+    )
+
+
+def test_insufficient_credits_message_uses_singular_for_one_credit() -> None:
+    """QA notturna: «costa 1 crediti» era sbagliato; con prezzo 1 si scrive «1 credito»."""
+    assert insufficient_credits_message("Rossi", 1, 0) == (
+        "Rossi costa 1 credito, più dei tuoi crediti (0): scegline un altro."
+    )
+    assert insufficient_credits_message("Bianchi", 12, 3) == (
+        "Bianchi costa 12 crediti, più dei tuoi crediti (3): scegline un altro."
     )

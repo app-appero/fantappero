@@ -20,6 +20,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.text_credits import credits_text
 from app.text_folding import repair_provider_text, strip_accents
 from auth.exceptions import ValidationAuthError
 from authorization.context import LeagueAccess
@@ -97,6 +98,13 @@ NO_REPLACEMENT_MESSAGE = (
 
 def _fold(value: str | None) -> str:
     return strip_accents(repair_provider_text(value or "")).casefold()
+
+
+def insufficient_credits_message(name: str, price: int, balance: int) -> str:
+    """«X costa 1 credito, più dei tuoi crediti (0): scegline un altro.» (mai «1 crediti»)."""
+    return (
+        f"{name} costa {credits_text(price)}, più dei tuoi crediti ({balance}): scegline un altro."
+    )
 
 
 def replacement_round_block_message(round_number: int) -> str:
@@ -298,8 +306,7 @@ class TradeReplacementService:
         balance = account.balance if account is not None else 0
         if account is None or price > balance:
             raise ValidationAuthError(
-                f"{name} costa {price} crediti, più dei tuoi crediti ({balance}): "
-                "scegline un altro.",
+                insufficient_credits_message(name, price, balance),
                 code="insufficient_credits",
             )
 
