@@ -1,6 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
+import layoutCss from "../../../packages/ui/src/css/layout.css?raw";
 import stylesCss from "./styles.css?raw";
 import { AuthProvider } from "./auth/AuthContext";
 import { AppRoutes } from "./routes";
@@ -148,5 +149,94 @@ describe("Profilo di un fantallenatore a 390px (voce 29 e N7)", () => {
     expect(html).toContain('<h1 class="fa-page-container__title">Profilo fantallenatore</h1>');
     const headings = [...html.matchAll(/<h[1-3][^>]*>([^<]*)<\/h[1-3]>/g)].map((match) => match[1]);
     expect(headings.filter((text) => text === "Lucia Bianchi")).toHaveLength(1);
+  });
+});
+
+describe("percorso in alto a telefono (N9)", () => {
+  it("i link («Leghe», «Profilo»…) hanno un'area da 44px e il margine negativo la tiene nello stesso posto", () => {
+    const phone = mediaBlock(layoutCss, "max-width: 767px");
+    const link = cssRuleBody(phone, ".fa-breadcrumb__link");
+    expect(link).toContain("display: inline-block");
+    // Riga da 18px (12px × 1,5) + 13px sopra e sotto = 44px; 6px di lato.
+    expect(link).toContain("padding: 13px 6px");
+    expect(link).toContain("margin: -13px -6px");
+  });
+
+  it("la regola base del link (sopra i 767px) non ha padding: l'area più grande vale solo a telefono", () => {
+    const base = /\n\.fa-breadcrumb__link\s*\{([^}]*)\}/.exec(layoutCss)?.[1] ?? "";
+    expect(base).toContain("text-decoration: none");
+    expect(base).not.toContain("padding");
+  });
+});
+
+describe("spazi fra i blocchi (N10 e N11)", () => {
+  it("N10: «113 FANTALLENATORI» ha 24px sopra e 16px sotto (era attaccato al riquadro dei filtri)", () => {
+    const count = cssRuleBody(stylesCss, ".fa-manager-directory__count");
+    expect(count).toContain("margin: var(--fa-space-lg) 0 var(--fa-space-md)");
+    expect(count).not.toMatch(/margin:\s*0;/);
+  });
+
+  it("N11: in «Crea lega» il modulo è una griglia con 16px fra un campo e l'altro, senza margini che si sommano", () => {
+    const form = cssRuleBody(stylesCss, '[data-testid="create-league-form"]');
+    expect(form).toContain("display: grid");
+    expect(form).toContain("gap: var(--fa-space-md)");
+    expect(cssRuleBody(stylesCss, '[data-testid="create-league-form"] > .fa-competition-picker')).toContain("margin: 0");
+  });
+
+  it("N11: nel Profilo «Elimina account» ha 16px fra testo e campi, il pulsante resta largo quanto il testo", () => {
+    const block = cssRuleBody(stylesCss, ".fa-profile-privacy-actions");
+    expect(block).toContain("display: grid");
+    expect(block).toContain("gap: var(--fa-space-md)");
+    expect(cssRuleBody(stylesCss, ".fa-profile-privacy-actions > .fa-btn")).toContain("justify-self: start");
+  });
+
+  it("N11: «Crea lega» e il Profilo si disegnano con il modulo e il blocco «Elimina account»", () => {
+    const create = renderRoute("/leghe/crea?persona=admin");
+    expect(create).toContain('data-testid="create-league-form"');
+    const profile = renderRoute("/profilo?persona=member&stato=success");
+    expect(profile).toContain('class="fa-profile-privacy-actions"');
+    expect(profile).toContain("Conferma digitando ELIMINA");
+  });
+});
+
+describe("campi e bersagli (N14, N15 e N16)", () => {
+  it("N14: il prezzo spento (rosa piena) non ha il bordo ambra", () => {
+    const disabled = cssRuleBody(stylesCss, ".fa-roster-price-input--suggested:disabled");
+    expect(disabled).toContain("border-color: var(--fa-color-input-border)");
+    // Il bordo ambra c'è solo sul campo acceso.
+    expect(cssRuleBody(stylesCss, ".fa-roster-price-input--suggested")).toContain("border-color: var(--fa-market-value-color)");
+  });
+
+  it("N15: la «i» della barra del Mercato è il pulsante stesso da 44×44, col cerchio da 24px disegnato dentro", () => {
+    const badge = cssRuleBody(stylesCss, ".fa-market-gate .fa-info-badge");
+    expect(badge).toContain("width: 2.75rem");
+    expect(badge).toContain("height: 2.75rem");
+    // Il margine negativo ((44-24)/2 = 10px) lascia lo stesso posto di prima nella riga.
+    expect(badge).toContain("margin: -0.625rem");
+    const ring = cssRuleBody(stylesCss, ".fa-market-gate .fa-info-badge::before");
+    expect(ring).toContain("inset: 0.625rem");
+    expect(ring).toContain("border-radius: 999px");
+  });
+
+  it("N16: la colonna del «+» e della ✕ nel Listone è larga 44px (era 30px, e il pulsante da 43px usciva)", () => {
+    expect(stylesCss).not.toMatch(/\.fa-roster-col--action\s*\{\s*width:\s*1\.9rem/);
+    const columns = [...stylesCss.matchAll(/\n  \.fa-roster-col--action \{\s*width: 2\.75rem;/g)];
+    expect(columns.length).toBeGreaterThanOrEqual(2);
+  });
+});
+
+describe("Classifica: «Classifica» non compare due volte (N19)", () => {
+  it("la regione della tabella non ha il titoletto «Classifica» sopra: c'è già il titolo della pagina", () => {
+    const html = renderRoute("/classifica?persona=member&stato=success");
+    expect(html).toContain('data-testid="wireframe-region-standings"');
+    expect(html).toContain('data-wireframe-region="Classifica"');
+    expect(html).not.toContain('class="fa-wireframe-section__label">Classifica<');
+    expect(html).toContain('<h1 class="fa-page-container__title">Classifica</h1>');
+    // Il titolo resta uno solo fra quelli che si leggono (la didascalia della tabella è un'altra frase).
+    // Dentro la regione della tabella nessun testo «Classifica» da solo (la didascalia è «Classifica lega»).
+    const region = html.slice(html.indexOf('data-testid="wireframe-region-standings"'));
+    const lines = region.replace(/<[^>]*>/g, "\n").split("\n").map((line) => line.trim());
+    expect(lines.filter((line) => line === "Classifica")).toHaveLength(0);
+    expect(region.indexOf("<header")).toBe(-1);
   });
 });

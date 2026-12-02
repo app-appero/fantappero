@@ -14,6 +14,7 @@ import {
   roundRecalcErrorLine,
   roundRecalcSubmitLabel,
   visibleRecalcRounds,
+  type ConfirmCopy,
   type RatingFormulaInfo,
   type RecalcRoundRow,
   type RecalcRoundStatus,
@@ -57,6 +58,14 @@ const LOG_LIMIT = 10;
 const T = ROUND_RECALC_TEXTS;
 const ALL_LEAGUES_LABEL = T.scopeAll;
 const NO_SESSION_MESSAGE = "Sessione non disponibile. Accedi di nuovo.";
+
+/** «Chiudi» con un motivo già scritto: il motivo andrebbe perso (verifica 2/12, N18). */
+const CLOSE_WITH_REASON_COPY: ConfirmCopy = {
+  title: "Chiudere senza ricalcolare?",
+  message: "Hai scritto un motivo: se chiudi la finestra va perso e non parte nessun ricalcolo.",
+  confirmLabel: T.closeLabel,
+  cancelLabel: "Resta qui",
+};
 
 function statusBadgeVariant(status: RecalcRoundStatus): BadgeVariant {
   switch (status) {
@@ -131,6 +140,7 @@ export function RoundRecalcModal({ scope, onClose, onChanged }: RoundRecalcModal
 
   const [reason, setReason] = useState("");
   const [confirmOpen, setConfirmOpen] = useState(false);
+  const [closeConfirmOpen, setCloseConfirmOpen] = useState(false);
   const [running, setRunning] = useState(false);
   const [progress, setProgress] = useState<{ percent: number; message: string } | null>(null);
   const [result, setResult] = useState<RoundRecalcResult | null>(null);
@@ -255,6 +265,11 @@ export function RoundRecalcModal({ scope, onClose, onChanged }: RoundRecalcModal
 
   function requestClose() {
     if (running) {
+      return;
+    }
+    // Con un motivo già scritto chiudere (Esc, ✕, «Chiudi», clic fuori) lo perderebbe senza avviso: si chiede prima.
+    if (reason.trim().length > 0) {
+      setCloseConfirmOpen(true);
       return;
     }
     onClose();
@@ -806,6 +821,15 @@ export function RoundRecalcModal({ scope, onClose, onChanged }: RoundRecalcModal
         onConfirm={() => void onConfirmRun()}
         onCancel={() => setConfirmOpen(false)}
         testId="recalc-confirm"
+      />
+      <RunConfirmModal
+        copy={closeConfirmOpen ? CLOSE_WITH_REASON_COPY : null}
+        onConfirm={() => {
+          setCloseConfirmOpen(false);
+          onClose();
+        }}
+        onCancel={() => setCloseConfirmOpen(false)}
+        testId="recalc-close-confirm"
       />
     </>
   );

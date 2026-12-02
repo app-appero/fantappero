@@ -336,6 +336,60 @@ describe("AdminTurniPage — «Ricalcola turno» (1.6)", () => {
       expect(container.querySelector('[role="dialog"]')).toBeNull();
     });
 
+    it("con un motivo già scritto, «Chiudi» chiede conferma: «Resta qui» tiene tutto, «Chiudi» lo perde", async () => {
+      await openForLeague();
+      await typeReason("Provo la variante C");
+
+      await click("recalc-close");
+
+      expect(container.querySelector('[role="dialog"]')).not.toBeNull();
+      expect(must("recalc-close-confirm-text").textContent).toContain("Hai scritto un motivo");
+      expect(container.textContent).toContain("Chiudere senza ricalcolare?");
+
+      await click("recalc-close-confirm-cancel");
+
+      expect(byTestId("recalc-close-confirm-text")).toBeNull();
+      expect(must<HTMLTextAreaElement>("recalc-reason").value).toBe("Provo la variante C");
+
+      await click("recalc-close");
+      await click("recalc-close-confirm-confirm");
+
+      expect(container.querySelector('[role="dialog"]')).toBeNull();
+    });
+
+    it("con un motivo già scritto anche Esc e la ✕ chiedono conferma invece di chiudere", async () => {
+      await openForLeague();
+      await typeReason("Provo la variante C");
+
+      await act(async () => {
+        document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      });
+      expect(byTestId("recalc-close-confirm-text")).not.toBeNull();
+      expect(must("recalc-modal")).not.toBeNull();
+
+      // Esc dentro la domanda la chiude (e basta): la finestra del ricalcolo resta, con il motivo.
+      await act(async () => {
+        document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      });
+      expect(byTestId("recalc-close-confirm-text")).toBeNull();
+      expect(must<HTMLTextAreaElement>("recalc-reason").value).toBe("Provo la variante C");
+
+      const closeX = container.querySelector<HTMLElement>(".fa-modal__header .fa-modal__close")!;
+      await act(async () => {
+        closeX.click();
+      });
+      expect(byTestId("recalc-close-confirm-text")).not.toBeNull();
+    });
+
+    it("un motivo di soli spazi non conta: si chiude subito", async () => {
+      await openForLeague();
+      await typeReason("   ");
+
+      await click("recalc-close");
+
+      expect(container.querySelector('[role="dialog"]')).toBeNull();
+    });
+
     it("intestazione e piede sono fissi: «Motivo», «Ricalcola con…» e «Chiudi» stanno nel piede, fuori dal corpo che scorre", async () => {
       await openForLeague();
 

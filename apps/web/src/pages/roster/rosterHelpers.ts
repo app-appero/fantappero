@@ -130,11 +130,41 @@ export function sortLedgerNewestFirst(entries: CreditLedgerList["entries"]) {
     .map(({ entry }) => entry);
 }
 
+/** Per confrontare la nota con la causale: senza maiuscole, spazi doppi e punteggiatura in fondo. */
+function plainForCompare(text: string): string {
+  return text.toLowerCase().replace(/\s+/g, " ").replace(/[\s.:;,!—–-]+$/u, "").trim();
+}
+
+/**
+ * La nota di un movimento senza la parte che ripete la causale: per gli scambi il server scrive la nota
+ * «Crediti ricevuti da scambio», uguale alla causale, e la riga diceva due volte la stessa frase
+ * («Crediti ricevuti da scambio — Crediti ricevuti da scambio», verifica 2/12, N13). Una nota che aggiunge
+ * qualcosa dopo la causale resta, ma solo con quel qualcosa in più.
+ */
+export function ledgerNoteDetail(note: string | null | undefined, label: string): string {
+  const text = note?.trim() ?? "";
+  if (!text) {
+    return "";
+  }
+  if (plainForCompare(text) === plainForCompare(label)) {
+    return "";
+  }
+  // Nota che comincia con la causale e prosegue («Asta vinta — lotto 4»): resta solo il seguito.
+  if (text.toLowerCase().startsWith(label.toLowerCase())) {
+    const rest = text.slice(label.length);
+    if (/^[\s:;,—–-]/u.test(rest)) {
+      return rest.replace(/^[\s:;,—–-]+/u, "").trim();
+    }
+  }
+  return text;
+}
+
 export function formatLedgerEntry(entry: CreditLedgerList["entries"][number]): string {
   const sign = entry.amount > 0 ? "+" : "";
-  const note = entry.note?.trim();
+  const label = reasonLabel(entry.reason);
+  const note = ledgerNoteDetail(entry.note, label);
   const detail = note ? ` — ${note}` : "";
-  return `${formatLedgerDate(entry.createdAt)} · ${reasonLabel(entry.reason)}${detail}: ${sign}${entry.amount} → saldo ${entry.balanceAfter}`;
+  return `${formatLedgerDate(entry.createdAt)} · ${label}${detail}: ${sign}${entry.amount} → saldo ${entry.balanceAfter}`;
 }
 
 /**

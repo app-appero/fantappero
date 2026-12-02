@@ -419,6 +419,21 @@ a.fa-member-list__identity:focus-visible {
   gap: var(--fa-space-md);
 }
 
+/* «Elimina account» (verifica 2/12, N11): «Conferma digitando ELIMINA» e «Password» stavano attaccati al testo sopra.
+   Stesso spazio del modulo delle preferenze (16px fra un campo e l'altro); il pulsante resta largo quanto il testo. */
+.fa-profile-privacy-actions {
+  display: grid;
+  gap: var(--fa-space-md);
+}
+
+.fa-profile-privacy-actions > :is(h3, p) {
+  margin: 0;
+}
+
+.fa-profile-privacy-actions > .fa-btn {
+  justify-self: start;
+}
+
 .fa-manager-directory__title {
   margin: 0;
   font-size: var(--fa-text-lg);
@@ -1374,8 +1389,10 @@ a.fa-member-list__identity:focus-visible {
     text-align: center;
   }
 
+  /* Colonna del «+» e della ✕ larga 44px (verifica 2/12, N16): era 30px e il pulsante da 43px usciva dalla colonna e
+     toccava il bordo della scheda. */
   .fa-roster-col--action {
-    width: 1.9rem;
+    width: 2.75rem;
     overflow: visible;
     text-align: center;
   }
@@ -1593,8 +1610,10 @@ a.fa-member-list__identity:focus-visible {
     text-align: center;
   }
 
+  /* Colonna del «+» e della ✕ larga 44px (verifica 2/12, N16): era 30px e il pulsante da 43px usciva dalla colonna e
+     toccava il bordo della scheda. */
   .fa-roster-col--action {
-    width: 1.9rem;
+    width: 2.75rem;
     overflow: visible;
     text-align: center;
   }
@@ -3771,6 +3790,23 @@ h2 {
   max-width: 52rem;
 }
 
+/* Verifica 2/12 (N11): in «Crea lega» i campi e «Campionati (minimo 3)» stavano attaccati al testo sopra (0px).
+   Lo spazio standard fra un campo e l'altro è 16px, come nel modulo del Profilo: i margini propri dei figli si
+   azzerano perché non si sommino allo spazio. */
+[data-testid="create-league-form"] {
+  display: grid;
+  gap: var(--fa-space-md);
+}
+
+[data-testid="create-league-form"] > .fa-competition-picker {
+  margin: 0;
+}
+
+[data-testid="create-league-form"] > .fa-state-panel,
+[data-testid="create-league-form"] > .fa-create-league-page__actions {
+  margin-top: 0;
+}
+
 /* ── Notifiche: pannello con puntino non letto ───────────────────────── */
 
 .fa-notification-center__panel {
@@ -4660,8 +4696,10 @@ h2 {
   font-size: var(--fa-text-sm); color: var(--fa-color-foreground-muted);
 }
 .fa-manager-directory__reset { border: 0; background: transparent; color: var(--fa-color-accent); font-weight: 600; cursor: pointer; text-decoration: underline; }
+/* «113 FANTALLENATORI» (verifica 2/12, N10): stava attaccato al riquadro dei filtri e alle schede (0px sopra e sotto:
+   il «gap» della directory non vale, la sezione è un blocco e non una griglia). Spazio standard: 24px sopra, 16px sotto. */
 .fa-manager-directory__count {
-  margin: 0; font-size: var(--fa-text-xl, 1.5rem); font-style: italic; font-weight: 800; text-transform: uppercase;
+  margin: var(--fa-space-lg) 0 var(--fa-space-md); font-size: var(--fa-text-xl, 1.5rem); font-style: italic; font-weight: 800; text-transform: uppercase;
 }
 .fa-manager-directory__list { gap: var(--fa-space-lg); }
 .fa-manager-directory__email { overflow-wrap: anywhere; }
@@ -7170,14 +7208,28 @@ button.fa-starter-row:disabled {
   line-height: 1.4;
 }
 
+/* La «i» (verifica 2/12, N15): il bersaglio era solo un'area invisibile attorno ai 24×24px del disco e chi misura la
+   pagina trovava 24×24. Ora il pulsante stesso è 44×44 (margine negativo: nel flusso occupa sempre 24×24, nulla si
+   sposta) e il cerchio da 24px lo disegna uno pseudo-elemento al centro. */
 .fa-market-gate .fa-info-badge {
   position: relative;
-  width: 1.5rem;
-  height: 1.5rem;
+  box-sizing: border-box;
+  width: 2.75rem;
+  height: 2.75rem;
+  margin: -0.625rem;
+  border: 0;
   font-size: 0.8125rem;
 }
 
-.fa-market-gate .fa-info-badge::after,
+.fa-market-gate .fa-info-badge::before {
+  content: "";
+  position: absolute;
+  inset: 0.625rem;
+  border: 1px solid var(--fa-color-border);
+  border-radius: 999px;
+  pointer-events: none;
+}
+
 .fa-market-gate .fa-switch__control::after {
   content: "";
   position: absolute;
@@ -9914,6 +9966,13 @@ body:has(.fa-listone-refresh-bar) .fa-page-container {
   border-color: var(--fa-market-value-color);
   color: var(--fa-market-value-color);
   font-weight: 700;
+}
+
+/* Rosa piena (verifica 2/12, N14): il campo è spento ma aveva ancora il bordo ambra e sembrava da compilare.
+   Spento = bordo neutro e testo normale (il colore del testo spento lo dà già «.fa-input:disabled»). */
+.fa-roster-price-input--suggested:disabled {
+  border-color: var(--fa-color-input-border);
+  font-weight: inherit;
 }
 
 /* «Solo disponibili» e «Ordina per media» affiancati; il conto va a capo a destra se serve. */
