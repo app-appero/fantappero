@@ -1,4 +1,6 @@
 import { lazyStyles } from "../theme/lazyStyles";
+import { secondaryButtonStyle, secondaryLabelStyle } from "../theme/buttonStyle";
+import { FORMATION_OTHER_ACTIONS_LABEL, FORMATION_SAVE_LABEL, formationActionBarVisible } from "./formation/actionBar";
 import { cardShape } from "../theme/cardStyle";
 import { GradientFill } from "../components/GradientFill";
 import { selectedChipStyle } from "../theme/brandGradient";
@@ -686,7 +688,7 @@ export function FormationScreen() {
     setActionError(null);
     setActionMessage(clearLineupSuccessMessage(clearedLineup.heldBenchIds.length));
   }
-  /** Conferma sopra la scheda «•••»: «Indietro» torna alla scheda, «Svuota» la chiude e svuota. */
+  /** Conferma sopra la scheda «Altre azioni»: «Indietro» torna alla scheda, «Svuota» la chiude e svuota. */
   function confirmClearLineup() {
     Alert.alert(CLEAR_LINEUP_CONFIRM_TITLE, clearLineupConfirmMessage(), [
       { text: CLEAR_LINEUP_CANCEL_LABEL, style: "cancel" },
@@ -1462,6 +1464,15 @@ export function FormationScreen() {
           })
       : [];
   const toolDisabled = busy || !editable;
+  const actionBarVisible = formationActionBarVisible({
+    editable,
+    canChangeTurn,
+    turnCount: turns.length,
+    isOperator,
+    teamCount: teams.length,
+    resetAvailable: Boolean(context?.lineup && (context.draft || unsavedChangeCount > 0)),
+    aiAdminTool: isAdmin && Boolean(context?.leagueHasAiManager),
+  });
   // «Cambia turno»: stesso stato mostrato in Turni, non lo stato interno «Programmato» (M3, 22/11).
   const turnDisplayStates = resolveTurnDisplayStates(turns, lockNow);
   const benchToneStyle = (row: (typeof roster)[number] | undefined) => {
@@ -1910,32 +1921,23 @@ export function FormationScreen() {
           </View>
         ) : null}
 
-        <View style={styles.actionBar}>
+        {/* Scelta di stile 11: in basso solo «Salva formazione»; le altre azioni (bozza, formazione migliore,
+            svuota…) stanno dietro «Altre azioni». A turno concluso, con tutto spento, la barra non si vede. */}
+        {actionBarVisible ? (
+        <View style={styles.actionBar} testID="formation-action-bar">
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Strumenti"
+            accessibilityLabel={FORMATION_OTHER_ACTIONS_LABEL}
+            accessibilityHint="Apre salva bozza, formazione migliore e le altre azioni"
             onPress={() => setToolsOpen(true)}
             style={styles.moreButton}
             testID="formation-tools"
           >
-            <Text style={styles.moreText}>•••</Text>
+            {pendingAction === "draft" ? (
+              <ActivityIndicator size="small" color={colors.foreground} testID="formation-draft-loading" />
+            ) : null}
+            <Text style={styles.moreText}>{FORMATION_OTHER_ACTIONS_LABEL}</Text>
           </Pressable>
-          {/* Con la formazione tutta vuota non c'è nulla da salvare in bozza. */}
-          {filledCount > 0 ? (
-            <Pressable
-              accessibilityRole="button"
-              disabled={toolDisabled}
-              onPress={() => void saveDraft()}
-              style={[styles.draftButton, toolDisabled ? styles.disabled : null]}
-              testID="formation-draft"
-            >
-              {pendingAction === "draft" ? (
-                <ActivityIndicator size="small" color={colors.foreground} testID="formation-draft-loading" />
-              ) : (
-                <Text style={styles.buttonSecondaryLabel}>Bozza</Text>
-              )}
-            </Pressable>
-          ) : null}
           <Pressable
             accessibilityRole="button"
             disabled={toolDisabled || missing > 0 || tacticalSaveBlocked || Boolean(replacementBanner)}
@@ -1953,11 +1955,12 @@ export function FormationScreen() {
               </View>
             ) : (
               <Text style={styles.buttonLabel}>
-                {missing > 0 ? missingStartersLabel(missing) : "Salva formazione"}
+                {missing > 0 ? missingStartersLabel(missing) : FORMATION_SAVE_LABEL}
               </Text>
             )}
           </Pressable>
         </View>
+        ) : null}
         {replacementBanner ? <ReplacementAutoLineupNote /> : null}
       </View>
 
@@ -2043,7 +2046,7 @@ export function FormationScreen() {
 
       <BottomSheet
         visible={toolsOpen}
-        title="Strumenti"
+        title={FORMATION_OTHER_ACTIONS_LABEL}
         onClose={() => setToolsOpen(false)}
         testID="formation-tools-sheet"
       >
@@ -2133,6 +2136,22 @@ export function FormationScreen() {
                 Elimina bozza e modifiche e rimette la formazione confermata di questo turno (modulo{" "}
                 {context.lineup.module}).
               </Text>
+            </Pressable>
+          ) : null}
+          {/* Con la formazione tutta vuota non c'è nulla da salvare in bozza. */}
+          {filledCount > 0 ? (
+            <Pressable
+              accessibilityRole="button"
+              disabled={toolDisabled}
+              onPress={() => {
+                setToolsOpen(false);
+                void saveDraft();
+              }}
+              style={[styles.tool, toolDisabled ? styles.disabled : null]}
+              testID="formation-draft"
+            >
+              <Text style={styles.toolTitle}>Salva bozza</Text>
+              <Text style={styles.meta}>Tiene da parte la formazione senza confermarla: la riprendi quando vuoi.</Text>
             </Pressable>
           ) : null}
           <Pressable
@@ -2596,25 +2615,14 @@ const styles = lazyStyles(() => StyleSheet.create({
     backgroundColor: colors.backgroundElevated,
     marginTop: spacing.sm,
   },
+  // «Altre azioni»: pulsante secondario con il suo nome (scelta di stile 3 e 11), alto almeno 44 dp.
   moreButton: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    borderWidth: 1,
-    borderColor: colors.border,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  moreText: { color: colors.foreground, fontWeight: "800", letterSpacing: 1 },
-  draftButton: {
+    ...secondaryButtonStyle(),
     minHeight: 48,
-    paddingHorizontal: spacing.md,
-    borderRadius: radius.pill,
-    borderWidth: 1,
-    borderColor: colors.border,
-    alignItems: "center",
-    justifyContent: "center",
+    flexDirection: "row",
+    gap: spacing.xs,
   },
+  moreText: secondaryLabelStyle(),
   saveButton: {
     flex: 1,
     minHeight: 48,
