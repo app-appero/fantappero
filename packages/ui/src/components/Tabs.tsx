@@ -9,6 +9,7 @@ import {
   useState,
 } from "react";
 import { classNames } from "../utils/classNames.js";
+import { useScrollFade } from "./useScrollFade.js";
 
 type TabsContextValue = {
   activeValue: string;
@@ -88,6 +89,7 @@ export type TabListProps = {
 export function TabList({ children, className }: TabListProps) {
   const { activeValue, setActiveValue, tabsAriaLabel, tabValues } = useTabsContext("TabList");
   const tablistRef = useRef<HTMLDivElement>(null);
+  useScrollFade(tablistRef);
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     const currentIndex = tabValues.indexOf(activeValue);
@@ -124,7 +126,7 @@ export function TabList({ children, className }: TabListProps) {
       ref={tablistRef}
       role="tablist"
       aria-label={tabsAriaLabel}
-      className={classNames("fa-tablist", className)}
+      className={classNames("fa-tablist", "fa-scroll-fade", className)}
       onKeyDown={onKeyDown}
     >
       {children}

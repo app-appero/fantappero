@@ -88,6 +88,20 @@
   --fa-color-danger-text: var(--fa-danger-300);
   --fa-color-focus-ring: var(--fa-electric-300);
 
+  /* Stato «selezionato» UNICO (Stile n. 4): filtri, schede e pillole selezionati usano la stessa
+     sfumatura indaco → viola dei pulsanti principali e della voce attiva del menù, con testo
+     bianco (almeno 4,5:1 sui due estremi, in tutti e due i temi). Il secondo valore è il colore
+     pieno di riserva. Nessun altro stile (blu pieno, azzurro) per il «selezionato». */
+  --fa-selected-bg: var(--fa-gradient-accent), var(--fa-color-accent);
+  --fa-selected-fg: var(--fa-color-on-brand);
+  /* Altezza unica di filtri, schede e pillole: 44 px (bersaglio di tocco). */
+  --fa-pill-height: 2.75rem;
+
+  /* «S.V.» (senza voto), Stile n. 7: grigio neutro, non più viola o rosso (il rosso è solo per errore e
+     pericolo). Fondo e testo da token, almeno 4,5:1 in tutti e due i temi (test in stileScelte.test.ts). */
+  --fa-sv-bg: var(--fa-slate-500);
+  --fa-sv-fg: var(--fa-color-on-brand);
+
   /* Typography */
   --fa-font-sans: "Barlow", "Segoe UI", system-ui, sans-serif;
   --fa-font-display: "Barlow Condensed", "Barlow", system-ui, sans-serif;
@@ -124,6 +138,12 @@
   --fa-shadow-md: 0 4px 12px rgba(0, 0, 0, 0.4);
   --fa-shadow-lg: 0 12px 32px rgba(0, 0, 0, 0.45);
   --fa-shadow-focus: 0 0 0 3px rgba(187, 214, 255, 0.45);
+
+  /* Schede (card): UN solo raggio (24 px) e UNA sola ombra leggera, uguali ovunque (Stile n. 5).
+     Prima c'erano 16, 20, 22 e 24 px, con o senza ombra. I riquadri interni piccoli (chip, campi,
+     righe) non sono schede e tengono il loro raggio. */
+  --fa-card-radius: var(--fa-radius-xl);
+  --fa-card-shadow: var(--fa-shadow-sm);
 
   /* Motion */
   --fa-duration-fast: 150ms;

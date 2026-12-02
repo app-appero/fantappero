@@ -1,4 +1,5 @@
-import { Breadcrumb, PageContainer, Tab, TabList, TabPanel, Tabs } from "@fantappero/ui";
+import { PageContainer, Tab, TabList, TabPanel, Tabs } from "@fantappero/ui";
+import { LeagueBreadcrumb } from "../components/PageBreadcrumbs";
 import { useLocation, useNavigate } from "../router/simpleRouter";
 import { AuctionLivePage } from "./AuctionLivePage";
 import { AuctionPage } from "./AuctionPage";
@@ -16,7 +17,7 @@ export function AuctionHubPage() {
     <PageContainer
       title="Asta"
       density="compact"
-      header={<Breadcrumb items={[{ label: "Leghe", href: "/leghe" }, { label: "Asta" }]} />}
+      header={<LeagueBreadcrumb trail={[{ label: "Asta" }]} />}
     >
       <Tabs
         value={activeSubTab}

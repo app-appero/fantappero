@@ -24,7 +24,6 @@ import {
 } from "@fantappero/contracts";
 import {
   Badge,
-  Breadcrumb,
   Button,
   Input,
   Modal,
@@ -33,6 +32,7 @@ import {
   UiStatePanel,
   WireframeSection,
 } from "@fantappero/ui";
+import { LeagueBreadcrumb } from "../components/PageBreadcrumbs";
 import { type FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { useIsSingleColumn } from "../layout/useIsPhone";
 import { applyVoluntaryRelease, previewTradeProposal, previewVoluntaryRelease } from "../api/market";
@@ -679,7 +679,7 @@ export function MarketPage() {
     return (
       <PageContainer
         title="Scambi"
-        header={<Breadcrumb items={[{ label: "Leghe", href: "/leghe" }, { label: "Scambi" }]} />}
+        header={<LeagueBreadcrumb trail={[{ label: "Scambi" }]} />}
       >
         <UiStatePanel
           state="forbidden"
@@ -1027,12 +1027,13 @@ export function MarketPage() {
 
                 {proposal.status === "proposed" && isProposer ? (
                   <Button
-                    variant="secondary"
+                    variant="danger"
                     size="sm"
                     disabled={pending}
                     onClick={() => void trade.cancelProposal(proposal.id)}
+                    data-testid={`market-trade-cancel-${proposal.id}`}
                   >
-                    Annulla
+                    Ritira proposta
                   </Button>
                 ) : null}
 
@@ -1189,7 +1190,7 @@ export function MarketPage() {
   return (
     <PageContainer
       title="Scambi"
-      header={<Breadcrumb items={[{ label: "Leghe", href: "/leghe" }, { label: "Scambi" }]} />}
+      header={<LeagueBreadcrumb trail={[{ label: "Scambi" }]} />}
     >
       <div className="fa-market-page">
         {loading ? (

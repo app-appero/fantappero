@@ -19,13 +19,13 @@ import {
 } from "@fantappero/contracts";
 import {
   Badge,
-  Breadcrumb,
   Button,
   FootballPitch,
   PageContainer,
   UiStatePanel,
   type PitchPlayer,
 } from "@fantappero/ui";
+import { LeagueBreadcrumb } from "../components/PageBreadcrumbs";
 import { useCallback, useEffect, useState } from "react";
 import { useAthleteCard } from "../athletes/AthleteCard";
 import { fetchH2HMatchup } from "../api/leagues";
@@ -352,13 +352,7 @@ export function MatchupDetailPage() {
     <PageContainer
       title="Scontro diretto"
       header={
-        <Breadcrumb
-          items={[
-            { label: "Leghe", href: "/leghe" },
-            { label: "Turni", href: "/turni?tab=calendario" },
-            { label: "Scontro" },
-          ]}
-        />
+        <LeagueBreadcrumb trail={[{ label: "Turni", href: "/turni?tab=calendario" }, { label: "Scontro" }]} />
       }
     >
       <p>

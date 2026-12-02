@@ -143,6 +143,13 @@ describe("FormationPage — mosse in un turno già iniziato (verifica 2/12)", ()
   }
 
   async function click(testId: string) {
+    // Le azioni meno usate stanno nel menù «Altre azioni» (Stile n. 11): come un utente, prima lo si apre.
+    const target = byTestId<HTMLButtonElement>(testId);
+    if (target?.closest('[data-testid="formation-more-menu"]')?.hasAttribute("hidden")) {
+      await act(async () => {
+        byTestId<HTMLButtonElement>("formation-more")!.click();
+      });
+    }
     const button = byTestId<HTMLButtonElement>(testId);
     expect(button, testId).not.toBeNull();
     await act(async () => {

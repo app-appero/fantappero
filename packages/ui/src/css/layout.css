@@ -344,9 +344,8 @@ button.fa-app-header__league-action {
 
 .fa-sidebar-nav__link--active,
 .fa-sidebar-nav__link--active:hover {
-  background-color: var(--fa-color-accent);
-  background-image: var(--fa-gradient-accent);
-  color: var(--fa-color-on-brand);
+  background: var(--fa-selected-bg);
+  color: var(--fa-selected-fg);
   font-weight: 600;
 }
 
@@ -510,23 +509,9 @@ button.fa-app-header__league-action {
   min-width: 0;
 }
 
+/* «Chiudi» è un pulsante secondario vero (Stile n. 3): fa-btn fa-btn--secondary dà aspetto e anello di focus. */
 .fa-nav-drawer__close {
   flex-shrink: 0;
-  min-height: 2.75rem;
-  padding: 0 var(--fa-space-sm);
-  border: 0;
-  background: transparent;
-  color: var(--fa-color-accent);
-  font: inherit;
-  font-size: var(--fa-text-sm);
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.fa-nav-drawer__close:focus-visible {
-  outline: none;
-  box-shadow: var(--fa-shadow-focus);
-  border-radius: var(--fa-radius-md);
 }
 
 .fa-nav-drawer__user {
@@ -548,14 +533,6 @@ button.fa-app-header__league-action {
 .fa-nav-drawer__logout button {
   display: flex;
   width: 100%;
-  min-height: 3rem;
-  align-items: center;
-  justify-content: center;
-  border: 1px solid var(--fa-color-border);
-  border-radius: var(--fa-radius-md);
-  background-color: var(--fa-color-background);
-  color: var(--fa-color-foreground);
-  font-weight: 600;
 }
 
 .fa-nav-drawer__extra {
@@ -1328,24 +1305,20 @@ button.fa-app-header__league-action {
   }
 }
 
+/* «S.V.» (Stile n. 7): grigio neutro dai token --fa-sv-bg / --fa-sv-fg (prima viola), senza alone. */
 .fa-pitch-player--sv .fa-pitch-player__card {
-  border-color: #c084fc;
-  box-shadow:
-    0 0 0 3px rgba(192, 132, 252, 0.9),
-    0 0 14px 4px rgba(168, 85, 247, 0.8);
+  border-color: var(--fa-sv-bg);
+  box-shadow: 0 0 0 3px var(--fa-sv-bg);
 }
 
-/* Testo bianco su viola: il gradiente finisce su #9333ea (5,4:1). Con #a855f7 si arrivava
-   solo a 3,96:1 (QA 21-22/11). Colori fissi, uguali nei due temi. */
 .fa-pitch-player--sv .fa-pitch-player__name {
-  background: linear-gradient(135deg, #7c3aed, #9333ea);
-  color: #fff;
+  background: var(--fa-sv-bg);
+  color: var(--fa-sv-fg);
 }
 
 .fa-pitch-player__score--sv {
-  background: linear-gradient(135deg, #6d28d9, #9333ea);
-  color: #fff;
-  box-shadow: 0 0 12px rgba(168, 85, 247, 0.8);
+  background: var(--fa-sv-bg);
+  color: var(--fa-sv-fg);
 }
 
 .fa-pitch-player__score--provisional {
@@ -1843,8 +1816,8 @@ button.fa-app-header__league-action {
 }
 
 .fa-bottom-nav__link--active {
-  background-image: var(--fa-gradient-accent);
-  color: var(--fa-color-on-brand);
+  background: var(--fa-selected-bg);
+  color: var(--fa-selected-fg);
 }
 
 .fa-app-header__league-menu {
@@ -1996,7 +1969,8 @@ button.fa-app-header__league-action {
 }
 
 .fa-login__panel .fa-card {
-  border-radius: 2rem;
+  border-radius: var(--fa-card-radius);
+  box-shadow: var(--fa-card-shadow);
 }
 
 .fa-login__panel .fa-card__header {
@@ -2164,7 +2138,8 @@ button.fa-app-header__league-action {
   justify-content: space-between;
   gap: var(--fa-space-lg);
   padding: var(--fa-space-xl);
-  border-radius: var(--fa-radius-xl);
+  border-radius: var(--fa-card-radius);
+  box-shadow: var(--fa-card-shadow);
   background: linear-gradient(135deg, rgba(53, 96, 240, 0.34), rgba(122, 77, 255, 0.24));
   border: 1px solid rgba(155, 107, 255, 0.38);
 }
@@ -2234,7 +2209,8 @@ button.fa-app-header__league-action {
   gap: var(--fa-space-sm);
   min-width: 15rem;
   padding: var(--fa-space-lg);
-  border-radius: var(--fa-radius-lg);
+  border-radius: var(--fa-card-radius);
+  box-shadow: var(--fa-card-shadow);
   background: color-mix(in srgb, var(--fa-color-background) 70%, transparent);
   border: 1px solid var(--fa-color-border);
 }
@@ -2265,7 +2241,8 @@ button.fa-app-header__league-action {
 .fa-lhome__stat,
 .fa-lhome__card {
   padding: var(--fa-space-lg);
-  border-radius: var(--fa-radius-lg);
+  border-radius: var(--fa-card-radius);
+  box-shadow: var(--fa-card-shadow);
   background: var(--fa-color-background-elevated);
   border: 1px solid var(--fa-color-border);
 }
@@ -2323,17 +2300,93 @@ button.fa-app-header__league-action {
   flex: 0 0 auto;
   width: 2.5rem;
   height: 2.5rem;
-  border-radius: 50%;
-  display: grid;
-  place-items: center;
-  background: var(--fa-gradient-accent);
-  color: var(--fa-color-on-brand);
-  font-style: italic;
-  font-weight: 800;
+  font-size: var(--fa-text-sm);
 }
 
 .fa-lhome__rules {
   margin: 0;
+}
+
+/* Telefono (Stile n. 12a): i partecipanti sono una fila di avatar che scorre di lato (sfumatura sul bordo, classe
+   condivisa fa-scroll-fade) e il regolamento è chiuso di serie, «Regolamento ▸». */
+.fa-lhome__rules-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--fa-space-sm);
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+/* La freccia è piccola e dritta (non il glifo grande e corsivo del titolo). */
+.fa-lhome__rules-toggle > span[aria-hidden="true"] {
+  flex: 0 0 auto;
+  font-family: var(--fa-font-sans);
+  font-size: var(--fa-text-md);
+  font-style: normal;
+  font-weight: 400;
+  color: var(--fa-color-foreground-muted);
+}
+
+.fa-lhome__rules-toggle:focus-visible {
+  outline: 3px solid var(--fa-color-focus-ring);
+  outline-offset: 2px;
+  border-radius: var(--fa-radius-sm);
+}
+
+.fa-lhome__rules-toggle:hover {
+  color: var(--fa-color-accent);
+}
+
+#league-home-rules-body[hidden] {
+  display: none;
+}
+
+@media (max-width: 767px) {
+  .fa-lhome__members-scroll {
+    overflow-x: auto;
+    overflow-y: hidden;
+    overscroll-behavior-x: contain;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .fa-lhome__members {
+    display: flex;
+    flex-wrap: nowrap;
+    gap: var(--fa-space-md);
+    width: max-content;
+    padding-inline: var(--fa-space-xs);
+  }
+
+  .fa-lhome__members li {
+    flex: 0 0 5rem;
+    flex-direction: column;
+    justify-content: flex-start;
+    gap: var(--fa-space-xs);
+    padding: var(--fa-space-xs) 0;
+    border-top: 0;
+    text-align: center;
+  }
+
+  .fa-lhome__members li > span:last-child {
+    align-items: center;
+    max-width: 100%;
+  }
+
+  .fa-lhome__members li strong,
+  .fa-lhome__members li small {
+    max-width: 5rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
 }
 
 .fa-lhome__rules div {
@@ -2428,13 +2481,7 @@ button.fa-app-header__league-action {
 .fa-match-card__avatar {
   width: 2.75rem;
   height: 2.75rem;
-  border-radius: 50%;
-  display: grid;
-  place-items: center;
-  background: var(--fa-gradient-accent);
-  color: var(--fa-color-on-brand);
-  font-style: italic;
-  font-weight: 800;
+  font-size: var(--fa-text-md);
 }
 
 .fa-match-card__team-subtitle {
@@ -2509,7 +2556,8 @@ button.fa-app-header__league-action {
   gap: 10px;
   align-content: start;
   padding: 14px;
-  border-radius: 20px;
+  border-radius: var(--fa-card-radius);
+  box-shadow: var(--fa-card-shadow);
   background: rgba(24, 30, 60, 0.75);
   border: 1px solid rgba(255, 255, 255, 0.1);
   min-width: 0;
@@ -2768,7 +2816,8 @@ button.fa-app-header__league-action {
   align-items: center;
   gap: 14px;
   padding: 14px 16px;
-  border-radius: 20px;
+  border-radius: var(--fa-card-radius);
+  box-shadow: var(--fa-card-shadow);
   background: rgba(24, 30, 60, 0.75);
   border: 1px solid rgba(255, 255, 255, 0.1);
 }
@@ -2824,7 +2873,8 @@ button.fa-app-header__league-action {
     align-items: center;
     gap: 10px;
     padding: 8px 10px;
-    border-radius: 16px;
+    border-radius: var(--fa-card-radius);
+  box-shadow: var(--fa-card-shadow);
   }
 
   .fa-login__league-head {

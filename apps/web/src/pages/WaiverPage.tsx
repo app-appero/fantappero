@@ -2,7 +2,6 @@ import type { LeagueListoneEntry, MarketBidStatus, MarketSessionStatus } from "@
 import {
   AuctionBidPanel,
   Badge,
-  Breadcrumb,
   Button,
   Input,
   PageContainer,
@@ -16,6 +15,7 @@ import {
   UiStatePanel,
   WireframeSection,
 } from "@fantappero/ui";
+import { LeagueBreadcrumb } from "../components/PageBreadcrumbs";
 import { type FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { AthleteName } from "../athletes/AthleteCard";
 import {
@@ -205,7 +205,7 @@ export function WaiverPage() {
     return (
       <PageContainer
         title="Svincolati"
-        header={<Breadcrumb items={[{ label: "Leghe", href: "/leghe" }, { label: "Svincolati" }]} />}
+        header={<LeagueBreadcrumb trail={[{ label: "Svincolati" }]} />}
       >
         <UiStatePanel
           state="forbidden"
@@ -220,7 +220,7 @@ export function WaiverPage() {
   return (
     <PageContainer
       title="Svincolati"
-      header={<Breadcrumb items={[{ label: "Leghe", href: "/leghe" }, { label: "Svincolati" }]} />}
+      header={<LeagueBreadcrumb trail={[{ label: "Svincolati" }]} />}
     >
       <div className="fa-auction-page">
         {loading ? (

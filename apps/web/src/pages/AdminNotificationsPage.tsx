@@ -1,5 +1,4 @@
 import {
-  avatarInitial,
   broadcastConfirmation,
   BROADCAST_CATEGORY_OPTIONS,
   BROADCAST_DESTINATIONS,
@@ -12,7 +11,18 @@ import {
   type TestSampleItem,
   usersLabel,
 } from "@fantappero/contracts";
-import { Breadcrumb, Button, Input, Modal, PageContainer, Select, Switch, UiStatePanel } from "@fantappero/ui";
+import {
+  AvatarInitials,
+  Button,
+  Input,
+  Modal,
+  PageContainer,
+  ScrollFade,
+  Select,
+  Switch,
+  UiStatePanel,
+} from "@fantappero/ui";
+import { AdminBreadcrumb } from "../components/PageBreadcrumbs";
 import { useCallback, useEffect, useState } from "react";
 import {
   createBroadcast,
@@ -158,7 +168,7 @@ export function RecipientPicker(props: {
         }}
         data-testid="admin-notifications-search"
       />
-      <div className="fa-nop-filters" role="group" aria-label="Filtri utenti">
+      <ScrollFade className="fa-nop-filters" role="group" aria-label="Filtri utenti">
         {filters.map(([value, label, count]) => (
           <button
             key={value}
@@ -175,7 +185,7 @@ export function RecipientPicker(props: {
           </button>
         ))}
         <span className="fa-nop-pill fa-nop-pill--sel">Selezionati {selected.size}</span>
-      </div>
+      </ScrollFade>
       <div className="fa-nop-pickhead">
         <button type="button" className="fa-nop-linkbtn" onClick={togglePage} data-testid="admin-notifications-select-page">
           <Check on={pageAll} /> Seleziona questa pagina
@@ -207,9 +217,7 @@ export function RecipientPicker(props: {
                   data-testid={`admin-notifications-user-${user.userId}`}
                 >
                   <Check on={on} />
-                  <span className="fa-nop-user__avatar" aria-hidden="true">
-                    {avatarInitial(user.displayName)}
-                  </span>
+                  <AvatarInitials name={user.displayName} className="fa-nop-user__avatar" />
                   <span className="fa-nop-user__who">
                     <strong>{user.displayName}</strong>
                     <small>{user.email}</small>
@@ -659,13 +667,13 @@ export function AdminNotificationsPage() {
   return (
     <PageContainer
       title="Notifiche"
-      header={<Breadcrumb items={[{ label: "Operazioni", href: "/admin" }, { label: "Notifiche" }]} />}
+      header={<AdminBreadcrumb page="Notifiche" />}
     >
       <div className="fa-nop" data-testid="admin-notifications">
         <p className="fa-jobs__intro">
           Invia comunicazioni agli utenti della piattaforma: avvisi, novità, manutenzioni e notifiche di prova.
         </p>
-        <div className="fa-nop-filters" role="tablist" aria-label="Sezioni notifiche">
+        <ScrollFade className="fa-nop-filters" role="tablist" aria-label="Sezioni notifiche">
           {tabs.map(([value, label]) => (
             <button
               key={value}
@@ -679,7 +687,7 @@ export function AdminNotificationsPage() {
               {label}
             </button>
           ))}
-        </div>
+        </ScrollFade>
         {tab === "nuova" ? <ComposeTab /> : null}
         {tab === "test" ? <TestTab /> : null}
         {tab === "storico" ? <HistoryTab /> : null}

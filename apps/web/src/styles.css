@@ -35,13 +35,17 @@
   color: var(--fa-color-accent);
 }
 
-button.fa-link-muted,
-.fa-logout-button {
+button.fa-link-muted {
   background: none;
   border: none;
   cursor: pointer;
   padding: 0;
   font: inherit;
+}
+
+/* «Esci» è un pulsante secondario vero (Stile n. 3), non più testo grigio. */
+.fa-logout-button {
+  white-space: nowrap;
 }
 
 .fa-logout-button:disabled {
@@ -192,9 +196,14 @@ button.fa-link-muted,
   flex: 0 0 2.5rem;
   overflow: hidden;
   border-radius: 50%;
-  background: var(--fa-gradient-accent);
-  color: var(--fa-color-on-brand);
   font-weight: 800;
+}
+
+/* Iniziali su cerchio colorato dal nome (Stile n. 8): riempiono il cerchio. */
+.fa-member-list__initials {
+  width: 100%;
+  height: 100%;
+  font-size: var(--fa-text-sm);
 }
 
 .fa-member-list__avatar img {
@@ -388,10 +397,8 @@ a.fa-member-list__identity:focus-visible {
   display: flex;
   align-items: center;
   justify-content: center;
-  background-color: var(--fa-color-accent-muted);
-  color: var(--fa-pitch-900);
-  font-size: var(--fa-text-xl);
-  font-weight: 600;
+  font-size: var(--fa-text-lg);
+  font-weight: 800;
 }
 
 .fa-profile-avatar__actions {
@@ -475,9 +482,9 @@ a.fa-member-list__identity:focus-visible {
   gap: var(--fa-space-md);
   padding: var(--fa-space-md);
   border: 1px solid var(--fa-color-border);
-  border-radius: var(--fa-radius-md);
+  border-radius: var(--fa-card-radius);
   background: var(--fa-color-background-elevated);
-  box-shadow: var(--fa-shadow-sm);
+  box-shadow: var(--fa-card-shadow);
   transition: border-color var(--fa-duration-fast) var(--fa-easing-standard);
 }
 
@@ -492,8 +499,6 @@ a.fa-member-list__identity:focus-visible {
   height: 2.75rem;
   place-items: center;
   border-radius: var(--fa-radius-pill);
-  background: var(--fa-color-accent-muted);
-  color: var(--fa-pitch-900);
   font-weight: 600;
   font-size: var(--fa-text-md);
   object-fit: cover;
@@ -656,8 +661,6 @@ a.fa-member-list__identity:focus-visible {
   height: 3.5rem;
   place-items: center;
   border-radius: var(--fa-radius-pill);
-  background: var(--fa-color-accent-muted);
-  color: var(--fa-pitch-900);
   font-weight: 600;
   font-size: var(--fa-text-lg);
   object-fit: cover;
@@ -1482,11 +1485,6 @@ a.fa-member-list__identity:focus-visible {
     font-size: 0.68rem;
   }
 
-  .fa-logout-button {
-    font-size: var(--fa-text-xs);
-    white-space: nowrap;
-  }
-
   .fa-auction-col--extra {
     display: none;
   }
@@ -2087,7 +2085,7 @@ a.fa-member-list__identity:focus-visible {
 }
 
 .fa-bench-picker__tab {
-  min-height: 2rem;
+  min-height: var(--fa-pill-height);
   padding: 0 var(--fa-space-sm);
   border-radius: var(--fa-radius-pill);
   border: 1px solid var(--fa-color-border);
@@ -2098,8 +2096,9 @@ a.fa-member-list__identity:focus-visible {
 }
 
 .fa-bench-picker__tab--active {
-  border-width: 2px;
-  border-color: var(--fa-color-accent);
+  background: var(--fa-selected-bg);
+  border-color: transparent;
+  color: var(--fa-selected-fg);
 }
 
 .fa-bench-picker__list {
@@ -2264,14 +2263,12 @@ a.fa-member-list__identity:focus-visible {
   gap: var(--fa-space-sm);
 }
 
-/* «Svuota formazione» (Rosario, 20/11): contorno e testo rossi, come un'azione che toglie. */
+/* «Svuota formazione» (Rosario, 20/11): testo rosso, come un'azione che toglie; è l'ultima voce di «Altre azioni». */
 .fa-btn.fa-formation-clear {
-  border-color: color-mix(in srgb, var(--fa-color-danger) 60%, transparent);
   color: var(--fa-color-danger-text);
 }
 
 .fa-btn.fa-formation-clear:hover:not(:disabled):not([aria-disabled="true"]) {
-  border-color: var(--fa-color-danger);
   background-color: color-mix(in srgb, var(--fa-color-danger) 10%, transparent);
 }
 
@@ -2435,10 +2432,6 @@ a.fa-member-list__identity:focus-visible {
   padding: var(--fa-space-sm);
   color: inherit;
   font: inherit;
-}
-
-.fa-notification-center__item--unread {
-  background-color: color-mix(in srgb, var(--fa-color-accent) 8%, transparent);
 }
 
 .fa-notification-center__item-category {
@@ -2666,7 +2659,8 @@ a.fa-member-list__identity:focus-visible {
   gap: var(--fa-space-md);
   padding: var(--fa-space-lg);
   border: 1px solid var(--fa-color-border);
-  border-radius: var(--fa-radius-lg);
+  border-radius: var(--fa-card-radius);
+  box-shadow: var(--fa-card-shadow);
   background: var(--fa-color-background-elevated);
   min-width: 0;
 }
@@ -2681,6 +2675,15 @@ a.fa-member-list__identity:focus-visible {
   display: flex;
   flex-direction: column;
   gap: var(--fa-space-md);
+}
+
+/* Turni europei (Stile n. 12c): da 768 px in su due colonne di partite (prima una colonna sola con loghi piccoli). */
+@media (min-width: 768px) {
+  .fa-matchday-competition__fixtures {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: stretch;
+  }
 }
 
 .fa-matchday-fixture {
@@ -2769,9 +2772,7 @@ a.fa-member-list__identity:focus-visible {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: var(--fa-color-background-elevated);
   border: 2px solid rgba(255, 255, 255, 0.35);
-  color: var(--fa-color-foreground);
   font-weight: 700;
   font-size: var(--fa-text-md);
 }
@@ -3010,7 +3011,8 @@ h2 {
 .fa-formation-layout__editor,
 .fa-formation-layout__benches > div {
   padding: var(--fa-space-lg);
-  border-radius: var(--fa-radius-xl);
+  border-radius: var(--fa-card-radius);
+  box-shadow: var(--fa-card-shadow);
   background: var(--fa-color-background-elevated);
   border: 1px solid var(--fa-color-border);
 }
@@ -3078,7 +3080,8 @@ h2 {
   margin: 0 var(--fa-space-sm) var(--fa-space-md) 0;
   padding: var(--fa-space-md) var(--fa-space-lg);
   min-width: 11rem;
-  border-radius: var(--fa-radius-lg);
+  border-radius: var(--fa-card-radius);
+  box-shadow: var(--fa-card-shadow);
   background: var(--fa-color-background-elevated);
   border: 1px solid var(--fa-color-border);
   color: var(--fa-color-foreground-muted);
@@ -3107,7 +3110,8 @@ h2 {
 
 .fa-roster-role-tables > * {
   padding: var(--fa-space-lg);
-  border-radius: var(--fa-radius-xl);
+  border-radius: var(--fa-card-radius);
+  box-shadow: var(--fa-card-shadow);
   background: var(--fa-color-background-elevated);
   border: 1px solid var(--fa-color-border);
 }
@@ -3123,11 +3127,77 @@ h2 {
   overflow-x: auto;
 }
 
+/* ── Le mie leghe (Stile n. 2) ───────────────────────────────────────── */
+
+.fa-my-leagues {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--fa-space-md);
+}
+
+.fa-my-leagues__item {
+  display: flex;
+  align-items: center;
+  gap: var(--fa-space-md);
+  padding: var(--fa-space-md);
+  border: 1px solid var(--fa-color-border);
+  border-radius: var(--fa-card-radius);
+  box-shadow: var(--fa-card-shadow);
+  background: var(--fa-color-background-elevated);
+}
+
+.fa-my-leagues__avatar {
+  width: 3rem;
+  height: 3rem;
+  font-size: var(--fa-text-md);
+}
+
+.fa-my-leagues__text {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--fa-space-xs);
+}
+
+.fa-my-leagues__name {
+  overflow-wrap: anywhere;
+}
+
+.fa-my-leagues__meta {
+  color: var(--fa-color-foreground-muted);
+  font-size: var(--fa-text-sm);
+}
+
+.fa-my-leagues__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--fa-space-sm);
+  margin-top: var(--fa-space-md);
+}
+
+.fa-my-leagues__actions .fa-btn {
+  text-decoration: none;
+}
+
+@media (max-width: 34rem) {
+  .fa-my-leagues__item {
+    flex-wrap: wrap;
+  }
+
+  .fa-my-leagues__item > .fa-btn {
+    flex: 1 1 100%;
+  }
+}
+
 /* ── Inviti ricevuti ─────────────────────────────────────────────────── */
 
 .fa-received-invites__item {
   padding: var(--fa-space-lg);
-  border-radius: var(--fa-radius-xl);
+  border-radius: var(--fa-card-radius);
+  box-shadow: var(--fa-card-shadow);
 }
 
 .fa-received-invites__avatar {
@@ -3137,11 +3207,8 @@ h2 {
   border-radius: 50%;
   display: grid;
   place-items: center;
-  background: var(--fa-gradient-accent);
-  color: var(--fa-color-on-brand);
-  font-style: italic;
   font-weight: 800;
-  font-size: 1.4rem;
+  font-size: 1.15rem;
 }
 
 .fa-received-invites__text {
@@ -3276,7 +3343,8 @@ h2 {
   margin: 0 !important;
   padding: var(--fa-space-lg);
   border: 1px solid var(--fa-color-border);
-  border-radius: var(--fa-radius-xl);
+  border-radius: var(--fa-card-radius);
+  box-shadow: var(--fa-card-shadow);
   background: var(--fa-color-background-elevated);
   display: grid;
   gap: var(--fa-space-md);
@@ -3406,8 +3474,6 @@ h2 {
 }
 
 .fa-live-auction-table__avatar {
-  background: #ffffff;
-  color: #0a0f22;
   border-width: 4px;
   font-style: italic;
   font-weight: 800;
@@ -3465,7 +3531,8 @@ h2 {
 
 .fa-auction-live-stage {
   padding: var(--fa-space-lg) var(--fa-space-md);
-  border-radius: var(--fa-radius-xl);
+  border-radius: var(--fa-card-radius);
+  box-shadow: var(--fa-card-shadow);
   background: var(--fa-color-background-elevated);
   border: 1px solid var(--fa-color-border);
 }
@@ -3536,7 +3603,8 @@ h2 {
 
 .fa-auction-live-history {
   padding: var(--fa-space-lg);
-  border-radius: var(--fa-radius-xl);
+  border-radius: var(--fa-card-radius);
+  box-shadow: var(--fa-card-shadow);
   background: var(--fa-color-background-elevated);
   border: 1px solid var(--fa-color-border);
 }
@@ -3622,6 +3690,7 @@ h2 {
 }
 
 .fa-trade-tabs__tab {
+  min-height: var(--fa-pill-height);
   padding: 0.55rem 1.1rem;
   border-radius: 999px;
   border: 1px solid var(--fa-color-border);
@@ -3633,9 +3702,9 @@ h2 {
 }
 
 .fa-trade-tabs__tab--active {
-  background: var(--fa-color-accent);
-  border-color: var(--fa-color-accent);
-  color: var(--fa-color-accent-contrast);
+  background: var(--fa-selected-bg);
+  border-color: transparent;
+  color: var(--fa-selected-fg);
 }
 
 .fa-trade-list {
@@ -3652,7 +3721,8 @@ h2 {
   display: grid;
   gap: var(--fa-space-sm);
   padding: var(--fa-space-lg);
-  border-radius: var(--fa-radius-xl);
+  border-radius: var(--fa-card-radius);
+  box-shadow: var(--fa-card-shadow);
   background: var(--fa-color-background-elevated);
   border: 1px solid var(--fa-color-border);
 }
@@ -3709,7 +3779,8 @@ h2 {
   flex-direction: column;
   align-items: stretch;
   padding: var(--fa-space-lg);
-  border-radius: var(--fa-radius-xl);
+  border-radius: var(--fa-card-radius);
+  box-shadow: var(--fa-card-shadow);
 }
 
 .fa-manager-directory__list .fa-manager-directory__item > .fa-btn,
@@ -3722,9 +3793,6 @@ h2 {
 .fa-manager-directory__avatar {
   width: 3.25rem;
   height: 3.25rem;
-  background: var(--fa-gradient-accent);
-  color: var(--fa-color-on-brand);
-  font-style: italic;
   font-weight: 800;
 }
 
@@ -3734,7 +3802,8 @@ h2 {
 
 .fa-manager-directory__filters {
   padding: var(--fa-space-md);
-  border-radius: var(--fa-radius-xl);
+  border-radius: var(--fa-card-radius);
+  box-shadow: var(--fa-card-shadow);
   background: var(--fa-color-background-elevated);
   border: 1px solid var(--fa-color-border);
 }
@@ -3821,21 +3890,25 @@ h2 {
   font-size: 1.25rem;
 }
 
+/* Notifica non letta (Stile n. 6): un pallino a sinistra della riga, 8 px, nel colore del tema
+   (--fa-color-accent, che cambia fra chiaro e scuro). Niente bordo viola, niente alone, niente fondo
+   colorato. Tutte le righe hanno lo stesso rientro, così il testo resta allineato anche per quelle
+   già lette. */
 .fa-notification-center__item {
   position: relative;
   border-radius: var(--fa-radius-lg);
+  padding-left: var(--fa-notification-dot-gutter, 1.75rem);
 }
 
 .fa-notification-center__item--unread::before {
   content: "";
   position: absolute;
-  top: 0.9rem;
-  right: 0.9rem;
-  width: 0.6rem;
-  height: 0.6rem;
+  top: 0.8rem;
+  left: 0.75rem;
+  width: 8px;
+  height: 8px;
   border-radius: 50%;
-  background: var(--fa-violet-500);
-  box-shadow: 0 0 10px var(--fa-violet-500);
+  background: var(--fa-color-accent);
 }
 
 .fa-notification-center__item-title {
@@ -3858,7 +3931,8 @@ h2 {
   flex-wrap: wrap;
   gap: var(--fa-space-md);
   padding: var(--fa-space-md) var(--fa-space-lg);
-  border-radius: var(--fa-radius-xl);
+  border-radius: var(--fa-card-radius);
+  box-shadow: var(--fa-card-shadow);
   background: var(--fa-color-background-elevated);
   border: 1px solid var(--fa-color-border);
 }
@@ -3912,7 +3986,8 @@ h2 {
 
 .fa-coach-profile__header {
   padding: var(--fa-space-xl);
-  border-radius: var(--fa-radius-xl);
+  border-radius: var(--fa-card-radius);
+  box-shadow: var(--fa-card-shadow);
   background: linear-gradient(135deg, rgba(53, 96, 240, 0.28), rgba(122, 77, 255, 0.2));
   border: 1px solid rgba(155, 107, 255, 0.4);
 }
@@ -3929,6 +4004,7 @@ h2 {
 .fa-coach-profile__avatar {
   width: 6rem;
   height: 6rem;
+  font-size: 2rem;
 }
 
 .fa-coach-profile__tiles {
@@ -3944,7 +4020,8 @@ h2 {
   display: grid;
   gap: 0.2rem;
   padding: var(--fa-space-lg);
-  border-radius: var(--fa-radius-xl);
+  border-radius: var(--fa-card-radius);
+  box-shadow: var(--fa-card-shadow);
   background: var(--fa-color-background-elevated);
   border: 1px solid var(--fa-color-border);
 }
@@ -4006,6 +4083,7 @@ h2 {
   .fa-coach-profile__avatar {
     width: 4rem;
     height: 4rem;
+    font-size: 1.4rem;
   }
 
   .fa-coach-profile__title {
@@ -4052,7 +4130,8 @@ h2 {
   justify-items: center;
   text-align: center;
   padding: var(--fa-space-xl);
-  border-radius: var(--fa-radius-xl);
+  border-radius: var(--fa-card-radius);
+  box-shadow: var(--fa-card-shadow);
   background: linear-gradient(135deg, rgba(53, 96, 240, 0.28), rgba(122, 77, 255, 0.2));
   border: 1px solid rgba(155, 107, 255, 0.4);
 }
@@ -4075,7 +4154,8 @@ h2 {
 [data-testid="matchup-detail"] .fa-pitch-row > section {
   min-width: 0;
   padding: var(--fa-space-lg);
-  border-radius: var(--fa-radius-xl);
+  border-radius: var(--fa-card-radius);
+  box-shadow: var(--fa-card-shadow);
   background: var(--fa-color-background-elevated);
   border: 1px solid var(--fa-color-border);
 }
@@ -4088,10 +4168,10 @@ h2 {
 }
 
 /* Voto sul campo: bianco su blu notte. Solo il colore di fondo, non «background:», che
-   azzerava il gradiente di «s.v.» (viola) e «provvisorio» (blu) di layout.css (QA 22→23/11).
-   Il voto definitivo ha i suoi colori (fondo bianco, testo scuro) e qui non si tocca: questa
-   regola viene dopo layout.css e li copriva entrambi. */
-.fa-pitch-player__score:not(.fa-pitch-player__score--final) {
+   azzerava il gradiente di «provvisorio» (blu) di layout.css (QA 22→23/11).
+   Il voto definitivo ha i suoi colori (fondo bianco, testo scuro) e anche «S.V.» (grigio neutro dei
+   token, Stile n. 7): qui non si toccano, questa regola viene dopo layout.css e li copriva. */
+.fa-pitch-player__score:not(.fa-pitch-player__score--final):not(.fa-pitch-player__score--sv) {
   color: #ffffff;
   background-color: rgba(8, 12, 30, 0.78);
   font-weight: 700;
@@ -4117,7 +4197,8 @@ h2 {
   gap: var(--fa-space-md);
   max-width: 38rem;
   padding: var(--fa-space-xl);
-  border-radius: var(--fa-radius-xl);
+  border-radius: var(--fa-card-radius);
+  box-shadow: var(--fa-card-shadow);
   background: var(--fa-color-background-elevated);
   border: 1px solid var(--fa-color-border);
 }
@@ -4163,7 +4244,8 @@ h2 {
   flex-wrap: wrap;
   margin: 0;
   padding: var(--fa-space-xl);
-  border-radius: var(--fa-radius-xl);
+  border-radius: var(--fa-card-radius);
+  box-shadow: var(--fa-card-shadow);
   background: linear-gradient(135deg, rgba(53, 96, 240, 0.28), rgba(122, 77, 255, 0.2));
   border: 1px solid rgba(155, 107, 255, 0.4);
   font-size: clamp(1.1rem, 2.4vw, 1.8rem);
@@ -4191,7 +4273,8 @@ h2 {
 [data-testid="fixture-detail"] .fa-pitch-row > section {
   min-width: 0;
   padding: var(--fa-space-lg);
-  border-radius: var(--fa-radius-xl);
+  border-radius: var(--fa-card-radius);
+  box-shadow: var(--fa-card-shadow);
   background: var(--fa-color-background-elevated);
   border: 1px solid var(--fa-color-border);
 }
@@ -4244,6 +4327,36 @@ h2 {
   }
 }
 
+/* Partita a telefono (Stile n. 12b): una sola scheda con le due squadre in due schede, «Como | Juventus». */
+.fa-fixture-sides {
+  min-width: 0;
+  display: grid;
+  gap: var(--fa-space-md);
+  padding: var(--fa-space-md);
+  border: 1px solid var(--fa-color-border);
+  border-radius: var(--fa-card-radius);
+  box-shadow: var(--fa-card-shadow);
+  background: var(--fa-color-background-elevated);
+}
+
+.fa-fixture-sides .fa-tablist {
+  display: flex;
+  width: 100%;
+}
+
+.fa-fixture-sides .fa-tab {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  padding-inline: var(--fa-space-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fa-fixture-sides .fa-tab-panel > section {
+  min-width: 0;
+}
+
 /* ── Job automatici (operatore) ───────────────────────────────────────── */
 
 .fa-jobs {
@@ -4270,7 +4383,8 @@ h2 {
   display: grid;
   gap: 0.15rem;
   padding: var(--fa-space-md) var(--fa-space-lg);
-  border-radius: var(--fa-radius-xl);
+  border-radius: var(--fa-card-radius);
+  box-shadow: var(--fa-card-shadow);
   background: var(--fa-color-background-elevated);
   border: 1px solid var(--fa-color-border);
 }
@@ -4304,7 +4418,8 @@ h2 {
   display: grid;
   gap: var(--fa-space-md);
   padding: var(--fa-space-lg);
-  border-radius: var(--fa-radius-xl);
+  border-radius: var(--fa-card-radius);
+  box-shadow: var(--fa-card-shadow);
   background: var(--fa-color-background-elevated);
   border: 1px solid var(--fa-color-border);
   min-width: 0;
@@ -4452,6 +4567,7 @@ h2 {
   align-self: flex-start;
 }
 .fa-mview__btn {
+  min-height: var(--fa-pill-height);
   border: 0;
   background: transparent;
   color: inherit;
@@ -4461,8 +4577,8 @@ h2 {
   cursor: pointer;
 }
 .fa-mview__btn--active {
-  background: var(--fa-gradient-accent, linear-gradient(135deg, #3560f0, #7a4dff));
-  color: #fff;
+  background: var(--fa-selected-bg);
+  color: var(--fa-selected-fg);
 }
 .fa-mlist {
   list-style: none;
@@ -4525,17 +4641,16 @@ h2 {
 }
 .fa-mrow__vote--live { background: linear-gradient(135deg, #2563eb, #3b82f6); color: #fff; }
 .fa-mrow__vote--provisional { border: 1.5px dashed var(--fa-color-border-strong); }
-/* Stesso viola del campo (packages/ui, layout.css): bianco su #9333ea fa 5,4:1, su #a855f7 solo 3,96:1. */
-.fa-mrow__vote--sv { background: linear-gradient(135deg, #6d28d9, #9333ea); color: #fff; box-shadow: 0 0 10px rgba(168, 85, 247, 0.7); }
+/* «S.V.» (Stile n. 7): grigio neutro dai token, uguale a quello del campo (packages/ui, layout.css). */
+.fa-mrow__vote--sv { background: var(--fa-sv-bg); color: var(--fa-sv-fg); }
 .fa-mrow--live {
   border-color: #60a5fa;
   background: rgba(59, 130, 246, 0.14);
   animation: fa-mrow-live 1.2s ease-in-out infinite;
 }
 .fa-mrow--sv {
-  border-color: #c084fc;
-  background: rgba(168, 85, 247, 0.14);
-  box-shadow: 0 0 12px rgba(168, 85, 247, 0.45);
+  border-color: var(--fa-sv-bg);
+  background: color-mix(in srgb, var(--fa-sv-bg) 14%, transparent);
 }
 .fa-mrow--final {
   border-color: var(--fa-color-border-strong);
@@ -4584,6 +4699,7 @@ h2 {
 }
 .fa-mtabs__tab {
   flex: 1;
+  min-height: var(--fa-pill-height);
   border: 0;
   background: transparent;
   color: inherit;
@@ -4592,7 +4708,7 @@ h2 {
   font-weight: 600;
   cursor: pointer;
 }
-.fa-mtabs__tab--active { background: var(--fa-gradient-accent, linear-gradient(135deg, #3560f0, #7a4dff)); color: #fff; }
+.fa-mtabs__tab--active { background: var(--fa-selected-bg); color: var(--fa-selected-fg); }
 .fa-mtabs__count { opacity: 0.8; }
 .fa-mtabs__hint, .fa-mtabs__empty { margin: 0; font-size: 12px; opacity: 0.7; }
 
@@ -4603,7 +4719,8 @@ h2 {
 .fa-versus__mid { display: flex; align-items: center; justify-content: center; font-style: italic; font-weight: 800; font-size: 18px; color: var(--fa-color-accent); }
 .fa-versus__title { margin: 8px 0 0; font-style: italic; font-weight: 800; text-transform: uppercase; }
 .fa-versus__title small { font-size: 12px; font-style: normal; text-transform: none; opacity: 0.7; margin-left: 8px; font-weight: 400; }
-.fa-versus__head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 14px 18px; border-radius: 20px; border: 1px solid var(--fa-color-border); background: var(--fa-color-background-elevated); min-width: 0; }
+.fa-versus__head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 14px 18px; border-radius: var(--fa-card-radius);
+  box-shadow: var(--fa-card-shadow); border: 1px solid var(--fa-color-border); background: var(--fa-color-background-elevated); min-width: 0; }
 .fa-versus__head-name { display: flex; flex-direction: column; min-width: 0; }
 .fa-versus__head-name strong { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .fa-versus__head-name span { font-size: 12px; opacity: .7; }
@@ -4686,7 +4803,8 @@ h2 {
   display: grid;
   gap: var(--fa-space-md);
   padding: var(--fa-space-lg);
-  border-radius: var(--fa-radius-xl);
+  border-radius: var(--fa-card-radius);
+  box-shadow: var(--fa-card-shadow);
   background: var(--fa-color-background-elevated);
   border: 1px solid var(--fa-color-border);
 }
@@ -4737,7 +4855,8 @@ h2 {
   display: grid;
   gap: var(--fa-space-sm);
   padding: var(--fa-space-lg);
-  border-radius: var(--fa-radius-xl);
+  border-radius: var(--fa-card-radius);
+  box-shadow: var(--fa-card-shadow);
   background: var(--fa-color-background-elevated);
   border: 1px solid var(--fa-color-border);
 }
@@ -5029,6 +5148,7 @@ h2 {
 
 .fa-athlete-chooser__pill {
   flex: none;
+  min-height: var(--fa-pill-height);
   padding: 0.5rem 1rem;
   border-radius: 999px;
   border: 1px solid var(--fa-color-border);
@@ -5040,9 +5160,9 @@ h2 {
 }
 
 .fa-athlete-chooser__pill--active {
-  background: var(--fa-color-accent);
-  border-color: var(--fa-color-accent);
-  color: var(--fa-color-accent-contrast);
+  background: var(--fa-selected-bg);
+  border-color: transparent;
+  color: var(--fa-selected-fg);
 }
 
 .fa-athlete-chooser__count {
@@ -5174,7 +5294,8 @@ h2 {
   display: grid;
   gap: var(--fa-space-md);
   padding: var(--fa-space-lg);
-  border-radius: 24px;
+  border-radius: var(--fa-card-radius);
+  box-shadow: var(--fa-card-shadow);
   border: 1px solid var(--fa-color-border);
   background: var(--fa-color-background-elevated);
   color: var(--fa-color-foreground);
@@ -5298,6 +5419,9 @@ h2 {
 
 .fa-nop-pill {
   flex: 0 0 auto;
+  min-height: var(--fa-pill-height);
+  display: inline-flex;
+  align-items: center;
   padding: 7px 14px;
   border-radius: 999px;
   white-space: nowrap;
@@ -5318,15 +5442,16 @@ h2 {
 }
 
 .fa-nop-pill--on {
-  color: #fff;
-  background: linear-gradient(135deg, #3560f0, #7a4dff);
+  color: var(--fa-selected-fg);
+  background: var(--fa-selected-bg);
   border-color: transparent;
 }
 
+/* «Selezionati N»: stesso stile del «selezionato» di tutto il sito (non più azzurro). */
 .fa-nop-pill--sel {
   cursor: default;
-  color: var(--fa-color-accent);
-  background: rgba(76, 134, 255, 0.25);
+  color: var(--fa-selected-fg);
+  background: var(--fa-selected-bg);
 }
 
 .fa-nop-linkbtn,
@@ -5360,7 +5485,8 @@ h2 {
 
 .fa-nop-pickfoot {
   padding: 14px 16px;
-  border-radius: 20px;
+  border-radius: var(--fa-card-radius);
+  box-shadow: var(--fa-card-shadow);
   background: var(--fa-color-background-elevated);
   border: 1px solid rgba(109, 141, 255, 0.4);
   color: var(--fa-color-foreground);
@@ -5428,7 +5554,7 @@ h2 {
   align-items: center;
   justify-content: center;
   font-weight: 700;
-  background: #5b4dff;
+  font-size: 0.8rem;
 }
 
 .fa-nop-user__who {
@@ -5477,7 +5603,8 @@ h2 {
   gap: 12px;
   align-items: flex-start;
   padding: 12px 14px;
-  border-radius: 22px;
+  border-radius: var(--fa-card-radius);
+  box-shadow: var(--fa-card-shadow);
   background: var(--fa-color-background-elevated);
   border: 1px solid var(--fa-color-border);
 }
@@ -5704,7 +5831,8 @@ h2 {
 .fa-feedback-admin__toolbar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--fa-space-md); margin-bottom: var(--fa-space-md); }
 .fa-feedback-admin__count { margin: 0; font-weight: 600; }
 .fa-feedback-admin__list { display: grid; gap: var(--fa-space-lg, 1.5rem); }
-.fa-feedback-admin__card { display: grid; gap: var(--fa-space-md); padding: var(--fa-space-lg); border-radius: 20px; border: 1px solid var(--fa-color-border); background: var(--fa-color-background-elevated); }
+.fa-feedback-admin__card { display: grid; gap: var(--fa-space-md); padding: var(--fa-space-lg); border-radius: var(--fa-card-radius);
+  box-shadow: var(--fa-card-shadow); border: 1px solid var(--fa-color-border); background: var(--fa-color-background-elevated); }
 .fa-feedback-admin__head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--fa-space-sm) var(--fa-space-md); }
 .fa-feedback-admin__who { color: var(--fa-color-foreground-muted); overflow-wrap: anywhere; }
 .fa-feedback-admin__head time { margin-left: auto; color: var(--fa-color-foreground-muted); font-size: var(--fa-text-sm); }
@@ -5756,7 +5884,8 @@ h2 {
 .fa-admin-users__list--table {
   gap: 0;
   border: 1px solid var(--fa-color-border);
-  border-radius: var(--fa-radius-lg);
+  border-radius: var(--fa-card-radius);
+  box-shadow: var(--fa-card-shadow);
   background: var(--fa-color-background-elevated);
   overflow: visible;
 }
@@ -5959,25 +6088,87 @@ h2 {
   order: 0;
 }
 
+/* Barra delle azioni (Stile n. 11): fissa in basso solo «Salva formazione» e «Altre azioni», uguale a 390, 768 e
+   1280 px. Le altre azioni (bozza, formazione migliore, svuota, …) stanno nel piccolo menù di «Altre azioni». */
 .fa-formation-layout__sidebar > .fa-formation-layout__actions {
   order: 2;
   position: sticky;
   bottom: var(--fa-space-sm);
   z-index: 20;
   flex-direction: row;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   justify-content: flex-end;
   align-items: center;
   gap: var(--fa-space-sm);
-  padding: var(--fa-space-md);
+  padding: var(--fa-space-sm) var(--fa-space-md);
   border: 1px solid var(--fa-color-border);
   border-radius: var(--fa-radius-xl);
   background: color-mix(in srgb, var(--fa-color-background-elevated) 96%, transparent);
   box-shadow: var(--fa-shadow-lg);
 }
 
-.fa-formation-layout__sidebar > .fa-formation-layout__actions [data-testid="formation-save"] {
-  margin-left: 0;
+.fa-formation-layout__sidebar > .fa-formation-layout__actions > .fa-formation-save {
+  flex: 1 1 auto;
+  min-width: 0;
+  max-width: 22rem;
+  white-space: normal;
+  text-wrap: balance;
+}
+
+.fa-formation-more {
+  position: relative;
+  flex: 0 0 auto;
+}
+
+.fa-formation-more__trigger {
+  white-space: nowrap;
+}
+
+/* Il menù si apre verso l'alto, sopra la barra, e non esce dallo schermo (a 390 px resta nei margini). */
+.fa-formation-more__menu {
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + var(--fa-space-sm));
+  z-index: 30;
+  display: grid;
+  gap: var(--fa-space-xs);
+  width: max-content;
+  min-width: 15rem;
+  max-width: calc(100vw - 2 * var(--fa-space-md));
+  padding: var(--fa-space-sm);
+  border: 1px solid var(--fa-color-border);
+  border-radius: var(--fa-radius-lg);
+  background: var(--fa-color-background-elevated);
+  box-shadow: var(--fa-shadow-lg);
+}
+
+.fa-formation-more__menu[hidden] {
+  display: none;
+}
+
+.fa-formation-more__item.fa-btn {
+  justify-content: flex-start;
+  width: 100%;
+  min-height: 2.75rem;
+  border-color: transparent;
+  background-color: transparent;
+  text-align: left;
+  white-space: normal;
+}
+
+.fa-formation-more__item.fa-btn:hover:not(:disabled):not([aria-disabled="true"]) {
+  background-color: color-mix(in srgb, var(--fa-color-foreground) 8%, transparent);
+}
+
+.fa-formation-more__item.fa-btn:focus-visible,
+.fa-formation-more__trigger:focus-visible {
+  outline: 3px solid var(--fa-color-focus-ring);
+  outline-offset: 2px;
+}
+
+/* La scelta del «Modulo» non resta sotto la barra quando la pagina la porta in vista. */
+.fa-formation-layout__module-row {
+  scroll-margin-bottom: calc(var(--fa-formation-bar-h, 5rem) + var(--fa-space-md));
 }
 
 .fa-formation-layout__pitch-row {
@@ -6119,12 +6310,9 @@ h2 {
     border-radius: var(--fa-radius-lg) var(--fa-radius-lg) 0 0;
   }
 
-  .fa-formation-layout__sidebar > .fa-formation-layout__actions > .fa-btn {
-    flex: 1 1 auto;
-  }
-
-  .fa-formation-layout__sidebar > .fa-formation-layout__actions [data-testid="formation-save"] {
-    flex: 2 1 12rem;
+  .fa-formation-layout__sidebar > .fa-formation-layout__actions > .fa-formation-save {
+    flex: 1 1 0;
+    max-width: none;
   }
 
   .fa-formation-legend {
@@ -6146,18 +6334,6 @@ h2 {
 @media (max-width: 56rem) {
   .fa-formation-layout__sidebar > .fa-formation-layout__actions {
     padding: var(--fa-space-sm);
-    gap: 0.4rem;
-  }
-
-  .fa-formation-layout__sidebar > .fa-formation-layout__actions > .fa-btn {
-    min-height: 2.25rem;
-    padding-block: 0.3rem;
-    font-size: 0.8rem;
-  }
-
-  .fa-formation-layout__sidebar > .fa-formation-layout__actions [data-testid="formation-save"] {
-    order: -1;
-    flex: 1 1 100%;
   }
 }
 
@@ -6349,41 +6525,8 @@ button.fa-starter-row:disabled {
    può tenere o togliere da solo. Sta prima delle regole iPhone in fondo al file, che
    restano l'ultima parola su env(safe-area-inset-*) e campi da 16px. */
 
-/* [Proposta 1] Barra azioni su telefono: griglia a due colonne, «Salva formazione» a
-   tutta riga, bottoni da 44px (erano 36px) e testo da 14px (era 12.8px). La barra si
-   abbassa (3 righe invece di 4-5) e i bottoni hanno larghezze uguali. */
-@media (max-width: 56rem) {
-  .fa-formation-layout__sidebar > .fa-formation-layout__actions {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: var(--fa-space-sm);
-  }
-
-  .fa-formation-layout__sidebar > .fa-formation-layout__actions > .fa-btn {
-    min-height: 2.75rem;
-    padding: 0.25rem var(--fa-space-sm);
-    font-size: var(--fa-text-sm);
-    line-height: 1.15;
-    white-space: normal;
-    text-wrap: balance;
-  }
-
-  .fa-formation-layout__sidebar > .fa-formation-layout__actions [data-testid="formation-save"] {
-    grid-column: 1 / -1;
-  }
-
-  /* Bottoni secondari in numero dispari: l'ultimo prende tutta la riga, niente buchi. */
-  .fa-formation-layout__sidebar
-    > .fa-formation-layout__actions
-    > .fa-btn:nth-last-child(2 of .fa-btn):nth-child(odd of .fa-btn) {
-    grid-column: 1 / -1;
-  }
-
-  /* I bottoni «ghost» (Annulla modifiche, Ripristina) con un bordo leggero: celle uguali. */
-  .fa-formation-layout__sidebar > .fa-formation-layout__actions > .fa-btn--ghost {
-    border-color: var(--fa-color-border);
-  }
-}
+/* [Proposta 1] (sostituita dalla barra a due pulsanti, Stile n. 11: «Altre azioni» + «Salva formazione», alti 44 px
+   a ogni larghezza; vedi «Barra delle azioni» più sopra.) */
 
 /* [Proposta 2] Le finestre (Applica la formazione migliore, Svuota formazione) nascono
    dentro la barra azioni (z-index 20) e dentro il corpo della pagina (z-index 1, sotto
@@ -6438,6 +6581,26 @@ button.fa-starter-row:disabled {
 
 .fa-formation-layout__bench > .fa-formation-layout__benches {
   margin-top: var(--fa-space-sm);
+}
+
+/* Formazione a 1280 px (Stile n. 12d): la Tribuna (fino a 25 righe) occupa i due terzi accanto alla Panchina e
+   si divide in due colonne, così non resta un vuoto sotto la Panchina. */
+@media (min-width: 80rem) {
+  .fa-formation-layout__benches {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+    align-items: start;
+  }
+
+  .fa-formation-layout__benches [data-testid="formation-bench-tribuna"] {
+    display: block;
+    column-count: 2;
+    column-gap: var(--fa-space-md);
+  }
+
+  .fa-formation-layout__benches [data-testid="formation-bench-tribuna"] > li {
+    break-inside: avoid;
+    margin-bottom: var(--fa-space-sm);
+  }
 }
 
 /* [Proposta 5] Card Titolari, Panchina e Tribuna su telefono: margine interno 16px
@@ -6704,9 +6867,9 @@ button.fa-starter-row:disabled {
   gap: var(--fa-space-md);
   padding: clamp(1.25rem, 3vw, 2.25rem);
   border: 1px solid var(--fa-color-border);
-  border-radius: 1.75rem;
+  border-radius: var(--fa-card-radius);
   background: var(--fa-color-background-elevated);
-  box-shadow: 0 40px 90px rgba(2, 6, 23, 0.35);
+  box-shadow: var(--fa-card-shadow);
 }
 
 .fa-tester-card__kick {
@@ -6985,7 +7148,8 @@ button.fa-starter-row:disabled {
   gap: var(--fa-space-md);
   padding: var(--fa-space-md);
   border: 1px solid var(--fa-color-border);
-  border-radius: 1.5rem;
+  border-radius: var(--fa-card-radius);
+  box-shadow: var(--fa-card-shadow);
   background-color: color-mix(in srgb, var(--fa-color-foreground) 5%, transparent);
   -webkit-backdrop-filter: blur(14px);
   backdrop-filter: blur(14px);
@@ -7761,9 +7925,7 @@ button.fa-starter-row:disabled {
   .fa-app-header__actions .fa-logout-button {
     min-width: 2.75rem;
     min-height: 2.75rem;
-    margin-right: -0.375rem;
-    padding: 0 0.25rem;
-    font-size: var(--fa-text-sm);
+    padding: 0 var(--fa-space-sm);
   }
 }
 
@@ -7976,9 +8138,10 @@ button.fa-starter-row:disabled {
 }
 
 /* [Comune 10] Bottoni piccoli (Amministratori, Sostituisci fantallenatore, Invita, Sei
-   tu, …) su telefono alti 44px con testo da 14px (erano 32px e 12px). Dove una pagina ha
-   già misure sue più specifiche (tabelle della Rosa, Formazione) restano quelle. */
-@media (max-width: 767px) {
+   tu, …) alti 44px con testo da 14px fino a 1279px (erano 32px e 12px); il piccolo da 32px
+   resta solo da 1280px in su e mai come azione principale (Stile n. 3, components.css). Dove una
+   pagina ha già misure sue più specifiche (tabelle della Rosa, Formazione) restano quelle. */
+@media (max-width: 1279px) {
   .fa-btn--sm {
     min-height: 2.75rem;
     padding-inline: var(--fa-space-md);
@@ -8271,7 +8434,8 @@ button.fa-starter-row:disabled {
   margin-top: var(--fa-space-md);
   padding: var(--fa-space-lg);
   border: 1px solid var(--fa-color-border);
-  border-radius: var(--fa-radius-xl);
+  border-radius: var(--fa-card-radius);
+  box-shadow: var(--fa-card-shadow);
   background: var(--fa-color-background-elevated);
 }
 
@@ -9068,7 +9232,8 @@ body:has(.fa-listone-refresh-bar) .fa-page-container {
 .fa-admin-leagues__list {
   gap: 0;
   border: 1px solid var(--fa-color-border);
-  border-radius: var(--fa-radius-lg);
+  border-radius: var(--fa-card-radius);
+  box-shadow: var(--fa-card-shadow);
   background: var(--fa-color-background-elevated);
   overflow: hidden;
 }
@@ -9246,37 +9411,10 @@ body:has(.fa-listone-refresh-bar) .fa-page-container {
    colorati ma tenui: azzurro chiaro con testo blu, ed «Elimina» rosso con il bordo e
    senza alone (pieno al passaggio del mouse). Restano pieni i bottoni che confermano
    davvero l'azione, nelle finestre e nella conferma di eliminazione. */
-.fa-admin-users__col--access > .fa-btn--primary,
-[data-testid="admin-requests-list"] .fa-admin-users__actions > .fa-btn--primary {
-  border-color: color-mix(in srgb, var(--fa-color-accent) 45%, transparent);
-  background-color: color-mix(in srgb, var(--fa-color-accent) 14%, var(--fa-color-background-elevated));
-  background-image: none;
-  color: var(--fa-color-accent-muted);
-  box-shadow: none;
-}
+/* (Stile n. 3: i tre soli tipi di pulsante valgono anche nel pannello: nessun «principale attenuato» azzurro.
+   «Abilita tester» e «Approva» sono il pulsante principale pieno, come ovunque.) */
 
-.fa-admin-users__col--access > .fa-btn--primary:hover:not(:disabled),
-[data-testid="admin-requests-list"] .fa-admin-users__actions > .fa-btn--primary:hover:not(:disabled) {
-  background-color: color-mix(in srgb, var(--fa-color-accent) 24%, var(--fa-color-background-elevated));
-  filter: none;
-}
-
-.fa-admin-leagues__item > .fa-btn--danger {
-  border-color: color-mix(in srgb, var(--fa-danger-500) 60%, transparent);
-  background-color: transparent;
-  color: var(--fa-danger-400);
-  box-shadow: none;
-}
-
-[data-color-scheme="light"] .fa-admin-leagues__item > .fa-btn--danger {
-  color: var(--fa-danger-600);
-}
-
-.fa-admin-leagues__item > .fa-btn--danger:hover:not(:disabled) {
-  border-color: transparent;
-  background-color: var(--fa-danger-600);
-  color: #ffffff;
-}
+/* «Elimina» (Stile n. 3): sempre il pulsante di pericolo pieno, uguale ovunque (components.css). */
 
 /* [Operatore Utenti/Leghe 7] Stato delle leghe a colori: prima tutti i bollini erano grigi
    e Attiva, Asta o Conclusa si distinguevano solo leggendo. Ora Attiva è verde, Asta
@@ -9434,11 +9572,6 @@ body:has(.fa-listone-refresh-bar) .fa-page-container {
   color: var(--fa-color-success);
 }
 
-.fa-nop .fa-nop-pill--sel {
-  background: color-mix(in srgb, var(--fa-color-accent) 14%, transparent);
-  color: var(--fa-color-accent-muted);
-}
-
 .fa-nop .fa-nop-user__avatar {
   color: #ffffff;
 }
@@ -9580,35 +9713,9 @@ body:has(.fa-listone-refresh-bar) .fa-page-container {
    «Elimina segnalazione» e «Impersona utente» i bottoni sono uno sotto l'altro a tutta
    larghezza, la conferma sopra; «Precedente · Pagina 1 di 2 · Successiva» come nelle altre
    pagine del pannello (a 360px «Pagina 1 di 2» andava a capo). */
-.fa-feedback-admin__actions > .fa-btn--primary {
-  border-color: color-mix(in srgb, var(--fa-color-accent) 45%, transparent);
-  background-color: color-mix(in srgb, var(--fa-color-accent) 14%, var(--fa-color-background-elevated));
-  background-image: none;
-  color: var(--fa-color-accent-muted);
-  box-shadow: none;
-}
+/* (Stile n. 3: «Segna come risolta» è il pulsante principale pieno, senza la versione azzurra attenuata.) */
 
-.fa-feedback-admin__actions > .fa-btn--primary:hover:not(:disabled) {
-  background-color: color-mix(in srgb, var(--fa-color-accent) 24%, var(--fa-color-background-elevated));
-  filter: none;
-}
-
-.fa-feedback-admin__actions > .fa-btn--danger {
-  border-color: color-mix(in srgb, var(--fa-danger-500) 60%, transparent);
-  background-color: transparent;
-  color: var(--fa-danger-400);
-  box-shadow: none;
-}
-
-[data-color-scheme="light"] .fa-feedback-admin__actions > .fa-btn--danger {
-  color: var(--fa-danger-600);
-}
-
-.fa-feedback-admin__actions > .fa-btn--danger:hover:not(:disabled) {
-  border-color: transparent;
-  background-color: var(--fa-danger-600);
-  color: #ffffff;
-}
+/* «Elimina» (Stile n. 3): sempre il pulsante di pericolo pieno, uguale ovunque (components.css). */
 
 @media (max-width: 640px) {
   .fa-feedback-admin__actions {
@@ -10556,7 +10663,8 @@ body:has(.fa-listone-refresh-bar) .fa-page-container {
   list-style: none;
   margin: 0;
   padding: 0;
-  border-radius: var(--fa-radius-lg);
+  border-radius: var(--fa-card-radius);
+  box-shadow: var(--fa-card-shadow);
   background: var(--fa-color-background-elevated);
   border: 1px solid var(--fa-color-border);
   overflow: hidden;
@@ -10651,7 +10759,8 @@ body:has(.fa-listone-refresh-bar) .fa-page-container {
   margin-top: var(--fa-space-lg);
   padding: var(--fa-space-lg);
   border: 1px solid var(--fa-color-border);
-  border-radius: var(--fa-radius-lg);
+  border-radius: var(--fa-card-radius);
+  box-shadow: var(--fa-card-shadow);
   background: var(--fa-color-background-elevated);
 }
 
@@ -10824,7 +10933,8 @@ body:has(.fa-listone-refresh-bar) .fa-page-container {
 .fa-faq__item {
   min-width: 0;
   border: 1px solid var(--fa-color-border);
-  border-radius: var(--fa-radius-lg);
+  border-radius: var(--fa-card-radius);
+  box-shadow: var(--fa-card-shadow);
   background: var(--fa-color-background-elevated);
   /* Il link diretto (?domanda=…) porta la domanda in vista sotto l'header fisso. */
   scroll-margin-top: 6rem;
@@ -11330,7 +11440,8 @@ html:has(.fa-formation-layout__actions) {
   margin-top: var(--fa-space-lg);
   padding: var(--fa-space-lg);
   border: 1px solid var(--fa-color-border);
-  border-radius: var(--fa-radius-lg);
+  border-radius: var(--fa-card-radius);
+  box-shadow: var(--fa-card-shadow);
   background: var(--fa-color-background-elevated);
 }
 
@@ -11566,7 +11677,8 @@ html:has(.fa-formation-layout__actions) {
   display: grid;
   gap: var(--fa-space-sm);
   padding: var(--fa-space-md) var(--fa-space-lg);
-  border-radius: var(--fa-radius-xl);
+  border-radius: var(--fa-card-radius);
+  box-shadow: var(--fa-card-shadow);
   background: var(--fa-color-background-elevated);
   border: 1px solid var(--fa-color-border);
   border-left-width: 4px;

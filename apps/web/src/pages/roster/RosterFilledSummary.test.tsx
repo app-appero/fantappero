@@ -119,3 +119,55 @@ describe("Rosa: tabelle dei ruoli senza scorrimento a 1280 px (QA 20-21/11, WEB-
     expect(body).toMatch(/\.fa-roster-col-label--short \{\s*display: inline;/);
   });
 });
+
+describe("Stile n. 10: la Rosa mostra tutto il ruolo, senza pagine", () => {
+  function defender(index: number): RosterSlot {
+    return {
+      id: `slot-d${index}`,
+      slotIndex: index,
+      athleteId: `dif-${index}`,
+      athleteName: `Difensore ${index + 1}`,
+      photoUrl: null,
+      clubName: "Udinese",
+      role: "D",
+      purchaseCredits: 1,
+      exceedsRoleQuota: false,
+    };
+  }
+
+  function renderRole(count: number): string {
+    const filledByRole: Record<FantasyRole | "unknown", RosterSlot[]> = {
+      P: [],
+      D: Array.from({ length: count }, (_, index) => defender(index)),
+      C: [],
+      A: [],
+      unknown: [],
+    };
+    return renderToStaticMarkup(
+      createElement(RosterFilledSummary, {
+        viewedTeam: DEMO_TEAM,
+        filledByRole,
+        canEdit: false,
+        adminBusy: false,
+        onReleaseAthlete: () => undefined,
+      }),
+    );
+  }
+
+  it("11 difensori sono tutti in pagina: niente «Pagina 1 di 2», niente «Precedente» né «Successiva»", () => {
+    const html = renderRole(11);
+    for (let index = 1; index <= 11; index += 1) {
+      expect(html, `Difensore ${index}`).toContain(`Difensore ${index}<`);
+    }
+    expect(html).not.toContain("Pagina 1 di");
+    expect(html).not.toContain("Precedente");
+    expect(html).not.toContain("Successiva");
+    expect(html).not.toContain("roster-filled-table-D-pagination");
+  });
+
+  it("anche con 25 giocatori in un ruolo si vedono tutti e 25", () => {
+    const html = renderRole(25);
+    expect(html.match(/<tr[ >]/g)?.length).toBe(25 + 1); // 25 righe + l'intestazione
+    expect(html).not.toContain("Pagina ");
+  });
+});

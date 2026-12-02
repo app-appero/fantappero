@@ -5,7 +5,6 @@ import type {
   UpdateLeagueRulesRequest,
 } from "@fantappero/contracts";
 import {
-  Breadcrumb,
   Button,
   Input,
   PageContainer,
@@ -16,6 +15,7 @@ import {
   Tabs,
   UiStatePanel,
 } from "@fantappero/ui";
+import { LeagueBreadcrumb } from "../components/PageBreadcrumbs";
 import {
   type ComponentProps,
   type FormEvent,
@@ -413,12 +413,7 @@ export function LeagueAdminPage() {
     <PageContainer
       title="Amministrazione lega"
       header={
-        <Breadcrumb
-          items={[
-            { label: "Leghe", href: "/leghe" },
-            { label: "Amministrazione" },
-          ]}
-        />
+        <LeagueBreadcrumb trail={[{ label: "Amministrazione" }]} />
       }
     >
       {loading ? (

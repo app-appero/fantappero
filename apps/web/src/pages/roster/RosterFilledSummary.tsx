@@ -22,7 +22,6 @@ import {
   compositionStatusVariant,
   ROLE_SECTION_ORDER,
   ROLE_SECTION_TITLE,
-  ROSTER_PAGE_SIZE,
   roleBadgeVariant,
 } from "./rosterHelpers";
 
@@ -109,14 +108,8 @@ function RosterRoleTable({
     purchaseCredits: number,
   ) => void | Promise<void>;
 }) {
-  const [page, setPage] = useState(0);
-  const pageCount = Math.max(1, Math.ceil(slots.length / ROSTER_PAGE_SIZE));
-  const safePage = Math.min(page, pageCount - 1);
-  const pagedSlots = slots.slice(
-    safePage * ROSTER_PAGE_SIZE,
-    safePage * ROSTER_PAGE_SIZE + ROSTER_PAGE_SIZE,
-  );
-
+  // Stile n. 10: tutto il ruolo in una volta, senza pagine (prima «Pagina 1 di 2» anche per un solo
+  // giocatore in più): scorre la pagina. La paginazione resta dove non è la Rosa (storico crediti…).
   return (
     <section className="fa-roster-role-section" data-testid={testId}>
       <h3 className="fa-roster-role-section__title">
@@ -148,7 +141,7 @@ function RosterRoleTable({
               </TableRow>
             </TableHead>
             <TableBody>
-              {pagedSlots.map((slot) => (
+              {slots.map((slot) => (
                 <TableRow key={slot.id}>
                   <TableCell className="fa-roster-col fa-roster-col--name">
                     <span className="fa-auction-player">
@@ -214,29 +207,6 @@ function RosterRoleTable({
               ))}
             </TableBody>
           </Table>
-          {pageCount > 1 ? (
-            <div className="fa-roster-role-section__pagination" data-testid={`${testId}-pagination`}>
-              <Button
-                type="button"
-                variant="ghost"
-                disabled={safePage === 0}
-                onClick={() => setPage((current) => Math.max(0, current - 1))}
-              >
-                Precedente
-              </Button>
-              <span>
-                Pagina {safePage + 1} di {pageCount}
-              </span>
-              <Button
-                type="button"
-                variant="ghost"
-                disabled={safePage >= pageCount - 1}
-                onClick={() => setPage((current) => Math.min(pageCount - 1, current + 1))}
-              >
-                Successiva
-              </Button>
-            </div>
-          ) : null}
         </>
       )}
     </section>

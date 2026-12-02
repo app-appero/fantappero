@@ -16,7 +16,6 @@ import {
 } from "@fantappero/contracts";
 import {
   Badge,
-  Breadcrumb,
   Button,
   Card,
   CardBody,
@@ -36,6 +35,7 @@ import {
   Tabs,
   UiStatePanel,
 } from "@fantappero/ui";
+import { AdminBreadcrumb } from "../components/PageBreadcrumbs";
 import { AthleteName } from "../athletes/AthleteCard";
 import { useCallback, useEffect, useState } from "react";
 import { ListoneProviderRolesPreview } from "../admin/ListoneProviderRolesPreview";
@@ -274,7 +274,7 @@ export function AdminListonePage() {
     <PageContainer
       title="Listone ufficiale"
       header={
-        <Breadcrumb items={[{ label: "Operazioni", href: "/admin" }, { label: "Listone" }]} />
+        <AdminBreadcrumb page="Listone" />
       }
     >
       <Card data-testid="admin-listone-card">

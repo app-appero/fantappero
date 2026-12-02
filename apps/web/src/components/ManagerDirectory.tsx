@@ -1,7 +1,7 @@
-import { AvatarWithFallback, Badge, Button, Input, Modal, Select, UiStatePanel } from "@fantappero/ui";
+import { AvatarInitials, AvatarWithFallback, Badge, Button, Input, Modal, Select, UiStatePanel } from "@fantappero/ui";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { CoachPlacement, FantasyCoachProfile } from "@fantappero/contracts";
-import { avatarInitials, formatFantasyPoints } from "@fantappero/contracts";
+import { formatFantasyPoints } from "@fantappero/contracts";
 import {
   createNamedLeagueInvite,
   fetchManagerDirectory,
@@ -195,11 +195,7 @@ function CoachAvatar({
     <AvatarWithFallback
       src={resolveAvatarUrl(avatarUrl)}
       className={className}
-      fallback={
-        <span className={className} aria-hidden>
-          {avatarInitials(name)}
-        </span>
-      }
+      fallback={<AvatarInitials name={name} className={className} />}
     />
   );
 }

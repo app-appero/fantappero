@@ -1,12 +1,11 @@
 import type { FantasyCoachDirectoryItem, LeagueMember } from "@fantappero/contracts";
 import {
-  avatarInitials,
   memberRemovedMessage,
   missingMembersLabel,
   pendingInvitesLabel,
   removeMemberConfirmation,
 } from "@fantappero/contracts";
-import { AvatarWithFallback, Button, Input, Modal, Select, UiStatePanel } from "@fantappero/ui";
+import { AvatarInitials, AvatarWithFallback, Button, Input, Modal, Select, UiStatePanel } from "@fantappero/ui";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   assignRandomAiRoster,
@@ -508,8 +507,11 @@ export function LeagueMembersPanel({
             const identity = (
               <>
                 <span className="fa-member-list__avatar" aria-hidden="true">
-                  {/* Se la foto non si carica (es. 404) restano le iniziali, non un'immagine rotta. */}
-                  <AvatarWithFallback src={avatarSrc} fallback={avatarInitials(member.displayName)} />
+                  {/* Se la foto non si carica (es. 404) restano le iniziali su un cerchio colorato dal nome. */}
+                  <AvatarWithFallback
+                    src={avatarSrc}
+                    fallback={<AvatarInitials name={member.displayName} className="fa-member-list__initials" />}
+                  />
                 </span>
                 <span className="fa-member-list__text">
                   <strong>{member.displayName}</strong>

@@ -11,7 +11,6 @@ import {
 } from "@fantappero/contracts";
 import {
   Badge,
-  Breadcrumb,
   Button,
   Card,
   CardBody,
@@ -26,6 +25,7 @@ import {
   TableRow,
   UiStatePanel,
 } from "@fantappero/ui";
+import { AdminBreadcrumb } from "../components/PageBreadcrumbs";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   calculateCurrentRoundsAllLeagues,
@@ -558,7 +558,7 @@ export function AdminTurniPage() {
   return (
     <PageContainer
       title="Turni"
-      header={<Breadcrumb items={[{ label: "Operazioni", href: "/admin" }, { label: "Turni" }]} />}
+      header={<AdminBreadcrumb page="Turni" />}
     >
       <Card data-testid="admin-turni-legend">
         <CardHeader title="Cosa fanno questi comandi?" />
