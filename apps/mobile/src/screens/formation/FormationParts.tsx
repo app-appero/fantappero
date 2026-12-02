@@ -1,4 +1,5 @@
 import { DISPLAY_FONT } from "../../theme/fonts";
+import { SV_COLORS } from "../../theme/svColors";
 import { HScroll } from "../../components/HScroll";
 import type { LineupRole } from "@fantappero/contracts";
 import { avatarInitial } from "@fantappero/contracts";
@@ -192,7 +193,7 @@ export function FormationPitch({
         const scorePill =
           !empty && slot.scoreLabel ? (
             <View style={[styles.scorePill, slot.sv ? styles.scorePillSv : null, slot.final ? styles.scorePillFinal : null]} testID={`formation-score-${slot.index}`}>
-              <Text style={[styles.scorePillText, slot.final ? styles.scorePillTextFinal : null]} numberOfLines={1}>
+              <Text style={[styles.scorePillText, slot.sv ? styles.scorePillTextSv : null, slot.final ? styles.scorePillTextFinal : null]} numberOfLines={1}>
                 {slot.scoreLabel}
               </Text>
             </View>
@@ -586,13 +587,13 @@ const styles = lazyStyles(() =>
       elevation: 6,
     },
     svRing: {
-      shadowColor: "#a855f7",
+      shadowColor: SV_COLORS.ring,
       shadowOffset: { width: 0, height: 0 },
       shadowOpacity: 1,
       shadowRadius: 8,
       elevation: 6,
     },
-    svLabel: { backgroundColor: "#7c3aed" },
+    svLabel: { backgroundColor: SV_COLORS.background },
     finalRing: {
       shadowColor: "#ffffff",
       shadowOffset: { width: 0, height: 0 },
@@ -623,7 +624,8 @@ const styles = lazyStyles(() =>
       borderWidth: 1,
       borderColor: "rgba(255,210,63,0.7)",
     },
-    scorePillSv: { borderColor: "rgba(181,140,255,0.8)" },
+    scorePillSv: { backgroundColor: SV_COLORS.background, borderColor: SV_COLORS.ring },
+    scorePillTextSv: { color: SV_COLORS.text },
     scorePillText: { color: "#FFD23F", fontSize: 10, fontWeight: "800" },
     scorePillTextFinal: { color: "#11162B" },
     lockDot: {

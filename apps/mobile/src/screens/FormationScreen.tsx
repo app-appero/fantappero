@@ -447,7 +447,7 @@ export function FormationScreen() {
       return null;
     }
     if (player.fantasyScore == null) {
-      // Titolare senza voto a partita finita: S.V. viola fisso.
+      // Titolare senza voto a partita finita: S.V. grigio neutro (`SV_COLORS`).
       return player.fixtureStatusLabel === "Terminata" ? "S.V." : null;
     }
     const base = formatFantasyPoints(player.fantasyScore);

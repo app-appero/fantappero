@@ -1,4 +1,5 @@
 import { DISPLAY_FONT } from "../../theme/fonts";
+import { SV_COLORS } from "../../theme/svColors";
 import { GradientFill } from "../../components/GradientFill";
 import { selectedChipStyle } from "../../theme/brandGradient";
 import { lazyStyles } from "../../theme/lazyStyles";
@@ -398,7 +399,7 @@ const styles = lazyStyles(() =>
     rowCompact: { padding: 6, gap: 6, borderRadius: radius.md },
     dim: { opacity: 0.6 },
     rowLive: { borderColor: "#60a5fa", backgroundColor: "rgba(59,130,246,0.14)" },
-    rowSv: { borderColor: "#c084fc", backgroundColor: "rgba(168,85,247,0.14)" },
+    rowSv: { borderColor: colors.borderStrong, backgroundColor: SV_COLORS.rowTint },
     // Riempimento pieno e opaco (eredita quello di "row", già a tema): su Android un fondo
     // trasparente con elevation mostra un'ombra scura dentro la riga.
     rowFinal: {
@@ -440,7 +441,7 @@ const styles = lazyStyles(() =>
     },
     voteLive: { backgroundColor: "#2563eb", color: "#ffffff" },
     voteProvisional: { borderWidth: 1, borderStyle: "dashed", borderColor: colors.borderStrong },
-    voteSv: { backgroundColor: "#7c3aed", color: "#fff" },
+    voteSv: { backgroundColor: SV_COLORS.background, color: SV_COLORS.text },
     voteFinal: { backgroundColor: "#ffffff", color: "#11162B" },
     tabs: { gap: spacing.xs },
     tabBar: {

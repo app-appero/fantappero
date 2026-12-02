@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import { CARD_SHADOW, cardShadowFor } from "../theme/cardShadow.ts";
+import { SV_COLORS } from "../theme/svColors.ts";
 
 /**
  * Test «guardia» sulle 12 scelte di stile di Rosario (canvas «Scelte di stile», 2/12/2026) per
@@ -171,5 +172,43 @@ describe("scelta 6: notifica non letta = pallino a sinistra, non più il bordo v
     assert.ok(!/borderColor:\s*colors\.accentSecondary/.test(screen));
     assert.ok(/non letta/.test(screen));
     assert.ok(/testID=\{`notification-unread-\$\{item\.id\}`\}/.test(screen), "il testID per i test automatici resta");
+  });
+});
+
+describe("scelta 7: «S.V.» in grigio neutro, non più viola né rosso", () => {
+  const rgb = (hex: string): [number, number, number] =>
+    [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)) as [number, number, number];
+  const lum = (hex: string) => {
+    const lin = (c: number) => ((c /= 255) <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+    const [r, g, b] = rgb(hex);
+    return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+  };
+  const contrast = (a: string, b: string) => {
+    const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x);
+    return (hi! + 0.05) / (lo! + 0.05);
+  };
+
+  it("fondo e testo vengono dalla palette (slate500, onBrand) e fanno almeno 4,5:1", () => {
+    const palette = read("../../../packages/ui/src/tokens/palette.ts");
+    assert.ok(palette.includes(`slate500: "${SV_COLORS.background}"`), "fondo = slate500");
+    assert.ok(palette.includes(`slate300: "${SV_COLORS.ring}"`), "anello = slate300");
+    assert.ok(palette.includes(`onBrand: "${SV_COLORS.text}"`), "testo = onBrand");
+    assert.ok(contrast(SV_COLORS.text, SV_COLORS.background) >= 4.5, `${contrast(SV_COLORS.text, SV_COLORS.background).toFixed(2)}:1`);
+  });
+
+  it("è grigio neutro: poca saturazione, niente rosso e niente viola", () => {
+    const [r, g, b] = rgb(SV_COLORS.background);
+    assert.ok(r <= b && g <= b && b - r < 80, "tinta fredda e spenta");
+    assert.ok(!(r > 150 && g < 100), "non è rosso");
+  });
+
+  it("nessun viola o rosso fisso resta negli stili dell'S.V. (campo, elenchi, Formazione)", () => {
+    for (const file of ["components/match/PitchView.tsx", "components/match/MatchupLists.tsx", "screens/formation/FormationParts.tsx"]) {
+      const text = read(file);
+      assert.ok(/SV_COLORS/.test(text), `${file} usa SV_COLORS`);
+      assert.ok(!/#7c3aed|#a855f7|#c084fc|168,85,247|181,140,255/i.test(text), `${file}: niente viola fisso`);
+    }
+    const parts = read("screens/formation/FormationParts.tsx");
+    assert.ok(/scorePillTextSv/.test(parts), "la pillola S.V. in Formazione ha il testo bianco, non il giallo del voto");
   });
 });
