@@ -645,8 +645,13 @@ export function FixtureDetailPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const { activeLeagueId } = useAuth();
+  // Conta solo l'ultima richiesta: aprendo il link da fuori con un'altra lega attiva la pagina
+  // carica prima con la lega salvata e poi con quella del link; l'errore della prima non deve
+  // sovrascrivere il risultato giusto della seconda.
+  const loadRequestId = useRef(0);
 
   const load = useCallback(async () => {
+    const requestId = ++loadRequestId.current;
     if (!activeLeagueId || !turnId || !fixtureId) {
       setLoading(false);
       setDetail(null);
@@ -661,12 +666,19 @@ export function FixtureDetailPage() {
     setLoading(true);
     setError(null);
     try {
-      setDetail(await fetchFixtureLiveDetail(stored.accessToken, activeLeagueId, turnId, fixtureId));
+      const result = await fetchFixtureLiveDetail(stored.accessToken, activeLeagueId, turnId, fixtureId);
+      if (requestId === loadRequestId.current) {
+        setDetail(result);
+      }
     } catch (err) {
-      setError(getApiErrorMessage(err, "Impossibile caricare la partita."));
-      setDetail(null);
+      if (requestId === loadRequestId.current) {
+        setError(getApiErrorMessage(err, "Impossibile caricare la partita."));
+        setDetail(null);
+      }
     } finally {
-      setLoading(false);
+      if (requestId === loadRequestId.current) {
+        setLoading(false);
+      }
     }
   }, [activeLeagueId, fixtureId, turnId]);
 
