@@ -2,13 +2,14 @@ import { lazyStyles } from "../theme/lazyStyles";
 import { theme } from "@fantappero/ui/theme";
 import { Children, useEffect, useRef, useState, type ReactNode } from "react";
 import {
-  ScrollView,
   StyleSheet,
   View,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
   type ScrollViewInstance,
 } from "react-native";
+
+import { FadedScroll } from "./FadedScroll";
 
 const { colors, spacing } = theme;
 
@@ -65,10 +66,8 @@ export function PagedStrip({
   return (
     <View onLayout={(event) => setWidth(event.nativeEvent.layout.width)} testID={testID}>
       {pageWidth > 0 ? (
-        <ScrollView
+        <FadedScroll
           ref={scrollRef}
-          horizontal
-          showsHorizontalScrollIndicator={false}
           snapToInterval={step}
           snapToAlignment="start"
           decelerationRate="fast"
@@ -82,7 +81,7 @@ export function PagedStrip({
               {page}
             </View>
           ))}
-        </ScrollView>
+        </FadedScroll>
       ) : null}
       {pages.length > 1 && !hideDots ? (
         <View style={styles.dots} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">

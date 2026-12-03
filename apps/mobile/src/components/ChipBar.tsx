@@ -1,9 +1,13 @@
 import { lazyStyles } from "../theme/lazyStyles";
 import { theme } from "@fantappero/ui/theme";
 import { useEffect, useRef } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, type LayoutChangeEvent, type ScrollViewInstance } from "react-native";
+import { Pressable, StyleSheet, Text, type LayoutChangeEvent, type ScrollViewInstance } from "react-native";
+import { scrollRowChipHitSlop, scrollRowTouchStyles } from "../layout/touchTarget";
+import { FadedScroll } from "./FadedScroll";
 
 const { colors, spacing, typography, radius } = theme;
+
+const CHIP_HEIGHT = 44;
 
 export type ChipItem = {
   id: string;
@@ -31,6 +35,8 @@ export function ChipBar({
   const scrollRef = useRef<ScrollViewInstance>(null);
   const positions = useRef<Record<string, { x: number; width: number }>>({});
   const viewWidth = useRef(0);
+  // Chip alti 44 dp: nessun padding in più, ma il tocco di lato si allarga come nelle altre file.
+  const touch = scrollRowTouchStyles(CHIP_HEIGHT);
 
   useEffect(() => {
     const pos = positions.current[activeId];
@@ -43,14 +49,14 @@ export function ChipBar({
   }, [activeId, items.length]);
 
   return (
-    <ScrollView
+    <FadedScroll
       ref={scrollRef}
-      horizontal
-      showsHorizontalScrollIndicator={false}
+      keyboardShouldPersistTaps="handled"
+      style={touch.scroll}
       onLayout={(event) => {
         viewWidth.current = event.nativeEvent.layout.width;
       }}
-      contentContainerStyle={styles.row}
+      contentContainerStyle={[styles.row, touch.content]}
       testID={testID}
     >
       {items.map((item) => {
@@ -65,6 +71,7 @@ export function ChipBar({
               };
             }}
             onPress={() => onSelect(item.id)}
+            hitSlop={scrollRowChipHitSlop(CHIP_HEIGHT)}
             style={[styles.chip, selected ? styles.chipActive : null]}
             accessibilityRole="button"
             accessibilityState={{ selected }}
@@ -78,7 +85,7 @@ export function ChipBar({
           </Pressable>
         );
       })}
-    </ScrollView>
+    </FadedScroll>
   );
 }
 

@@ -52,8 +52,8 @@ describe("Classifica: fondo pieno della scheda «tu»", () => {
     const keys = [...current.matchAll(/^\s{4}(\w+):/gm)].map((match) => match[1]);
     assert.deepEqual(keys.sort(), ["backgroundColor", "borderColor"], "solo colori: niente misure");
     // La riga evidenziata è la STESSA vista della riga normale (nessun riquadro in più dentro la scheda).
-    assert.ok(/const rowStyle = \[styles\.row, row\.isCurrentUser \? styles\.rowCurrent : null\];/.test(screen));
-    assert.ok(/style=\{rowStyle\}/.test(screen) && /<View key=\{row\.fantasyTeamId\} style=\{rowStyle\}/.test(screen));
+    // Nella tabella la riga «tu» ha lo stesso colore pieno sia nella colonna fissa sia in quella che scorre.
+    assert.equal((screen.match(/row\.isCurrentUser \? styles\.rowCurrent : null/g) ?? []).length >= 2, true);
     const podium = styleBlock("podiumCurrent");
     assert.deepEqual([...podium.matchAll(/^\s{4}(\w+):/gm)].map((match) => match[1]), ["backgroundColor"]);
   });

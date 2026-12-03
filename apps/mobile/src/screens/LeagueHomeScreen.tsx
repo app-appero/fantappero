@@ -12,13 +12,15 @@ import { theme } from "@fantappero/ui/theme";
 import { useNavigation, useRoute, type RouteProp } from "@react-navigation/core";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { useCallback, useEffect, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
+import { HIT_SLOP_CHIP } from "../layout/touchTarget";
 import {
   fetchLeague,
   fetchLeagueCalendar,
   fetchLeagueMembersPublic,
 } from "../api/leagues";
 import { LeagueBreadcrumb } from "../components/PageBreadcrumb";
+import { HScroll } from "../components/HScroll";
 import { PagedStrip } from "../components/PagedStrip";
 import { ScreenTabs } from "../components/ScreenTabs";
 import { TeamAvatar } from "../components/TeamAvatar";
@@ -355,9 +357,10 @@ export function LeagueHomeScreen() {
 
           <Text style={styles.heading}>Prossime fasi</Text>
           <Text style={styles.body}>Funzioni di gioco disponibili dalla prossima fase.</Text>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.linksRow}>
+          <HScroll>
           <Pressable
             accessibilityRole="button"
+            hitSlop={HIT_SLOP_CHIP}
             style={styles.ghostButton}
             testID="league-home-roster-link"
             onPress={() => navigation.navigate("MainTabs", { screen: "Roster" })}
@@ -366,13 +369,14 @@ export function LeagueHomeScreen() {
           </Pressable>
           <Pressable
             accessibilityRole="button"
+            hitSlop={HIT_SLOP_CHIP}
             style={styles.ghostButton}
             testID="league-home-matchday-link"
             onPress={() => navigation.navigate("MainTabs", { screen: "Matchday" })}
           >
             <Text style={styles.ghostLabel}>Vai ai turni</Text>
           </Pressable>
-          </ScrollView>
+          </HScroll>
         </View>
       ) : null}
     </PageContainer>

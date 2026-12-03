@@ -20,8 +20,9 @@ describe("etichette della classifica sui telefoni stretti (1/12)", () => {
 
   it("la schermata usa la regola, lo screen reader legge l'etichetta intera, il podio va su due righe", () => {
     const source = readFileSync(fileURLToPath(new URL("../screens/StandingsScreen.tsx", import.meta.url)), "utf8");
-    assert.match(source, /statLabelForWidth\(label, windowWidth\)/);
-    assert.match(source, /accessibilityLabel=\{label\}/);
+    assert.match(source, /label: "GF"/);
+    assert.match(source, /label: "GS"/);
+    assert.match(source, /accessibilityLabel=\{`\$\{standingLabel\(row\)\}: /);
     assert.match(source, /podiumName\} numberOfLines=\{2\}/);
   });
 });

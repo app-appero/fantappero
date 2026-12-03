@@ -12152,221 +12152,6 @@ html:has(.fa-formation-layout__actions) {
   }
 }
 
-/* ══ «Partite spostate» fuori dal turno (1.6): scheda dell'admin di lega, avviso ai membri e «i»
-   accanto ai giocatori non inseribili. Solo colori e misure del tema: valgono nel tema chiaro e in
-   quello scuro. Le schede dei casi hanno raggio e ombra di tutte le altre schede
-   (`--fa-card-radius`, `--fa-card-shadow`); pulsanti e «i» hanno area di tocco di almeno 44px. ══ */
-.fa-moved {
-  display: grid;
-  gap: var(--fa-space-md);
-  /* Il link della notifica (?vai=partite-spostate) porta la scheda in vista sotto l'header fisso. */
-  scroll-margin-top: 6rem;
-}
-
-.fa-moved:focus,
-.fa-moved:focus-visible {
-  /* Prende il fuoco solo dal link della notifica, per portare la scheda in vista: non è un comando. */
-  outline: none;
-}
-
-.fa-moved > h2,
-.fa-moved__intro {
-  margin: 0;
-}
-
-.fa-moved__intro {
-  color: var(--fa-color-foreground-muted);
-}
-
-.fa-moved-case {
-  display: grid;
-  gap: var(--fa-space-md);
-  min-width: 0;
-  padding: var(--fa-space-lg);
-}
-
-.fa-moved-case__header {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--fa-space-sm);
-}
-
-.fa-moved-case__header h3 {
-  margin: 0;
-}
-
-.fa-moved-case__fixtures,
-.fa-moved-case__options {
-  display: grid;
-  gap: 0;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.fa-moved-case__fixture {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: var(--fa-space-xs) var(--fa-space-md);
-  padding: var(--fa-space-sm) 0;
-  border-top: 1px solid var(--fa-color-border);
-}
-
-.fa-moved-case__fixture:first-child {
-  border-top: 0;
-  padding-top: 0;
-}
-
-.fa-moved-case__match {
-  flex: 1 1 14rem;
-  min-width: 0;
-  font-weight: 700;
-  overflow-wrap: anywhere;
-}
-
-.fa-moved-case__competition,
-.fa-moved-case__muted {
-  color: var(--fa-color-foreground-muted);
-}
-
-.fa-moved-case__when {
-  flex: 0 1 auto;
-}
-
-.fa-moved-case__status,
-.fa-moved-case p {
-  margin: 0;
-}
-
-.fa-moved-case__note,
-.fa-moved-case__done,
-.fa-moved-case__error,
-.fa-moved-option__reason {
-  padding: var(--fa-space-sm) var(--fa-space-md);
-  border: 1px solid color-mix(in srgb, var(--fa-color-warning) 40%, transparent);
-  border-left-width: 4px;
-  border-left-color: var(--fa-color-warning);
-  border-radius: var(--fa-radius-md);
-  background: color-mix(in srgb, var(--fa-color-warning) 8%, var(--fa-color-background-elevated));
-  color: var(--fa-color-foreground);
-  font-size: 0.9375rem;
-  line-height: 1.4;
-}
-
-.fa-moved-case__done {
-  border-color: color-mix(in srgb, var(--fa-color-success) 40%, transparent);
-  border-left-color: var(--fa-color-success);
-  background: color-mix(in srgb, var(--fa-color-success) 8%, var(--fa-color-background-elevated));
-}
-
-.fa-moved-case__error {
-  border-color: color-mix(in srgb, var(--fa-color-danger) 40%, transparent);
-  border-left-color: var(--fa-color-danger);
-  background: color-mix(in srgb, var(--fa-color-danger) 7%, var(--fa-color-background-elevated));
-}
-
-.fa-moved-case__options {
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--fa-space-md);
-}
-
-.fa-moved-option {
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  gap: var(--fa-space-sm);
-  min-width: 0;
-}
-
-.fa-moved-option .fa-btn {
-  min-height: 2.75rem;
-  width: 100%;
-  white-space: normal;
-  text-align: center;
-}
-
-.fa-moved-option__text {
-  margin: 0;
-  color: var(--fa-color-foreground-muted);
-  font-size: var(--fa-text-sm);
-  line-height: 1.45;
-}
-
-/* Le tre scelte si affiancano solo se la scheda è larga abbastanza (a 768px la pagina ha accanto il
-   menù e la scheda è stretta: lì restano una sotto l'altra, a tutta larghezza, come sul telefono). */
-.fa-moved-case {
-  container-type: inline-size;
-  container-name: fa-moved-case;
-}
-
-@container fa-moved-case (min-width: 42rem) {
-  .fa-moved-case__options {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    align-items: start;
-  }
-}
-
-@media (max-width: 34rem) {
-  .fa-moved-case {
-    padding: var(--fa-space-md);
-  }
-}
-
-/* Avviso ai membri (Formazione e Turni): lo stesso riquadro giallo degli altri avvisi di pagina. */
-.fa-moved-notice {
-  margin: 0;
-  padding: var(--fa-space-sm) var(--fa-space-md);
-  border: 1px solid color-mix(in srgb, var(--fa-color-warning) 40%, transparent);
-  border-left: 4px solid var(--fa-color-warning);
-  border-radius: var(--fa-radius-md);
-  background: color-mix(in srgb, var(--fa-color-warning) 8%, var(--fa-color-background-elevated));
-  color: var(--fa-color-foreground);
-  font-size: 0.9375rem;
-  line-height: 1.4;
-}
-
-/* La «i» accanto al giocatore che non si può schierare: la riga resta quella di sempre, la «i»
-   le sta a destra (cerchio da 22px, area di tocco da 44px come il «?» delle domande frequenti) e il
-   testo si apre sotto la riga, nel flusso della pagina. */
-.fa-moved-info-wrap {
-  min-width: 0;
-}
-
-.fa-moved-info-wrap__row {
-  display: flex;
-  align-items: center;
-  gap: var(--fa-space-xs);
-}
-
-.fa-moved-info-wrap__row > :first-child {
-  flex: 1 1 auto;
-  min-width: 0;
-}
-
-.fa-moved-info-wrap__row > .fa-moved-info {
-  flex: 0 0 auto;
-  margin: 0;
-}
-
-.fa-moved-info__text {
-  margin: var(--fa-space-xs) 0 0;
-  padding: var(--fa-space-sm) var(--fa-space-md);
-  border: 1px solid var(--fa-color-border);
-  border-left: 4px solid var(--fa-color-accent);
-  border-radius: var(--fa-radius-md);
-  background: var(--fa-color-background-elevated);
-  color: var(--fa-color-foreground);
-  font-size: var(--fa-text-sm);
-  font-weight: 400;
-  line-height: 1.45;
-}
-
-#fixture-lineups {
-  scroll-margin-top: 6rem;
-}
 /* ── Design beta · Turni: scontri a pagine o in lista, giornate a chip (telefono) ─── */
 .fa-h2h-roundchips,
 .fa-h2h-viewtoggle,
@@ -12940,4 +12725,221 @@ html:has(.fa-formation-layout__actions) {
     overflow-x: auto;
     gap: 8px;
   }
+}
+
+
+/* ══ «Partite spostate» fuori dal turno (1.6): scheda dell'admin di lega, avviso ai membri e «i»
+   accanto ai giocatori non inseribili. Solo colori e misure del tema: valgono nel tema chiaro e in
+   quello scuro. Le schede dei casi hanno raggio e ombra di tutte le altre schede
+   (`--fa-card-radius`, `--fa-card-shadow`); pulsanti e «i» hanno area di tocco di almeno 44px. ══ */
+.fa-moved {
+  display: grid;
+  gap: var(--fa-space-md);
+  /* Il link della notifica (?vai=partite-spostate) porta la scheda in vista sotto l'header fisso. */
+  scroll-margin-top: 6rem;
+}
+
+.fa-moved:focus,
+.fa-moved:focus-visible {
+  /* Prende il fuoco solo dal link della notifica, per portare la scheda in vista: non è un comando. */
+  outline: none;
+}
+
+.fa-moved > h2,
+.fa-moved__intro {
+  margin: 0;
+}
+
+.fa-moved__intro {
+  color: var(--fa-color-foreground-muted);
+}
+
+.fa-moved-case {
+  display: grid;
+  gap: var(--fa-space-md);
+  min-width: 0;
+  padding: var(--fa-space-lg);
+}
+
+.fa-moved-case__header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--fa-space-sm);
+}
+
+.fa-moved-case__header h3 {
+  margin: 0;
+}
+
+.fa-moved-case__fixtures,
+.fa-moved-case__options {
+  display: grid;
+  gap: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fa-moved-case__fixture {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--fa-space-xs) var(--fa-space-md);
+  padding: var(--fa-space-sm) 0;
+  border-top: 1px solid var(--fa-color-border);
+}
+
+.fa-moved-case__fixture:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
+
+.fa-moved-case__match {
+  flex: 1 1 14rem;
+  min-width: 0;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.fa-moved-case__competition,
+.fa-moved-case__muted {
+  color: var(--fa-color-foreground-muted);
+}
+
+.fa-moved-case__when {
+  flex: 0 1 auto;
+}
+
+.fa-moved-case__status,
+.fa-moved-case p {
+  margin: 0;
+}
+
+.fa-moved-case__note,
+.fa-moved-case__done,
+.fa-moved-case__error,
+.fa-moved-option__reason {
+  padding: var(--fa-space-sm) var(--fa-space-md);
+  border: 1px solid color-mix(in srgb, var(--fa-color-warning) 40%, transparent);
+  border-left-width: 4px;
+  border-left-color: var(--fa-color-warning);
+  border-radius: var(--fa-radius-md);
+  background: color-mix(in srgb, var(--fa-color-warning) 8%, var(--fa-color-background-elevated));
+  color: var(--fa-color-foreground);
+  font-size: 0.9375rem;
+  line-height: 1.4;
+}
+
+.fa-moved-case__done {
+  border-color: color-mix(in srgb, var(--fa-color-success) 40%, transparent);
+  border-left-color: var(--fa-color-success);
+  background: color-mix(in srgb, var(--fa-color-success) 8%, var(--fa-color-background-elevated));
+}
+
+.fa-moved-case__error {
+  border-color: color-mix(in srgb, var(--fa-color-danger) 40%, transparent);
+  border-left-color: var(--fa-color-danger);
+  background: color-mix(in srgb, var(--fa-color-danger) 7%, var(--fa-color-background-elevated));
+}
+
+.fa-moved-case__options {
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--fa-space-md);
+}
+
+.fa-moved-option {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--fa-space-sm);
+  min-width: 0;
+}
+
+.fa-moved-option .fa-btn {
+  min-height: 2.75rem;
+  width: 100%;
+  white-space: normal;
+  text-align: center;
+}
+
+.fa-moved-option__text {
+  margin: 0;
+  color: var(--fa-color-foreground-muted);
+  font-size: var(--fa-text-sm);
+  line-height: 1.45;
+}
+
+/* Le tre scelte si affiancano solo se la scheda è larga abbastanza (a 768px la pagina ha accanto il
+   menù e la scheda è stretta: lì restano una sotto l'altra, a tutta larghezza, come sul telefono). */
+.fa-moved-case {
+  container-type: inline-size;
+  container-name: fa-moved-case;
+}
+
+@container fa-moved-case (min-width: 42rem) {
+  .fa-moved-case__options {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    align-items: start;
+  }
+}
+
+@media (max-width: 34rem) {
+  .fa-moved-case {
+    padding: var(--fa-space-md);
+  }
+}
+
+/* Avviso ai membri (Formazione e Turni): lo stesso riquadro giallo degli altri avvisi di pagina. */
+.fa-moved-notice {
+  margin: 0;
+  padding: var(--fa-space-sm) var(--fa-space-md);
+  border: 1px solid color-mix(in srgb, var(--fa-color-warning) 40%, transparent);
+  border-left: 4px solid var(--fa-color-warning);
+  border-radius: var(--fa-radius-md);
+  background: color-mix(in srgb, var(--fa-color-warning) 8%, var(--fa-color-background-elevated));
+  color: var(--fa-color-foreground);
+  font-size: 0.9375rem;
+  line-height: 1.4;
+}
+
+/* La «i» accanto al giocatore che non si può schierare: la riga resta quella di sempre, la «i»
+   le sta a destra (cerchio da 22px, area di tocco da 44px come il «?» delle domande frequenti) e il
+   testo si apre sotto la riga, nel flusso della pagina. */
+.fa-moved-info-wrap {
+  min-width: 0;
+}
+
+.fa-moved-info-wrap__row {
+  display: flex;
+  align-items: center;
+  gap: var(--fa-space-xs);
+}
+
+.fa-moved-info-wrap__row > :first-child {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.fa-moved-info-wrap__row > .fa-moved-info {
+  flex: 0 0 auto;
+  margin: 0;
+}
+
+.fa-moved-info__text {
+  margin: var(--fa-space-xs) 0 0;
+  padding: var(--fa-space-sm) var(--fa-space-md);
+  border: 1px solid var(--fa-color-border);
+  border-left: 4px solid var(--fa-color-accent);
+  border-radius: var(--fa-radius-md);
+  background: var(--fa-color-background-elevated);
+  color: var(--fa-color-foreground);
+  font-size: var(--fa-text-sm);
+  font-weight: 400;
+  line-height: 1.45;
+}
+
+#fixture-lineups {
+  scroll-margin-top: 6rem;
 }

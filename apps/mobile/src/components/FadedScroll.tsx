@@ -6,8 +6,10 @@ import {
   type LayoutChangeEvent,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
+  type ScrollViewInstance,
   type ScrollViewProps,
 } from "react-native";
+import type { Ref } from "react";
 import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 import { theme } from "@fantappero/ui/theme";
 import { SCROLL_FADE_WIDTH_DP, scrollFadeState } from "../layout/scrollFade";
@@ -58,7 +60,9 @@ export function FadedScroll({
   onScroll,
   children,
   ...rest
-}: Omit<ScrollViewProps, "horizontal"> & {
+}: Omit<ScrollViewProps, "horizontal" | "ref"> & {
+  /** Per scorrere da codice (es. centrare il chip attivo). */
+  ref?: Ref<ScrollViewInstance>;
   /** Colore su cui sta la riga (di serie quello della pagina). */
   fadeColor?: string;
 }) {

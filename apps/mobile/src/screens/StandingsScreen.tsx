@@ -11,7 +11,8 @@ import { getActiveColorScheme, theme } from "@fantappero/ui/theme";
 import { useNavigation } from "@react-navigation/core";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { useCallback, useMemo, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
+import { FadedScroll } from "../components/FadedScroll";
 import { fetchLeagueStandings, fetchMyFantasyTeam } from "../api/leagues";
 import { LeagueBreadcrumb } from "../components/PageBreadcrumb";
 import { TeamAvatar } from "../components/TeamAvatar";
@@ -325,7 +326,7 @@ function StandingsGrid({
           );
         })}
       </View>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.gridScroll}>
+      <FadedScroll style={styles.gridScroll} fadeColor={colors.backgroundElevated}>
         <View>
           <View style={styles.gridRow}>
             {COLS.map((col) => (
@@ -357,7 +358,7 @@ function StandingsGrid({
             </View>
           ))}
         </View>
-      </ScrollView>
+      </FadedScroll>
     </View>
   );
 }
