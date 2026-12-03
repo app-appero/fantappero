@@ -234,6 +234,9 @@ def hints_for_fixtures(
                 lineup_type=snapshot.lineup_type,
                 club_id=club_id,
                 known_ids=known_ids,
+                has_unmatched=any(
+                    row.side == side and row.athlete_id is None for row in snapshot.players
+                ),
             )
             for athlete_id in inferred_ids & wanted:
                 found.setdefault(
@@ -298,6 +301,7 @@ def _inferred_bench_ids(
     lineup_type: str,
     club_id: UUID | None,
     known_ids: set[UUID],
+    has_unmatched: bool = False,
 ) -> set[UUID]:
     """Panchina dedotta quando il provider non la pubblica (EP-panchina-dedotta).
 
@@ -307,8 +311,12 @@ def _inferred_bench_ids(
     finché la formazione non è ufficiale (``lineup_type == "predicted"``) e
     la partita non è iniziata — da lì in poi il provider pubblica sempre la
     panchina vera, quindi l'inferenza non serve più.
+
+    Se nella squadra c'è anche un solo giocatore del provider che non si abbina alla rosa
+    (``has_unmatched``), la differenza «rosa meno noti» includerebbe titolari previsti o assenti
+    non riconosciuti come panchina: in quel caso non si deduce nulla.
     """
-    if lineup_type != "predicted" or fixture is None or club_id is None:
+    if lineup_type != "predicted" or fixture is None or club_id is None or has_unmatched:
         return set()
     if (fixture.status_short or "").strip().upper() in STARTED_FIXTURE_STATUSES:
         return set()
@@ -374,6 +382,9 @@ def _side(
             lineup_type=snapshot.lineup_type,
             club_id=club_id,
             known_ids=known_ids,
+            has_unmatched=any(
+                player.side == side and player.athlete_id is None for player in snapshot.players
+            ),
         )
         if inferred_ids:
             inferred_roles = _athlete_roles(session, inferred_ids)
