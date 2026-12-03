@@ -148,6 +148,11 @@ segreti (password, chiavi, token): le password degli account di prova stanno nel
    scheda «tu» ha contrasto 4,07:1; controllare su dev le formazioni salvate del turno 21.
 7. Corse notturne: decisione di proroga entro il 12/12 (§6).
 
+## 8bis. Decisioni di Rosario del 3/12
+
+- **Giornate del calendario con «buchi»** (es. QA-PREP-DISPARI: 13, 17, 18, 20, 21… mancano): non sono un difetto. Sono i turni europei saltati («Soglia non raggiunta»); la giornata resta agganciata al numero del turno europeo. **Rosario: vanno bene così, con «turno saltato» al posto del numero.** Non rinumerare.
+- Correzioni da corse notturne e ripasso del design: tutte nella 1.6, chiusura lunedì 7 / martedì 8/12; il tag `pilota-1.6` lo stacca Rosario.
+
 ## 9. Trappole già incontrate
 
 - Un build del pilota senza `club_by_athlete` (da `fantasy_lineups/kickoffs.py`, commit `539192a`) si rompe:
