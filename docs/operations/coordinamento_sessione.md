@@ -92,6 +92,8 @@ segreti (password, chiavi, token): le password degli account di prova stanno nel
 
 ## 6. Giro quotidiano
 
+> **Aggiornamento 3/12:** Rosario ha chiesto di riaccendere Gruppo A, B e C subito (fatto il 3/12 mattina; prossime corse: A stanotte 23:33, B 00:43 del 4/12, C 01:53 del 5/12). Restano spenti solo Mercato e (fino alla loro ora) nulla di altro; il promemoria del 4/12 diventa innocuo.
+
 - **Notte (ora di Roma), solo su dev:** corse QA automatiche (attività programmate, scadono il
   **12/12**). Ora accese: Gruppo D 03:03, Verifica regressioni 04:13, Riepilogo 06:17 (legge le altre e
   manda il rapporto in una chat dedicata). Spente dal 2/12 per risparmiare: Mercato
