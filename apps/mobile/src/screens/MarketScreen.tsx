@@ -563,6 +563,7 @@ export function MarketScreen() {
         <MarketTradeList
           trade={trade}
           selfTeamId={team?.id}
+          selfTeamName={team?.name}
           teams={teams}
           occupancy={occupancy}
           highlightedProposalId={highlightedProposalId}

@@ -177,8 +177,9 @@ describe("avatar uniformi: mai un cerchio colorato vuoto mentre la foto non c'è
   const team = read("components/TeamAvatar.tsx");
 
   it("le iniziali restano visibili finché la foto non è caricata davvero (onLoad), e per sempre se non si carica (onError)", () => {
-    assert.ok(/photoLoaded \? null : <InitialsAvatar/.test(team), "iniziali sotto la foto fino a «caricata»");
-    assert.ok(/onLoad=\{\(\) => setLoadedSrc\(src\)\}/.test(team));
+    assert.ok(/<InitialsAvatar name=\{name\} size=\{size\} \/>/.test(team) && !/photoLoaded \? null/.test(team), "iniziali sempre sotto la foto");
+    assert.ok(/opacity: photoLoaded \? 1 : 0/.test(team), "foto invisibile finché non è caricata");
+    assert.ok(/setLoadedSrc\(src\)/.test(team));
     assert.ok(/onError=\{\(\) => setFailedSrc\(src\)\}/.test(team));
     assert.ok(/visibleAvatarSrc\(resolvedSrc, failedSrc\)/.test(team), "un indirizzo che non si carica non si riprova");
     assert.ok(/src !== null && src === loadedSrc/.test(team), "un nuovo indirizzo riparte dalle iniziali");

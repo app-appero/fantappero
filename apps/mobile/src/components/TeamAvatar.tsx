@@ -3,7 +3,7 @@ import { useState } from "react";
 import { Image, StyleSheet, View } from "react-native";
 import { InitialsAvatar } from "./InitialsAvatar";
 import { resolveAvatarUrl } from "../utils/avatar";
-import { visibleAvatarSrc } from "../utils/avatarFallback";
+import { avatarPhotoUsable, visibleAvatarSrc } from "../utils/avatarFallback";
 
 /**
  * Avatar tondo per squadre, leghe e partecipanti: la foto, se c'è; altrimenti le iniziali su un
@@ -33,12 +33,22 @@ export function TeamAvatar({
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
     >
-      {photoLoaded ? null : <InitialsAvatar name={name} size={size} />}
+      {/* Le iniziali restano sempre sotto la foto (mai tolte): se la foto è lenta, vuota o rotta si vedono. */}
+      <InitialsAvatar name={name} size={size} />
       {src ? (
         <Image
           source={{ uri: src }}
-          style={[styles.photo, { width: size, height: size, borderRadius: size / 2 }]}
-          onLoad={() => setLoadedSrc(src)}
+          style={[
+            styles.photo,
+            { width: size, height: size, borderRadius: size / 2, opacity: photoLoaded ? 1 : 0 },
+          ]}
+          onLoad={(event) => {
+            if (avatarPhotoUsable(event.nativeEvent?.source)) {
+              setLoadedSrc(src);
+            } else {
+              setFailedSrc(src);
+            }
+          }}
           onError={() => setFailedSrc(src)}
         />
       ) : null}

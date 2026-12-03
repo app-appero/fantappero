@@ -92,6 +92,7 @@ function toggleId(list: string[], id: string): string[] {
 export function MarketTradeList({
   trade,
   selfTeamId,
+  selfTeamName,
   teams,
   occupancy,
   athleteNameById,
@@ -103,6 +104,8 @@ export function MarketTradeList({
 }: {
   trade: ReturnType<typeof useTradeFlow>;
   selfTeamId: string | undefined;
+  /** Nome reale della propria squadra (per l'avatar), se non è nell'elenco `teams`. */
+  selfTeamName?: string | null;
   teams: FantasyTeamSummary[];
   occupancy: RosterOccupancyEntry[];
   athleteNameById: Map<string, string>;
@@ -161,6 +164,18 @@ export function MarketTradeList({
       return "La tua squadra";
     }
     return teams.find((row) => row.id === teamId)?.name ?? "Squadra";
+  }
+
+  /** Nome vero della squadra, senza il «La tua squadra» del testo: serve all'avatar (iniziali). */
+  function realTeamName(teamId: string): string {
+    const fromList = teams.find((row) => row.id === teamId)?.name;
+    if (fromList) {
+      return fromList;
+    }
+    if (selfTeamId === teamId && selfTeamName) {
+      return selfTeamName;
+    }
+    return "Squadra";
   }
 
   function startCounter(proposalId: string) {
@@ -359,7 +374,7 @@ export function MarketTradeList({
                 testID={`market-trade-proposal-${proposal.id}`}
               >
                 <View style={styles.proposalHead}>
-                  <InitialsAvatar name={teamNameFor(proposal.proposerTeamId)} size={34} />
+                  <InitialsAvatar name={realTeamName(proposal.proposerTeamId)} size={34} />
                   <Text style={styles.proposalTitle}>
                     {teamNameFor(proposal.proposerTeamId)} → {teamNameFor(proposal.recipientTeamId)}
                   </Text>

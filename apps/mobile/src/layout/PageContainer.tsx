@@ -22,6 +22,11 @@ const { colors, spacing, typography } = theme;
 
 export type PageContainerProps = ViewProps & {
   title: string;
+  /**
+   * Titolo su una sola riga che si rimpicciolisce (fino a 0,55) invece di andare a capo a metà
+   * parola: per i nomi lunghi di lega («QA-2026-11-25-2223-B» a 360 dp); oltre il minimo, puntini.
+   */
+  titleFit?: boolean;
   /** Sopra il titolo: il percorso in alto («Leghe › nome lega › pagina»), come `header` del sito. */
   header?: React.ReactNode;
   children: React.ReactNode;
@@ -43,6 +48,7 @@ export type PageContainerProps = ViewProps & {
 /** Scrollable page body with title — mobile equivalent of web PageContainer. */
 export function PageContainer({
   title,
+  titleFit = false,
   header,
   children,
   style,
@@ -88,7 +94,11 @@ export function PageContainer({
       {...rest}
     >
       {header ? <View style={styles.header}>{header}</View> : null}
-      <Text style={styles.title} accessibilityRole="header">
+      <Text
+        style={styles.title}
+        accessibilityRole="header"
+        {...(titleFit ? { numberOfLines: 1, adjustsFontSizeToFit: true, minimumFontScale: 0.55 } : null)}
+      >
         {title}
       </Text>
       <View style={styles.body}>{children}</View>

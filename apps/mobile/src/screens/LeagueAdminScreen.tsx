@@ -743,7 +743,18 @@ export function LeagueAdminScreen() {
             setupBlockYRef.current = event.nativeEvent.layout.y;
           }}
         >
-          {calendar?.status === "confirmed" ? null : (
+          {calendar?.status === "confirmed" ? (
+            // Dopo «Conferma calendario» il pannello di modifica sparisce: il messaggio di esito
+            // resta comunque visibile (stesso testID del pannello non confermato).
+            calendarSuccess ? (
+              <UiStatePanel
+                state="success"
+                title="Calendario aggiornato"
+                message={calendarSuccess}
+                testID="league-calendar-success"
+              />
+            ) : null
+          ) : (
             <>
               <Text style={styles.heading}>Calendario fantallenatori</Text>
               <View style={styles.section} testID="league-calendar-panel">

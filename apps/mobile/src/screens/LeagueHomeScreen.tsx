@@ -126,6 +126,7 @@ export function LeagueHomeScreen() {
   return (
     <PageContainer
       title={league?.name ?? "Home lega"}
+      titleFit
       header={<LeagueBreadcrumb leagueName={league?.name} />}
       testID="screen-league-home"
       refreshing={refreshing}
