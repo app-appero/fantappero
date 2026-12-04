@@ -4539,8 +4539,12 @@ h2 {
 /* Job (verifica grafica 1/12): a 768 px le due colonne erano troppo strette per il titolo da 24px e
    l'interruttore, e la pagina scorreva di lato (786 su 768); il titolo andava su 3 righe. Una colonna
    sotto i 1000 px, titolo da 20px, e il titolo può restringersi (e andare a capo) accanto all'interruttore. */
-.fa-job__head > div {
+.fa-job__head > div:not(.fa-switch) {
   min-width: 0;
+}
+
+.fa-job__head .fa-switch {
+  flex-shrink: 0;
 }
 
 .fa-job__title {

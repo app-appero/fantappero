@@ -181,7 +181,9 @@ describe("margini e scorrimento orizzontale", () => {
     const narrow = mediaBlock(stylesCss, "max-width: 999px");
     expect(narrow).toMatch(/\.fa-jobs__grid\s*\{\s*grid-template-columns:\s*minmax\(0, 1fr\)/);
     expect(narrow).toMatch(/\.fa-job__title\s*\{\s*font-size:\s*1\.25rem/);
-    expect(/\.fa-job__head > div\s*\{\s*min-width:\s*0;/.test(stylesCss)).toBe(true);
+    // Il titolo può restringersi, ma non l'interruttore (QA 4/12: restava largo 2-8 px).
+    expect(/\.fa-job__head > div:not\(\.fa-switch\)\s*\{\s*min-width:\s*0;/.test(stylesCss)).toBe(true);
+    expect(/\.fa-job__head \.fa-switch\s*\{\s*flex-shrink:\s*0;/.test(stylesCss)).toBe(true);
   });
 });
 

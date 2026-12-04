@@ -1652,11 +1652,8 @@ select option,
   color: #e0a06a;
 }
 
-/* Tema chiaro: argento, bronzo e oro scuri (i colori chiari sparivano su sfondo chiaro). */
-[data-color-scheme="light"] .fa-podium__card--1 .fa-podium__rank {
-  color: #8a6508;
-}
-
+/* Tema chiaro: argento e bronzo scuri (i colori chiari sparivano su sfondo chiaro). L'oro del 1° è
+   `--fa-warning-700` più sopra: qui non va ripetuto (una regola doppia con #8a6508 vinceva, QA 4/12). */
 [data-color-scheme="light"] .fa-podium__card--2 .fa-podium__rank {
   color: #5b6578;
 }

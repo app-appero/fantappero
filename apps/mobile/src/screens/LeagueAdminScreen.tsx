@@ -26,7 +26,8 @@ import {
   orderLeagueSetupBlockers,
   removeMemberConfirmation,
 } from "@fantappero/contracts";
-import { theme } from "@fantappero/ui/theme";
+import { getActiveColorScheme, theme } from "@fantappero/ui/theme";
+import { switchTrackColors } from "../theme/switchColors";
 import { useNavigation, useRoute, type RouteProp } from "@react-navigation/core";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -969,6 +970,7 @@ export function LeagueAdminScreen() {
           <View style={styles.switchRow}>
             <Text style={[styles.body, styles.switchLabel]}>Abilita scambi</Text>
             <Switch
+              trackColor={switchTrackColors(getActiveColorScheme(), colors, colors.brand)}
               value={rules.options.allowTrades}
               disabled={!canConfigure}
               onValueChange={(value) =>
@@ -982,6 +984,7 @@ export function LeagueAdminScreen() {
           <View style={styles.switchRow}>
             <Text style={[styles.body, styles.switchLabel]}>Abilita inviti manuali</Text>
             <Switch
+              trackColor={switchTrackColors(getActiveColorScheme(), colors, colors.brand)}
               value={rules.options.allowManualInvites}
               disabled={!canConfigure}
               onValueChange={(value) =>
@@ -995,6 +998,7 @@ export function LeagueAdminScreen() {
           <View style={styles.switchRow}>
             <Text style={[styles.body, styles.switchLabel]}>Richiedi approvazione amministratore per gli scambi</Text>
             <Switch
+              trackColor={switchTrackColors(getActiveColorScheme(), colors, colors.brand)}
               value={rules.options.requireTradeApproval}
               disabled={!canConfigure}
               onValueChange={(value) =>

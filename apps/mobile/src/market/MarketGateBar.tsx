@@ -1,5 +1,6 @@
 import Feather from "@expo/vector-icons/Feather";
-import { theme } from "@fantappero/ui/theme";
+import { getActiveColorScheme, theme } from "@fantappero/ui/theme";
+import { switchTrackColors } from "../theme/switchColors";
 import { useState } from "react";
 import { Pressable, Switch, Text, View } from "react-native";
 import { MARKET_STATUS_BADGE_LABEL } from "./marketGateNotice";
@@ -53,6 +54,7 @@ export function MarketGateBarView({ gate }: { gate: MarketGateHandle }) {
         <View style={styles.gateSpacer} />
         {canManage ? (
           <Switch
+            trackColor={switchTrackColors(getActiveColorScheme(), theme.colors, theme.colors.brand)}
             value={marketOpen}
             disabled={toggling || switchLocked}
             onValueChange={(value) => void setOpen(value)}

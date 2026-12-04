@@ -9,7 +9,8 @@ import {
   PROFILE_TIMEZONE_OPTIONS,
   type UserProfile,
 } from "@fantappero/contracts";
-import { theme } from "@fantappero/ui/theme";
+import { getActiveColorScheme, theme } from "@fantappero/ui/theme";
+import { switchTrackColors } from "../theme/switchColors";
 import * as ImagePicker from "expo-image-picker";
 import { useCallback, useMemo, useRef, useState } from "react";
 import { useNavigation } from "@react-navigation/core";
@@ -588,6 +589,7 @@ export function ProfileScreen() {
             {availableForInvites ? "Disponibile per inviti" : "Non disponibile"}
           </Text>
           <Switch
+            trackColor={switchTrackColors(getActiveColorScheme(), colors, colors.brand)}
             value={availableForInvites}
             disabled={saving || profile.userType === "ai"}
             onValueChange={(available) => void handleInviteAvailabilityChange(available)}
@@ -662,6 +664,7 @@ export function ProfileScreen() {
         <View style={styles.switchRow}>
           <Text style={styles.label}>Notifiche email</Text>
           <Switch
+            trackColor={switchTrackColors(getActiveColorScheme(), colors, colors.brand)}
             value={notificationsEmail}
             onValueChange={setNotificationsEmail}
             testID="profile-notifications-email"
@@ -670,6 +673,7 @@ export function ProfileScreen() {
         <View style={styles.switchRow}>
           <Text style={styles.label}>Notifiche push</Text>
           <Switch
+            trackColor={switchTrackColors(getActiveColorScheme(), colors, colors.brand)}
             value={notificationsPush}
             onValueChange={setNotificationsPush}
             testID="profile-notifications-push"

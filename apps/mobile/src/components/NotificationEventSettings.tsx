@@ -142,6 +142,7 @@ export function NotificationEventSettings() {
                     onValueChange={(on) => void change([{ eventKey: row.eventKey, inAppEnabled: on }])}
                     trackColor={switchTrackColors(getActiveColorScheme(), colors, colors.brand)}
                     thumbColor="#ffffff"
+                    accessibilityLabel={`${row.label}: in app`}
                     testID={`notif-event-${row.eventKey}-inapp`}
                   />
                 </View>
@@ -151,6 +152,7 @@ export function NotificationEventSettings() {
                     onValueChange={(on) => void change([{ eventKey: row.eventKey, pushEnabled: on }])}
                     trackColor={switchTrackColors(getActiveColorScheme(), colors, colors.brand)}
                     thumbColor="#ffffff"
+                    accessibilityLabel={`${row.label}: push`}
                     testID={`notif-event-${row.eventKey}-push`}
                   />
                 </View>

@@ -18,7 +18,7 @@ from __future__ import annotations
 import hashlib
 import json
 from collections import defaultdict
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
@@ -56,6 +56,7 @@ from sports_data.season_stats.competition_types import (
     COMPETITION_TYPE_LEAGUE,
     COMPETITION_TYPE_YOUTH,
     competition_kind,
+    is_championship,
     load_competition_types,
 )
 from sports_data.season_stats.current_season import materialize_current_season
@@ -640,18 +641,20 @@ def _round(value: float | None) -> float | None:
     return round(float(value), valuation.SEASON_AVERAGE_DECIMALS) if value is not None else None
 
 
-def _is_youth_or_reserve_row(row: AthleteSeasonStat) -> bool:
-    """Stessa regola del listone («valore» e media): giovanili, riserve, femminili e seconde
-    squadre non sono campionato senior. I nostri dati (partite del catalogo) mai."""
+def _is_youth_or_reserve_row(row: AthleteSeasonStat, types: Mapping[int, str]) -> bool:
+    """La riga NON conta nella media di ripiego «Media 25/26» (campo ``isYouthOrReserve``): vale per
+    giovanili, riserve, femminili, seconde squadre e, da QA 4/12, anche per coppe, amichevoli e
+    competizioni sconosciute (prima la tabella dei tipi era vuota e passavano come campionato).
+    Stessa regola del listone («valore» e media): conta solo un campionato senior. I nostri dati
+    (partite del catalogo) mai esclusi."""
     if row.source == SOURCE_FANTAPPERO:
         return False
-    kind = competition_kind(
+    return not is_championship(
         int(row.competition_provider_id or 0),
-        {},
+        types,
         competition_name=row.competition_name,
         club_name=row.club_name,
     )
-    return kind == COMPETITION_TYPE_YOUTH
 
 
 def build_career(
@@ -667,6 +670,7 @@ def build_career(
     della sua stagione.
     """
     seasons = career_seasons(current_season_year)
+    career_types = load_competition_types(session)
     rows = session.scalars(
         select(AthleteSeasonStat).where(
             AthleteSeasonStat.athlete_provider_id == athlete_provider_id,
@@ -716,7 +720,7 @@ def build_career(
                     yellowCards=row.yellow_cards,
                     redCards=row.red_cards,
                     cleanSheets=row.clean_sheets,
-                    isYouthOrReserve=_is_youth_or_reserve_row(row),
+                    isYouthOrReserve=_is_youth_or_reserve_row(row, career_types),
                 )
             )
     return career
