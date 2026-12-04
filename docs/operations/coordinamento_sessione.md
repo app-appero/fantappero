@@ -153,6 +153,8 @@ segreti (password, chiavi, token): le password degli account di prova stanno nel
 - **Giornate del calendario con «buchi»** (es. QA-PREP-DISPARI: 13, 17, 18, 20, 21… mancano): non sono un difetto. Sono i turni europei saltati («Soglia non raggiunta»); la giornata resta agganciata al numero del turno europeo. **Rosario: vanno bene così, con «turno saltato» al posto del numero.** Non rinumerare.
 - Correzioni da corse notturne e ripasso del design: tutte nella 1.6, chiusura lunedì 7 / martedì 8/12; il tag `pilota-1.6` lo stacca Rosario.
 
+- **4/12:** la funzione «varianti del calcolo voti configurabili per lega» (`docs/operations/spec_varianti_calcolo_voti.md`) entra nella 1.6; parte il 5/12 alle 07:15 (promemoria `trig_01YbDyo4FKfYmyKfAmGrdodW` su questa sessione). L'APK finale si costruisce DOPO le varianti (un solo APK, per risparmiare). Corsa A solo il sabato notte. Corrette il 4/12 le correzioni 1-6 della corsa 3→4/12 (commit `e51b0c9`); resta fuori il punto 7 (pulsanti spenti dell'app con opacità, da non estendere per ora).
+
 ## 9. Trappole già incontrate
 
 - Un build del pilota senza `club_by_athlete` (da `fantasy_lineups/kickoffs.py`, commit `539192a`) si rompe:

@@ -1,6 +1,6 @@
 # Specifica: varianti del calcolo voti configurabili per lega (richiesta di Rosario, 4/12/2026)
 
-Stato: **da realizzare** (parte il 5/12 alle 07:15; non entra nella 1.6 salvo decisione di Rosario).
+Stato: **da realizzare** (parte il 5/12 alle 07:15). **Rosario (4/12): entra nella 1.6**; l’APK finale si costruisce dopo.
 Punto di partenza nel codice: `backend/src/fantasy_ratings/` (`config.py`, `variant_rules.py`,
 `formula.py`, `stricter_formula.py`, `simulation.py`), `docs/api/fantasy_ratings.md` e il
 «Ricalcola turno con formula a scelta» già esistente (beta-v0.2, variante C).
