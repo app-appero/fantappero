@@ -483,6 +483,10 @@ class H2HCalendarRoundResponse(ApiModel):
     # Turno europeo antecedente alla creazione della lega: nessuno scontro,
     # la UI mostra un messaggio invece della lista match (§ numerazione condivisa).
     before_league_creation: bool = Field(default=False, alias="beforeLeagueCreation")
+    # Numero vero del turno europeo che ospita la giornata e fine della sua finestra: servono
+    # all'etichetta «Giornata 2 · Turno europeo 13» e a scartare i turni vecchi non chiusi.
+    european_turn_number: int | None = Field(default=None, alias="europeanTurnNumber")
+    window_end_at: datetime | None = Field(default=None, alias="windowEndAt")
     matchups: list[H2HCalendarMatchupResponse]
 
 

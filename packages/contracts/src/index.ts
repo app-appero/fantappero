@@ -514,6 +514,14 @@ export {
   sideModuleLabel,
 } from "./h2hScore.js";
 export type { H2HResultDisplay, H2HResultStatus } from "./h2hScore.js";
+export {
+  h2hVisibleRounds,
+  h2hLeagueRoundNumber,
+  h2hRoundNameParts,
+  h2hRoundName,
+  isStaleH2HRound,
+  resolveDefaultH2HRound,
+} from "./h2hRounds.js";
 
 export type {
   ConfigureLiveAuctionSessionRequest,
