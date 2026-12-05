@@ -204,7 +204,7 @@ def test_change_all_recalculates_closed_rounds_and_going_back_restores_them(
     job = run_recalc_inline[0]
     assert job["round_ids"] == [str(fantasy_round.id)]
     assert job["formula_version"] == V2
-    assert "Variante C" in job["reason"]
+    assert "Voti severi" in job["reason"]
     assert load_progress(response.job_id) is not None
 
     closed = _state(db_session, fantasy_round.id)
