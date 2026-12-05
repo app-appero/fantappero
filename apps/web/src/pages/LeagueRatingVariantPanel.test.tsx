@@ -21,7 +21,7 @@ const USER: SessionUser = { id: "user-1", displayName: "Rosario", globalRole: "m
 
 const VARIANT_C: RatingVariant = {
   code: "variante_c",
-  name: "Variante C (più severa)",
+  name: "Voti severi",
   summary: "Voti più severi.",
   description: "Parte dagli stessi pesi ma è più severa.",
   details: ["Il risultato della squadra sposta il voto.", "Tetto +2,0."],
@@ -29,7 +29,7 @@ const VARIANT_C: RatingVariant = {
 };
 const CLASSIC: RatingVariant = {
   code: "formula_attuale",
-  name: "Formula classica",
+  name: "Voti classici",
   summary: "Voti più generosi.",
   description: "Conta solo il giocatore.",
   details: ["Il risultato della squadra non cambia il voto."],
@@ -38,7 +38,7 @@ const CLASSIC: RatingVariant = {
 const LIST: RatingVariantList = { variants: [VARIANT_C, CLASSIC], defaultCode: "variante_c" };
 
 describe("RatingVariantPicker", () => {
-  it("mostra nome e sintesi di ogni variante e i dettagli solo di quella scelta", () => {
+  it("mostra nome e sintesi di ogni variante e un tastino «i» per ognuna; la spiegazione sta nella finestra", () => {
     const html = renderToStaticMarkup(
       createElement(RatingVariantPicker, {
         variants: LIST.variants,
@@ -47,12 +47,13 @@ describe("RatingVariantPicker", () => {
         testIdPrefix: "x",
       }),
     );
-    expect(html).toContain("Variante C (più severa)");
+    expect(html).toContain("Voti severi");
     expect(html).toContain("Voti più generosi.");
-    expect(html).toContain('data-testid="x-details-formula_attuale"');
-    expect(html).toContain("Cosa cambia");
-    expect(html).toContain("Il risultato della squadra non cambia il voto.");
-    expect(html).not.toContain('data-testid="x-details-variante_c"');
+    // Descrizione e «cosa cambia» non occupano più spazio sotto la scelta (Rosario, 5/12).
+    expect(html).toContain('data-testid="x-info-variante_c"');
+    expect(html).toContain('data-testid="x-info-formula_attuale"');
+    expect(html).not.toContain("Il risultato della squadra non cambia il voto.");
+    expect(html).not.toContain("Cosa cambia");
   });
 });
 
@@ -106,13 +107,16 @@ describe("«Calcolo dei voti» in Amministrazione lega", () => {
 
     expect(fetchRatingVariantsMock).toHaveBeenCalledWith("access-token");
     expect(byTestId("league-rating-variant-current")?.textContent).toContain(
-      "Variante C (più severa)",
+      "Voti severi",
     );
     expect(byTestId("league-rating-variant-option-formula_attuale")).not.toBeNull();
-    // La variante in uso è preselezionata e con «solo dai prossimi turni» non c'è niente da fare.
+    // La spiegazione si apre dal tastino «i» (finestra), non sta sotto la scelta.
+    expect(byTestId("league-rating-variant-details-variante_c")).toBeNull();
+    await click("league-rating-variant-info-variante_c");
     expect(byTestId("league-rating-variant-details-variante_c")?.textContent).toContain(
       "Tetto +2,0.",
     );
+    await click("league-rating-variant-info-variante_c");
     expect(
       (byTestId("league-rating-variant-submit") as HTMLButtonElement).disabled,
     ).toBe(true);
@@ -124,7 +128,7 @@ describe("«Calcolo dei voti» in Amministrazione lega", () => {
       recalcMode: "from_next",
       roundsToRecalc: 0,
       jobId: null,
-      message: "Variante cambiata in «Formula classica»: vale dai turni non ancora conclusi.",
+      message: "Variante cambiata in «Voti classici»: vale dai turni non ancora conclusi.",
     });
     await render();
 
@@ -139,7 +143,7 @@ describe("«Calcolo dei voti» in Amministrazione lega", () => {
 
     await click("league-rating-variant-submit");
     expect(byTestId("league-rating-variant-confirm-text")?.textContent).toContain(
-      "da «Variante C (più severa)» a «Formula classica»",
+      "da «Voti severi» a «Voti classici»",
     );
     expect(byTestId("league-rating-variant-confirm-text")?.textContent).toContain(
       "non ancora conclusi",
@@ -161,7 +165,7 @@ describe("«Calcolo dei voti» in Amministrazione lega", () => {
       recalcMode: "all",
       roundsToRecalc: 3,
       jobId: "job-1",
-      message: "Variante cambiata in «Formula classica». Ricalcolo avviato per 3 turni.",
+      message: "Variante cambiata in «Voti classici». Ricalcolo avviato per 3 turni.",
     });
     await render();
 

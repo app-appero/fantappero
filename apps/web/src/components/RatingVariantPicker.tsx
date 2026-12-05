@@ -1,5 +1,6 @@
 import type { RatingVariant } from "@fantappero/contracts";
-import { useId } from "react";
+import { Modal } from "@fantappero/ui";
+import { useId, useState } from "react";
 
 type Props = {
   variants: RatingVariant[];
@@ -12,8 +13,9 @@ type Props = {
 };
 
 /**
- * Scelta della variante del calcolo voti: una voce per variante con nome, spiegazione e «cosa
- * cambia», tutto letto dalla tabella del server (nessun testo delle varianti sta nel sito).
+ * Scelta della variante del calcolo voti: una voce per variante con nome e sintesi; la spiegazione e
+ * il «cosa cambia» stanno in una finestra che si apre dal tastino «i» (Rosario, 5/12: la descrizione
+ * sotto la scelta occupava troppo spazio). Tutti i testi arrivano dalla tabella del server.
  */
 export function RatingVariantPicker({
   variants,
@@ -24,6 +26,8 @@ export function RatingVariantPicker({
   legend = "Calcolo dei voti",
 }: Props) {
   const groupName = useId();
+  const [infoCode, setInfoCode] = useState<string | null>(null);
+  const infoVariant = variants.find((variant) => variant.code === infoCode) ?? null;
   return (
     <fieldset className="fa-variant-picker" data-testid={`${testIdPrefix}-picker`}>
       <legend className="fa-variant-picker__legend">{legend}</legend>
@@ -53,28 +57,40 @@ export function RatingVariantPicker({
                   <span className="fa-variant-picker__summary">{variant.summary}</span>
                 </span>
               </label>
-              {checked ? (
-                <div
-                  className="fa-variant-picker__details"
-                  data-testid={`${testIdPrefix}-details-${variant.code}`}
-                >
-                  <p>{variant.description}</p>
-                  {variant.details.length > 0 ? (
-                    <>
-                      <p className="fa-variant-picker__details-title">Cosa cambia</p>
-                      <ul>
-                        {variant.details.map((item) => (
-                          <li key={item}>{item}</li>
-                        ))}
-                      </ul>
-                    </>
-                  ) : null}
-                </div>
-              ) : null}
+              <button
+                type="button"
+                className="fa-variant-picker__info"
+                aria-label={`Informazioni su ${variant.name}`}
+                onClick={() => setInfoCode(variant.code)}
+                data-testid={`${testIdPrefix}-info-${variant.code}`}
+              >
+                i
+              </button>
             </li>
           );
         })}
       </ul>
+      <Modal
+        open={infoVariant !== null}
+        onClose={() => setInfoCode(null)}
+        title={infoVariant?.name ?? ""}
+      >
+        {infoVariant ? (
+          <div className="fa-variant-picker__details" data-testid={`${testIdPrefix}-details-${infoVariant.code}`}>
+            <p>{infoVariant.description}</p>
+            {infoVariant.details.length > 0 ? (
+              <>
+                <p className="fa-variant-picker__details-title">Cosa cambia</p>
+                <ul>
+                  {infoVariant.details.map((item) => (
+                    <li key={item}>{item}</li>
+                  ))}
+                </ul>
+              </>
+            ) : null}
+          </div>
+        ) : null}
+      </Modal>
     </fieldset>
   );
 }

@@ -1,8 +1,8 @@
 /**
  * Varianti del calcolo voti scelte dalla lega (richiesta di Rosario, 4/12/2026, release 1.6).
  *
- * Ogni lega ha una variante del calcolo voti (oggi due: «Formula classica» e «Variante C (più
- * severa)»). Le varianti stanno in una tabella del database con nome, spiegazione e «cosa cambia»:
+ * Ogni lega ha una variante del calcolo voti (oggi due: «Voti classici» e «Voti severi»).
+ * Le varianti stanno in una tabella del database con nome, spiegazione e «cosa cambia»:
  * sito e app mostrano quei testi così come arrivano, senza copiarli nel codice. Chi crea la lega la
  * sceglie; l'amministratore può cambiarla dopo, e sceglie se ricalcolare TUTTI i turni già finiti
  * oppure applicare la nuova variante solo dai turni non ancora conclusi.
