@@ -13,6 +13,7 @@ from authorization.context import LeagueAccess
 from fantasy_ratings.config import DEFAULT_FORMULA_VERSION
 from fantasy_ratings.models import PlayerMatchRating
 from fantasy_ratings.round_formula import formula_versions_for_fixtures
+from fantasy_teams.athlete_matchups import round_matchups
 from fantasy_teams.models import FantasyRosterSlot
 from fantasy_teams.schemas import (
     AthleteCardAssignmentResponse,
@@ -42,6 +43,7 @@ def get_athlete_card(
     session: Session,
     league_access: LeagueAccess,
     athlete_id: UUID,
+    round_id: UUID | None = None,
 ) -> AthleteCardResponse:
     athlete = session.get(Athlete, athlete_id)
     if athlete is None:
@@ -139,6 +141,18 @@ def get_athlete_card(
         season_year,
     )
 
+    matchups = (
+        round_matchups(
+            session,
+            league_id=league_access.league.id,
+            round_id=round_id,
+            season_year=season_year,
+            athlete_id=athlete.id,
+        )
+        if round_id is not None
+        else None
+    )
+
     return AthleteCardResponse(
         athleteId=str(athlete.id),
         providerId=athlete.provider_id,
@@ -179,6 +193,7 @@ def get_athlete_card(
         ],
         seasonStats=season_stats,
         live=live,
+        matchups=matchups,
         marketValue=market.market_value if market is not None else None,
         seasonAverage=market.season_average if market is not None else None,
         career=career,

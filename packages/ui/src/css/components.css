@@ -596,6 +596,46 @@ button.fa-pitch-player {
   color: var(--fa-color-foreground-muted);
 }
 
+.fa-athlete-card__matchups {
+  display: grid;
+  gap: var(--fa-space-xs);
+  margin: var(--fa-space-sm) 0;
+}
+
+.fa-athlete-card__matchup {
+  display: flex;
+  align-items: center;
+  gap: var(--fa-space-xs);
+  margin: 0;
+}
+
+.fa-athlete-card__chip {
+  padding: 0.1rem var(--fa-space-xs);
+  border: 1px solid var(--fa-color-border);
+  border-radius: var(--fa-radius-pill);
+  font-size: var(--fa-text-sm);
+  font-weight: 700;
+}
+
+.fa-athlete-card__footer {
+  display: grid;
+  margin-top: var(--fa-space-md);
+}
+
+.fa-athlete-card__footer .fa-btn {
+  min-height: 44px;
+  border-radius: var(--fa-radius-pill);
+}
+
+.fa-athlete-card__locked {
+  margin: 0;
+  min-height: 44px;
+  display: grid;
+  place-items: center;
+  font-weight: 700;
+  color: var(--fa-color-foreground-muted);
+}
+
 /* ── Toast ──────────────────────────────────────────────────────────── */
 
 .fa-toast-region {

@@ -2,7 +2,10 @@ import { HIT_SLOP_LINK, HIT_SLOP_NAME } from "../layout/touchTarget";
 import { closeButtonStyle, secondaryLabelStyle } from "../theme/buttonStyle";
 import type { AthleteCard } from "@fantappero/contracts";
 import { athleteAverageView, avatarInitials, formatFantasyPoints,
+  LOCKED_CARD_LABEL,
+  matchupSummary,
   playerAvatarUrl,
+  REPLACE_IN_LINEUP_LABEL,
 } from "@fantappero/contracts";
 import { theme } from "@fantappero/ui/theme";
 import {
@@ -10,6 +13,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useMemo,
   useState,
   type ReactNode,
 } from "react";
@@ -26,6 +30,7 @@ import {
   type ViewStyle,
 } from "react-native";
 import { fetchAthleteCard } from "../api/leagues";
+import { AppButton } from "../components/AppButton";
 import { UiStatePanel } from "../components/UiStatePanel";
 import { AthleteMarketTags } from "../market/AthleteMarketTags";
 import {
@@ -49,14 +54,46 @@ const ROLE_LABEL: Record<string, string> = {
   A: "Attaccante",
 };
 
+/** In fondo alla scheda: «Sostituisci in formazione» o la dicitura «Bloccato» (1.7). */
+export type AthleteCardFooterSpec = { kind: "replace"; onPress: () => void } | { kind: "locked" };
+
+export type AthleteCardOpenOptions = {
+  /** Turno di riferimento per «Contro chi gioca»; senza, la riga non c'è. */
+  roundId?: string | null;
+  footer?: AthleteCardFooterSpec | null;
+};
+
 type AthleteCardContextValue = {
-  open: (athleteId: string) => void;
+  open: (athleteId: string, options?: AthleteCardOpenOptions) => void;
 };
 
 const AthleteCardContext = createContext<AthleteCardContextValue | null>(null);
+const AthleteCardRoundContext = createContext<string | null>(null);
+
+/** Le schede aperte qui dentro (Formazione, Turni fantallenatori) usano questo turno. */
+export function AthleteCardRoundScope({
+  roundId,
+  children,
+}: {
+  roundId: string | null | undefined;
+  children: ReactNode;
+}) {
+  return <AthleteCardRoundContext.Provider value={roundId ?? null}>{children}</AthleteCardRoundContext.Provider>;
+}
 
 export function useAthleteCard(): AthleteCardContextValue | null {
-  return useContext(AthleteCardContext);
+  const card = useContext(AthleteCardContext);
+  const scopeRoundId = useContext(AthleteCardRoundContext);
+  return useMemo(
+    () =>
+      card
+        ? {
+            open: (athleteId: string, options?: AthleteCardOpenOptions) =>
+              card.open(athleteId, { ...options, roundId: options?.roundId ?? scopeRoundId }),
+          }
+        : null,
+    [card, scopeRoundId],
+  );
 }
 
 /** Nome cliccabile. Senza provider resta testo normale. */
@@ -128,6 +165,31 @@ function roleLabel(code: string | null): string | null {
 
 function initials(name: string): string {
   return avatarInitials(name, { words: "first-last", singleWordLength: 2 });
+}
+
+function MatchupRows({ card }: { card: AthleteCard }) {
+  const summary = matchupSummary(card.matchups);
+  if (summary.kind === "hidden") {
+    return null;
+  }
+  return (
+    <View style={styles.matchups} testID="athlete-card-matchups">
+      {summary.kind === "rest" ? (
+        <Text style={styles.matchRest}>{summary.text}</Text>
+      ) : (
+        summary.lines.map((line) => (
+          <View key={line.key} style={styles.matchRow} accessible accessibilityLabel={line.text}>
+            <Text style={styles.matchChip}>{line.venue}</Text>
+            <Text style={styles.matchText}>
+              {line.opponent}
+              {line.score ? ` · ${line.score}` : ""}
+              {line.minute ? ` · ${line.minute}` : ""}
+            </Text>
+          </View>
+        ))
+      )}
+    </View>
+  );
 }
 
 function AthleteCardView({ card }: { card: AthleteCard }) {
@@ -207,6 +269,7 @@ function AthleteCardView({ card }: { card: AthleteCard }) {
           <AthleteMarketTags fields={{ marketValue: card.marketValue }} testID="athlete-card-market-tags" />
         </View>
       </View>
+      <MatchupRows card={card} />
       <View style={styles.facts}>
         {facts.map((fact) => (
           <View key={fact.label} style={styles.fact}>
@@ -292,13 +355,16 @@ function AthleteCardView({ card }: { card: AthleteCard }) {
 export function AthleteCardProvider({ children }: { children: ReactNode }) {
   const { accessToken, activeLeagueId } = useAuthSession();
   const [athleteId, setAthleteId] = useState<string | null>(null);
+  const [options, setOptions] = useState<AthleteCardOpenOptions>({});
   const [card, setCard] = useState<AthleteCard | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const open = useCallback((nextId: string) => {
+  const open = useCallback((nextId: string, nextOptions?: AthleteCardOpenOptions) => {
+    setOptions(nextOptions ?? {});
     setAthleteId(nextId);
   }, []);
+  const roundId = options.roundId ?? null;
 
   const close = useCallback(() => {
     setAthleteId(null);
@@ -327,7 +393,7 @@ export function AthleteCardProvider({ children }: { children: ReactNode }) {
     setLoading(true);
     setError(null);
     setCard(null);
-    fetchAthleteCard(accessToken, activeLeagueId, athleteId)
+    fetchAthleteCard(accessToken, activeLeagueId, athleteId, roundId)
       .then((result) => {
         if (!cancelled) {
           setCard(result);
@@ -346,7 +412,7 @@ export function AthleteCardProvider({ children }: { children: ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, [accessToken, activeLeagueId, athleteId]);
+  }, [accessToken, activeLeagueId, athleteId, roundId]);
 
   return (
     <AthleteCardContext.Provider value={{ open }}>
@@ -379,6 +445,25 @@ export function AthleteCardProvider({ children }: { children: ReactNode }) {
               ) : null}
               {!loading && !error && card ? <AthleteCardView card={card} /> : null}
             </ScrollView>
+            {options.footer ? (
+              <View style={styles.footer} testID="athlete-card-footer">
+                {options.footer.kind === "replace" ? (
+                  <AppButton
+                    label={REPLACE_IN_LINEUP_LABEL}
+                    onPress={() => {
+                      const run = options.footer?.kind === "replace" ? options.footer.onPress : null;
+                      close();
+                      run?.();
+                    }}
+                    testID="athlete-card-replace"
+                  />
+                ) : (
+                  <Text style={styles.lockedNote} testID="athlete-card-locked">
+                    {LOCKED_CARD_LABEL}
+                  </Text>
+                )}
+              </View>
+            ) : null}
           </View>
         </View>
       </Modal>
@@ -388,6 +473,49 @@ export function AthleteCardProvider({ children }: { children: ReactNode }) {
 
 const styles = lazyStyles(() =>
   StyleSheet.create({
+    matchups: {
+      gap: spacing.xs,
+      marginBottom: spacing.sm,
+    },
+    matchRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: spacing.xs,
+    },
+    matchChip: {
+      color: colors.foreground,
+      fontSize: typography.fontSize.xs,
+      fontWeight: "700",
+      paddingHorizontal: spacing.xs,
+      paddingVertical: 2,
+      borderRadius: radius.md,
+      borderWidth: 1,
+      borderColor: colors.border,
+      backgroundColor: colors.backgroundSubtle,
+      overflow: "hidden",
+    },
+    matchText: {
+      flexShrink: 1,
+      color: colors.foreground,
+      fontSize: typography.fontSize.sm,
+    },
+    matchRest: {
+      color: colors.foregroundMuted,
+      fontSize: typography.fontSize.sm,
+    },
+    footer: {
+      padding: spacing.md,
+      borderTopWidth: 1,
+      borderTopColor: colors.border,
+    },
+    lockedNote: {
+      minHeight: 44,
+      textAlign: "center",
+      textAlignVertical: "center",
+      color: colors.foregroundMuted,
+      fontSize: typography.fontSize.sm,
+      fontWeight: "700",
+    },
     link: {
       color: colors.accent,
       textDecorationLine: "underline",

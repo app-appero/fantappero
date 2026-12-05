@@ -208,3 +208,29 @@ describe("AthleteName", () => {
     expect(html).not.toContain("<button");
   });
 });
+
+describe("AthleteCardView: Contro chi gioca (1.7)", () => {
+  const render = (matchups: AthleteCard["matchups"]) =>
+    renderToStaticMarkup(createElement(AthleteCardView, { card: { ...CARD, matchups } }));
+
+  it("senza turno la riga non c'è", () => {
+    expect(render(undefined)).not.toContain("athlete-card-matchups");
+    expect(render(null)).not.toContain("athlete-card-matchups");
+  });
+
+  it("squadra a riposo", () => {
+    expect(render([])).toContain("Non gioca in questo turno");
+  });
+
+  it("casa, avversario, risultato e minuto; una riga per partita, senza orario", () => {
+    const html = render([
+      { fixtureId: "f1", opponentName: "Napoli", homeAway: "home", status: "live", ownGoals: 1, opponentGoals: 0, minute: 63 },
+      { fixtureId: "f2", opponentName: "Roma", homeAway: "away", status: "scheduled", ownGoals: null, opponentGoals: null, minute: null },
+    ]);
+    expect(html).toContain("Casa");
+    expect(html).toContain("vs Napoli · 1-0 · 63&#x27;");
+    expect(html).toContain("Trasferta");
+    expect(html).toContain("vs Roma");
+    expect(html).not.toMatch(/\d{2}:\d{2}/);
+  });
+});

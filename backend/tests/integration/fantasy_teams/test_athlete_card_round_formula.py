@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import pytest
 from fastapi.testclient import TestClient
@@ -524,3 +524,96 @@ def test_card_picks_the_formula_of_each_match_from_the_league_round(
     assert plain is not None
     assert {m.formula_version for m in plain.match_ratings} == {V1}
     assert plain.matches == 5
+
+
+def test_card_matchups_follow_the_requested_round(
+    client: TestClient,
+    db_session: Session,
+    competition_ids: list[str],
+) -> None:
+    """«Contro chi gioca» (1.7): con `?roundId=` la scheda dà le partite del turno per il club del
+    giocatore; senza turno niente; turno senza partite del club = lista vuota."""
+    token, _user_id = _register_and_login(client, "card.matchups@example.com")
+    headers = {"Authorization": f"Bearer {token}"}
+    league_id = UUID(
+        client.post(
+            "/leagues",
+            headers=headers,
+            json={"name": "Lega Matchups", "seasonYear": 2026, "competitionIds": competition_ids},
+        ).json()["id"]
+    )
+    competition_id = UUID(competition_ids[0])
+    season = db_session.scalars(
+        select(SportSeason).where(
+            SportSeason.competition_id == competition_id, SportSeason.year == 2026
+        )
+    ).first()
+    if season is None:
+        season = SportSeason(competition_id=competition_id, year=2026, is_current=True)
+        db_session.add(season)
+        db_session.flush()
+    mine = Club(provider_id=880601, name="Roma")
+    rival = Club(provider_id=880602, name="Lazio")
+    third = Club(provider_id=880603, name="Genoa")
+    db_session.add_all([mine, rival, third])
+    db_session.flush()
+    athlete = Athlete(provider_id=880604, canonical_name="Giocatore Prova")
+    db_session.add(athlete)
+    db_session.flush()
+    db_session.add(
+        SquadMembership(
+            athlete_id=athlete.id,
+            club_id=mine.id,
+            sport_season_id=season.id,
+            shirt_number=9,
+            provider_position_raw="Attacker",
+            is_active=True,
+            source="squads",
+        )
+    )
+    now = datetime.now(UTC)
+    derby = Fixture(
+        provider_id=880611,
+        sport_season_id=season.id,
+        home_club_id=rival.id,
+        away_club_id=mine.id,
+        kickoff_at=now - timedelta(hours=1),
+        status_short="2H",
+        status_elapsed=70,
+        home_goals=1,
+        away_goals=2,
+    )
+    other = Fixture(
+        provider_id=880612,
+        sport_season_id=season.id,
+        home_club_id=third.id,
+        away_club_id=rival.id,
+        kickoff_at=now + timedelta(days=1),
+        status_short="NS",
+    )
+    db_session.add_all([derby, other])
+    db_session.flush()
+    with_match = _round(db_session, league_id, 1, derby, formula=None)
+    without_match = _round(db_session, league_id, 2, other, formula=None)
+    db_session.commit()
+
+    url = f"/leagues/{league_id}/calciatori/{athlete.id}"
+    plain = client.get(url, headers=headers).json()
+    assert plain["matchups"] is None
+
+    body = client.get(url, params={"roundId": str(with_match.id)}, headers=headers).json()
+    assert len(body["matchups"]) == 1
+    row = body["matchups"][0]
+    assert row["opponentName"] == "Lazio" and row["homeAway"] == "away"
+    assert (row["status"], row["ownGoals"], row["opponentGoals"], row["minute"]) == (
+        "live",
+        2,
+        1,
+        70,
+    )
+
+    rest = client.get(url, params={"roundId": str(without_match.id)}, headers=headers).json()
+    assert rest["matchups"] == []
+
+    foreign = client.get(url, params={"roundId": str(uuid4())}, headers=headers).json()
+    assert foreign["matchups"] is None

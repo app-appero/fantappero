@@ -98,12 +98,13 @@ def list_roster_occupancy(
 )
 def get_league_athlete_card(
     athlete_id: UUID,
+    round_id: UUID | None = Query(default=None, alias="roundId"),
     league_access: LeagueAccess = Depends(require_league_permissions(Permission.ROSTER_VIEW)),
     session: Session = Depends(get_db_session),
 ) -> AthleteCardResponse | JSONResponse:
     """Scheda del calciatore: dati provider già salvati e associazione nella lega."""
     try:
-        return get_athlete_card(session, league_access, athlete_id)
+        return get_athlete_card(session, league_access, athlete_id, round_id)
     except AuthError as exc:
         status_code = (
             status.HTTP_404_NOT_FOUND

@@ -1190,3 +1190,18 @@ export type {
   RatingVariantRecalcView,
   UpdateRatingVariantRequest,
 } from "./ratingVariants.js";
+export type {
+  AthleteCardFooter,
+  AthleteCardMatchup,
+  MatchupLine,
+  MatchupSummary,
+} from "./athleteMatchups.js";
+export {
+  athleteCardFooter,
+  LOCKED_CARD_LABEL,
+  matchupLine,
+  matchupSummary,
+  NO_MATCH_IN_ROUND_LABEL,
+  pitchSlotTapAction,
+  REPLACE_IN_LINEUP_LABEL,
+} from "./athleteMatchups.js";

@@ -28,7 +28,7 @@ import { useNavigation, useRoute, type RouteProp } from "@react-navigation/core"
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { useCallback, useEffect, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
-import { useAthleteCard } from "../athletes/AthleteCard";
+import { AthleteCardRoundScope, useAthleteCard } from "../athletes/AthleteCard";
 import { BenchTabs, MatchupPlayerRow, RosterVersus, SideMovesBadge, kickoffCountdown, useNow } from "../components/match/MatchupLists";
 import { fetchH2HMatchup } from "../api/leagues";
 import { PitchView } from "../components/match/PitchView";
@@ -236,6 +236,7 @@ export function MatchupDetailScreen() {
   }
 
   return (
+    <AthleteCardRoundScope roundId={detail?.fantasyRoundId ?? null}>
     <PageContainer
       title="Scontro diretto"
       header={matchupBreadcrumb}
@@ -383,6 +384,7 @@ export function MatchupDetailScreen() {
         </View>
       ) : null}
     </PageContainer>
+    </AthleteCardRoundScope>
   );
 }
 

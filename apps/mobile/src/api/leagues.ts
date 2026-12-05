@@ -429,8 +429,10 @@ export function fetchAthleteCard(
   accessToken: string,
   leagueId: string,
   athleteId: string,
+  roundId?: string | null,
 ): Promise<AthleteCard> {
-  return apiRequest<AthleteCard>(`/leagues/${leagueId}/calciatori/${athleteId}`, { accessToken });
+  const query = roundId ? `?roundId=${encodeURIComponent(roundId)}` : "";
+  return apiRequest<AthleteCard>(`/leagues/${leagueId}/calciatori/${athleteId}${query}`, { accessToken });
 }
 
 export function fetchFantasyTeams(

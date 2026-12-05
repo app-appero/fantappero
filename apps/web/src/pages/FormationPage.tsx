@@ -98,7 +98,7 @@ import { FaqHelpButton } from "../components/FaqHelpButton";
 import { MovedFixtureInfo } from "../movedFixtures/MovedFixtureInfo";
 import { MovedFixturesMemberNotice } from "../movedFixtures/MovedFixturesMemberNotice";
 import { movedFixtureAthleteIds, withMovedFixtureBlocked } from "../movedFixtures/unavailableReasons";
-import { doubtNoteText, isProbableDoubt, italianAbsenceText, leagueTurnName } from "@fantappero/contracts";
+import { athleteCardFooter, doubtNoteText, isProbableDoubt, italianAbsenceText, leagueTurnName } from "@fantappero/contracts";
 import { useLockCountdown } from "../matchday/useLockCountdown";
 import { useTradeReplacement } from "../market/TradeReplacementContext";
 import {
@@ -453,6 +453,8 @@ function StarterSlotField({
   countdown,
   locked,
   movedFixture,
+  openRequest,
+  onOpenRequestHandled,
 }: {
   label: string;
   role: LineupRole;
@@ -469,14 +471,28 @@ function StarterSlotField({
   locked?: boolean;
   /** Il giocatore nello slot ha la partita spostata fuori dal turno: «i» accanto alla riga. */
   movedFixture?: boolean;
+  /** «Sostituisci in formazione» dalla scheda del giocatore: apre l'elenco di questo slot. */
+  openRequest?: boolean;
+  onOpenRequestHandled?: () => void;
 }) {
   const [open, setOpen] = useState(false);
+  const rowRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    if (!openRequest) {
+      return;
+    }
+    if (!disabled && !locked) {
+      setOpen(true);
+      rowRef.current?.scrollIntoView?.({ block: "center" });
+    }
+    onOpenRequestHandled?.();
+  }, [openRequest, disabled, locked, onOpenRequestHandled]);
   const selected = options.find((option) => option.value === value);
   const displayLabel = selected?.label || placeholder;
   const toneClass = tone ? ` fa-starter-row--${tone}` : "";
 
   return (
-    <div className="fa-field fa-starter-field">
+    <div className="fa-field fa-starter-field" ref={rowRef}>
       <MovedFixtureInfo show={movedFixture === true} athleteName={name ?? displayLabel} testId={testId}>
         <button
           type="button"
@@ -724,6 +740,8 @@ function BenchOrderRow({
 export function FormationPage() {
   const { isDemoMode, activeLeagueId, can } = useAuth();
   const athleteCard = useAthleteCard();
+  const [replaceSlot, setReplaceSlot] = useState<number | null>(null);
+  const clearReplaceSlot = useCallback(() => setReplaceSlot(null), []);
   const { search } = useLocation();
   const demoState = isDemoMode ? parseWireframeStateFromSearch(search) : null;
   const canView = can(["roster:view"]);
@@ -2842,7 +2860,28 @@ export function FormationPage() {
               }
               players={pitchPlayers}
               positions={pitchPositions}
-              onAthletePress={athleteCard?.open}
+              onAthletePress={
+                athleteCard
+                  ? (athleteId) => {
+                      // Un solo tocco, una scheda sola (Canvas 2A): la scheda del giocatore, col
+                      // pulsante «Sostituisci in formazione» solo se modificabile e non bloccato.
+                      const slot = displayStarters.indexOf(athleteId);
+                      const kind = athleteCardFooter({
+                        editable: canModify && slot >= 0,
+                        locked: playerLocked(roster, athleteId, clock, lockMarginMinutes),
+                      });
+                      athleteCard.open(athleteId, {
+                        roundId: context.roundId,
+                        footer:
+                          kind === "replace"
+                            ? { kind: "replace", onPress: () => setReplaceSlot(slot) }
+                            : kind === "locked"
+                              ? { kind: "locked" }
+                              : null,
+                      });
+                    }
+                  : undefined
+              }
             />
           </div>
 
@@ -2875,6 +2914,8 @@ export function FormationPage() {
                       : undefined
                   }
                   onSelect={(athleteId) => assignStarter(index, athleteId)}
+                  openRequest={replaceSlot === index}
+                  onOpenRequestHandled={clearReplaceSlot}
                 />
               );
             })}

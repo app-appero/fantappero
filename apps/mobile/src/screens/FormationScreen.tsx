@@ -14,6 +14,8 @@ import type {
 } from "@fantappero/contracts";
 import {
   APPROVED_MODULES,
+  athleteCardFooter,
+  pitchSlotTapAction,
   BENCH_ACTIVE_SIZE,
   MAX_AUTOMATIC_SUBSTITUTIONS,
   MAX_TACTICAL_MOVES,
@@ -51,7 +53,7 @@ import { getActiveColorScheme, theme } from "@fantappero/ui/theme";
 import { useIsFocused } from "@react-navigation/core";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ActivityIndicator, Alert, Image, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
-import { AthleteName } from "../athletes/AthleteCard";
+import { AthleteCardRoundScope, AthleteName, useAthleteCard } from "../athletes/AthleteCard";
 import {
   fetchFantasyTeams,
   fetchFantasyTurns,
@@ -153,6 +155,7 @@ function formatDateTime(value: string | null): string {
 /** Formazione: copia precedente, bozza e tre mosse tattiche (EP06-05 / EP06-06). */
 export function FormationScreen() {
   const { accessToken, activeLeagueId, can } = useAuthSession();
+  const athleteCard = useAthleteCard();
   const canView = can(["roster:view"]);
   const canEdit = can(["roster:edit"]);
   const isAdmin = can(["league:admin"]);
@@ -1531,6 +1534,7 @@ export function FormationScreen() {
   };
 
   return (
+    <AthleteCardRoundScope roundId={context.roundId}>
     <PageContainer title="Formazione" header={<LeagueBreadcrumb trail={[{ label: "Formazione" }]} />} refreshing={pull.refreshing} onRefresh={pull.onRefresh}
       onScroll={(event) => {
         const past = statusBottom != null && event.nativeEvent.contentOffset.y > statusBottom;
@@ -1729,14 +1733,27 @@ export function FormationScreen() {
           selectedIndex={pickerIndex}
           disabled={!editable && filledCount === 0}
           onSlotPress={(index) => {
-            if (!editable) {
-              const id = displayStarters[index];
-              if (id) {
-                setActionError(null);
-              }
+            // Un solo tocco, una scheda sola (Canvas 2A): slot pieno apre la scheda del giocatore
+            // (col pulsante «Sostituisci in formazione» solo se modificabile e non bloccato);
+            // slot vuoto apre la scelta come prima.
+            const id = displayStarters[index];
+            const action = pitchSlotTapAction({ filled: Boolean(id), editable });
+            if (action === "card" && id && athleteCard) {
+              setActionError(null);
+              const footer = athleteCardFooter({ editable, locked: playerLocked(id) });
+              athleteCard.open(id, {
+                footer:
+                  footer === "replace"
+                    ? { kind: "replace", onPress: () => setPickerIndex(index) }
+                    : footer === "locked"
+                      ? { kind: "locked" }
+                      : null,
+              });
               return;
             }
-            setPickerIndex(index);
+            if (action === "picker" || (action === "card" && editable && !playerLocked(id ?? ""))) {
+              setPickerIndex(index);
+            }
           }}
         />
 
@@ -2350,6 +2367,7 @@ export function FormationScreen() {
         </ScrollView>
       </BottomSheet>
     </PageContainer>
+    </AthleteCardRoundScope>
   );
 }
 
