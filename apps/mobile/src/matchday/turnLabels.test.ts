@@ -88,3 +88,18 @@ describe("Formazione › Strumenti › Cambia turno (corsa M3, 22/11)", () => {
     assert.doesNotMatch(source, /labelFantasyTurnStatus\(turn\.effectiveStatus\)/);
   });
 });
+
+describe("etichetta A: Giornata N · Turno europeo M (5/12)", () => {
+  it("formationTurnOptionLabel e europeanTurnOptionLabel usano la giornata della lega", () => {
+    const labels = { completed: "Completato", live: "In corso", next: "Prossimo", upcoming: "Da disputare", skipped: "Turno saltato" } as never;
+    assert.equal(
+      formationTurnOptionLabel({ number: 13, leagueRoundNumber: 2 }, "live", labels),
+      "Giornata 2 · Turno europeo 13 (In corso)",
+    );
+    assert.equal(
+      europeanTurnOptionLabel({ number: 14, skipReason: null, leagueRoundNumber: 3 }, "upcoming", labels),
+      "Giornata 3 · Turno europeo 14 — Da disputare",
+    );
+    assert.equal(formationTurnOptionLabel({ number: 3 }, "completed", labels), "Turno 3 (Completato)");
+  });
+});

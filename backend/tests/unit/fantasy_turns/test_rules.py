@@ -403,3 +403,16 @@ def test_default_turn_ignores_a_stale_unfinished_turn() -> None:
 def test_default_turn_falls_back_to_the_last_turn_when_only_stale_ones_remain() -> None:
     entries = [("t5", "completed"), ("t6", "live")]
     assert resolve_default_turn(entries, is_stale=lambda item: item == "t6") == "t6"
+
+
+def test_league_round_number_counts_from_the_first_turn_the_league_played() -> None:
+    """Lega Tester: parte dal turno europeo 12 → turno 12 = Giornata 1, 13 = 2, 14 = 3; i turni 5-11
+    non sono mai stati giocati dalla lega (Rosario, 4-5/12)."""
+    from fantasy_turns.rules import league_round_number
+
+    assert league_round_number(6, 12) == (True, None)
+    assert league_round_number(11, 12) == (True, None)
+    assert league_round_number(12, 12) == (False, 1)
+    assert league_round_number(13, 12) == (False, 2)
+    assert league_round_number(14, 12) == (False, 3)
+    assert league_round_number(13, None) == (False, None)

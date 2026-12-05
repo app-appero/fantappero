@@ -2103,10 +2103,13 @@ export function FormationScreen() {
               <Text style={styles.toolTitle}>Cambia turno</Text>
               <OptionPicker
                 label="Turno"
-                options={turns.map((turn, index) => ({
-                  value: turn.id,
-                  label: formationTurnOptionLabel(turn, turnDisplayStates[index] ?? "upcoming", TURN_DISPLAY_LABEL),
-                }))}
+                options={turns
+                  .map((turn, index) => ({ turn, index }))
+                  .filter(({ turn }) => !turn.beforeLeagueCreation)
+                  .map(({ turn, index }) => ({
+                    value: turn.id,
+                    label: formationTurnOptionLabel(turn, turnDisplayStates[index] ?? "upcoming", TURN_DISPLAY_LABEL),
+                  }))}
                 value={selectedRoundId}
                 onChange={(roundId) => {
                   setToolsOpen(false);

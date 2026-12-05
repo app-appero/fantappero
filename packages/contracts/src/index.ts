@@ -354,6 +354,9 @@ export {
   exclusionResultTone,
   isSkippedTurn,
   turnHasStarted,
+  leagueTurnName,
+  leagueVisibleTurns,
+  isStaleTurn,
 } from "./fantasyTurns.js";
 export type {
   EnsureFantasyTurnsResponse,

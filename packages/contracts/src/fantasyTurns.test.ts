@@ -16,6 +16,8 @@ import {
   mapFixtureMatchStatus,
   reconcileFixtureKickoffLock,
   resolveDefaultEuropeanTurn,
+  leagueTurnName,
+  leagueVisibleTurns,
   resolveTurnDisplayStates,
 } from "./fantasyTurns.ts";
 
@@ -357,5 +359,30 @@ describe("fantasyTurns rules", () => {
     assert.equal(exclusionResultTone(base), "warning");
     assert.equal(exclusionResultTone({ ...base, recalculated: true }), "info");
     assert.equal(exclusionResultTone({ ...base, recalculated: true, homologated: true }), "success");
+  });
+});
+
+describe("etichette delle giornate della lega (Rosario, 5/12)", () => {
+  it("leagueTurnName: «Giornata 2 · Turno europeo 13», o «Turno 13» senza numero di giornata", () => {
+    assert.equal(leagueTurnName({ number: 13, leagueRoundNumber: 2 }), "Giornata 2 · Turno europeo 13");
+    assert.equal(leagueTurnName({ number: 13 }), "Turno 13");
+    assert.equal(leagueTurnName({ number: 13, leagueRoundNumber: null }), "Turno 13");
+  });
+
+  it("leagueVisibleTurns nasconde i turni finiti prima della creazione della lega", () => {
+    const turns = [
+      { id: "6", beforeLeagueCreation: true },
+      { id: "12", beforeLeagueCreation: false },
+      { id: "13" },
+    ];
+    assert.deepEqual(leagueVisibleTurns(turns).map((turn) => turn.id), ["12", "13"]);
+  });
+
+  it("il turno predefinito non è mai un turno prima della lega", () => {
+    const turns = [
+      { id: "6", matchStatus: "live" as const, beforeLeagueCreation: true },
+      { id: "13", matchStatus: "live" as const },
+    ];
+    assert.equal(resolveDefaultEuropeanTurn(turns)?.id, "13");
   });
 });
