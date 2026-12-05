@@ -55,6 +55,37 @@ export function h2hRoundName(
   return `${primary} · ${secondary}`;
 }
 
+export interface H2HRoundOption {
+  value: string;
+  /** «Giornata 2». */
+  label: string;
+  /** Parte piccola nell'app: «Turno europeo 13 · storico». */
+  secondary: string;
+  /** Tutto su una riga, per i menù nativi del sito: «Giornata 2 · Turno europeo 13 · storico». */
+  text: string;
+}
+
+/** Voci del menù delle giornate: solo quelle disputate dalla lega, numerate da 1. */
+export function h2hRoundOptions(calendar: Pick<H2HCalendar, "rounds">): H2HRoundOption[] {
+  return h2hVisibleRounds(calendar).map((round) => {
+    const played = round.matchups.filter((matchup) => !matchup.isBye);
+    const finals = played.filter((matchup) => matchup.result?.resultFinal).length;
+    const suffix =
+      round.homologationStatus === "homologated"
+        ? " · storico"
+        : finals > 0
+          ? ` · ${finals}/${played.length} finali`
+          : "";
+    const { primary, secondary } = h2hRoundNameParts(calendar, round);
+    return {
+      value: String(round.roundNumber),
+      label: primary,
+      secondary: `${secondary}${suffix}`,
+      text: `${primary} · ${secondary}${suffix}`,
+    };
+  });
+}
+
 /** Turno europeo finito da oltre `STALE_TURN_DAYS` giorni e non ancora omologato/chiuso. */
 export function isStaleH2HRound(
   round: Pick<H2HCalendarRound, "homologationStatus" | "windowEndAt">,

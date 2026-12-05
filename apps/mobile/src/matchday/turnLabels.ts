@@ -17,6 +17,27 @@ function leagueTurnName(turn: { number: number; leagueRoundNumber?: number | nul
     : `Turno ${turn.number}`;
 }
 
+/**
+ * Il nome del turno in due pezzi per i menù dell'app: «Giornata 2» (normale) e «Turno europeo 13»
+ * (carattere piccolo, sulla stessa riga). Senza giornata (backend vecchio): «Turno 13» e nient'altro.
+ */
+export function leagueTurnParts(turn: { number: number; leagueRoundNumber?: number | null }): {
+  primary: string;
+  secondary: string;
+} {
+  return turn.leagueRoundNumber != null
+    ? { primary: `Giornata ${turn.leagueRoundNumber}`, secondary: `Turno europeo ${turn.number}` }
+    : { primary: `Turno ${turn.number}`, secondary: "" };
+}
+
+/** Voce di un menù a tendina: titolo + parte piccola facoltativa (`secondary`, sulla stessa riga). */
+export type TurnMenuOption = { label: string; secondary?: string };
+
+function joinSecondary(...parts: string[]): string | undefined {
+  const text = parts.filter((part) => part !== "").join(" ");
+  return text === "" ? undefined : text;
+}
+
 export type TurnDisplayLabels = Readonly<Record<TurnDisplayState, string>>;
 
 /**
@@ -59,4 +80,26 @@ export function europeanTurnOptionLabel(
   const base = `${leagueTurnName(turn)} — ${labels[state]}`;
   const reason = turnSkipReason(turn, state);
   return reason ? `${base} (${reason})` : base;
+}
+
+/** Come `formationTurnOptionLabel`, ma in due pezzi: «Giornata 2» + piccolo «Turno europeo 13 (In corso)». */
+export function formationTurnOption(
+  turn: Pick<FantasyTurnSummary, "number" | "leagueRoundNumber">,
+  state: TurnDisplayState,
+  labels: TurnDisplayLabels,
+): TurnMenuOption {
+  const { primary, secondary } = leagueTurnParts(turn);
+  return { label: primary, secondary: joinSecondary(secondary, `(${labels[state]})`) };
+}
+
+/** Come `europeanTurnOptionLabel`, ma in due pezzi: «Giornata 2» + piccolo «Turno europeo 13 — In corso». */
+export function europeanTurnOption(
+  turn: Pick<FantasyTurnSummary, "number" | "skipReason" | "leagueRoundNumber">,
+  state: TurnDisplayState,
+  labels: TurnDisplayLabels,
+): TurnMenuOption {
+  const { primary, secondary } = leagueTurnParts(turn);
+  const reason = turnSkipReason(turn, state);
+  const status = reason ? `${labels[state]} (${reason})` : labels[state];
+  return { label: primary, secondary: joinSecondary(secondary, `— ${status}`) };
 }

@@ -5,7 +5,14 @@ import {
   TURN_DISPLAY_LABEL,
   resolveTurnDisplayStates,
 } from "../../../../packages/contracts/src/fantasyTurns.ts";
-import { europeanTurnOptionLabel, formationTurnOptionLabel, turnSkipReason } from "./turnLabels.ts";
+import {
+  europeanTurnOption,
+  europeanTurnOptionLabel,
+  formationTurnOption,
+  formationTurnOptionLabel,
+  leagueTurnParts,
+  turnSkipReason,
+} from "./turnLabels.ts";
 
 const REASON = "Soglia non raggiunta: 20 partite eleggibili su 25";
 
@@ -39,7 +46,7 @@ describe("Turni europei: motivo del turno saltato (corsa M3, 22/11)", () => {
 
   it("la schermata Turni usa il motivo nel menù e nel dettaglio", () => {
     const source = readScreen("MatchdayScreen.tsx");
-    assert.match(source, /europeanTurnOptionLabel\(turn, turnDisplayStates\[index\] \?\? "upcoming", TURN_DISPLAY_LABEL\)/);
+    assert.match(source, /europeanTurnOption\(turn, turnDisplayStates\[index\] \?\? "upcoming", TURN_DISPLAY_LABEL\)/);
     assert.match(source, /turnSkipReason\(selected, selectedDisplayState\)/);
     assert.match(source, /testID="matchday-turn-skip-reason"/);
   });
@@ -83,9 +90,45 @@ describe("Formazione › Strumenti › Cambia turno (corsa M3, 22/11)", () => {
 
   it("la Formazione usa lo stato mostrato in Turni, non effectiveStatus", () => {
     const source = readScreen("FormationScreen.tsx");
-    assert.match(source, /formationTurnOptionLabel\(turn, turnDisplayStates\[index\] \?\? "upcoming", TURN_DISPLAY_LABEL\)/);
+    assert.match(source, /formationTurnOption\(turn, turnDisplayStates\[index\] \?\? "upcoming", TURN_DISPLAY_LABEL\)/);
     assert.match(source, /resolveTurnDisplayStates\(turns, lockNow\)/);
     assert.doesNotMatch(source, /labelFantasyTurnStatus\(turn\.effectiveStatus\)/);
+  });
+});
+
+describe("menù dell'app: parte piccola sulla stessa riga (5/12)", () => {
+  const labels = { completed: "Completato", live: "In corso", next: "Prossimo", upcoming: "Da disputare", skipped: "Turno saltato" } as never;
+
+  it("leagueTurnParts divide «Giornata 2» e «Turno europeo 13»", () => {
+    assert.deepEqual(leagueTurnParts({ number: 13, leagueRoundNumber: 2 }), {
+      primary: "Giornata 2",
+      secondary: "Turno europeo 13",
+    });
+    assert.deepEqual(leagueTurnParts({ number: 13 }), { primary: "Turno 13", secondary: "" });
+  });
+
+  it("Formazione: titolo + parte piccola con lo stato tra parentesi", () => {
+    assert.deepEqual(formationTurnOption({ number: 13, leagueRoundNumber: 2 }, "live", labels), {
+      label: "Giornata 2",
+      secondary: "Turno europeo 13 (In corso)",
+    });
+    assert.deepEqual(formationTurnOption({ number: 3 }, "completed", labels), {
+      label: "Turno 3",
+      secondary: "(Completato)",
+    });
+  });
+
+  it("Turni europei: titolo + parte piccola con lo stato e il motivo", () => {
+    assert.deepEqual(
+      europeanTurnOption({ number: 12, skipReason: REASON, leagueRoundNumber: 1 }, "skipped", labels),
+      { label: "Giornata 1", secondary: `Turno europeo 12 — Turno saltato (${REASON})` },
+    );
+  });
+
+  it("Formazione e Turni usano l'intestazione con la giornata", () => {
+    assert.match(readScreen("FormationScreen.tsx"), /turnNameOf\(context\.roundNumber\)/);
+    assert.match(readScreen("MatchdayScreen.tsx"), /leagueTurnParts\(selected\)/);
+    assert.doesNotMatch(readScreen("MatchdayScreen.tsx"), /Turno \{selected\.number\}/);
   });
 });
 

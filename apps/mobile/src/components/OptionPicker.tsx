@@ -3,6 +3,7 @@ import { theme } from "@fantappero/ui/theme";
 import { useRef, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View, type ScrollViewInstance } from "react-native";
 import { AppTextInput as TextInput } from "./AppTextInput";
+import { optionPickerText } from "./optionPickerText";
 
 const { colors, spacing, typography, radius } = theme;
 
@@ -14,7 +15,16 @@ const { colors, spacing, typography, radius } = theme;
 // rendered and nudge the user toward the search box instead.
 const OPTIONS_RENDER_LIMIT = 60;
 
-export type OptionPickerOption = { value: string; label: string; disabled?: boolean };
+export type OptionPickerOption = {
+  value: string;
+  label: string;
+  /**
+   * Parte secondaria, in carattere più piccolo sulla STESSA riga (es. «Turno europeo 13 · In corso»
+   * accanto a «Giornata 2»). Facoltativa.
+   */
+  secondary?: string;
+  disabled?: boolean;
+};
 
 export type OptionPickerProps = {
   label?: string;
@@ -60,7 +70,9 @@ export function OptionPicker({
   const normalizedQuery = query.trim().toLocaleLowerCase("it-IT");
   const filtered =
     searchable && normalizedQuery
-      ? options.filter((option) => option.label.toLocaleLowerCase("it-IT").includes(normalizedQuery))
+      ? options.filter((option) =>
+          optionPickerText(option).toLocaleLowerCase("it-IT").includes(normalizedQuery),
+        )
       : options;
 
   return (
@@ -76,6 +88,9 @@ export function OptionPicker({
       >
         <Text style={selected ? styles.triggerValue : styles.triggerPlaceholder} numberOfLines={1}>
           {selected ? selected.label : placeholder}
+          {selected?.secondary ? (
+            <Text style={styles.secondaryText}>{` ${selected.secondary}`}</Text>
+          ) : null}
         </Text>
         <Text style={styles.triggerCaret}>{open ? "⌃" : "⌄"}</Text>
       </Pressable>
@@ -148,8 +163,13 @@ export function OptionPicker({
                       option.value === value ? styles.optionLabelActive : null,
                       option.disabled ? styles.optionLabelDisabled : null,
                     ]}
+                    // Una sola riga: la parte piccola non manda a capo, al più si accorcia con «…».
+                    numberOfLines={option.secondary ? 1 : undefined}
                   >
                     {option.label}
+                    {option.secondary ? (
+                      <Text style={styles.secondaryText}>{` ${option.secondary}`}</Text>
+                    ) : null}
                   </Text>
                 </Pressable>
                 ))}
@@ -247,6 +267,11 @@ const styles = lazyStyles(() => StyleSheet.create({
   optionLabelActive: {
     color: colors.onBrand,
     fontWeight: typography.fontWeight.semibold,
+  },
+  secondaryText: {
+    fontSize: typography.fontSize.xs,
+    fontWeight: typography.fontWeight.regular,
+    color: colors.foregroundMuted,
   },
   optionLabelDisabled: {
     color: colors.foregroundMuted,

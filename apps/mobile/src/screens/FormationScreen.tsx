@@ -90,7 +90,7 @@ import { OptionPicker } from "../components/OptionPicker";
 import { UiStatePanel } from "../components/UiStatePanel";
 import { PageContainer } from "../layout/PageContainer";
 import { usePullRefresh } from "../hooks/usePullRefresh";
-import { formationTurnOptionLabel } from "../matchday/turnLabels";
+import { formationTurnOption, leagueTurnParts } from "../matchday/turnLabels";
 import { showsPageLockNote } from "../matchday/pageLockNote";
 import { useLockCountdown } from "../matchday/useLockCountdown";
 import { getApiErrorMessage, useAuthSession } from "../session/DemoSessionContext";
@@ -1440,6 +1440,16 @@ export function FormationScreen() {
   const toolDisabled = busy || !editable;
   // «Cambia turno»: stesso stato mostrato in Turni, non lo stato interno «Programmato» (M3, 22/11).
   const turnDisplayStates = resolveTurnDisplayStates(turns, lockNow);
+  // «Giornata 2 · Turno europeo 13» (o «Turno 13» se il server non manda la giornata).
+  const turnPartsOf = (number: number) =>
+    leagueTurnParts({
+      number,
+      leagueRoundNumber: turns.find((turn) => turn.number === number)?.leagueRoundNumber,
+    });
+  const turnNameOf = (number: number): string => {
+    const parts = turnPartsOf(number);
+    return parts.secondary ? `${parts.primary} · ${parts.secondary}` : parts.primary;
+  };
   const benchToneStyle = (row: (typeof roster)[number] | undefined) => {
     const tone = row ? probableTone(row) : null;
     if (!tone || tone === "starter") {
@@ -1476,7 +1486,7 @@ export function FormationScreen() {
             <Text style={[styles.turnTitle, styles.turnTitleText]} testID="formation-cutoff">
               {/* Prima diceva "cutoff" accanto al conto alla rovescia del blocco: due orari
                   diversi (calcio d'inizio e blocco) senza spiegazione (QA emulatore 18/11). */}
-              Turno {context.roundNumber} · primo calcio d'inizio {formatDateTime(context.cutoffAt)}
+              {turnNameOf(context.roundNumber)} · primo calcio d'inizio {formatDateTime(context.cutoffAt)}
               {(context.lineupLockMarginMinutes ?? 0) > 0
                 ? ` · ogni giocatore si blocca ${context.lineupLockMarginMinutes} min prima della sua partita`
                 : ""}
@@ -1642,7 +1652,7 @@ export function FormationScreen() {
                     adjustsFontSizeToFit
                     minimumFontScale={0.75}
                   >
-                    {context.previousLineup ? `Copia turno ${context.previousLineup.roundNumber}` : "Copia precedente"}
+                    {context.previousLineup ? `Copia ${turnPartsOf(context.previousLineup.roundNumber).primary}` : "Copia precedente"}
                   </Text>
                 </Pressable>
               ) : null}
@@ -2033,7 +2043,7 @@ export function FormationScreen() {
                   .filter(({ turn }) => !turn.beforeLeagueCreation)
                   .map(({ turn, index }) => ({
                     value: turn.id,
-                    label: formationTurnOptionLabel(turn, turnDisplayStates[index] ?? "upcoming", TURN_DISPLAY_LABEL),
+                    ...formationTurnOption(turn, turnDisplayStates[index] ?? "upcoming", TURN_DISPLAY_LABEL),
                   }))}
                 value={selectedRoundId}
                 onChange={(roundId) => {
@@ -2088,7 +2098,7 @@ export function FormationScreen() {
               <Text style={styles.toolTitle}>Copia formazione precedente</Text>
               <Text style={styles.meta} testID="formation-previous-hint">
                 {context.previousLineup
-                  ? `Turno ${context.previousLineup.roundNumber} · ${context.previousLineup.module}. Viene rivalidata su rosa e disponibilità correnti.`
+                  ? `${turnNameOf(context.previousLineup.roundNumber)} · ${context.previousLineup.module}. Viene rivalidata su rosa e disponibilità correnti.`
                   : "Nessuna formazione precedente da copiare."}
               </Text>
             </Pressable>
