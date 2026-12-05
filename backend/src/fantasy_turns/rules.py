@@ -199,10 +199,24 @@ def aggregate_turn_status(
     return "scheduled"
 
 
+#: Un turno la cui finestra è finita da oltre questi giorni non è più «il turno attuale».
+STALE_TURN_DAYS = 2
+
+
+def is_stale_window(window_end_at: datetime | None, *, now: datetime) -> bool:
+    """Specchio di `isStaleTurn` (packages/contracts/src/fantasyTurns.ts)."""
+    if window_end_at is None:
+        return False
+    if window_end_at.tzinfo is None:
+        window_end_at = window_end_at.replace(tzinfo=UTC)
+    return now - window_end_at > timedelta(days=STALE_TURN_DAYS)
+
+
 def resolve_default_turn(  # noqa: UP047
     entries: Sequence[tuple[_T, str]],
     *,
     is_skipped: Callable[[_T], bool] | None = None,
+    is_stale: Callable[[_T], bool] | None = None,
 ) -> _T | None:
     """Turno di default da mostrare: il primo non ancora concluso, o l'ultimo.
 
@@ -217,10 +231,15 @@ def resolve_default_turn(  # noqa: UP047
     concluso e non saltato, vince quello. Se i turni saltati non conclusi
     sono gli unici rimasti, vale la scelta di prima (il primo non concluso).
     `is_skipped` dice se una voce è un turno saltato; senza, nessuno lo è.
+    `is_stale` dice se una voce è un turno vecchio rimasto «non concluso» (finestra finita da
+    giorni, es. una partita bloccata in stato live: bug pilota 4/12, il turno 6 vinceva sul 13):
+    viene ignorato.
     """
     first_unfinished: _T | None = None
     for item, match_status in entries:
         if match_status == "completed":
+            continue
+        if is_stale is not None and is_stale(item):
             continue
         if is_skipped is None or not is_skipped(item):
             return item

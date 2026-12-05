@@ -46,8 +46,10 @@ function summary(id: string, number: number): FantasyTurnSummary {
     leagueId: "league-1",
     number,
     kind: "weekend",
-    windowStartAt: `2026-11-${20 + number * 2}T22:00:00.000Z`,
-    windowEndAt: `2026-11-${21 + number * 2}T22:00:00.000Z`,
+    // Date relative a oggi: i turni con la finestra finita da oltre 2 giorni non sono più «il turno
+    // attuale» (bug pilota 4/12), quindi le date fisse del passato farebbero cambiare il default.
+    windowStartAt: new Date(Date.now() + (number * 2 - 1) * 86_400_000).toISOString(),
+    windowEndAt: new Date(Date.now() + number * 2 * 86_400_000).toISOString(),
     opensAt: null,
     closesAt: null,
     cutoffAt: null,

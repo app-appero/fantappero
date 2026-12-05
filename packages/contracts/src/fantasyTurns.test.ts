@@ -147,6 +147,19 @@ describe("fantasyTurns rules", () => {
     assert.equal(resolveDefaultEuropeanTurn(turns)?.id, "3");
   });
 
+  it("resolveDefaultEuropeanTurn: ignora un turno vecchio rimasto non concluso (bug pilota 4/12)", () => {
+    const now = new Date("2026-12-04T20:00:00Z");
+    const turns = [
+      { id: "6", matchStatus: "live" as const, windowEndAt: "2026-10-12T00:00:00Z" },
+      { id: "12", matchStatus: "completed" as const, windowEndAt: "2026-11-30T00:00:00Z" },
+      { id: "13", matchStatus: "live" as const, windowEndAt: "2026-12-08T00:00:00Z" },
+      { id: "14", matchStatus: "scheduled" as const, windowEndAt: "2026-12-15T00:00:00Z" },
+    ];
+    assert.equal(resolveDefaultEuropeanTurn(turns, now)?.id, "13");
+    // Senza date (backend vecchio) vale la regola di prima.
+    assert.equal(resolveDefaultEuropeanTurn(turns.map(({ id, matchStatus }) => ({ id, matchStatus })), now)?.id, "6");
+  });
+
   it("resolveDefaultEuropeanTurn: falls back to the last turn when all are completed", () => {
     const turns = [
       { id: "1", matchStatus: "completed" as const },

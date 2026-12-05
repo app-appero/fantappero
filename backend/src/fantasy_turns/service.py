@@ -56,6 +56,7 @@ from fantasy_turns.rules import (
     evaluate_threshold,
     full_season_turn_specs,
     is_modification_allowed,
+    is_stale_window,
     is_unplayed_fixture_status,
     kickoff_counts_for_cutoff,
     reconcile_fixture_kickoff_lock,
@@ -253,8 +254,11 @@ class FantasyTurnService:
         for round_id, status_short, kickoff_at in fixture_rows:
             by_round.setdefault(round_id, []).append((status_short, kickoff_at))
         entries = [(row, aggregate_turn_status(by_round.get(row.id, []))) for row in rounds]
+        now = datetime.now(UTC)
         return resolve_default_turn(
-            entries, is_skipped=lambda row: row.status == FantasyTurnStatus.SKIPPED
+            entries,
+            is_skipped=lambda row: row.status == FantasyTurnStatus.SKIPPED,
+            is_stale=lambda row: is_stale_window(row.window_end_at or row.closes_at, now=now),
         )
 
     def list_pending_fixtures(self, league_access: LeagueAccess) -> list[PendingFixtureResponse]:
