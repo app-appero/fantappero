@@ -59,9 +59,9 @@ export interface H2HRoundOption {
   value: string;
   /** «Giornata 2». */
   label: string;
-  /** Parte piccola nell'app: «Turno europeo 13 · storico». */
+  /** Parte piccola nell'app: «storico» o «2/3 finali» (vuota se niente da dire). */
   secondary: string;
-  /** Tutto su una riga, per i menù nativi del sito: «Giornata 2 · Turno europeo 13 · storico». */
+  /** Tutto su una riga, per i menù nativi del sito: «Giornata 2 · storico». */
   text: string;
 }
 
@@ -76,12 +76,14 @@ export function h2hRoundOptions(calendar: Pick<H2HCalendar, "rounds">): H2HRound
         : finals > 0
           ? ` · ${finals}/${played.length} finali`
           : "";
-    const { primary, secondary } = h2hRoundNameParts(calendar, round);
+    // Nel menù solo la giornata del fantallenatore (Rosario, 5/12): il turno europeo sta nei menù dei
+    // turni europei. Dopo il numero resta solo lo stato (storico / N finali).
+    const { primary } = h2hRoundNameParts(calendar, round);
     return {
       value: String(round.roundNumber),
       label: primary,
-      secondary: `${secondary}${suffix}`,
-      text: `${primary} · ${secondary}${suffix}`,
+      secondary: suffix.replace(/^ · /, ""),
+      text: `${primary}${suffix}`,
     };
   });
 }

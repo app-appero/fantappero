@@ -82,13 +82,13 @@ describe("h2hRounds", () => {
     assert.deepEqual(
       options.map((option) => option.text),
       [
-        "Giornata 1 · Turno europeo 12 · storico",
-        "Giornata 2 · Turno europeo 13 · 1/2 finali",
-        "Giornata 3 · Turno europeo 14",
+        "Giornata 1 · storico",
+        "Giornata 2 · 1/2 finali",
+        "Giornata 3",
       ],
     );
     assert.equal(options[1]?.label, "Giornata 2");
-    assert.equal(options[1]?.secondary, "Turno europeo 13 · 1/2 finali");
+    assert.equal(options[1]?.secondary, "1/2 finali");
     assert.equal(options[1]?.value, "13");
   });
 

@@ -39,9 +39,9 @@ describe("Turni europei: motivo del turno saltato (corsa M3, 22/11)", () => {
   it("nel menù dei turni il motivo segue lo stato", () => {
     assert.equal(
       europeanTurnOptionLabel(skipped, "skipped", TURN_DISPLAY_LABEL),
-      `Turno 12 — Turno saltato (${REASON})`,
+      `Turno europeo 12 — Turno saltato (${REASON})`,
     );
-    assert.equal(europeanTurnOptionLabel(upcoming, "next", TURN_DISPLAY_LABEL), "Turno 13 — Prossimo");
+    assert.equal(europeanTurnOptionLabel(upcoming, "next", TURN_DISPLAY_LABEL), "Turno europeo 13 — Prossimo");
   });
 
   it("la schermata Turni usa il motivo nel menù e nel dettaglio", () => {
@@ -110,7 +110,7 @@ describe("menù dell'app: parte piccola sulla stessa riga (5/12)", () => {
   it("Formazione: titolo + parte piccola con lo stato tra parentesi", () => {
     assert.deepEqual(formationTurnOption({ number: 13, leagueRoundNumber: 2 }, "live", labels), {
       label: "Giornata 2",
-      secondary: "Turno europeo 13 (In corso)",
+      secondary: "(In corso)",
     });
     assert.deepEqual(formationTurnOption({ number: 3 }, "completed", labels), {
       label: "Turno 3",
@@ -121,7 +121,7 @@ describe("menù dell'app: parte piccola sulla stessa riga (5/12)", () => {
   it("Turni europei: titolo + parte piccola con lo stato e il motivo", () => {
     assert.deepEqual(
       europeanTurnOption({ number: 12, skipReason: REASON, leagueRoundNumber: 1 }, "skipped", labels),
-      { label: "Giornata 1", secondary: `Turno europeo 12 — Turno saltato (${REASON})` },
+      { label: "Turno europeo 12", secondary: `— Turno saltato (${REASON})` },
     );
   });
 
@@ -137,11 +137,11 @@ describe("etichetta A: Giornata N · Turno europeo M (5/12)", () => {
     const labels = { completed: "Completato", live: "In corso", next: "Prossimo", upcoming: "Da disputare", skipped: "Turno saltato" } as never;
     assert.equal(
       formationTurnOptionLabel({ number: 13, leagueRoundNumber: 2 }, "live", labels),
-      "Giornata 2 · Turno europeo 13 (In corso)",
+      "Giornata 2 (In corso)",
     );
     assert.equal(
       europeanTurnOptionLabel({ number: 14, skipReason: null, leagueRoundNumber: 3 }, "upcoming", labels),
-      "Giornata 3 · Turno europeo 14 — Da disputare",
+      "Turno europeo 14 — Da disputare",
     );
     assert.equal(formationTurnOptionLabel({ number: 3 }, "completed", labels), "Turno 3 (Completato)");
   });
