@@ -97,3 +97,42 @@ def test_evaluate_second_leg_ignores_started_rounds_outside_known_rounds() -> No
     status = evaluate_second_leg({1, 2, 3, 4}, {99})
     assert status.current_round == 0
     assert status.second_leg_started is False
+
+
+def test_two_early_second_leg_fixtures_do_not_start_the_second_leg() -> None:
+    """Liga, 5/12: due partite di giornate del ritorno anticipate a dicembre non fanno partire il
+    girone di ritorno (prima bastava una partita iniziata)."""
+    from types import SimpleNamespace
+    from unittest.mock import MagicMock
+    from uuid import uuid4
+
+    from leagues.second_leg import second_leg_statuses_for_competitions
+
+    competition_id, season_id = uuid4(), uuid4()
+    now = datetime(2026, 12, 5, tzinfo=UTC)
+    past, future = now - timedelta(days=3), now + timedelta(days=60)
+    rows = []
+    for round_number in range(1, 39):
+        for index in range(10):
+            started = round_number <= 16
+            # Due partite della giornata 21 giocate prima (mercoledì 2/12), le altre a febbraio.
+            if round_number == 21 and index < 2:
+                started = True
+            rows.append(
+                (
+                    season_id,
+                    f"Regular Season - {round_number}",
+                    "FT" if started else "NS",
+                    past if started else future,
+                )
+            )
+    session = MagicMock()
+    session.execute.side_effect = [
+        MagicMock(all=lambda: [SimpleNamespace(id=season_id, competition_id=competition_id)]),
+        MagicMock(all=lambda: rows),
+    ]
+    status = second_leg_statuses_for_competitions(
+        session, competition_ids=[competition_id], season_year=2026, now=now
+    )[competition_id]
+    assert status.second_leg_started is False
+    assert status.current_round == 16
