@@ -96,6 +96,16 @@ Body generazione/anteprima:
   Se dopo il turno saltato sono tutti conclusi, o restano solo turni saltati,
   vale la scelta di prima (il primo non concluso). Stessa regola nel sito/app
   (`resolveDefaultEuropeanTurn`) e nel backend (`resolve_default_turn`).
+  Un turno non concluso con la finestra finita da oltre 2 giorni (es. una partita
+  `INT`/`SUSP` rimasta ferma) e un turno finito prima della creazione della lega
+  non sono mai il turno predefinito (bug pilota 4/12). Una partita sospesa non vale
+  come terminata: se la lega non l'ha esclusa il turno resta suo e si ricalcola quando
+  la partita viene giocata.
+- Etichetta «Giornata» (5/12): ogni turno dell'elenco ha `beforeLeagueCreation` (finito
+  prima della creazione della lega: non si mostra nei menù) e `leagueRoundNumber`
+  (1 = primo turno disputato dalla lega, poi 2, 3…; `null` prima). Solo etichetta: i
+  dati e i link restano sul numero del turno europeo. Sito e app scrivono
+  «Giornata 2 · Turno europeo 13» (`leagueTurnName`) e non mostrano i turni precedenti.
 - Dettaglio scontro: `/turni/scontro/{slotId}` — confronto formazioni + fantavoti + esito.
 - Live polling su tab europei (`useLiveTurnPolling`), tab H2H e dettaglio scontro
   finché il turno collegato è open/locked e non omologato.

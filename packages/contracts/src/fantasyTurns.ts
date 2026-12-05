@@ -186,6 +186,10 @@ export interface FantasyTurnSummary {
   modificationAllowed: boolean;
   /** Stato aggregato dalle fixture reali (§23) — distinto dal ciclo di vita fantasy sopra. */
   matchStatus: FantasyTurnAggregateStatus;
+  /** Turno finito prima della creazione della lega: mai disputato dalla lega, non si mostra nei menù. */
+  beforeLeagueCreation?: boolean;
+  /** «Giornata» della lega (1 = primo turno disputato). Solo etichetta: i dati restano sul turno europeo. */
+  leagueRoundNumber?: number | null;
 }
 
 export interface FantasyTurnDetail extends FantasyTurnSummary {
@@ -577,7 +581,29 @@ export type TurnDisplayInput = {
   /** Fine della finestra del turno: serve a scartare i turni rimasti «non conclusi» da giorni. */
   windowEndAt?: string | null;
   closesAt?: string | null;
+  beforeLeagueCreation?: boolean;
+  leagueRoundNumber?: number | null;
 };
+
+/** Turni da mostrare nei menù: quelli già finiti prima della creazione della lega non contano. */
+export function leagueVisibleTurns<T extends { beforeLeagueCreation?: boolean }>(
+  turns: readonly T[],
+): T[] {
+  return turns.filter((turn) => !turn.beforeLeagueCreation);
+}
+
+/**
+ * Nome del turno nei menù e nelle intestazioni (etichetta A scelta da Rosario il 5/12):
+ * «Giornata 2 · Turno europeo 13». Senza `leagueRoundNumber` (backend vecchio) resta «Turno 13».
+ */
+export function leagueTurnName(turn: {
+  number: number;
+  leagueRoundNumber?: number | null;
+}): string {
+  return turn.leagueRoundNumber != null
+    ? `Giornata ${turn.leagueRoundNumber} · Turno europeo ${turn.number}`
+    : `Turno ${turn.number}`;
+}
 
 /** Un turno la cui finestra è finita da oltre questi giorni non è più «il turno attuale». */
 export const STALE_TURN_DAYS = 2;
@@ -686,7 +712,8 @@ export function resolveDefaultEuropeanTurn<T extends TurnDisplayInput>(
 ): T | null {
   // Un turno vecchio rimasto «non concluso» (finestra finita da giorni) non è il turno attuale.
   const unfinished = turns.filter(
-    (turn) => turn.matchStatus !== "completed" && !isStaleTurn(turn, now),
+    (turn) =>
+      turn.matchStatus !== "completed" && !isStaleTurn(turn, now) && !turn.beforeLeagueCreation,
   );
   const playable = unfinished.find((turn) => !isSkippedTurn(turn));
   if (playable) {

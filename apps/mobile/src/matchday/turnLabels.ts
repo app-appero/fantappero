@@ -6,6 +6,17 @@
  */
 import type { FantasyTurnSummary, TurnDisplayState } from "@fantappero/contracts";
 
+/**
+ * Specchio di `leagueTurnName` (packages/contracts/src/fantasyTurns.ts): qui senza import di valori
+ * dal pacchetto, così il file gira nei test `node:test`. «Giornata 2 · Turno europeo 13», oppure
+ * «Turno 13» senza numero di giornata (etichetta A scelta da Rosario il 5/12).
+ */
+function leagueTurnName(turn: { number: number; leagueRoundNumber?: number | null }): string {
+  return turn.leagueRoundNumber != null
+    ? `Giornata ${turn.leagueRoundNumber} · Turno europeo ${turn.number}`
+    : `Turno ${turn.number}`;
+}
+
 export type TurnDisplayLabels = Readonly<Record<TurnDisplayState, string>>;
 
 /**
@@ -32,20 +43,20 @@ export function turnSkipReason(
  * `matchStatus: completed` (corsa M3, 22/11).
  */
 export function formationTurnOptionLabel(
-  turn: Pick<FantasyTurnSummary, "number">,
+  turn: Pick<FantasyTurnSummary, "number" | "leagueRoundNumber">,
   state: TurnDisplayState,
   labels: TurnDisplayLabels,
 ): string {
-  return `Turno ${turn.number} (${labels[state]})`;
+  return `${leagueTurnName(turn)} (${labels[state]})`;
 }
 
 /** Voce del menù di Turni › Turni europei: «Turno 12 — Turno saltato (Soglia non raggiunta: …)». */
 export function europeanTurnOptionLabel(
-  turn: Pick<FantasyTurnSummary, "number" | "skipReason">,
+  turn: Pick<FantasyTurnSummary, "number" | "skipReason" | "leagueRoundNumber">,
   state: TurnDisplayState,
   labels: TurnDisplayLabels,
 ): string {
-  const base = `Turno ${turn.number} — ${labels[state]}`;
+  const base = `${leagueTurnName(turn)} — ${labels[state]}`;
   const reason = turnSkipReason(turn, state);
   return reason ? `${base} (${reason})` : base;
 }

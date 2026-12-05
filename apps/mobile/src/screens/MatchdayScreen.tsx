@@ -370,11 +370,14 @@ export function MatchdayScreen() {
             <OptionPicker
               label="Turno europeo"
               value={selected?.id ?? ""}
-              options={turns.map((turn, index) => ({
-                value: turn.id,
-                // Turno saltato: con il motivo, come sul sito (corsa M3, 22/11).
-                label: europeanTurnOptionLabel(turn, turnDisplayStates[index] ?? "upcoming", TURN_DISPLAY_LABEL),
-              }))}
+              options={turns
+                .map((turn, index) => ({ turn, index }))
+                .filter(({ turn }) => !turn.beforeLeagueCreation)
+                .map(({ turn, index }) => ({
+                  value: turn.id,
+                  // Turno saltato: con il motivo, come sul sito (corsa M3, 22/11).
+                  label: europeanTurnOptionLabel(turn, turnDisplayStates[index] ?? "upcoming", TURN_DISPLAY_LABEL),
+                }))}
               onChange={(turnId) => {
                 if (!accessToken || !activeLeagueId) {
                   return;

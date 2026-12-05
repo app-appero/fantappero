@@ -1,3 +1,4 @@
+import { leagueTurnName } from "@fantappero/contracts";
 import type {
   FantasyTurnDetail,
   FantasyTurnExclusionKind,
@@ -895,10 +896,13 @@ export function MatchdayPage() {
                 <div className="fa-matchday-toolbar">
                   <Select
                     label="Turno europeo"
-                    options={turns.map((turn, index) => ({
-                      value: turn.id,
-                      label: `Turno ${turn.number} — ${TURN_DISPLAY_LABEL[turnDisplayStates[index] ?? "upcoming"]}`,
-                    }))}
+                    options={turns
+                      .map((turn, index) => ({ turn, index }))
+                      .filter(({ turn }) => !turn.beforeLeagueCreation)
+                      .map(({ turn, index }) => ({
+                        value: turn.id,
+                        label: `${leagueTurnName(turn)} — ${TURN_DISPLAY_LABEL[turnDisplayStates[index] ?? "upcoming"]}`,
+                      }))}
                     value={selected?.id ?? ""}
                     onChange={(event) => void selectTurn(event.target.value)}
                     data-testid="matchday-turn-select"

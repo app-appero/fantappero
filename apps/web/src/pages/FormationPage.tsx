@@ -98,7 +98,7 @@ import { FaqHelpButton } from "../components/FaqHelpButton";
 import { MovedFixtureInfo } from "../movedFixtures/MovedFixtureInfo";
 import { MovedFixturesMemberNotice } from "../movedFixtures/MovedFixturesMemberNotice";
 import { movedFixtureAthleteIds, withMovedFixtureBlocked } from "../movedFixtures/unavailableReasons";
-import { doubtNoteText, isProbableDoubt, italianAbsenceText } from "@fantappero/contracts";
+import { doubtNoteText, isProbableDoubt, italianAbsenceText, leagueTurnName } from "@fantappero/contracts";
 import { useLockCountdown } from "../matchday/useLockCountdown";
 import { useTradeReplacement } from "../market/TradeReplacementContext";
 import {
@@ -2207,17 +2207,20 @@ export function FormationPage() {
           ) : null}
           <aside className="fa-formation-layout__sidebar">
           <Card>
-            <CardHeader title={`Turno ${context.roundNumber}`} />
+            <CardHeader title={leagueTurnName({ number: context.roundNumber, leagueRoundNumber: turns.find((turn) => turn.number === context.roundNumber)?.leagueRoundNumber })} />
             <CardBody>
               <Select
                 label="Turno"
                 value={selectedRoundId}
                 onChange={(event) => void selectRound(event.target.value)}
                 data-testid="formation-round"
-                options={turns.map((turn, index) => ({
-                  value: turn.id,
-                  label: `Turno ${turn.number} (${TURN_DISPLAY_LABEL[turnDisplayStates[index] ?? "upcoming"]})`,
-                }))}
+                options={turns
+                  .map((turn, index) => ({ turn, index }))
+                  .filter(({ turn }) => !turn.beforeLeagueCreation)
+                  .map(({ turn, index }) => ({
+                    value: turn.id,
+                    label: `${leagueTurnName(turn)} (${TURN_DISPLAY_LABEL[turnDisplayStates[index] ?? "upcoming"]})`,
+                  }))}
               />
               {isOperator && teams.length > 0 ? (
                 <Select

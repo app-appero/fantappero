@@ -65,6 +65,9 @@ from fantasy_turns.rules import (
     upcoming_turn_specs,
     window_for_kind,
 )
+from fantasy_turns.rules import (
+    league_round_number as league_round_number_for,
+)
 from fantasy_turns.schemas import (
     EnsureFantasyTurnsResponse,
     ExcludeFantasyTurnFixtureRequest,
@@ -226,7 +229,13 @@ class FantasyTurnService:
             .where(FantasyRound.league_id == league_access.league.id)
             .order_by(FantasyRound.number.asc())
         ).all()
-        return [self._to_summary(row, now=now) for row in rounds]
+        start_number = self._league_start_number(league_access.league.id)
+        return [
+            self._to_summary(
+                row, now=now, league_start_number=start_number, league_start_known=True
+            )
+            for row in rounds
+        ]
 
     def resolve_reference_round(self, league_id: UUID) -> FantasyRound | None:
         """Stessa scelta di "turno corrente" di `resolveDefaultEuropeanTurn`
@@ -2681,8 +2690,18 @@ class FantasyTurnService:
         )
 
     def _to_summary(
-        self, fantasy_round: FantasyRound, *, now: datetime
+        self,
+        fantasy_round: FantasyRound,
+        *,
+        now: datetime,
+        league_start_number: int | None = None,
+        league_start_known: bool = False,
     ) -> FantasyTurnSummaryResponse:
+        if not league_start_known:
+            league_start_number = self._league_start_number(fantasy_round.league_id)
+        before_league, league_round_number = league_round_number_for(
+            fantasy_round.number, league_start_number
+        )
         active_count = self._session.scalar(
             select(func.count(FantasyRoundFixture.id)).where(
                 FantasyRoundFixture.round_id == fantasy_round.id,
@@ -2736,6 +2755,21 @@ class FantasyTurnService:
             ),
             matchStatus=aggregate_turn_status(list(fixture_states)),
             homologationStatus=fantasy_round.homologation_status.value,
+            beforeLeagueCreation=before_league,
+            leagueRoundNumber=league_round_number,
+        )
+
+    def _league_start_number(self, league_id: UUID) -> int | None:
+        """Numero del primo turno europeo che la lega ha disputato: il primo la cui finestra non è
+        finita prima della creazione della lega. ``None`` se la lega non esiste o non ha turni."""
+        league = self._session.get(League, league_id)
+        if league is None:
+            return None
+        return self._session.scalar(
+            select(func.min(FantasyRound.number)).where(
+                FantasyRound.league_id == league_id,
+                FantasyRound.window_end_at >= ensure_utc(league.created_at),
+            )
         )
 
     def _to_detail(

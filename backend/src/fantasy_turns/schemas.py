@@ -170,6 +170,11 @@ class FantasyTurnSummaryResponse(ApiModel):
     homologation_status: Literal["provisional", "homologated"] = Field(
         default="provisional", alias="homologationStatus"
     )
+    # Turno finito prima della creazione della lega: la lega non lo ha mai disputato, i menù non lo
+    # mostrano (Rosario, 4/12). ``leagueRoundNumber`` è la «Giornata» della lega: 1 per il primo
+    # turno disputato, poi 2, 3… (solo etichetta: i dati restano sul numero del turno europeo).
+    before_league_creation: bool = Field(default=False, alias="beforeLeagueCreation")
+    league_round_number: int | None = Field(default=None, alias="leagueRoundNumber")
 
 
 class FantasyTurnDetailResponse(FantasyTurnSummaryResponse):

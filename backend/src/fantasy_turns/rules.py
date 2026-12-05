@@ -83,6 +83,20 @@ def started_before_league_creation(window_start_at: datetime, league_created_at:
     return ensure_utc(window_start_at) < ensure_utc(league_created_at)
 
 
+def league_round_number(number: int, league_start_number: int | None) -> tuple[bool, int | None]:
+    """(prima della lega?, «Giornata» della lega) di un turno europeo, solo per l'etichetta.
+
+    ``league_start_number`` è il primo turno che la lega ha disputato. Un turno precedente non è mai
+    stato giocato dalla lega: non si mostra nei menù e non ha giornata. Dal primo in poi la giornata
+    è ``numero - partenza + 1`` (Rosario, 4-5/12). I dati restano sul numero del turno europeo.
+    """
+    if league_start_number is None:
+        return False, None
+    if number < league_start_number:
+        return True, None
+    return False, number - league_start_number + 1
+
+
 def resolve_zone(tz_name: str = "Europe/Rome") -> ZoneInfo:
     return ZoneInfo(tz_name)
 
