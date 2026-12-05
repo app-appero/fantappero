@@ -54,7 +54,7 @@ import { useLiveH2HPolling } from "../matchday/useLiveH2HPolling";
 import { useLiveTurnPolling } from "../matchday/useLiveTurnPolling";
 import { showsPageLockNote } from "../matchday/pageLockNote";
 import { useLockCountdown } from "../matchday/useLockCountdown";
-import { europeanTurnOptionLabel, turnSkipReason } from "../matchday/turnLabels";
+import { europeanTurnOption, leagueTurnParts, turnSkipReason } from "../matchday/turnLabels";
 import type { RootStackParamList } from "../navigation/types";
 import { MatchdayH2HPanel } from "./matchday/MatchdayH2HPanel";
 import { getApiErrorMessage, useAuthSession } from "../session/DemoSessionContext";
@@ -398,7 +398,7 @@ export function MatchdayScreen() {
                 .map(({ turn, index }) => ({
                   value: turn.id,
                   // Turno saltato: con il motivo, come sul sito (corsa M3, 22/11).
-                  label: europeanTurnOptionLabel(turn, turnDisplayStates[index] ?? "upcoming", TURN_DISPLAY_LABEL),
+                  ...europeanTurnOption(turn, turnDisplayStates[index] ?? "upcoming", TURN_DISPLAY_LABEL),
                 }))}
               onChange={(turnId) => {
                 if (!accessToken || !activeLeagueId) {
@@ -420,7 +420,10 @@ export function MatchdayScreen() {
 
         {selected ? (
           <View style={styles.section} testID="matchday-turn-detail">
-            <Text style={styles.heading}>Turno {selected.number}</Text>
+            <Text style={styles.heading}>
+              {leagueTurnParts(selected).primary}
+              {leagueTurnParts(selected).secondary ? ` · ${leagueTurnParts(selected).secondary}` : ""}
+            </Text>
             {selectedSkipped ? (
               <View style={styles.statusRow}>
                 <Text style={styles.body}>Stato: {TURN_DISPLAY_LABEL[selectedDisplayState]}</Text>

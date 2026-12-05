@@ -5,6 +5,7 @@ import {
   h2hMatchupRoundName,
   h2hRoundName,
   h2hRoundNameParts,
+  h2hRoundOptions,
   h2hVisibleRounds,
   isStaleH2HRound,
   resolveDefaultH2HRound,
@@ -68,6 +69,27 @@ describe("h2hRounds", () => {
       "Giornata 2 · Turno europeo 13",
     );
     assert.equal(h2hMatchupRoundName({ roundNumber: 13 }), "Giornata 13");
+  });
+
+  it("le voci del menù non hanno giornate prima della lega e separano la parte piccola", () => {
+    const c = cal([
+      round(5, { beforeLeagueCreation: true, matchups: [] }),
+      round(12, { homologationStatus: "homologated" }),
+      round(13, { matchups: [{ isBye: false, result: { resultFinal: true } }, { isBye: false, result: null }] }),
+      round(14),
+    ]);
+    const options = h2hRoundOptions(c);
+    assert.deepEqual(
+      options.map((option) => option.text),
+      [
+        "Giornata 1 · Turno europeo 12 · storico",
+        "Giornata 2 · Turno europeo 13 · 1/2 finali",
+        "Giornata 3 · Turno europeo 14",
+      ],
+    );
+    assert.equal(options[1]?.label, "Giornata 2");
+    assert.equal(options[1]?.secondary, "Turno europeo 13 · 1/2 finali");
+    assert.equal(options[1]?.value, "13");
   });
 
   it("riconosce il turno vecchio non omologato", () => {

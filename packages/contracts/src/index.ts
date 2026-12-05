@@ -519,6 +519,7 @@ export {
   h2hVisibleRounds,
   h2hLeagueRoundNumber,
   h2hMatchupRoundName,
+  h2hRoundOptions,
   h2hRoundNameParts,
   h2hRoundName,
   isStaleH2HRound,

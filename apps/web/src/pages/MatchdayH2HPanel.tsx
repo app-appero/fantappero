@@ -6,6 +6,7 @@ import {
   h2hResultAriaLabel,
   countWithNoun,
   h2hRoundName,
+  h2hRoundOptions,
   h2hVisibleRounds,
   labelFantasyTurnStatus,
   movesBadgeValue,
@@ -263,20 +264,10 @@ export function MatchdayH2HPanel({
     );
   }
 
-  const roundOptions = h2hVisibleRounds(calendar).map((round) => {
-    const played = round.matchups.filter((matchup) => !matchup.isBye);
-    const finals = played.filter((matchup) => matchup.result?.resultFinal).length;
-    const suffix =
-      round.homologationStatus === "homologated"
-        ? " · storico"
-        : finals > 0
-          ? ` · ${finals}/${played.length} finali`
-          : "";
-    return {
-      value: String(round.roundNumber),
-      label: `${h2hRoundName(calendar, round)}${suffix}`,
-    };
-  });
+  const roundOptions = h2hRoundOptions(calendar).map((option) => ({
+    value: option.value,
+    label: option.text,
+  }));
 
   return (
     <div className="fa-matchday-h2h" data-testid="h2h-calendar">
