@@ -901,7 +901,7 @@ export function MatchdayPage() {
                       .filter(({ turn }) => !turn.beforeLeagueCreation)
                       .map(({ turn, index }) => ({
                         value: turn.id,
-                        label: `${leagueTurnName(turn)} — ${TURN_DISPLAY_LABEL[turnDisplayStates[index] ?? "upcoming"]}`,
+                        label: `Turno europeo ${turn.number} — ${TURN_DISPLAY_LABEL[turnDisplayStates[index] ?? "upcoming"]}`,
                       }))}
                     value={selected?.id ?? ""}
                     onChange={(event) => void selectTurn(event.target.value)}

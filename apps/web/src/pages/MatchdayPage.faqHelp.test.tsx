@@ -133,7 +133,7 @@ describe("Turni › Turni europei: il «?» accanto a «Turno saltato» (FAQ 1.4
     expect(q("matchday-turn-select-help")).toBeNull();
     expect(container.querySelectorAll(".fa-faq-help")).toHaveLength(1);
     const selectedOption = q<HTMLSelectElement>("matchday-turn-select")!.selectedOptions[0];
-    expect(selectedOption?.textContent).toBe("Turno 11 — Turno saltato");
+    expect(selectedOption?.textContent).toBe("Turno europeo 11 — Turno saltato");
   });
 
   it("toccando il «?» si apre la risposta «Perché un turno è saltato?» con il link alla pagina", async () => {

@@ -269,9 +269,9 @@ describe("MatchdayPage — esclusione e reinclusione di una partita", () => {
     ).map((option) => option.textContent);
     // Il turno in corso occupa il posto del prossimo: il successivo è «Da disputare».
     expect(options).toEqual([
-      "Turno 1 — In corso",
-      "Turno 2 — Turno saltato",
-      "Turno 3 — Da disputare",
+      "Turno europeo 1 — In corso",
+      "Turno europeo 2 — Turno saltato",
+      "Turno europeo 3 — Da disputare",
     ]);
     expect(q("matchday-turn-detail")?.textContent).toContain("Stato: In corso");
   });

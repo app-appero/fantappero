@@ -11,6 +11,18 @@ import type { FantasyTurnSummary, TurnDisplayState } from "@fantappero/contracts
  * dal pacchetto, così il file gira nei test `node:test`. «Giornata 2 · Turno europeo 13», oppure
  * «Turno 13» senza numero di giornata (etichetta A scelta da Rosario il 5/12).
  */
+/**
+ * Menù a tendina: o la giornata del fantallenatore o il turno europeo, mai tutti e due (Rosario,
+ * 5/12). Formazione e Calendario fantallenatori: «Giornata 2»; Turni europei: «Turno europeo 13».
+ */
+function leagueRoundOnlyName(turn: { number: number; leagueRoundNumber?: number | null }): string {
+  return turn.leagueRoundNumber != null ? `Giornata ${turn.leagueRoundNumber}` : `Turno ${turn.number}`;
+}
+
+function europeanTurnOnlyName(turn: { number: number }): string {
+  return `Turno europeo ${turn.number}`;
+}
+
 function leagueTurnName(turn: { number: number; leagueRoundNumber?: number | null }): string {
   return turn.leagueRoundNumber != null
     ? `Giornata ${turn.leagueRoundNumber} · Turno europeo ${turn.number}`
@@ -68,7 +80,7 @@ export function formationTurnOptionLabel(
   state: TurnDisplayState,
   labels: TurnDisplayLabels,
 ): string {
-  return `${leagueTurnName(turn)} (${labels[state]})`;
+  return `${leagueRoundOnlyName(turn)} (${labels[state]})`;
 }
 
 /** Voce del menù di Turni › Turni europei: «Turno 12 — Turno saltato (Soglia non raggiunta: …)». */
@@ -77,7 +89,7 @@ export function europeanTurnOptionLabel(
   state: TurnDisplayState,
   labels: TurnDisplayLabels,
 ): string {
-  const base = `${leagueTurnName(turn)} — ${labels[state]}`;
+  const base = `${europeanTurnOnlyName(turn)} — ${labels[state]}`;
   const reason = turnSkipReason(turn, state);
   return reason ? `${base} (${reason})` : base;
 }
@@ -88,8 +100,7 @@ export function formationTurnOption(
   state: TurnDisplayState,
   labels: TurnDisplayLabels,
 ): TurnMenuOption {
-  const { primary, secondary } = leagueTurnParts(turn);
-  return { label: primary, secondary: joinSecondary(secondary, `(${labels[state]})`) };
+  return { label: leagueRoundOnlyName(turn), secondary: `(${labels[state]})` };
 }
 
 /** Come `europeanTurnOptionLabel`, ma in due pezzi: «Giornata 2» + piccolo «Turno europeo 13 — In corso». */
@@ -98,8 +109,7 @@ export function europeanTurnOption(
   state: TurnDisplayState,
   labels: TurnDisplayLabels,
 ): TurnMenuOption {
-  const { primary, secondary } = leagueTurnParts(turn);
   const reason = turnSkipReason(turn, state);
   const status = reason ? `${labels[state]} (${reason})` : labels[state];
-  return { label: primary, secondary: joinSecondary(secondary, `— ${status}`) };
+  return { label: europeanTurnOnlyName(turn), secondary: `— ${status}` };
 }

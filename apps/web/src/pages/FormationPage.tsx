@@ -2219,7 +2219,7 @@ export function FormationPage() {
                   .filter(({ turn }) => !turn.beforeLeagueCreation)
                   .map(({ turn, index }) => ({
                     value: turn.id,
-                    label: `${leagueTurnName(turn)} (${TURN_DISPLAY_LABEL[turnDisplayStates[index] ?? "upcoming"]})`,
+                    label: `${turn.leagueRoundNumber != null ? `Giornata ${turn.leagueRoundNumber}` : `Turno ${turn.number}`} (${TURN_DISPLAY_LABEL[turnDisplayStates[index] ?? "upcoming"]})`,
                   }))}
               />
               {isOperator && teams.length > 0 ? (
