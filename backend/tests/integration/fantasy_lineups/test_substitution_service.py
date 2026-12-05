@@ -133,7 +133,13 @@ def _build_league_round_and_lineup(
     session.add(user)
     session.flush()
 
-    league = League(name="Lega Sostituzioni Reali", season_year=2026, state=LeagueState.ACTIVE)
+    league = League(
+        name="Lega Sostituzioni Reali",
+        season_year=2026,
+        state=LeagueState.ACTIVE,
+        # Voti della formula classica (`beta-v0.1`), come prima della variante per lega.
+        rating_variant_code="formula_attuale",
+    )
     session.add(league)
     session.flush()
     session.add(LeagueRules(league_id=league.id))

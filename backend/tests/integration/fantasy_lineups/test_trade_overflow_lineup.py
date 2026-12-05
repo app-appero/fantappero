@@ -229,7 +229,14 @@ def _trade_league(
     created = client.post(
         "/leagues",
         headers=_headers(token_a),
-        json={"name": f"Lega {prefix}", "seasonYear": 2026, "competitionIds": competition_ids},
+        json={
+            "name": f"Lega {prefix}",
+            "seasonYear": 2026,
+            "competitionIds": competition_ids,
+            # I voti di questi test sono quelli della formula classica (`beta-v0.1`): dal
+            # 5/12/2026 la formula di un turno non omologato è quella della variante della lega.
+            "ratingVariantCode": "formula_attuale",
+        },
     )
     assert created.status_code == 201
     league_id = created.json()["id"]
