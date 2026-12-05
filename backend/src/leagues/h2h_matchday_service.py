@@ -252,6 +252,14 @@ def get_h2h_matchup_detail(
         )
     )
 
+    first_round_number = (
+        session.scalar(
+            select(func.min(LeagueCalendarSlot.round_number)).where(
+                LeagueCalendarSlot.calendar_id == slot.calendar_id
+            )
+        )
+        or slot.round_number
+    )
     european_status = None
     homologation = None
     fantasy_round_id = None
@@ -334,6 +342,10 @@ def get_h2h_matchup_detail(
         fantasyRoundId=fantasy_round_id,
         homologationStatus=homologation,
         europeanTurnStatus=european_status,
+        leagueRoundNumber=slot.round_number - first_round_number + 1,
+        europeanTurnNumber=(
+            fantasy_round.number if fantasy_round is not None else slot.round_number
+        ),
         live=live,
         isBye=slot.is_bye,
         roundConcluded=substitutions_applied,

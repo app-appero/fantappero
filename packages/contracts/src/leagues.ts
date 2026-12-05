@@ -779,6 +779,10 @@ export interface H2HMatchupDetail {
   fantasyRoundId: string | null;
   homologationStatus: "provisional" | "homologated" | null;
   europeanTurnStatus: "scheduled" | "open" | "locked" | "skipped" | null;
+  /** «Giornata» della lega (1 = prima giornata del calendario); assente da un backend più vecchio. */
+  leagueRoundNumber?: number | null;
+  /** Numero vero del turno europeo che ospita la giornata. */
+  europeanTurnNumber?: number | null;
   live: boolean;
   isBye: boolean;
   /**
