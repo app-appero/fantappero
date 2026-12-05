@@ -1148,3 +1148,26 @@ export type {
   RoundRecalcRequest,
   RoundRecalcResult,
 } from "./roundRecalc.js";
+
+// Varianti del calcolo voti scelte dalla lega (1.6, richiesta di Rosario del 4/12/2026).
+export {
+  RATING_VARIANT_PATHS,
+  RATING_VARIANT_RECALC_CHOICES,
+  canSubmitRatingVariantChange,
+  initialRatingVariantCode,
+  leagueRatingVariantPath,
+  ratingVariantChangeConfirmCopy,
+  ratingVariantChangeConfirmation,
+  ratingVariantChangeResult,
+  ratingVariantName,
+  ratingVariantRecalcChoice,
+  ratingVariantSubmitLabel,
+} from "./ratingVariants.js";
+export type {
+  RatingVariant,
+  RatingVariantChange,
+  RatingVariantList,
+  RatingVariantRecalcChoice,
+  RatingVariantRecalcMode,
+  UpdateRatingVariantRequest,
+} from "./ratingVariants.js";

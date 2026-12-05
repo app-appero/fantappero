@@ -1,6 +1,7 @@
 /** League configuration contracts (EP03-02). */
 
 import type { AthleteCareerRow, AthleteMarketFields } from "./athleteValue.js";
+import type { RatingVariant } from "./ratingVariants.js";
 
 export type LeagueState =
   | "draft"
@@ -322,12 +323,16 @@ export interface LeagueDetail {
   pendingInviteCount?: number;
   competitions: CompetitionSummary[];
   rules: LeagueRules | null;
+  /** Variante del calcolo voti scelta dalla lega, con i dettagli letti dalla tabella. */
+  ratingVariant?: RatingVariant | null;
 }
 
 export interface CreateLeagueRequest {
   name: string;
   seasonYear: number;
   competitionIds: string[];
+  /** Variante del calcolo voti; se manca vale quella di partenza (variante C). */
+  ratingVariantCode?: string;
 }
 
 export interface UpdateLeagueRulesRequest {
@@ -352,6 +357,8 @@ export interface LeagueAdminPanel {
   lifecycle: LeagueLifecycle;
   /** True dopo almeno un salvataggio esplicito del regolamento, o a lega avviata (attiva o oltre). */
   configurationSaved: boolean;
+  /** Variante del calcolo voti scelta dalla lega. */
+  ratingVariant?: RatingVariant | null;
 }
 
 export interface LeagueMember {
