@@ -969,7 +969,7 @@ def test_members_get_one_notice_and_the_other_admin_the_choice_made(
     assert len(member) == 1
     notice = member[0]
     # Non scala niente: il titolo dice solo che il turno è saltato.
-    assert notice.title == f"Turno {cw.turn_number} saltato"
+    assert notice.title == f"Giornata {cw.turn_number} (turno europeo {cw.turn_number}) saltata"
     assert "scalano" not in notice.title + notice.body
     assert "saltare il turno" in notice.body
     assert "non conta per nessuno" in notice.body

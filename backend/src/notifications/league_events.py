@@ -13,6 +13,7 @@ from leagues.models.league import League
 from leagues.models.league_membership import LeagueMembership
 from leagues.models.league_rules import LeagueRules
 from leagues.models.named_league_invite import NamedLeagueInvite
+from notifications.league_context import league_round_params
 from notifications.service import NotificationService
 
 # Un turno si notifica solo se il blocco è vicino: la sincronizzazione può aprire mesi di turni
@@ -256,6 +257,7 @@ def notify_turn_opened(
                 "league_name": league.name,
                 "league_id": str(league.id),
                 "number": number,
+                **league_round_params(session, league_id, number),
                 # Il blocco vero arriva prima del calcio d'inizio, del margine scelto dalla lega.
                 "cutoff_iso": lock_at.isoformat() if lock_at is not None else None,
             },
@@ -317,6 +319,7 @@ def notify_moved_fixtures_detected(
                 "league_name": league.name,
                 "league_id": str(league.id),
                 "number": number,
+                **league_round_params(session, league_id, number),
                 "fixtures_label": fixtures_label,
                 "hours_left": hours_left,
                 "deadline_iso": deadline_at.isoformat(),
@@ -362,6 +365,7 @@ def notify_moved_fixtures_decided(
                 "league_name": league.name,
                 "league_id": str(league.id),
                 "number": number,
+                **league_round_params(session, league_id, number),
                 "policy_label": policy_label,
                 "by_system": by_system,
                 "decided_by_name": decided_by_name,
@@ -400,6 +404,7 @@ def notify_turn_skipped_by_admin(
                 "league_name": league.name,
                 "league_id": str(league.id),
                 "number": number,
+                **league_round_params(session, league_id, number),
             },
             dedup_key=turn_skipped_by_admin_dedup_key(round_id, user_id),
         )

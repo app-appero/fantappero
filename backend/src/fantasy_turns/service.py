@@ -90,6 +90,7 @@ from leagues.models.league_calendar import LeagueCalendar, LeagueCalendarRoundWi
 from leagues.models.league_competition import LeagueCompetition
 from leagues.models.league_membership import LeagueMembership
 from leagues.models.league_rules import LeagueRules
+from notifications.league_context import league_start_number
 from notifications.league_events import notify_turn_opened
 from observability.context import get_correlation_id
 from observability.logging import get_logger
@@ -2766,17 +2767,9 @@ class FantasyTurnService:
         )
 
     def _league_start_number(self, league_id: UUID) -> int | None:
-        """Numero del primo turno europeo che la lega ha disputato: il primo la cui finestra non è
-        finita prima della creazione della lega. ``None`` se la lega non esiste o non ha turni."""
-        league = self._session.get(League, league_id)
-        if league is None:
-            return None
-        return self._session.scalar(
-            select(func.min(FantasyRound.number)).where(
-                FantasyRound.league_id == league_id,
-                FantasyRound.window_end_at >= ensure_utc(league.created_at),
-            )
-        )
+        """Numero del primo turno europeo che la lega ha disputato (regola unica in
+        ``notifications.league_context.league_start_number``)."""
+        return league_start_number(self._session, league_id)
 
     def _to_detail(
         self, fantasy_round: FantasyRound, *, now: datetime

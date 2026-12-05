@@ -29,7 +29,7 @@ from fantasy_turns.rules import cutoff_inside_window
 from leagues.calendar_round_mapping import resting_membership_ids
 from leagues.models.league_membership import LeagueMembership
 from leagues.models.league_rules import LeagueRules
-from notifications.league_context import league_params
+from notifications.league_context import league_params, league_round_params
 from notifications.service import NotificationService
 
 DEFAULT_TIMEZONE = "Europe/Rome"
@@ -156,6 +156,7 @@ class LineupReminderService:
                     template_version=2,
                     params={
                         "round_number": round_.number,
+                        **league_round_params(self._session, round_.league_id, round_.number),
                         "lock_local": _format_local(lock_at, tz_name),
                         **league_params(self._session, round_.league_id),
                     },
