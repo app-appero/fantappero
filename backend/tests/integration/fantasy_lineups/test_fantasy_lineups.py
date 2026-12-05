@@ -78,7 +78,14 @@ def _create_league(client: TestClient, token: str, competition_ids: list[str], n
     response = client.post(
         "/leagues",
         headers={"Authorization": f"Bearer {token}"},
-        json={"name": name, "seasonYear": 2026, "competitionIds": competition_ids},
+        json={
+            "name": name,
+            "seasonYear": 2026,
+            "competitionIds": competition_ids,
+            # Voti della formula classica (`beta-v0.1`): dal 5/12/2026 la formula di un turno non
+            # omologato è quella della variante della lega.
+            "ratingVariantCode": "formula_attuale",
+        },
     )
     assert response.status_code == 201
     return response.json()["id"]
@@ -364,7 +371,9 @@ def test_full_roster_and_lineup_query_counts_are_bounded(
     # +1: controllo della sessione sul token (logout immediato, 18/11).
     # +1: avviso di chi è uscito dalla rosa (audit della pulizia all'uscita,
     # fantasy_lineups.departures): una query costante, solo a turno programmato o aperto.
-    assert lineup_queries <= 52
+    # +1: lettura della variante del calcolo voti della lega (5/12/2026,
+    # `fantasy_ratings.variant_catalog.league_formula_version`): una query costante.
+    assert lineup_queries <= 53
 
 
 def test_roster_exposes_athlete_photo_url_when_available(
