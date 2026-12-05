@@ -1,9 +1,14 @@
 import type {
   RatingVariantChange,
   RatingVariantList,
+  RatingVariantRecalcProgress,
   UpdateRatingVariantRequest,
 } from "@fantappero/contracts";
-import { RATING_VARIANT_PATHS, leagueRatingVariantPath } from "@fantappero/contracts";
+import {
+  RATING_VARIANT_PATHS,
+  leagueRatingVariantPath,
+  leagueRatingVariantRecalcPath,
+} from "@fantappero/contracts";
 import { apiRequest } from "./client";
 
 /**
@@ -26,5 +31,16 @@ export function changeLeagueRatingVariant(
     method: "PUT",
     accessToken,
     body,
+  });
+}
+
+/** Admin della lega: a che punto è il ricalcolo avviato dal cambio variante (`jobId` del cambio). */
+export function fetchRatingVariantRecalcProgress(
+  accessToken: string,
+  leagueId: string,
+  jobId: string,
+): Promise<RatingVariantRecalcProgress> {
+  return apiRequest<RatingVariantRecalcProgress>(leagueRatingVariantRecalcPath(leagueId, jobId), {
+    accessToken,
   });
 }

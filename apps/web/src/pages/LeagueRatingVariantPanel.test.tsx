@@ -6,10 +6,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const fetchRatingVariantsMock = vi.fn();
 const changeLeagueRatingVariantMock = vi.fn();
+const fetchRecalcProgressMock = vi.fn();
 
 vi.mock("../api/ratingVariants", () => ({
   fetchRatingVariants: (...args: unknown[]) => fetchRatingVariantsMock(...args),
   changeLeagueRatingVariant: (...args: unknown[]) => changeLeagueRatingVariantMock(...args),
+  fetchRatingVariantRecalcProgress: (...args: unknown[]) => fetchRecalcProgressMock(...args),
 }));
 
 import { ApiError } from "../api/client";
@@ -92,6 +94,7 @@ describe("«Calcolo dei voti» in Amministrazione lega", () => {
     root = createRoot(container);
     fetchRatingVariantsMock.mockReset();
     changeLeagueRatingVariantMock.mockReset();
+    fetchRecalcProgressMock.mockReset();
     onChanged.mockReset();
     fetchRatingVariantsMock.mockResolvedValue(LIST);
   });
@@ -188,6 +191,191 @@ describe("«Calcolo dei voti» in Amministrazione lega", () => {
       recalcMode: "all",
     });
     expect(byTestId("league-rating-variant-result")?.textContent).toContain("3 turni");
+  });
+
+  it("dopo «ricalcola tutti» segue l'avanzamento ogni pochi secondi e si ferma a fine lavoro", async () => {
+    vi.useFakeTimers();
+    try {
+      changeLeagueRatingVariantMock.mockResolvedValue({
+        ratingVariant: CLASSIC,
+        recalcMode: "all",
+        roundsToRecalc: 8,
+        jobId: "job-1",
+        message: "Variante cambiata. Ricalcolo avviato per 8 turni.",
+      });
+      const progress = (patch: Record<string, unknown>) => ({
+        jobId: "job-1",
+        status: "running",
+        percent: 0,
+        message: "",
+        roundsDone: 0,
+        roundsTotal: 8,
+        roundsFailed: 0,
+        errorCode: null,
+        ...patch,
+      });
+      fetchRecalcProgressMock
+        .mockResolvedValueOnce(progress({ roundsDone: 3, percent: 35 }))
+        .mockResolvedValueOnce(progress({ status: "completed", roundsDone: 8, percent: 100 }));
+      await render();
+      await act(async () => {
+        byTestId("league-rating-variant-option-formula_attuale")
+          ?.querySelector("input")
+          ?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      });
+      await act(async () => {
+        byTestId("league-rating-variant-mode-all")?.dispatchEvent(
+          new MouseEvent("click", { bubbles: true }),
+        );
+      });
+      await click("league-rating-variant-submit");
+      await click("league-rating-variant-confirm");
+
+      expect(fetchRecalcProgressMock).toHaveBeenCalledWith("access-token", "league-1", "job-1");
+      expect(byTestId("league-rating-variant-recalc-text")?.textContent).toBe(
+        "3 di 8 turni ricalcolati",
+      );
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(3000);
+      });
+      expect(fetchRecalcProgressMock).toHaveBeenCalledTimes(2);
+      expect(byTestId("league-rating-variant-recalc-text")?.textContent).toBe("Ricalcolo finito");
+
+      // A lavoro finito non si controlla più.
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(20000);
+      });
+      expect(fetchRecalcProgressMock).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("se il lavoro fallisce mostra l'errore e smette di controllare", async () => {
+    vi.useFakeTimers();
+    try {
+      changeLeagueRatingVariantMock.mockResolvedValue({
+        ratingVariant: CLASSIC,
+        recalcMode: "all",
+        roundsToRecalc: 2,
+        jobId: "job-2",
+        message: "Ricalcolo avviato per 2 turni.",
+      });
+      fetchRecalcProgressMock.mockResolvedValue({
+        jobId: "job-2",
+        status: "running",
+        percent: 10,
+        message: "",
+        roundsDone: 1,
+        roundsTotal: 2,
+        roundsFailed: 0,
+        errorCode: null,
+      });
+      await render();
+      await act(async () => {
+        byTestId("league-rating-variant-mode-all")?.dispatchEvent(
+          new MouseEvent("click", { bubbles: true }),
+        );
+      });
+      await click("league-rating-variant-submit");
+      await click("league-rating-variant-confirm");
+      expect(fetchRecalcProgressMock).toHaveBeenCalledTimes(1);
+
+      fetchRecalcProgressMock.mockResolvedValue({
+        jobId: "job-2",
+        status: "failed",
+        percent: 0,
+        message: "",
+        roundsDone: 1,
+        roundsTotal: 2,
+        roundsFailed: 0,
+        errorCode: "round_formula_recalc_failed",
+      });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(3000);
+      });
+      expect(byTestId("league-rating-variant-recalc-text")?.textContent).toContain("non riuscito");
+      expect(fetchRecalcProgressMock).toHaveBeenCalledTimes(2);
+
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("se la scheda sparisce il controllo dell'avanzamento si ferma", async () => {
+    vi.useFakeTimers();
+    try {
+      changeLeagueRatingVariantMock.mockResolvedValue({
+        ratingVariant: CLASSIC,
+        recalcMode: "all",
+        roundsToRecalc: 2,
+        jobId: "job-4",
+        message: "x",
+      });
+      fetchRecalcProgressMock.mockResolvedValue({
+        jobId: "job-4",
+        status: "running",
+        percent: 10,
+        message: "",
+        roundsDone: 1,
+        roundsTotal: 2,
+        roundsFailed: 0,
+        errorCode: null,
+      });
+      await render();
+      await act(async () => {
+        byTestId("league-rating-variant-mode-all")?.dispatchEvent(
+          new MouseEvent("click", { bubbles: true }),
+        );
+      });
+      await click("league-rating-variant-submit");
+      await click("league-rating-variant-confirm");
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(3000);
+      });
+      expect(fetchRecalcProgressMock).toHaveBeenCalledTimes(2);
+
+      await act(async () => root.unmount());
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(30000);
+      });
+      expect(fetchRecalcProgressMock).toHaveBeenCalledTimes(2);
+      root = createRoot(container);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("un lavoro non più trovato smette di controllare e lo dice", async () => {
+    vi.useFakeTimers();
+    try {
+      changeLeagueRatingVariantMock.mockResolvedValue({
+        ratingVariant: CLASSIC,
+        recalcMode: "all",
+        roundsToRecalc: 2,
+        jobId: "job-3",
+        message: "x",
+      });
+      fetchRecalcProgressMock.mockRejectedValue(
+        new ApiError("Ricalcolo non trovato (o scaduto).", 404, "round_recalc_job_not_found"),
+      );
+      await render();
+      await act(async () => {
+        byTestId("league-rating-variant-mode-all")?.dispatchEvent(
+          new MouseEvent("click", { bubbles: true }),
+        );
+      });
+      await click("league-rating-variant-submit");
+      await click("league-rating-variant-confirm");
+      expect(byTestId("league-rating-variant-recalc-lost")).not.toBeNull();
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(20000);
+      });
+      expect(fetchRecalcProgressMock).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("con la stessa variante si può rifare il ricalcolo dei turni finiti", async () => {

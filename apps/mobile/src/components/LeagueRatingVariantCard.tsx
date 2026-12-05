@@ -1,17 +1,31 @@
 import {
   RATING_VARIANT_RECALC_CHOICES,
+  RATING_VARIANT_RECALC_POLL_MS,
+  RATING_VARIANT_RECALC_TEXTS,
   canSubmitRatingVariantChange,
   initialRatingVariantCode,
+  isRatingVariantRecalcFinished,
   ratingVariantChangeConfirmCopy,
   ratingVariantChangeResult,
   ratingVariantName,
+  ratingVariantRecalcView,
   ratingVariantSubmitLabel,
 } from "@fantappero/contracts";
-import type { RatingVariant, RatingVariantList, RatingVariantRecalcMode } from "@fantappero/contracts";
+import type {
+  RatingVariant,
+  RatingVariantList,
+  RatingVariantRecalcMode,
+  RatingVariantRecalcProgress,
+} from "@fantappero/contracts";
 import { theme } from "@fantappero/ui/theme";
 import { useCallback, useEffect, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
-import { changeLeagueRatingVariant, fetchRatingVariants } from "../api/ratingVariants";
+import {
+  changeLeagueRatingVariant,
+  fetchRatingVariantRecalcProgress,
+  fetchRatingVariants,
+} from "../api/ratingVariants";
+import { startRecalcPolling } from "../leagues/ratingVariantRecalcPoll";
 import { cardShape } from "../theme/cardStyle";
 import { lazyStyles } from "../theme/lazyStyles";
 import { getApiErrorMessage } from "../session/DemoSessionContext";
@@ -55,6 +69,10 @@ export function LeagueRatingVariantCard({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<string | null>(null);
+  // Il ricalcolo avviato dall'ultimo cambio (`jobId`) e come sta andando.
+  const [jobId, setJobId] = useState<string | null>(null);
+  const [recalc, setRecalc] = useState<RatingVariantRecalcProgress | null>(null);
+  const [recalcLost, setRecalcLost] = useState(false);
 
   const load = useCallback(async () => {
     if (!accessToken) {
@@ -77,6 +95,21 @@ export function LeagueRatingVariantCard({
     setSelected((previous) => previous ?? initialRatingVariantCode(list, currentCode));
   }, [list, currentCode]);
 
+  // Un controllo ogni pochi secondi: si ferma a lavoro finito (o non più trovato) e quando la
+  // scheda sparisce (cambio lega, uscita dalla schermata).
+  useEffect(() => {
+    if (!jobId || !leagueId || !accessToken) {
+      return undefined;
+    }
+    return startRecalcPolling({
+      fetchProgress: () => fetchRatingVariantRecalcProgress(accessToken, leagueId, jobId),
+      onProgress: setRecalc,
+      onLost: () => setRecalcLost(true),
+      intervalMs: RATING_VARIANT_RECALC_POLL_MS,
+      isFinished: isRatingVariantRecalcFinished,
+    });
+  }, [jobId, leagueId, accessToken]);
+
   if (!leagueId || !accessToken) {
     return null;
   }
@@ -98,12 +131,16 @@ export function LeagueRatingVariantCard({
     setBusy(true);
     setError(null);
     setResult(null);
+    setJobId(null);
+    setRecalc(null);
+    setRecalcLost(false);
     try {
       const change = await changeLeagueRatingVariant(accessToken, leagueId, {
         ratingVariantCode: selectedVariant.code,
         recalcMode: mode,
       });
       setResult(ratingVariantChangeResult(change));
+      setJobId(change.jobId);
       onChanged(change.ratingVariant);
     } catch (caught) {
       setError(getApiErrorMessage(caught, CHANGE_ERROR));
@@ -187,6 +224,8 @@ export function LeagueRatingVariantCard({
               </Text>
             ) : null}
 
+            {jobId ? <RecalcProgressLine progress={recalc} lost={recalcLost} testID={testID} /> : null}
+
             <AppButton
               label={ratingVariantSubmitLabel(busy)}
               disabled={!canSubmit}
@@ -212,6 +251,48 @@ export function LeagueRatingVariantCard({
         testID={`${testID}-confirm-dialog`}
       />
     </>
+  );
+}
+
+/** «3 di 8 turni ricalcolati», poi «Ricalcolo finito» (o l'errore), con una barra. */
+function RecalcProgressLine({
+  progress,
+  lost,
+  testID,
+}: {
+  progress: RatingVariantRecalcProgress | null;
+  lost: boolean;
+  testID: string;
+}) {
+  if (lost) {
+    return (
+      <Text style={styles.body} accessibilityRole="alert" testID={`${testID}-recalc-lost`}>
+        {RATING_VARIANT_RECALC_TEXTS.lost}
+      </Text>
+    );
+  }
+  const view = ratingVariantRecalcView(progress);
+  return (
+    <View style={styles.progressBox} testID={`${testID}-recalc-progress`}>
+      <Text
+        style={view.tone === "error" ? styles.error : styles.body}
+        accessibilityRole="alert"
+        accessibilityLiveRegion="polite"
+        testID={`${testID}-recalc-text`}
+      >
+        {view.text}
+      </Text>
+      {!view.finished ? (
+        <View
+          style={styles.progressTrack}
+          accessibilityRole="progressbar"
+          accessibilityLabel="Avanzamento del ricalcolo"
+          accessibilityValue={{ min: 0, max: 100, now: view.percent }}
+        >
+          <View style={[styles.progressFill, { width: `${view.percent}%` }]} />
+        </View>
+      ) : null}
+    </View>
   );
 }
 
@@ -250,5 +331,13 @@ const styles = lazyStyles(() =>
       backgroundColor: colors.backgroundElevated,
     },
     modeRowChecked: { borderColor: colors.accent },
+    progressBox: { gap: spacing.xs },
+    progressTrack: {
+      height: 8,
+      borderRadius: radius.md,
+      backgroundColor: colors.border,
+      overflow: "hidden",
+    },
+    progressFill: { height: 8, backgroundColor: colors.accent },
   }),
 );

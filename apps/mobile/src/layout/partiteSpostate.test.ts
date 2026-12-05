@@ -67,7 +67,7 @@ describe("partite spostate: scheda in Amministrazione lega", () => {
 
   it("prima della scelta c'è «Sei sicuro?» (ConfirmDialog, testo del patto) e solo dopo parte la POST", () => {
     assert.ok(/<ConfirmDialog\b/.test(card));
-    assert.ok(/movedFixturesConfirmation\(\{ roundNumber: choice\.roundNumber, policy: choice\.policy \}\)/.test(card));
+    assert.ok(/movedFixturesConfirmation\(\{\s*roundNumber: choice\.roundNumber,\s*leagueRoundNumber: choice\.leagueRoundNumber,\s*policy: choice\.policy,\s*\}\)/.test(card));
     // Il tocco sul pulsante apre la finestra (setChoice); `onDecide` sta solo nel «Conferma».
     const onPress = card.slice(card.indexOf("onPress={() =>"), card.indexOf("testID={`${caseID}-${option.policy}`}"));
     assert.ok(/setChoice\(/.test(onPress) && !/onDecide/.test(onPress), "il pulsante non decide da solo");
@@ -76,7 +76,10 @@ describe("partite spostate: scheda in Amministrazione lega", () => {
   });
 
   it("mostra il turno, le partite, la nuova data e ora di Roma, lo stato e la nota del sistema", () => {
-    assert.ok(/Turno \{moved\.roundNumber\}/.test(card));
+    // Giornata della lega + turno europeo (ripiego «Turno N»): il nome arriva dal patto dei dati.
+    assert.ok(/\{movedFixtureTurnName\(moved\)\}/.test(card));
+    assert.ok(!/Turno \{moved\.roundNumber\}/.test(card));
+    assert.ok(/leagueRoundNumber: moved\.leagueRoundNumber/.test(card));
     assert.ok(/movedFixturesSummary\(moved\.fixtures\)/.test(card));
     assert.ok(/movedFixtureRows\(moved\.fixtures, formatRomeDateTime\)/.test(card));
     assert.ok(/movedFixturesStatusLine\(moved, nowMs, MOVED_FIXTURES_COPY\)/.test(card));

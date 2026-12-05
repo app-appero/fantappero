@@ -1111,6 +1111,7 @@ export {
   MOVED_FIXTURE_SKIP_TURN_REASON,
   MOVED_FIXTURE_SKIP_UNAVAILABLE_TEXTS,
   MOVED_FIXTURE_UNAVAILABLE_CODE,
+  movedFixtureTurnName,
   movedFixturesConfirmation,
   movedFixturesHoursLeft,
   movedFixturesSummary,
@@ -1163,14 +1164,19 @@ export type {
 export {
   RATING_VARIANT_PATHS,
   RATING_VARIANT_RECALC_CHOICES,
+  RATING_VARIANT_RECALC_POLL_MS,
+  RATING_VARIANT_RECALC_TEXTS,
   canSubmitRatingVariantChange,
   initialRatingVariantCode,
+  isRatingVariantRecalcFinished,
   leagueRatingVariantPath,
+  leagueRatingVariantRecalcPath,
   ratingVariantChangeConfirmCopy,
   ratingVariantChangeConfirmation,
   ratingVariantChangeResult,
   ratingVariantName,
   ratingVariantRecalcChoice,
+  ratingVariantRecalcView,
   ratingVariantSubmitLabel,
 } from "./ratingVariants.js";
 export type {
@@ -1179,5 +1185,8 @@ export type {
   RatingVariantList,
   RatingVariantRecalcChoice,
   RatingVariantRecalcMode,
+  RatingVariantRecalcProgress,
+  RatingVariantRecalcStatus,
+  RatingVariantRecalcView,
   UpdateRatingVariantRequest,
 } from "./ratingVariants.js";

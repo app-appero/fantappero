@@ -1,4 +1,8 @@
-import { movedFixturesConfirmation, movedFixturesSummary } from "@fantappero/contracts";
+import {
+  movedFixtureTurnName,
+  movedFixturesConfirmation,
+  movedFixturesSummary,
+} from "@fantappero/contracts";
 import type { MovedFixturePolicy, MovedFixturesCase } from "@fantappero/contracts";
 import { theme } from "@fantappero/ui/theme";
 import { useState } from "react";
@@ -19,7 +23,12 @@ import { ConfirmDialog } from "./ConfirmDialog";
 
 const { colors, spacing, typography, radius } = theme;
 
-type PendingChoice = { roundId: string; roundNumber: number; policy: MovedFixturePolicy };
+type PendingChoice = {
+  roundId: string;
+  roundNumber: number;
+  leagueRoundNumber?: number | null;
+  policy: MovedFixturePolicy;
+};
 
 export type MovedFixturesCardProps = {
   cases: readonly MovedFixturesCase[];
@@ -60,7 +69,11 @@ export function MovedFixturesCard({
   const anyPending = cases.some((moved) => moved.status === "pending");
   const confirmCopy = choice
     ? movedFixturesConfirmCopy(
-        movedFixturesConfirmation({ roundNumber: choice.roundNumber, policy: choice.policy }),
+        movedFixturesConfirmation({
+          roundNumber: choice.roundNumber,
+          leagueRoundNumber: choice.leagueRoundNumber,
+          policy: choice.policy,
+        }),
         MOVED_FIXTURES_COPY,
       )
     : null;
@@ -96,7 +109,7 @@ export function MovedFixturesCard({
           return (
             <View key={moved.roundId} style={styles.caseBox} testID={caseID}>
               <Text style={styles.caseTitle} accessibilityRole="header" testID={`${caseID}-title`}>
-                Turno {moved.roundNumber}
+                {movedFixtureTurnName(moved)}
               </Text>
               <Text style={styles.summary} testID={`${caseID}-summary`}>
                 {movedFixturesSummary(moved.fixtures)}
@@ -136,7 +149,12 @@ export function MovedFixturesCard({
                       option.unavailableReason ? `${option.label}. ${option.unavailableReason}` : option.label
                     }
                     onPress={() =>
-                      setChoice({ roundId: moved.roundId, roundNumber: moved.roundNumber, policy: option.policy })
+                      setChoice({
+                        roundId: moved.roundId,
+                        roundNumber: moved.roundNumber,
+                        leagueRoundNumber: moved.leagueRoundNumber,
+                        policy: option.policy,
+                      })
                     }
                     testID={`${caseID}-${option.policy}`}
                   />

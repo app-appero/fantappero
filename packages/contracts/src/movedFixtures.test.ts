@@ -6,10 +6,12 @@ import {
   MOVED_FIXTURE_POLICY_TEXTS,
   MOVED_FIXTURE_SKIP_TURN_REASON,
   MOVED_FIXTURE_SKIP_UNAVAILABLE_TEXTS,
+  movedFixtureTurnName,
   movedFixturesConfirmation,
   movedFixturesHoursLeft,
   movedFixturesSummary,
 } from "./movedFixtures.ts";
+import { leagueTurnName } from "./fantasyTurns.ts";
 
 describe("Partite spostate: testi e regole condivise", () => {
   it("due scelte, ognuna con nome e spiegazione; quella di sicurezza è «Escludi quei giocatori»", () => {
@@ -59,6 +61,29 @@ describe("Partite spostate: testi e regole condivise", () => {
     assert.equal(confirm.title, "Sei sicuro?");
     assert.ok(confirm.message.includes("Turno 21"));
     assert.ok(confirm.message.includes("non si può cambiare"));
+  });
+
+  it("il turno si chiama «Giornata N · Turno europeo M», con ripiego «Turno M»", () => {
+    assert.equal(
+      movedFixtureTurnName({ roundNumber: 21, leagueRoundNumber: 3 }),
+      "Giornata 3 · Turno europeo 21",
+    );
+    assert.equal(movedFixtureTurnName({ roundNumber: 21, leagueRoundNumber: null }), "Turno 21");
+    assert.equal(movedFixtureTurnName({ roundNumber: 21 }), "Turno 21");
+    // Uguale al nome del turno usato nel resto di sito e app.
+    for (const leagueRoundNumber of [3, null, undefined]) {
+      assert.equal(
+        movedFixtureTurnName({ roundNumber: 21, leagueRoundNumber }),
+        leagueTurnName({ number: 21, leagueRoundNumber }),
+      );
+    }
+    const confirm = movedFixturesConfirmation({
+      roundNumber: 21,
+      leagueRoundNumber: 3,
+      policy: "skip_turn",
+    });
+    assert.ok(confirm.message.startsWith("Giornata 3 · Turno europeo 21: «Salta il turno»."));
+    assert.ok(!confirm.message.startsWith("Turno 21"));
   });
 
   it("ore alla scelta: per eccesso e mai negative", () => {

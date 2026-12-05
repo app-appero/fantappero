@@ -284,6 +284,27 @@ describe("«Partite spostate» in Amministrazione lega", () => {
     expect(byTestId("moved-fixtures-confirm")).toBeNull();
   });
 
+  it("con la giornata della lega il titolo e la conferma dicono «Giornata N · Turno europeo M»", async () => {
+    fetchMovedFixturesMock.mockResolvedValue({ cases: [makeCase({ leagueRoundNumber: 3 })] });
+    await render();
+
+    const card = byTestId("moved-fixtures-case-round-21")!;
+    expect(card.querySelector("h3")?.textContent).toBe("Giornata 3 · Turno europeo 21");
+    await click("moved-fixtures-choose-round-21-skip_turn");
+    expect(byTestId("moved-fixtures-confirm-text")?.textContent).toContain(
+      "Giornata 3 · Turno europeo 21: «Salta il turno».",
+    );
+  });
+
+  it("senza la giornata (server vecchio o turno prima della lega) resta «Turno M»", async () => {
+    fetchMovedFixturesMock.mockResolvedValue({ cases: [makeCase({ leagueRoundNumber: null })] });
+    await render();
+
+    expect(byTestId("moved-fixtures-case-round-21")!.querySelector("h3")?.textContent).toBe(
+      "Turno 21",
+    );
+  });
+
   it("il tocco apre «Sei sicuro?» col testo del patto; «Annulla» chiude senza registrare nulla", async () => {
     fetchMovedFixturesMock.mockResolvedValue({ cases: [makeCase()] });
     await render();

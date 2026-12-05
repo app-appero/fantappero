@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { RATING_VARIANT_PATHS, leagueRatingVariantPath } from "../../../../packages/contracts/src/ratingVariants.ts";
+import { RATING_VARIANT_PATHS, leagueRatingVariantPath, leagueRatingVariantRecalcPath } from "../../../../packages/contracts/src/ratingVariants.ts";
 
 /**
  * Client delle varianti del calcolo voti (1.6): `apiRequest` carica `expo-file-system`, che non
@@ -37,6 +37,19 @@ describe("api delle varianti del calcolo voti", () => {
 
   it("il cambio parte con PUT e corpo; l'elenco è una lettura (nessun metodo)", () => {
     assert.match(source, /method: "PUT",\s*accessToken,\s*body,/);
+    assert.equal((source.match(/method: "/g) ?? []).length, 1, "solo il cambio scrive");
+  });
+
+  it("legge l'avanzamento del ricalcolo dal percorso dell'admin di lega (solo lettura)", () => {
+    assert.match(
+      source,
+      /export function fetchRatingVariantRecalcProgress\(\s*accessToken: string,\s*leagueId: string,\s*jobId: string,\s*\)/,
+    );
+    assert.equal(
+      leagueRatingVariantRecalcPath("LEGA", "JOB"),
+      "/leagues/LEGA/amministrazione/variante-voti/ricalcolo/JOB",
+    );
+    assert.ok(source.includes("`/leagues/${leagueId}/amministrazione/variante-voti/ricalcolo/${jobId}`"));
     assert.equal((source.match(/method: "/g) ?? []).length, 1, "solo il cambio scrive");
   });
 });

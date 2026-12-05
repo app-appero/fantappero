@@ -3,6 +3,7 @@ import {
   MOVED_FIXTURE_POLICIES,
   MOVED_FIXTURE_POLICY_TEXTS,
   countWithNoun,
+  movedFixtureTurnName,
   movedFixturesConfirmation,
   movedFixturesHoursLeft,
   movedFixturesSummary,
@@ -167,7 +168,11 @@ export function LeagueMovedFixturesPanel({ leagueId, isDemoMode, scrollToOnLoad 
   const confirmCase = confirm ? cases.find((item) => item.roundId === confirm.roundId) : undefined;
   const confirmation =
     confirm && confirmCase
-      ? movedFixturesConfirmation({ roundNumber: confirmCase.roundNumber, policy: confirm.policy })
+      ? movedFixturesConfirmation({
+          roundNumber: confirmCase.roundNumber,
+          leagueRoundNumber: confirmCase.leagueRoundNumber,
+          policy: confirm.policy,
+        })
       : null;
 
   return (
@@ -215,7 +220,7 @@ export function LeagueMovedFixturesPanel({ leagueId, isDemoMode, scrollToOnLoad 
             data-status={movedCase.status}
           >
             <header className="fa-moved-case__header">
-              <h3 id={caseTitleId}>Turno {movedCase.roundNumber}</h3>
+              <h3 id={caseTitleId}>{movedFixtureTurnName(movedCase)}</h3>
               <Badge
                 variant={pending ? "warning" : "success"}
                 data-testid={`moved-fixtures-badge-${movedCase.roundId}`}

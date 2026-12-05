@@ -55,6 +55,8 @@ export interface MovedFixturesCase {
   roundId: string;
   leagueId: string;
   roundNumber: number;
+  /** «Giornata» della lega (1 = primo turno disputato dalla lega); assente o `null` se non calcolabile. */
+  leagueRoundNumber?: number | null;
   /** Date originali del turno (ISO). */
   windowStart: string;
   windowEnd: string;
@@ -85,6 +87,7 @@ export interface MovedFixturesStatus {
   cases: Array<{
     roundId: string;
     roundNumber: number;
+    leagueRoundNumber?: number | null;
     status: MovedFixturesCaseStatus;
     policy: MovedFixturePolicy | null;
     fixturesCount: number;
@@ -154,6 +157,21 @@ export const MOVED_FIXTURE_SKIP_UNAVAILABLE_TEXTS = {
   alreadyDecided: "La scelta è già stata fatta e non si può cambiare.",
 } as const;
 
+/**
+ * Come si chiama il turno nei testi delle partite spostate: «Giornata 2 · Turno europeo 13» come nel
+ * resto di sito e app, o «Turno 13» se il server non manda la giornata.
+ */
+export function movedFixtureTurnName(input: {
+  roundNumber: number;
+  leagueRoundNumber?: number | null;
+}): string {
+  // Stessa frase di `leagueTurnName` (`fantasyTurns.ts`): qui scritta di nuovo perché questo file
+  // non importa altri file (un test controlla che le due restino uguali).
+  return input.leagueRoundNumber != null
+    ? `Giornata ${input.leagueRoundNumber} · Turno europeo ${input.roundNumber}`
+    : `Turno ${input.roundNumber}`;
+}
+
 /** «Real Sociedad–Real Madrid, Barcellona–Atletico». */
 export function movedFixturesSummary(fixtures: readonly MovedFixtureItem[]): string {
   return fixtures.map((fixture) => `${fixture.homeName}–${fixture.awayName}`).join(", ");
@@ -162,13 +180,14 @@ export function movedFixturesSummary(fixtures: readonly MovedFixtureItem[]): str
 /** Testo della finestra «Sei sicuro?» prima di applicare la scelta. */
 export function movedFixturesConfirmation(input: {
   roundNumber: number;
+  leagueRoundNumber?: number | null;
   policy: MovedFixturePolicy;
 }): { title: string; message: string; confirmLabel: string } {
   const text = MOVED_FIXTURE_POLICY_TEXTS[input.policy];
   return {
     title: MOVED_FIXTURES_TEXTS.confirmTitle,
     message:
-      `Turno ${input.roundNumber}: «${text.label}». ${text.description} ` +
+      `${movedFixtureTurnName(input)}: «${text.label}». ${text.description} ` +
       "La scelta vale per questa lega e non si può cambiare dopo.",
     confirmLabel: MOVED_FIXTURES_TEXTS.confirmLabel,
   };

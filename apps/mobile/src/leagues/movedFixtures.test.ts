@@ -4,6 +4,7 @@ import {
   MOVED_FIXTURES_TEXTS,
   MOVED_FIXTURE_POLICIES,
   MOVED_FIXTURE_POLICY_TEXTS,
+  movedFixtureTurnName,
   movedFixturesConfirmation,
   movedFixturesHoursLeft,
   movedFixturesSummary,
@@ -234,6 +235,19 @@ describe("partite spostate: conferma, avviso e aggiornamento", () => {
     assert.equal(copy.cancelLabel, "Annulla");
     assert.match(copy.message, /Turno 21: «Salta il turno»\./);
     assert.match(copy.message, /non si può cambiare dopo/);
+  });
+
+  it("con la giornata della lega la conferma dice «Giornata N · Turno europeo M»", () => {
+    const copy = movedFixturesConfirmCopy(
+      movedFixturesConfirmation({ roundNumber: 21, leagueRoundNumber: 3, policy: "skip_turn" }),
+      COPY,
+    );
+    assert.match(copy.message, /^Giornata 3 · Turno europeo 21: «Salta il turno»\./);
+    assert.equal(movedFixtureTurnName({ roundNumber: 21, leagueRoundNumber: 3 }), "Giornata 3 · Turno europeo 21");
+    // Senza giornata (server vecchio o turno prima della lega) resta «Turno M».
+    assert.equal(movedFixtureTurnName({ roundNumber: 21, leagueRoundNumber: null }), "Turno 21");
+    assert.equal(movedFixtureTurnName(caseOf({})), "Turno 21");
+    assert.equal(movedFixtureTurnName(caseOf({ leagueRoundNumber: 3 })), "Giornata 3 · Turno europeo 21");
   });
 
   it("l'avviso ai membri si vede solo con almeno un caso da decidere", () => {
