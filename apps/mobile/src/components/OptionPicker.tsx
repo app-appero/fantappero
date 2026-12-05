@@ -111,6 +111,10 @@ export function OptionPicker({
             ref={scrollRef}
             style={styles.menuScroll}
             nestedScrollEnabled
+            // Oltre l'inizio/fine dell'elenco lo scorrimento non passa al contenitore (che
+            // potrebbe ricaricare la schermata e chiudere il menù).
+            bounces={false}
+            overScrollMode="never"
             keyboardShouldPersistTaps="handled"
           >
             {options.length === 0 ? (
@@ -168,7 +172,12 @@ export function OptionPicker({
                   >
                     {option.label}
                     {option.secondary ? (
-                      <Text style={styles.secondaryText}>{` ${option.secondary}`}</Text>
+                      <Text
+                        style={[
+                          styles.secondaryText,
+                          option.value === value ? styles.secondaryTextActive : null,
+                        ]}
+                      >{` ${option.secondary}`}</Text>
                     ) : null}
                   </Text>
                 </Pressable>
@@ -272,6 +281,9 @@ const styles = lazyStyles(() => StyleSheet.create({
     fontSize: typography.fontSize.xs,
     fontWeight: typography.fontWeight.regular,
     color: colors.foregroundMuted,
+  },
+  secondaryTextActive: {
+    color: colors.onBrand,
   },
   optionLabelDisabled: {
     color: colors.foregroundMuted,
