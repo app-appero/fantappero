@@ -12,14 +12,60 @@ import { theme } from "@fantappero/ui/theme";
 import { useCallback, useEffect, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { changeLeagueRatingVariant, fetchRatingVariants } from "../api/ratingVariants";
-import { cardShape } from "../theme/cardStyle";
 import { lazyStyles } from "../theme/lazyStyles";
 import { getApiErrorMessage } from "../session/DemoSessionContext";
-import { AppButton } from "./AppButton";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { RatingVariantPicker } from "./RatingVariantPicker";
 
 const { colors, spacing, typography, radius } = theme;
+
+/** Pulsante pieno o a bordo (sul pilota non c'è ancora `AppButton`, arriva con la 1.6 completa). */
+function AppButton({
+  label,
+  variant = "primary",
+  onPress,
+  disabled = false,
+  testID,
+}: {
+  label: string;
+  variant?: "primary" | "secondary";
+  onPress: () => void;
+  disabled?: boolean;
+  testID?: string;
+}) {
+  const primary = variant === "primary";
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityState={{ disabled }}
+      disabled={disabled}
+      onPress={onPress}
+      style={[
+        buttonStyles.base,
+        primary ? buttonStyles.primary : buttonStyles.secondary,
+        disabled && buttonStyles.disabled,
+      ]}
+      testID={testID}
+    >
+      <Text style={primary ? buttonStyles.primaryLabel : buttonStyles.secondaryLabel}>{label}</Text>
+    </Pressable>
+  );
+}
+
+const buttonStyles = StyleSheet.create({
+  base: {
+    minHeight: 44,
+    paddingHorizontal: spacing.lg,
+    borderRadius: radius.pill,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  primary: { backgroundColor: colors.brand },
+  secondary: { borderWidth: 1, borderColor: colors.border },
+  disabled: { opacity: 0.5 },
+  primaryLabel: { color: colors.onBrand, fontWeight: typography.fontWeight.semibold },
+  secondaryLabel: { color: colors.foreground, fontWeight: typography.fontWeight.semibold },
+});
 
 type Props = {
   accessToken: string | null;
@@ -218,7 +264,7 @@ export function LeagueRatingVariantCard({
 const styles = lazyStyles(() =>
   StyleSheet.create({
     card: {
-      ...cardShape(),
+      borderRadius: radius.xl,
       gap: spacing.sm,
       padding: spacing.md,
       borderWidth: 1,
