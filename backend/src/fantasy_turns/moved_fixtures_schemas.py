@@ -33,6 +33,8 @@ class MovedFixturesCaseResponse(ApiModel):
     round_id: str = Field(alias="roundId")
     league_id: str = Field(alias="leagueId")
     round_number: int = Field(alias="roundNumber")
+    #: «Giornata» della lega (1 = primo turno disputato dalla lega); ``None`` se non calcolabile.
+    league_round_number: int | None = Field(default=None, alias="leagueRoundNumber")
     #: Date originali del turno (ISO).
     window_start: datetime = Field(alias="windowStart")
     window_end: datetime = Field(alias="windowEnd")
@@ -60,6 +62,7 @@ class MovedFixturesDecisionRequest(ApiModel):
 class MovedFixturesStatusCaseResponse(ApiModel):
     round_id: str = Field(alias="roundId")
     round_number: int = Field(alias="roundNumber")
+    league_round_number: int | None = Field(default=None, alias="leagueRoundNumber")
     status: Literal["pending", "decided"]
     policy: MovedFixturePolicyLiteral | None = None
     fixtures_count: int = Field(alias="fixturesCount")

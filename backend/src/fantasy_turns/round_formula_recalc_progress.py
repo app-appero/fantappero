@@ -10,7 +10,7 @@
 from __future__ import annotations
 
 import json
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from typing import Any
 from uuid import uuid4
 
@@ -48,6 +48,12 @@ class RoundFormulaRecalcProgress:
     message: str
     error_code: str | None = None
     result: dict[str, Any] | None = None
+    #: Leghe a cui appartengono i turni del lavoro (solo se lo ha avviato un amministratore di
+    #: lega: serve a lasciargli leggere l'avanzamento). Vuoto per il lavoro dell'operatore.
+    league_ids: list[str] = field(default_factory=list)
+    #: Turni elaborati finora e turni totali del lavoro («3 di 8 turni»).
+    rounds_done: int = 0
+    rounds_total: int = 0
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -62,6 +68,9 @@ class RoundFormulaRecalcProgress:
             message=str(payload.get("message") or ""),
             error_code=payload.get("error_code"),
             result=payload.get("result"),
+            league_ids=[str(item) for item in (payload.get("league_ids") or [])],
+            rounds_done=int(payload.get("rounds_done") or 0),
+            rounds_total=int(payload.get("rounds_total") or 0),
         )
 
 

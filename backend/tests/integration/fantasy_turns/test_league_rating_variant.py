@@ -233,6 +233,33 @@ def test_change_all_recalculates_closed_rounds_and_going_back_restores_them(
     assert league.rating_variant_code == CLASSIC
 
 
+def test_the_job_keeps_the_league_and_the_counts_in_its_progress(
+    db_session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Il lavoro vero tiene la lega e i turni fatti/totali fino alla fine."""
+    fantasy_round = _league_round(db_session, CLASSIC)
+    league_id = fantasy_round.league_id
+    actor = _operator(db_session)
+    queued: list[dict] = []
+    monkeypatch.setattr(
+        turn_tasks.recalc_rounds_formula_task, "delay", lambda **kwargs: queued.append(kwargs)
+    )
+
+    response = _change(db_session, league_id, actor, VARIANT_C, "all")
+
+    assert response.job_id is not None and len(queued) == 1
+    waiting = load_progress(response.job_id)
+    assert waiting is not None and waiting.status == "queued"
+    assert waiting.league_ids == [str(league_id)] and waiting.rounds_total == 1
+
+    turn_tasks.recalc_rounds_formula_task.run(**queued[0])
+
+    done = load_progress(response.job_id)
+    assert done is not None and done.status == "completed" and done.percent == 100
+    assert done.league_ids == [str(league_id)]
+    assert (done.rounds_done, done.rounds_total) == (1, 1)
+
+
 def test_change_all_is_refused_while_another_recalc_runs_and_variant_stays(
     db_session: Session, run_recalc_inline: list[dict]
 ) -> None:

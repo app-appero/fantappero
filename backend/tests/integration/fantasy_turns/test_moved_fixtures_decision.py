@@ -29,6 +29,7 @@ from fantasy_turns.models import FantasyRound, MovedFixtureCase
 from fantasy_turns.service import FantasyTurnService
 from leagues.models.league_audit_event import LeagueAuditEvent
 from leagues.models.league_membership import LeagueMembership
+from notifications.league_context import league_round_number_for
 from notifications.models import Notification
 from sports_data.fixtures.models import Fixture
 
@@ -244,6 +245,10 @@ def test_the_admin_reads_the_case_with_the_two_options(
     assert body["roundId"] == str(world.round_id)
     assert body["leagueId"] == str(world.league_id)
     assert body["roundNumber"] == 1
+    # «Giornata» della lega, con la regola di sempre (`league_round_number_for`).
+    assert body["leagueRoundNumber"] == league_round_number_for(
+        db_session, world.league_id, body["roundNumber"]
+    )
     assert body["status"] == "pending"
     assert body["policy"] is None
     assert body["decidedAt"] is None
@@ -310,6 +315,7 @@ def test_a_member_reads_the_light_status(client: TestClient, db_session: Session
             {
                 "roundId": str(world.round_id),
                 "roundNumber": 1,
+                "leagueRoundNumber": league_round_number_for(db_session, world.league_id, 1),
                 "status": "pending",
                 "policy": None,
                 "fixturesCount": 2,

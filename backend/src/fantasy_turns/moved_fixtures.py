@@ -75,6 +75,7 @@ from fantasy_turns.rules import (
 from leagues.models.league import League
 from leagues.models.league_audit_event import LeagueAuditEvent
 from leagues.models.league_rules import LeagueRules
+from notifications.league_context import league_round_number_for
 from notifications.league_events import (
     notify_moved_fixtures_decided,
     notify_moved_fixtures_detected,
@@ -724,6 +725,9 @@ class MovedFixturesService:
             roundId=str(case.round_id),
             leagueId=str(case.league_id),
             roundNumber=fantasy_round.number,
+            leagueRoundNumber=league_round_number_for(
+                self._session, case.league_id, fantasy_round.number
+            ),
             windowStart=fantasy_round.window_start_at,
             windowEnd=fantasy_round.window_end_at,
             detectedAt=case.detected_at,
@@ -765,6 +769,9 @@ class MovedFixturesService:
                 MovedFixturesStatusCaseResponse(
                     roundId=str(case.round_id),
                     roundNumber=numbers.get(case.round_id, 0),
+                    leagueRoundNumber=league_round_number_for(
+                        self._session, league_id, numbers.get(case.round_id)
+                    ),
                     status=case.status,  # type: ignore[arg-type]
                     policy=case.policy,  # type: ignore[arg-type]
                     fixturesCount=counts.get(case.round_id, 0),
