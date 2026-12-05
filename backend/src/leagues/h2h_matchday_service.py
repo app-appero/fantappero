@@ -105,6 +105,7 @@ def get_h2h_calendar(
                     homologationStatus=None,
                     europeanTurnStatus=None,
                     beforeLeagueCreation=True,
+                    europeanTurnNumber=placeholder_number,
                     matchups=[],
                 )
             )
@@ -115,8 +116,12 @@ def get_h2h_calendar(
         european_status = None
         homologation = None
         fantasy_round_id = None
+        turn_number = None
+        window_end = None
         if fantasy_round is not None:
             fantasy_round_id = str(fantasy_round.id)
+            turn_number = fantasy_round.number
+            window_end = fantasy_round.window_end_at
             european_status = _effective_turn_status(fantasy_round)
             homologation = fantasy_round.homologation_status.value
             live_team_ids = _live_team_ids_for_round(session, fantasy_round)
@@ -180,6 +185,8 @@ def get_h2h_calendar(
                 fantasyRoundId=fantasy_round_id,
                 homologationStatus=homologation,
                 europeanTurnStatus=european_status,
+                europeanTurnNumber=turn_number,
+                windowEndAt=window_end,
                 matchups=matchups,
             )
         )

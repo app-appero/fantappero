@@ -671,6 +671,10 @@ def test_h2h_round_numbers_match_absolute_european_turn_numbers(
     real_rounds = [row for row in rounds if not row["beforeLeagueCreation"]]
     assert sorted(row["roundNumber"] for row in real_rounds) == [2, 3, 4]
     assert all(len(row["matchups"]) > 0 for row in real_rounds)
+    # Ogni giornata porta il numero vero del turno europeo e la fine della sua finestra.
+    assert placeholder["europeanTurnNumber"] == 1
+    assert [row["europeanTurnNumber"] for row in real_rounds] == [2, 3, 4]
+    assert all(row["windowEndAt"] is not None for row in real_rounds)
 
 
 def test_a_window_that_is_not_a_valid_turn_produces_no_h2h_round(

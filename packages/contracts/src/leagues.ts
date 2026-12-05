@@ -686,6 +686,10 @@ export interface H2HCalendarRound {
   europeanTurnStatus: "scheduled" | "open" | "locked" | "skipped" | null;
   /** Turno europeo antecedente alla creazione della lega: nessuno scontro. */
   beforeLeagueCreation: boolean;
+  /** Numero vero del turno europeo che ospita la giornata (assente nei backend più vecchi). */
+  europeanTurnNumber?: number | null;
+  /** Fine della finestra del turno europeo (ISO): serve a scartare i turni vecchi non chiusi. */
+  windowEndAt?: string | null;
   matchups: H2HCalendarMatchup[];
 }
 
