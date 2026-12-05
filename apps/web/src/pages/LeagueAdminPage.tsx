@@ -2,6 +2,7 @@ import type {
   LeagueLifecycle,
   LeagueLifecycleActionHint,
   LeagueRules,
+  RatingVariant,
   UpdateLeagueRulesRequest,
 } from "@fantappero/contracts";
 import {
@@ -38,6 +39,7 @@ import { LeagueDeletePanel } from "./LeagueDeletePanel";
 import { LeagueInvitesPanel } from "./LeagueInvitesPanel";
 import { LeagueMembersPanel } from "./LeagueMembersPanel";
 import { LeagueMovedFixturesPanel } from "./LeagueMovedFixturesPanel";
+import { LeagueRatingVariantPanel } from "./LeagueRatingVariantPanel";
 import { LeagueSeasonPanel } from "./LeagueSeasonPanel";
 
 type SetupHint = Exclude<LeagueLifecycleActionHint, "calendar" | "teams">;
@@ -179,6 +181,8 @@ export function LeagueAdminPage() {
   const [lifecycle, setLifecycle] = useState<LeagueLifecycle | null>(() =>
     isDemoMode && demoState === "success" ? DEMO_LIFECYCLE : null,
   );
+  // Variante del calcolo voti scelta dalla lega (dal pannello di amministrazione).
+  const [ratingVariant, setRatingVariant] = useState<RatingVariant | null>(null);
   const [configurationSaved, setConfigurationSaved] = useState(() =>
     isDemoMode && demoState === "success" ? demoForceInvitesTab(search) : false,
   );
@@ -304,6 +308,7 @@ export function LeagueAdminPage() {
       const panel = await fetchLeagueAdminPanel(stored.accessToken, activeLeagueId);
       setRules(panel.rules);
       setLifecycle(panel.lifecycle);
+      setRatingVariant(panel.ratingVariant ?? null);
       setConfigurationSaved(panel.configurationSaved);
       const setupHint = setupHintFromSearch(search);
       if (setupHint) {
@@ -478,6 +483,13 @@ export function LeagueAdminPage() {
           >
             <MarketGateBar />
           </section>
+
+          <LeagueRatingVariantPanel
+            leagueId={activeLeagueId}
+            isDemoMode={isDemoMode}
+            current={ratingVariant}
+            onChanged={setRatingVariant}
+          />
 
           <section
             aria-labelledby="league-admin-next-title"

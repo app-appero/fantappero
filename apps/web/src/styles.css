@@ -11865,3 +11865,99 @@ body:has(.fa-listone-refresh-bar) .fa-page-container {
   font-weight: 400;
   line-height: 1.45;
 }
+
+#fixture-lineups {
+  scroll-margin-top: 6rem;
+}
+
+/* ── Calcolo dei voti: scelta della variante (creazione lega e Amministrazione lega) ──
+   Ogni variante ha nome, riga di sintesi e, se scelta, spiegazione e «cosa cambia» (testi della
+   tabella del server). Area di tocco di almeno 44px; nessun colore fisso. */
+.fa-variant-picker {
+  display: grid;
+  gap: var(--fa-space-sm);
+  min-width: 0;
+  margin: var(--fa-space-lg) 0;
+  padding: 0;
+  border: 0;
+}
+
+.fa-variant-picker__legend {
+  padding: 0;
+  font-weight: 600;
+}
+
+.fa-variant-picker__list {
+  display: grid;
+  gap: var(--fa-space-sm);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fa-variant-picker__option {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--fa-space-md);
+  min-height: 2.75rem;
+  padding: var(--fa-space-md);
+  border: 1px solid var(--fa-color-border);
+  border-radius: var(--fa-radius-lg);
+  background-color: var(--fa-color-input-bg);
+  cursor: pointer;
+}
+
+.fa-variant-picker__option--checked {
+  border-color: var(--fa-color-accent);
+  background-color: color-mix(in srgb, var(--fa-color-accent) 12%, var(--fa-color-input-bg));
+}
+
+.fa-variant-picker__text {
+  display: grid;
+  gap: 0.125rem;
+  min-width: 0;
+}
+
+.fa-variant-picker__name {
+  font-weight: 600;
+}
+
+.fa-variant-picker__summary {
+  color: var(--fa-color-foreground-muted);
+}
+
+.fa-variant-picker__details {
+  margin: var(--fa-space-sm) 0 0;
+  padding: 0 var(--fa-space-md);
+  overflow-wrap: anywhere;
+}
+
+.fa-variant-picker__details-title {
+  font-weight: 600;
+}
+
+.fa-variant-picker__details ul {
+  margin: 0;
+  padding-left: 1.25rem;
+}
+
+.fa-variant-recalc {
+  display: grid;
+  gap: var(--fa-space-sm);
+  min-width: 0;
+  margin: var(--fa-space-lg) 0;
+  padding: 0;
+  border: 0;
+}
+
+.fa-variant-recalc__option {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--fa-space-md);
+  min-height: 2.75rem;
+  cursor: pointer;
+}
+
+.fa-variant-panel__muted {
+  color: var(--fa-color-foreground-muted);
+}

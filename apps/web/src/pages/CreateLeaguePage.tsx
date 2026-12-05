@@ -1,5 +1,10 @@
-import { leagueBadgeUrl } from "@fantappero/contracts";
-import type { CompetitionSummary, LeagueDetail, LeagueRules } from "@fantappero/contracts";
+import { initialRatingVariantCode, leagueBadgeUrl } from "@fantappero/contracts";
+import type {
+  CompetitionSummary,
+  LeagueDetail,
+  LeagueRules,
+  RatingVariantList,
+} from "@fantappero/contracts";
 import {
   Breadcrumb,
   Button,
@@ -9,6 +14,8 @@ import {
 } from "@fantappero/ui";
 import { type FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { createLeague, fetchAvailableCompetitions, fetchCompetitions } from "../api/leagues";
+import { fetchRatingVariants } from "../api/ratingVariants";
+import { RatingVariantPicker } from "../components/RatingVariantPicker";
 import { getApiErrorMessage, useAuth } from "../auth/AuthContext";
 import { ManagerDirectory } from "../components/ManagerDirectory";
 import { loadStoredSession } from "../auth/sessionStorage";
@@ -150,6 +157,11 @@ export function CreateLeaguePage() {
     isDemoMode && demoState === "error" ? "Impossibile caricare i campionati (demo)." : null,
   );
 
+  // Varianti del calcolo voti (dalla tabella del server). Se non si leggono, la lega nasce con la
+  // variante di partenza scelta dal server e si può cambiare dopo in Amministrazione.
+  const [variantList, setVariantList] = useState<RatingVariantList | null>(null);
+  const [variantCode, setVariantCode] = useState<string | null>(null);
+
   const [name, setName] = useState("");
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [formError, setFormError] = useState<string | null>(null);
@@ -215,6 +227,28 @@ export function CreateLeaguePage() {
   useEffect(() => {
     void loadCatalog();
   }, [loadCatalog]);
+
+  useEffect(() => {
+    const accessToken = loadStoredSession()?.accessToken;
+    if (isDemoMode || !accessToken) {
+      return;
+    }
+    let cancelled = false;
+    fetchRatingVariants(accessToken)
+      .then((list) => {
+        if (cancelled) {
+          return;
+        }
+        setVariantList(list);
+        setVariantCode((current) => current ?? initialRatingVariantCode(list));
+      })
+      .catch(() => {
+        // Senza elenco la lega nasce con la variante di partenza del server.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isDemoMode]);
 
   const selectableCompetitions = competitions.filter((row) => row.selectable !== false);
 
@@ -284,6 +318,7 @@ export function CreateLeaguePage() {
         name: name.trim(),
         seasonYear,
         competitionIds: [...selectedIds],
+        ...(variantCode ? { ratingVariantCode: variantCode } : {}),
       });
       registerLeague({
         id: created.id,
@@ -415,6 +450,17 @@ export function CreateLeaguePage() {
               })}
             </ul>
           </fieldset>
+
+          {variantList && variantList.variants.length > 0 ? (
+            <RatingVariantPicker
+              variants={variantList.variants}
+              value={variantCode}
+              onChange={setVariantCode}
+              disabled={submitting}
+              testIdPrefix="create-league-variant"
+              legend="Calcolo dei voti"
+            />
+          ) : null}
 
           {formError ? (
             <UiStatePanel
