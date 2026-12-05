@@ -136,3 +136,26 @@ def test_beat_schedule_respects_enabled_flag() -> None:
     assert "sports-poll-pre" in schedule
     assert "sports-poll-post" in schedule
     assert "sports-poll-late" in schedule
+
+
+def test_interrupted_match_for_days_is_polled_hourly_not_every_minute() -> None:
+    """Bug pilota 4/12: una partita INT/SUSP di ottobre restava nel giro «live» per sempre
+    (~2.880 chiamate al giorno). Dopo 24 ore passa alle correzioni tardive (ogni ora); può
+    comunque riprendere, e il suo stato non cambia."""
+    now = datetime(2026, 12, 5, 9, 0, tzinfo=UTC)
+    old = now - timedelta(days=55)
+    assert (
+        classify_fixture_window(status_short="INT", kickoff_at=old, now=now)
+        is PollWindow.LATE_CORRECTIONS
+    )
+    assert (
+        classify_fixture_window(status_short="SUSP", kickoff_at=old, now=now)
+        is PollWindow.LATE_CORRECTIONS
+    )
+    # Appena interrotta (o con calcio d'inizio di oggi): resta nel giro live.
+    recent = now - timedelta(hours=3)
+    assert (
+        classify_fixture_window(status_short="INT", kickoff_at=recent, now=now) is PollWindow.LIVE
+    )
+    # Senza data non si può dire che è vecchia: resta live.
+    assert classify_fixture_window(status_short="INT", kickoff_at=None, now=now) is PollWindow.LIVE

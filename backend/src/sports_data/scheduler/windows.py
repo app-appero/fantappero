@@ -10,6 +10,11 @@ PRE_LEAD = timedelta(hours=6)
 LIVE_MAX_DURATION = timedelta(minutes=130)
 POST_DURATION = timedelta(hours=2)
 LATE_DURATION = timedelta(hours=72)
+#: Una partita interrotta/sospesa da più di così non si ricontrolla ogni minuto (può riprendere dopo
+#: giorni: resta nel giro «correzioni tardive», ogni ora) — bug pilota 4/12: una INT di ottobre
+#: consumava ~2.880 chiamate al giorno al fornitore. Lo stato della partita NON cambia.
+INTERRUPTED_STATUSES = frozenset({"INT", "SUSP"})
+INTERRUPTED_LIVE_LIMIT = timedelta(hours=24)
 
 LIVE_STATUSES = frozenset({"1H", "HT", "2H", "ET", "BT", "P", "LIVE", "INT", "SUSP"})
 FINISHED_STATUSES = frozenset({"FT", "AET", "PEN"})
@@ -39,6 +44,10 @@ def classify_fixture_window(
         return None
 
     kickoff = _as_utc(kickoff_at)
+
+    if status in INTERRUPTED_STATUSES and kickoff is not None:
+        if clock - kickoff > INTERRUPTED_LIVE_LIMIT:
+            return PollWindow.LATE_CORRECTIONS
 
     if status in LIVE_STATUSES:
         return PollWindow.LIVE

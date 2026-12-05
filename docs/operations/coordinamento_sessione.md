@@ -155,6 +155,8 @@ segreti (password, chiavi, token): le password degli account di prova stanno nel
 
 - **4/12:** la funzione «varianti del calcolo voti configurabili per lega» (`docs/operations/spec_varianti_calcolo_voti.md`) entra nella 1.6; parte il 5/12 alle 07:15 (promemoria `trig_01YbDyo4FKfYmyKfAmGrdodW` su questa sessione). L'APK finale si costruisce DOPO le varianti (un solo APK, per risparmiare). Corsa A solo il sabato notte. Corrette il 4/12 le correzioni 1-6 della corsa 3→4/12 (commit `e51b0c9`); resta fuori il punto 7 (pulsanti spenti dell'app con opacità, da non estendere per ora).
 
+- **5/12:** hotfix «turno predefinito» pubblicato sul pilota (`136c02b`, cherry-pick di `5301b15`, 4 servizi SUCCESS). Causa del bug «Lega Tester»: una partita INT (interrotta, Rayo Vallecano–Athletic, 10/10) teneva il turno 6 «live». Decisione di Rosario: una partita sospesa/rimandata NON vale come terminata dopo N ore (se la lega non l'ha esclusa il turno si ricalcola quando si gioca; se l'ha esclusa il turno è concluso). I turni mai disputati da una lega (finestra finita prima della creazione) non vanno mostrati nel menù a tendina e le giornate vanno rinumerate da 1 con il turno europeo accanto (solo etichetta): nella 1.6, dopo il Canvas. Le partite INT/SUSP di oltre 24 ore passano al giro «correzioni tardive» (ogni ora) invece del giro live (commit su main, da portare sul pilota con il via di Rosario).
+
 ## 9. Trappole già incontrate
 
 - Un build del pilota senza `club_by_athlete` (da `fantasy_lineups/kickoffs.py`, commit `539192a`) si rompe:
