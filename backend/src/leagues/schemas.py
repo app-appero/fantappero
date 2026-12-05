@@ -574,6 +574,9 @@ class H2HMatchupDetailResponse(ApiModel):
     european_turn_status: Literal["scheduled", "open", "locked", "skipped"] | None = Field(
         default=None, alias="europeanTurnStatus"
     )
+    # «Giornata» della lega (1 = prima giornata del calendario) e numero vero del turno europeo.
+    league_round_number: int | None = Field(default=None, alias="leagueRoundNumber")
+    european_turn_number: int | None = Field(default=None, alias="europeanTurnNumber")
     live: bool
     is_bye: bool = Field(alias="isBye")
     # Tutte le partite del turno finite (sostituzioni automatiche applicate):

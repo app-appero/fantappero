@@ -15,6 +15,7 @@ import {
   formatFantasyGoals,
   formatFantasyPoints,
   layoutFromModule,
+  h2hMatchupRoundName,
   probableToneOf, playerAvatarUrl
 } from "@fantappero/contracts";
 import {
@@ -405,7 +406,7 @@ export function MatchupDetailPage() {
       {!showForbidden && !loading && !error && detail ? (
         <div className="fa-ds-showcase__stack" data-testid="matchup-detail">
           <p>
-            Giornata {detail.roundNumber}
+            {h2hMatchupRoundName(detail)}
             {detail.live ? (
               <>
                 {" · "}

@@ -20,6 +20,7 @@ import {
   formatFantasyGoals,
   formatFantasyPoints,
   layoutFromModule,
+  h2hMatchupRoundName,
   playerAvatarUrl,
 } from "@fantappero/contracts";
 import { getActiveColorScheme, theme } from "@fantappero/ui/theme";
@@ -286,7 +287,7 @@ export function MatchupDetailScreen() {
       {!loading && !error && detail ? (
         <View style={styles.stack} testID="matchup-detail">
           <View style={styles.badgeRow}>
-            <Text style={styles.body}>Giornata {detail.roundNumber}</Text>
+            <Text style={styles.body}>{h2hMatchupRoundName(detail)}</Text>
             {detail.live ? (
               <StatusBadge
                 label="Live"

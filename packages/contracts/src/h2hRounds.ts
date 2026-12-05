@@ -5,6 +5,19 @@
  */
 import type { H2HCalendar, H2HCalendarRound } from "./leagues.js";
 
+/** Nome della giornata nel dettaglio di uno scontro; senza i campi nuovi (backend vecchio) resta «Giornata N». */
+export function h2hMatchupRoundName(detail: {
+  roundNumber: number;
+  leagueRoundNumber?: number | null;
+  europeanTurnNumber?: number | null;
+}): string {
+  if (detail.leagueRoundNumber == null) {
+    return `Giornata ${detail.roundNumber}`;
+  }
+  const turn = detail.europeanTurnNumber ?? detail.roundNumber;
+  return `Giornata ${detail.leagueRoundNumber} · Turno europeo ${turn}`;
+}
+
 /** Come `STALE_TURN_DAYS` di fantasyTurns.ts (copiato: i test node non risolvono import di valori .js). */
 const STALE_TURN_DAYS = 2;
 

@@ -235,6 +235,46 @@ describe("MatchdayH2HPanel — giornata di un turno saltato («Partite spostate�
     expect(resolveDefaultH2HRound(cal)).toBe(3);
   });
 
+  it("il menù parte dalla Giornata 1, senza giornate «lega creata dopo»", () => {
+    const base = threeRounds();
+    const template = base.rounds[2]!;
+    const before = {
+      ...template,
+      roundNumber: 5,
+      fantasyRoundId: null,
+      homologationStatus: null,
+      europeanTurnStatus: null,
+      beforeLeagueCreation: true,
+      matchups: [],
+    };
+    const shifted = base.rounds.map((round, index) => ({
+      ...round,
+      roundNumber: 12 + index,
+      europeanTurnNumber: 12 + index,
+    }));
+    const cal = { ...base, rounds: [before, ...shifted] };
+    const html = renderToStaticMarkup(
+      createElement(MemoryRouter, {
+        initialEntries: ["/turni"],
+        children: createElement(MatchdayH2HPanel, {
+          calendar: cal,
+          loading: false,
+          error: null,
+          liveDegraded: false,
+          canAdmin: false,
+          onRetry: () => {},
+        }),
+      }),
+    );
+    expect(html).not.toContain("lega creata dopo");
+    expect(html).toContain("Giornata 1 · Turno europeo 12");
+    expect(html).toContain("Giornata 3 · Turno europeo 14");
+    expect(html).not.toContain("Turno europeo 5");
+    // Preselezionata la 3 (la 2 è saltata, la 1 omologata): titolo con lo stesso testo.
+    expect(html).toContain('id="h2h-round-title">Giornata 3 · Turno europeo 14<');
+    expect(resolveDefaultH2HRound(cal)).toBe(14);
+  });
+
   it("la giornata saltata si legge «Turno saltato» e non ha risultati", () => {
     const cal = threeRounds();
     const html = renderToStaticMarkup(

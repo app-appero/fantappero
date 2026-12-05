@@ -5,8 +5,11 @@ import {
   describeH2HResult,
   h2hResultAriaLabel,
   countWithNoun,
+  h2hRoundName,
+  h2hVisibleRounds,
   labelFantasyTurnStatus,
   movesBadgeValue,
+  resolveDefaultH2HRound,
 } from "@fantappero/contracts";
 import {
   Badge,
@@ -48,34 +51,9 @@ export function computedAtLabel(computedAt: string | null | undefined): string {
   return `Calcolato il ${KICKOFF_FORMATTER.format(parsed)}`;
 }
 
-/**
- * Prima giornata non ancora conclusa; se tutte finite, l'ultima. Una giornata ospitata da un turno
- * saltato (anche dall'admin, «Partite spostate») non si gioca mai: non è la prossima.
- */
-export function resolveDefaultH2HRound(calendar: H2HCalendar): number {
-  for (const round of calendar.rounds) {
-    if (
-      round.beforeLeagueCreation ||
-      round.homologationStatus === "homologated" ||
-      round.europeanTurnStatus === "skipped"
-    ) {
-      continue;
-    }
-    const played = round.matchups.filter((matchup) => !matchup.isBye);
-    const allFinal =
-      played.length > 0 && played.every((matchup) => matchup.result?.resultFinal === true);
-    if (!allFinal) {
-      return round.roundNumber;
-    }
-  }
-  const last = calendar.rounds[calendar.rounds.length - 1];
-  return last?.roundNumber ?? 1;
-}
+export { resolveDefaultH2HRound };
 
 function roundStatusHint(round: H2HCalendarRound): string {
-  if (round.beforeLeagueCreation) {
-    return "Lega creata dopo questo turno";
-  }
   if (round.homologationStatus === "homologated") {
     return "Risultati finali (storico)";
   }
@@ -218,12 +196,12 @@ export function MatchdayH2HPanel({
   );
 
   useEffect(() => {
-    if (!calendar || calendar.rounds.length === 0) {
+    if (!calendar || h2hVisibleRounds(calendar).length === 0) {
       setSelectedRound(null);
       return;
     }
     setSelectedRound((current) => {
-      if (current != null && calendar.rounds.some((round) => round.roundNumber === current)) {
+      if (current != null && h2hVisibleRounds(calendar).some((round) => round.roundNumber === current)) {
         return current;
       }
       return resolveDefaultH2HRound(calendar);
@@ -236,7 +214,9 @@ export function MatchdayH2HPanel({
     if (!calendar || activeRoundNumber == null) {
       return null;
     }
-    return calendar.rounds.find((round) => round.roundNumber === activeRoundNumber) ?? null;
+    return (
+      h2hVisibleRounds(calendar).find((round) => round.roundNumber === activeRoundNumber) ?? null
+    );
   }, [calendar, activeRoundNumber]);
 
   if (loading) {
@@ -283,13 +263,7 @@ export function MatchdayH2HPanel({
     );
   }
 
-  const roundOptions = calendar.rounds.map((round) => {
-    if (round.beforeLeagueCreation) {
-      return {
-        value: String(round.roundNumber),
-        label: `Giornata ${round.roundNumber} · lega creata dopo`,
-      };
-    }
+  const roundOptions = h2hVisibleRounds(calendar).map((round) => {
     const played = round.matchups.filter((matchup) => !matchup.isBye);
     const finals = played.filter((matchup) => matchup.result?.resultFinal).length;
     const suffix =
@@ -300,7 +274,7 @@ export function MatchdayH2HPanel({
           : "";
     return {
       value: String(round.roundNumber),
-      label: `Giornata ${round.roundNumber}${suffix}`,
+      label: `${h2hRoundName(calendar, round)}${suffix}`,
     };
   });
 
@@ -309,7 +283,7 @@ export function MatchdayH2HPanel({
       <header className="fa-matchday-toolbar">
         <div className="fa-matchday-toolbar__meta">
           <p className="fa-matchday-lede">
-            {countWithNoun(calendar.roundCount, "turno", "turni")} · {calendar.matchupCount} scontri
+            {countWithNoun(h2hVisibleRounds(calendar).length, "giornata", "giornate")} · {calendar.matchupCount} scontri
             {calendar.byeCount > 0 ? ` · ${calendar.byeCount} riposi` : ""}
             {calendar.status === "draft" ? " · anteprima" : ""}
           </p>
@@ -346,7 +320,7 @@ export function MatchdayH2HPanel({
           aria-labelledby="h2h-round-title"
         >
           <div className="fa-matchday-round__header">
-            <h2 id="h2h-round-title">Giornata {activeRound.roundNumber}</h2>
+            <h2 id="h2h-round-title">{h2hRoundName(calendar, activeRound)}</h2>
             <Badge
               variant={
                 activeRound.homologationStatus === "homologated" ? "success" : "warning"
@@ -356,20 +330,11 @@ export function MatchdayH2HPanel({
               {roundStatusHint(activeRound)}
             </Badge>
           </div>
-          {activeRound.beforeLeagueCreation ? (
-            <UiStatePanel
-              state="empty"
-              title="Lega creata dopo questo turno"
-              message="Questo turno europeo è già trascorso al momento della creazione della lega: non ospita scontri fantasy."
-              testId="h2h-round-before-creation"
-            />
-          ) : (
-            <div className="fa-matchday-matchups">
-              {activeRound.matchups.map((matchup) => (
-                <MatchupRow key={matchup.slotId} matchup={matchup} />
-              ))}
-            </div>
-          )}
+          <div className="fa-matchday-matchups">
+            {activeRound.matchups.map((matchup) => (
+              <MatchupRow key={matchup.slotId} matchup={matchup} />
+            ))}
+          </div>
         </section>
       ) : null}
     </div>

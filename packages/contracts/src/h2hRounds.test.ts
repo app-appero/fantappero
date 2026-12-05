@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   h2hLeagueRoundNumber,
+  h2hMatchupRoundName,
   h2hRoundName,
   h2hRoundNameParts,
   h2hVisibleRounds,
@@ -59,6 +60,14 @@ describe("h2hRounds", () => {
       primary: "Giornata 2",
       secondary: "Turno europeo 13",
     });
+  });
+
+  it("nomina la giornata nel dettaglio scontro, con ripiego per il backend vecchio", () => {
+    assert.equal(
+      h2hMatchupRoundName({ roundNumber: 13, leagueRoundNumber: 2, europeanTurnNumber: 13 }),
+      "Giornata 2 · Turno europeo 13",
+    );
+    assert.equal(h2hMatchupRoundName({ roundNumber: 13 }), "Giornata 13");
   });
 
   it("riconosce il turno vecchio non omologato", () => {
