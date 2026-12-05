@@ -276,6 +276,14 @@ def _complete_league_rosters(
     db_session.commit()
 
 
+
+def _next_fridays(count: int, *, offset_days: int = 0) -> list[date]:
+    """Venerdì futuri a partire da oggi: le date fisse del passato rendevano i turni «prima della
+    creazione della lega» e il calendario aveva meno giornate (test rotto il 5/12)."""
+    today = datetime.now(UTC).date()
+    first = today + timedelta(days=(4 - today.weekday()) % 7 + 7 + offset_days)
+    return [first + timedelta(days=7 * index) for index in range(count)]
+
 def test_generate_confirm_calendar_is_audited_and_clears_blocker(
     client: TestClient,
     db_session: Session,
@@ -294,7 +302,7 @@ def test_generate_confirm_calendar_is_audited_and_clears_blocker(
         competition_ids,
         league_id=league_id,
         token=owner_token,
-        anchors=[date(2026, 12, 4), date(2026, 12, 11), date(2026, 12, 18)],
+        anchors=_next_fridays(3),
         id_offset=960_000,
     )
     _complete_league_rosters(
@@ -939,7 +947,7 @@ def test_calendar_generation_requires_complete_rosters_even_in_active(
         competition_ids,
         league_id=league_id,
         token=owner_token,
-        anchors=[date(2026, 12, 5), date(2026, 12, 12), date(2026, 12, 19)],
+        anchors=_next_fridays(3, offset_days=1),
         id_offset=730_000,
     )
 
