@@ -32,6 +32,7 @@ def _summary_payload(summary: PredictedSyncSummary) -> dict[str, object]:
         "warnings": summary.warnings,
         "requests_made": summary.requests_made,
         "message": summary.message,
+        "diag": dict(summary.diag),
     }
 
 

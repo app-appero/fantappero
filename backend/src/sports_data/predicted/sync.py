@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 from uuid import UUID
 
@@ -72,6 +72,11 @@ class PredictedSyncSummary:
     warnings: int = 0
     requests_made: int = 0
     message: str | None = None
+    # Diagnosi senza segreti: perché una partita non ha snapshot (Oracle / FotMob).
+    diag: dict[str, int] = field(default_factory=dict)
+
+    def bump(self, key: str, amount: int = 1) -> None:
+        self.diag[key] = self.diag.get(key, 0) + amount
 
 
 def sync_predicted_lineups(
@@ -166,8 +171,11 @@ def sync_predicted_lineups(
             "snapshots_saved": summary.snapshots_saved,
             "requests_made": summary.requests_made,
             "rejected": summary.rejected,
+            "skipped_unmatched": summary.skipped_unmatched,
         },
     )
+    if summary.diag:
+        logger.info("predicted_lineups_diag %s", sorted(summary.diag.items()), extra=summary.diag)
     return summary
 
 
@@ -230,6 +238,8 @@ def _sync_via_oracle(
         batch = provider_ids[start : start + _ORACLE_LINEUPS_BATCH_SIZE]
         payload = oracle.lineups(batch, prefer="predicted")
         parsed = parse_oracle_lineups_response(payload)
+        summary.bump("oracle_requested", len(batch))
+        summary.bump("oracle_returned", len(parsed))
         for provider_id in batch:
             fixture = by_provider_id[provider_id]
             _store_oracle_snapshot(
@@ -302,6 +312,7 @@ def _sync_one(
 ) -> None:
     if fixture.kickoff_at is None:
         summary.skipped_unmatched += 1
+        summary.bump("unmatched_no_kickoff")
         return
     link = session.scalar(
         select(FotmobFixtureLink).where(FotmobFixtureLink.fixture_id == fixture.id)
@@ -310,6 +321,7 @@ def _sync_one(
         link = _link_fixture(session, client, fixture, by_date, summary)
     if link is None:
         summary.skipped_unmatched += 1
+        summary.bump(f"unmatched_season_{str(getattr(fixture, 'sport_season_id', ''))[:8]}")
         return
     try:
         payload = client.lineups(link.fotmob_match_id)
@@ -343,7 +355,13 @@ def _link_fixture(
                 raise
             by_date[day] = None
             summary.warnings += 1
-            logger.warning("fotmob_by_date_failed", extra={"status": exc.status, "date": day})
+            summary.bump(f"fotmob_by_date_failed_status_{exc.status}")
+            logger.warning(
+                "fotmob_by_date_failed status=%s date=%s",
+                exc.status,
+                day,
+                extra={"status": exc.status, "date": day},
+            )
     matches = by_date.get(day) or ()
     hits = [
         match
@@ -732,11 +750,19 @@ def _store_oracle_snapshot(
     oracle: SoccerOracleClient,
     lookup_budget: _LookupBudget,
 ) -> None:
-    if lineup is None or lineup.lineup_type is None or not lineup.teams:
+    if lineup is None:
+        summary.bump("oracle_fixture_absent")
+        return
+    if lineup.lineup_type is None:
+        summary.bump("oracle_lineup_type_none")
+        return
+    if not lineup.teams:
+        summary.bump("oracle_teams_empty")
         return
     home_team = _team_for_club(lineup.teams, fixture.home_club.provider_id)
     away_team = _team_for_club(lineup.teams, fixture.away_club.provider_id)
     if home_team is None and away_team is None:
+        summary.bump("oracle_team_not_recognized")
         return
 
     home_mapped, home_total = _count_oracle_mapped(home_team, min_confidence)

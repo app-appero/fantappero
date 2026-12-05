@@ -572,6 +572,43 @@ def test_store_oracle_snapshot_skips_when_no_lineup_data_yet() -> None:
     assert summary.snapshots_saved == 0
 
 
+def test_store_oracle_snapshot_counts_why_nothing_was_saved() -> None:
+    from sports_data.predicted.oracle_parse import OracleFixtureLineup, OracleTeam
+
+    fixture = SimpleNamespace(
+        id=uuid4(),
+        home_club=SimpleNamespace(provider_id=10),
+        away_club=SimpleNamespace(provider_id=20),
+    )
+    summary = PredictedSyncSummary()
+    other = OracleTeam(team_api_id=99, formation=None, starters=(), bench=(), unavailable=())
+    cases = [
+        None,
+        OracleFixtureLineup(None, None, None, ()),
+        OracleFixtureLineup("predicted", None, None, ()),
+        OracleFixtureLineup("predicted", None, None, (other,)),
+    ]
+    for lineup in cases:
+        _store_oracle_snapshot(
+            MagicMock(),
+            fixture,
+            lineup,
+            summary,
+            datetime.now(UTC),
+            0.6,
+            [],
+            _no_oracle_calls(),
+            _NO_LOOKUPS,
+        )
+    assert summary.snapshots_saved == 0
+    assert summary.diag == {
+        "oracle_fixture_absent": 1,
+        "oracle_lineup_type_none": 1,
+        "oracle_teams_empty": 1,
+        "oracle_team_not_recognized": 1,
+    }
+
+
 # ---------------------------------------------------------------------------
 # Lookup per ID esatto: ultimo tentativo quando Oracle e il riscontro interno
 # falliscono entrambi.
