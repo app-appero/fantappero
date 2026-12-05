@@ -119,8 +119,8 @@ stessa regola di un'altra punta alla stessa `formula_version`. Oggi sono due (mi
 
 | Codice | Nome | Formula | Ordine |
 | --- | --- | --- | --- |
-| `variante_c` | Variante C (più severa) | `beta-v0.2` | 10 (proposta di partenza) |
-| `formula_attuale` | Formula classica | `beta-v0.1` | 20 |
+| `variante_c` | Voti severi | `beta-v0.2` | 10 (proposta di partenza) |
+| `formula_attuale` | Voti classici | `beta-v0.1` | 20 |
 
 **Leghe esistenti**: la migrazione le imposta TUTTE su `variante_c`. Le leghe nuove nascono con la variante scelta alla
 creazione, o con `variante_c` se il campo manca.

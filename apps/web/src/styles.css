@@ -12428,9 +12428,48 @@ html:has(.fa-formation-layout__actions) {
   color: var(--fa-color-foreground-muted);
 }
 
+.fa-variant-picker__list > li {
+  position: relative;
+}
+
+.fa-variant-picker__option {
+  padding-right: 3.5rem;
+}
+
+/* Tastino «i»: apre la finestra con la spiegazione (5/12). Bersaglio da 44 px sul bordo destro. */
+.fa-variant-picker__info {
+  position: absolute;
+  top: 50%;
+  right: var(--fa-space-xs);
+  width: 2.75rem;
+  height: 2.75rem;
+  display: grid;
+  place-items: center;
+  transform: translateY(-50%);
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--fa-color-accent);
+  font: italic 700 1.125rem/1 Georgia, "Times New Roman", serif;
+  cursor: pointer;
+}
+
+.fa-variant-picker__info::before {
+  content: "";
+  position: absolute;
+  inset: 0.5rem;
+  border: 2px solid currentColor;
+  border-radius: 50%;
+}
+
+.fa-variant-picker__info:focus-visible {
+  outline: 2px solid var(--fa-color-accent);
+  outline-offset: 2px;
+}
+
 .fa-variant-picker__details {
-  margin: var(--fa-space-sm) 0 0;
-  padding: 0 var(--fa-space-md);
+  margin: 0;
   overflow-wrap: anywhere;
 }
 

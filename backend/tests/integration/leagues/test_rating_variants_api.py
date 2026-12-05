@@ -100,7 +100,7 @@ def test_create_league_with_chosen_variant(
     league = db_session.get(League, UUID(body["id"]))
     assert league is not None and league.rating_variant_code == "formula_attuale"
     again = client.get(f"/leagues/{body['id']}", headers=_auth(token))
-    assert again.json()["ratingVariant"]["name"] == "Formula classica"
+    assert again.json()["ratingVariant"]["name"] == "Voti classici"
 
 
 def test_create_league_rejects_unknown_or_inactive_variant(

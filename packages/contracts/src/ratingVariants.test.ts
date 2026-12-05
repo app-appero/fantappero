@@ -19,7 +19,7 @@ function variant(code: string, name: string): RatingVariant {
 }
 
 const list: RatingVariantList = {
-  variants: [variant("variante_c", "Variante C"), variant("formula_attuale", "Formula classica")],
+  variants: [variant("variante_c", "Voti severi"), variant("formula_attuale", "Voti classici")],
   defaultCode: "variante_c",
 };
 
@@ -91,11 +91,11 @@ describe("texts", () => {
   it("confirms the change in plain Italian for both modes", () => {
     const text = (mode: "all" | "from_next") =>
       ratingVariantChangeConfirmation({
-        from: { name: "Formula classica" },
-        to: { name: "Variante C" },
+        from: { name: "Voti classici" },
+        to: { name: "Voti severi" },
         mode,
       });
-    assert.match(text("all"), /da «Formula classica» a «Variante C»/);
+    assert.match(text("all"), /da «Voti classici» a «Voti severi»/);
     assert.match(text("all"), /ricalcolati/);
     assert.match(text("from_next"), /non ancora conclusi/);
   });
@@ -103,19 +103,19 @@ describe("texts", () => {
   it("gives the dialog copy with the same sentence and Italian buttons", () => {
     const copy = ratingVariantChangeConfirmCopy({
       from: null,
-      to: { name: "Variante C" },
+      to: { name: "Voti severi" },
       mode: "from_next",
     });
     assert.equal(copy.title, "Cambiare la variante?");
     assert.equal(copy.confirmLabel, "Sì, cambia");
     assert.equal(copy.cancelLabel, "Annulla");
-    assert.match(copy.message, /a «Variante C»\?/);
+    assert.match(copy.message, /a «Voti severi»\?/);
   });
 
   it("builds the admin path and small labels", () => {
     assert.equal(leagueRatingVariantPath("abc"), "/leagues/abc/amministrazione/variante-voti");
     assert.equal(ratingVariantName(null), "—");
-    assert.equal(ratingVariantName({ name: "Variante C" }), "Variante C");
+    assert.equal(ratingVariantName({ name: "Voti severi" }), "Voti severi");
     assert.equal(ratingVariantSubmitLabel(true), "Salvo…");
     assert.equal(ratingVariantSubmitLabel(false), "Cambia variante");
   });
