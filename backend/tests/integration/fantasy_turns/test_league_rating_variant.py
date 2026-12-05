@@ -277,3 +277,21 @@ def test_change_to_unknown_or_inactive_variant_is_refused(db_session: Session) -
         select(PlayerMatchRating).where(PlayerMatchRating.league_id == fantasy_round.league_id)
     ).all()
     assert all(row.formula_version == V1 for row in ratings)
+
+
+def test_change_all_ignores_rounds_finished_before_the_league_was_created(
+    db_session: Session, run_recalc_inline: list[dict]
+) -> None:
+    """«Ricalcolo avviato per 11 turni» su una lega nuova (QA 5/12): i turni finiti prima della
+    creazione della lega non si ricalcolano né si contano."""
+    from datetime import timedelta
+
+    fantasy_round = _league_round(db_session, CLASSIC)
+    league = db_session.get(League, fantasy_round.league_id)
+    assert league is not None
+    league.created_at = fantasy_round.window_end_at + timedelta(days=10)
+    db_session.flush()
+    response = _change(db_session, fantasy_round.league_id, _operator(db_session), VARIANT_C, "all")
+    assert response.rounds_to_recalc == 0
+    assert response.job_id is None
+    assert run_recalc_inline == []
