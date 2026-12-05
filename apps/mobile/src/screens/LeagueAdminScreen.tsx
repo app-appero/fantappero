@@ -9,6 +9,7 @@ import type {
   FantasyCoachDirectoryItem,
   LeagueMember,
   LeagueRules,
+  RatingVariant,
   RemovalCounts,
   UpdateLeagueRulesRequest,
 } from "@fantappero/contracts";
@@ -67,6 +68,7 @@ import { AvatarWithFallback } from "../components/AvatarWithFallback";
 import { CalendarActionDialog } from "../components/CalendarActionDialog";
 import { CoachDirectoryPanel } from "../components/CoachDirectoryPanel";
 import { ConfirmDialog } from "../components/ConfirmDialog";
+import { LeagueRatingVariantCard } from "../components/LeagueRatingVariantCard";
 import { ScreenTabs } from "../components/ScreenTabs";
 import { UiStatePanel } from "../components/UiStatePanel";
 import { useScreenData } from "../hooks/useScreenData";
@@ -158,6 +160,8 @@ export function LeagueAdminScreen() {
   }, [route.params?.leagueId, setActiveLeagueId]);
 
   const [rules, setRules] = useState<LeagueRules | null>(null);
+  // Variante del calcolo voti scelta dalla lega (dal pannello di amministrazione).
+  const [ratingVariant, setRatingVariant] = useState<RatingVariant | null>(null);
   const [lifecycle, setLifecycle] = useState<LeagueLifecycle | null>(null);
   const [members, setMembers] = useState<LeagueMember[]>([]);
   // Sostituzione fantallenatore: finestra a due passi (chi togliere, chi mettere).
@@ -230,6 +234,7 @@ export function LeagueAdminScreen() {
           fetchLeagueCalendarAdmin(accessToken, leagueId),
         ]);
         setRules(panel.rules);
+        setRatingVariant(panel.ratingVariant ?? null);
         setLifecycle(panel.lifecycle);
         setConfigurationSaved(panel.configurationSaved);
         setParticipantCountText(String(panel.rules.participantCount));
@@ -833,6 +838,15 @@ export function LeagueAdminScreen() {
           <View testID="league-admin-market">
             <MarketGateBarView gate={marketGate} />
           </View>
+
+          {/* «Calcolo dei voti» (1.6): variante della lega e cambio con scelta di ricalcolo. */}
+          <LeagueRatingVariantCard
+            accessToken={accessToken}
+            leagueId={leagueId ?? null}
+            current={ratingVariant}
+            onChanged={setRatingVariant}
+            testID="league-admin-rating-variant"
+          />
 
           <Text
             style={styles.heading}
