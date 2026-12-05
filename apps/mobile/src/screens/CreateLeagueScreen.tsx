@@ -1,14 +1,16 @@
-import { leagueBadgeUrl } from "@fantappero/contracts";
+import { initialRatingVariantCode, leagueBadgeUrl } from "@fantappero/contracts";
 import { lazyStyles } from "../theme/lazyStyles";
-import type { CompetitionSummary } from "@fantappero/contracts";
+import type { CompetitionSummary, RatingVariantList } from "@fantappero/contracts";
 import { getActiveColorScheme, theme } from "@fantappero/ui/theme";
 import { switchTrackColors } from "../theme/switchColors";
 import { useNavigation } from "@react-navigation/core";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Pressable, StyleSheet, Switch, Text, View } from "react-native";
 import { AppTextInput as TextInput } from "../components/AppTextInput";
 import { createLeague, fetchAvailableCompetitions, fetchCompetitions } from "../api/leagues";
+import { fetchRatingVariants } from "../api/ratingVariants";
+import { RatingVariantPicker } from "../components/RatingVariantPicker";
 import { LeaguesBreadcrumb } from "../components/PageBreadcrumb";
 import { UiStatePanel } from "../components/UiStatePanel";
 import { useScreenData } from "../hooks/useScreenData";
@@ -38,6 +40,10 @@ export function CreateLeagueScreen() {
   const [competitions, setCompetitions] = useState<CompetitionSummary[]>([]);
   const [loadingCatalog, setLoadingCatalog] = useState(true);
   const [catalogError, setCatalogError] = useState<string | null>(null);
+  // Varianti del calcolo voti (dalla tabella del server). Se non si leggono, la lega nasce con la
+  // variante di partenza scelta dal server e si può cambiare dopo in Amministrazione.
+  const [variantList, setVariantList] = useState<RatingVariantList | null>(null);
+  const [variantCode, setVariantCode] = useState<string | null>(null);
   const [name, setName] = useState("");
   const [selected, setSelected] = useState<Record<string, boolean>>({});
   const [formError, setFormError] = useState<string | null>(null);
@@ -85,6 +91,27 @@ export function CreateLeagueScreen() {
   );
 
   const { refreshing, onRefresh } = useScreenData(loadCatalog);
+
+  useEffect(() => {
+    if (!accessToken) {
+      return;
+    }
+    let cancelled = false;
+    fetchRatingVariants(accessToken)
+      .then((list) => {
+        if (cancelled) {
+          return;
+        }
+        setVariantList(list);
+        setVariantCode((current) => current ?? initialRatingVariantCode(list));
+      })
+      .catch(() => {
+        // Senza elenco la lega nasce con la variante di partenza del server.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [accessToken]);
 
   if (!can(["league:view"])) {
     return (
@@ -141,6 +168,7 @@ export function CreateLeagueScreen() {
         name: name.trim(),
         seasonYear,
         competitionIds: selectedIds,
+        ...(variantCode ? { ratingVariantCode: variantCode } : {}),
       });
       registerLeague({
         id: created.id,
@@ -257,6 +285,19 @@ export function CreateLeagueScreen() {
               </Pressable>
             );
           })}
+
+          {variantList && variantList.variants.length > 0 ? (
+            <>
+              <Text style={styles.label}>Calcolo dei voti</Text>
+              <RatingVariantPicker
+                variants={variantList.variants}
+                value={variantCode}
+                onChange={setVariantCode}
+                disabled={submitting}
+                testIDPrefix="create-league-variant"
+              />
+            </>
+          ) : null}
 
           <Pressable
             accessibilityRole="button"
