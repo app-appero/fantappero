@@ -84,6 +84,23 @@ class LeagueRulesResponse(ApiModel):
     options: LeagueRulesOptions
 
 
+class RatingVariantResponse(ApiModel):
+    """Una variante del calcolo voti, come la legge chi crea o amministra una lega."""
+
+    code: str
+    name: str
+    summary: str
+    description: str
+    # «Cosa cambia»: un punto per riga, in italiano semplice.
+    details: list[str] = Field(default_factory=list)
+    sort_order: int = Field(alias="sortOrder")
+
+
+class RatingVariantListResponse(ApiModel):
+    variants: list[RatingVariantResponse]
+    default_code: str = Field(alias="defaultCode")
+
+
 class LeagueDetailResponse(ApiModel):
     id: str
     name: str
@@ -103,12 +120,36 @@ class LeagueDetailResponse(ApiModel):
     pending_invite_count: int = Field(alias="pendingInviteCount", default=0)
     competitions: list[CompetitionSummaryResponse] = Field(default_factory=list)
     rules: LeagueRulesResponse | None = None
+    # Variante del calcolo voti scelta dalla lega (con i dettagli letti dalla tabella).
+    rating_variant: RatingVariantResponse | None = Field(default=None, alias="ratingVariant")
 
 
 class CreateLeagueRequest(ApiModel):
     name: NoNulStr = Field(min_length=1, max_length=120)
     season_year: int = Field(alias="seasonYear")
     competition_ids: list[UUID] = Field(min_length=3, alias="competitionIds")
+    # Variante del calcolo voti: se manca vale quella di partenza (variante C).
+    rating_variant_code: str | None = Field(
+        default=None, alias="ratingVariantCode", min_length=1, max_length=40
+    )
+
+
+class UpdateRatingVariantRequest(ApiModel):
+    """Cambio della variante del calcolo voti di una lega."""
+
+    rating_variant_code: str = Field(alias="ratingVariantCode", min_length=1, max_length=40)
+    # `all`: ricalcola tutti i turni già finiti; `from_next`: vale dai turni non ancora conclusi.
+    recalc_mode: Literal["all", "from_next"] = Field(alias="recalcMode")
+
+
+class RatingVariantChangeResponse(ApiModel):
+    rating_variant: RatingVariantResponse = Field(alias="ratingVariant")
+    recalc_mode: Literal["all", "from_next"] = Field(alias="recalcMode")
+    # Turni messi in coda per il ricalcolo (0 con `from_next` o se nessun turno cambia).
+    rounds_to_recalc: int = Field(alias="roundsToRecalc")
+    # Il lavoro di ricalcolo (come «Ricalcola turno»), o `None` se non c'è niente da ricalcolare.
+    job_id: str | None = Field(default=None, alias="jobId")
+    message: str
 
 
 class UpdateLeagueRulesRequest(ApiModel):
@@ -162,6 +203,7 @@ class LeagueAdminPanelResponse(ApiModel):
     # avviata (attiva, conclusa, archiviata; Rosario 22/11): sblocca la tab
     # Inviti in Amministrazione (EP13 setup a tappe).
     configuration_saved: bool = Field(alias="configurationSaved")
+    rating_variant: RatingVariantResponse | None = Field(default=None, alias="ratingVariant")
 
 
 class LeagueMemberResponse(ApiModel):

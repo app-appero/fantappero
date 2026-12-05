@@ -201,12 +201,28 @@ def _make_lineup(
         )
 
 
-def _build_two_team_round(session: Session, fixture: Fixture) -> tuple[FantasyRound, dict]:
+def _build_two_team_round(
+    session: Session,
+    fixture: Fixture,
+    *,
+    rating_variant_code: str = "formula_attuale",
+) -> tuple[FantasyRound, dict]:
+    """Una lega con due squadre e un turno.
+
+    Dal 5/12/2026 ogni lega ha una variante del calcolo voti. I test scritti prima (voti della
+    formula `beta-v0.1`, «Ricalcola turno», scheda calciatore) partono dalla «formula classica»:
+    la variante C (`variante_c`, quella delle leghe nuove) si sceglie con `rating_variant_code`.
+    """
     now = datetime.now(UTC)
     west_ham_user = _make_user(session)
     chelsea_user = _make_user(session)
 
-    league = League(name="Lega Scontro Diretto", season_year=2026, state=LeagueState.ACTIVE)
+    league = League(
+        name="Lega Scontro Diretto",
+        season_year=2026,
+        state=LeagueState.ACTIVE,
+        rating_variant_code=rating_variant_code,
+    )
     session.add(league)
     session.flush()
     session.add(LeagueRules(league_id=league.id))

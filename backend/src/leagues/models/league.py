@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from sqlalchemy import Boolean, Enum, Integer, String, text
+from sqlalchemy import Boolean, Enum, ForeignKey, Integer, String, text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from database.base import Base, TimestampMixin, UUIDPrimaryKeyMixin
@@ -48,6 +48,16 @@ class League(Base, UUIDPrimaryKeyMixin, TimestampMixin):
         server_default=text("false"),
         default=False,
         deferred=True,
+    )
+
+    # Variante del calcolo voti scelta dalla lega (tabella ``rating_variants``). Le leghe che
+    # esistevano il 5/12/2026 sono tutte sulla variante C.
+    rating_variant_code: Mapped[str] = mapped_column(
+        String(40),
+        ForeignKey("rating_variants.code"),
+        nullable=False,
+        server_default=text("'variante_c'"),
+        default="variante_c",
     )
 
     memberships: Mapped[list[LeagueMembership]] = relationship(

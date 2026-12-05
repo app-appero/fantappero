@@ -25,9 +25,9 @@ Codice: `backend/src/fantasy_ratings/` (formule, motore, `round_formula.py`), `b
    `refresh_ratings` (per rifare comunque i voti) esiste **solo nel servizio**, per uso interno: non è nell'API né nel
    lavoro Celery. Dettagli sotto, in «Il ritorno riusa i voti salvati».
 3. **Una sola funzione decide la formula di un turno**: `formula_version_for_round(session, fantasy_round)`
-   (turno omologato → la sua `homologation_formula_version`; altrimenti la formula predefinita). Oggi non c'è nessuna
-   scelta per lega, ma tutti i punti che mostrano o sommano voti di un turno passano da lì, così in futuro basta
-   aggiungere in quella funzione «la formula scelta dalla lega» senza toccare altro.
+   (turno omologato → la sua `homologation_formula_version`; altrimenti la formula della variante scelta dalla lega, dal
+   5/12/2026, vedi `fantasy_ratings.md`). Tutti i punti che mostrano o sommano voti di un turno passano da lì. Il cambio
+   di variante con «ricalcola tutti i turni già finiti» riusa questo ricalcolo.
 4. **Ricalcolo = riapri, ricalcola, richiudi.** Per ogni turno scelto: correzione (riapertura con motivo) se
    omologato → voti delle partite del turno con la formula scelta → formazioni effettive → risultati degli scontri →
    omologazione con quella formula. **Nessuna notifica** (né di correzione né altro).

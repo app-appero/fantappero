@@ -42,6 +42,11 @@ from leagues.models.league import League
 from leagues.models.league_audit_event import LeagueAuditEvent
 from leagues.models.league_membership import LeagueMembership
 from leagues.models.league_rules import LeagueRules
+from leagues.rating_variant_service import (
+    resolve_selectable_variant,
+    variant_of_league,
+    variant_to_response,
+)
 from leagues.schemas import (
     CompetitionAvailabilityResponse,
     CompetitionSummaryResponse,
@@ -54,6 +59,7 @@ from leagues.schemas import (
     LeagueRulesOptions,
     LeagueRulesResponse,
     LeagueSummaryResponse,
+    RatingVariantResponse,
     TransitionLeagueStateRequest,
     UpdateLeagueRulesRequest,
 )
@@ -172,9 +178,12 @@ class LeagueService:
         ]
         validate_second_leg_not_started(blocked_names)
 
+        rating_variant = resolve_selectable_variant(self._session, payload.rating_variant_code)
+
         league = League(
             name=name,
             season_year=season_year,
+            rating_variant_code=rating_variant.code,
             # Niente bozza manuale: alla creazione si entra subito in setup
             # (EP13): inviti/rose/calendario vivono in Amministrazione, senza
             # CTA "Inizia la configurazione".
@@ -322,6 +331,7 @@ class LeagueService:
             rules=self._to_rules_response(rules),
             lifecycle=self._to_lifecycle_response(league),
             configuration_saved=self._configuration_saved(league),
+            ratingVariant=self._rating_variant_response(league),
         )
 
     def transition_state(
@@ -835,7 +845,12 @@ class LeagueService:
             pendingInviteCount=status.pending_invite_count,
             competitions=[self._to_competition_summary(row) for row in competitions],
             rules=self._to_rules_response(league.rules) if league.rules is not None else None,
+            ratingVariant=self._rating_variant_response(league),
         )
+
+    def _rating_variant_response(self, league: League) -> RatingVariantResponse | None:
+        variant = variant_of_league(self._session, league)
+        return variant_to_response(variant) if variant is not None else None
 
     @staticmethod
     def _resolve_rules_for_league(league: League) -> LeagueRules:

@@ -18,7 +18,11 @@ from fantasy_ratings.bonus import (
     reconstruct_total_from_stored,
 )
 from fantasy_ratings.bonus_config import BonusMalusConfig, default_bonus_config
-from fantasy_ratings.config import FormulaConfig, default_formula_config
+from fantasy_ratings.config import (
+    FormulaConfig,
+    default_formula_config,
+    formula_config_for_version,
+)
 from fantasy_ratings.eligibility import evaluate_eligibility
 from fantasy_ratings.exceptions import FantasyRatingError
 from fantasy_ratings.formula import (
@@ -43,6 +47,7 @@ from fantasy_ratings.validators import (
     validate_minutes_threshold,
     validate_threshold_target,
 )
+from fantasy_ratings.variant_catalog import league_formula_version
 from fantasy_turns.homologation import assert_fixture_not_homologated
 from observability.logging import get_logger
 from observability.metrics import Timer, get_metrics
@@ -100,6 +105,8 @@ class FantasyRatingService:
         bonus_config: BonusMalusConfig | None = None,
     ) -> None:
         self._session = session
+        # Senza una formula esplicita, il calcolo di una lega usa la sua variante.
+        self._explicit_config = config
         self._config = config or default_formula_config()
         self._bonus_config = bonus_config or default_bonus_config()
 
@@ -119,7 +126,7 @@ class FantasyRatingService:
             self._session,
             fixture_id=fixture_id,
             fixture_provider_id=fixture_provider_id,
-            config=self._config,
+            config=self._explicit_config,
             bonus_config=self._bonus_config,
             league_id=league_id,
             minutes_threshold=minutes_threshold,
@@ -213,6 +220,9 @@ def compute_fixture_ratings(
     league_id: UUID | None = None,
     minutes_threshold: int | None = None,
 ) -> RatingComputeResult:
+    if config is None and league_id is not None:
+        # Senza una formula scelta dal chiamante vale la variante della lega.
+        config = formula_config_for_version(league_formula_version(session, league_id))
     formula = config or default_formula_config()
     bonus_cfg = bonus_config or default_bonus_config()
     resolved = _resolve_minutes_threshold(

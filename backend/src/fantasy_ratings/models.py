@@ -14,6 +14,7 @@ from sqlalchemy import (
     Index,
     Integer,
     String,
+    Text,
     text,
 )
 from sqlalchemy.dialects.postgresql import JSONB
@@ -126,3 +127,28 @@ class PlayerMatchRating(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     fixture: Mapped[Fixture] = relationship()
     league: Mapped[League | None] = relationship()
     athlete: Mapped[Athlete | None] = relationship()
+
+
+class RatingVariant(Base, TimestampMixin):
+    """Variante del calcolo voti che una lega può scegliere (5/12/2026).
+
+    Una riga per variante: aggiungerne una nuova non richiede modifiche al codice. `formula_version`
+    è la chiave che seleziona la regola di calcolo nel codice (`fantasy_ratings.config`): due
+    varianti possono puntare alla stessa formula.
+    """
+
+    __tablename__ = "rating_variants"
+
+    code: Mapped[str] = mapped_column(String(40), primary_key=True)
+    name: Mapped[str] = mapped_column(String(120), nullable=False)
+    #: Una riga che spiega la variante (elenchi e menu).
+    summary: Mapped[str] = mapped_column(Text, nullable=False)
+    #: Spiegazione in italiano semplice, mostrata nella scelta.
+    description: Mapped[str] = mapped_column(Text, nullable=False)
+    #: «Cosa cambia»: un punto per riga.
+    details: Mapped[list[str]] = mapped_column(
+        JSONB, nullable=False, server_default=text("'[]'::jsonb")
+    )
+    sort_order: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("100"))
+    is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("true"))
+    formula_version: Mapped[str] = mapped_column(String(40), nullable=False)
