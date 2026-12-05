@@ -95,6 +95,7 @@ class LeagueAuditAction(str, enum.Enum):
     LEAGUE_MEMBER_REMOVED = "league_member_removed"
     LEAGUE_ADMIN_TRANSFERRED = "league_admin_transferred"
     LEAGUE_STATE_CHANGED = "league_state_changed"
+    LEAGUE_RATING_VARIANT_CHANGED = "league_rating_variant_changed"
     NAMED_INVITE_CREATED = "named_invite_created"
     NAMED_INVITE_ACCEPTED = "named_invite_accepted"
     NAMED_INVITE_DECLINED = "named_invite_declined"

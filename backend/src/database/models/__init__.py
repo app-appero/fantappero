@@ -12,7 +12,7 @@ from auth.models.user_profile import UserProfile
 from billing.models import SubscriptionPayment, UserEntitlement
 from database.models.infrastructure import SystemFlag
 from fantasy_lineups.models import LineupDraft, LineupPlayer, LineupSubmission, TacticalMove
-from fantasy_ratings.models import PlayerMatchRating
+from fantasy_ratings.models import PlayerMatchRating, RatingVariant
 from fantasy_teams.models import (
     CreditAccount,
     CreditLedgerEntry,
@@ -136,6 +136,7 @@ __all__ = [
     "PredictedLineupPlayer",
     "PredictedLineupSnapshot",
     "PlayerMatchRating",
+    "RatingVariant",
     "PlayerMatchStat",
     "PrivacyAuditEvent",
     "ProviderCompetitionType",

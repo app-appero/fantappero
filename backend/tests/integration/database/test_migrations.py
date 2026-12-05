@@ -110,11 +110,12 @@ def test_upgrade_from_empty_database(clean_db: str) -> None:
                 .scalars()
                 .all()
             )
-            # Head aggiornata a a9d4c7e2f163 (partite spostate fuori dal turno, 1.6); prima
-            # e7c3a9d1b405 (registro di «Ricalcola turno», 1.6), d2b6f4a8c013 (audit dei job lanciati a mano, 1.5), a4d7c2e9f610 (formazioni probabili
+            # Head aggiornata a b3e5a7c9d142 (varianti del calcolo voti per lega, 5/12/2026); prima
+            # a9d4c7e2f163 (partite spostate fuori dal turno, 1.6), e7c3a9d1b405 (registro di «Ricalcola turno», 1.6), d2b6f4a8c013 (audit dei job lanciati a mano, 1.5), a4d7c2e9f610 (formazioni probabili
             # ogni ora) e c3e8a5f17b24 (sostituto dopo uno scambio sbilanciato). Aggiornare questa
             # costante ad ogni nuova migrazione in coda.
-            assert version == "a9d4c7e2f163"
+            assert version == "b3e5a7c9d142"
+            assert table_exists(engine, "rating_variants")
             assert table_exists(engine, "moved_fixture_cases")
             assert table_exists(engine, "round_formula_recalcs")
             assert table_exists(engine, "trade_replacements")
@@ -265,6 +266,55 @@ def test_predicted_lineups_job_moves_from_daily_to_hourly(
     try:
         with engine.connect() as conn:
             assert conn.execute(select_interval).scalar_one() == saved
+    finally:
+        engine.dispose()
+
+
+def test_existing_leagues_get_variant_c_and_variants_are_seeded(clean_db: str) -> None:
+    """5/12/2026: tutte le leghe che esistono prima della migrazione passano alla variante C."""
+    before_variants = "a9d4c7e2f163"
+    upgrade_head(clean_db)
+    downgrade_to(clean_db, before_variants)
+    engine = create_engine_for_url(clean_db)
+    try:
+        with engine.begin() as conn:
+            for name in ("Lega uno", "Lega due"):
+                conn.execute(
+                    text("INSERT INTO leagues (name, season_year) VALUES (:name, 2026)"),
+                    {"name": name},
+                )
+    finally:
+        engine.dispose()
+
+    upgrade_head(clean_db)
+
+    engine = create_engine_for_url(clean_db)
+    try:
+        with engine.connect() as conn:
+            codes = conn.execute(text("SELECT DISTINCT rating_variant_code FROM leagues"))
+            assert codes.scalars().all() == ["variante_c"]
+            leagues_count = conn.execute(text("SELECT count(*) FROM leagues")).scalar_one()
+            assert leagues_count == 2
+            variants = conn.execute(
+                text(
+                    "SELECT code, formula_version, is_active, sort_order, length(description), "
+                    "jsonb_array_length(details) FROM rating_variants ORDER BY sort_order"
+                )
+            ).all()
+        assert [row[0] for row in variants] == ["variante_c", "formula_attuale"]
+        assert [row[1] for row in variants] == ["beta-v0.2", "beta-v0.1"]
+        assert all(row[2] for row in variants)
+        # Descrizione e «cosa cambia» scritti per davvero, non segnaposto.
+        assert all(row[4] > 200 and row[5] >= 5 for row in variants)
+    finally:
+        engine.dispose()
+
+    downgrade_to(clean_db, before_variants)
+    engine = create_engine_for_url(clean_db)
+    try:
+        with engine.connect() as conn:
+            assert not table_exists(engine, "rating_variants")
+            assert conn.execute(text("SELECT count(*) FROM leagues")).scalar_one() == 2
     finally:
         engine.dispose()
 

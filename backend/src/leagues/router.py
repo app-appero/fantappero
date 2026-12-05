@@ -39,6 +39,11 @@ from leagues.models.league_membership import LeagueMembership
 from leagues.named_invite_service import NamedLeagueInviteService
 from leagues.pro_export_schemas import LeagueProExportResponse
 from leagues.pro_export_service import build_league_export
+from leagues.rating_variant_service import (
+    RatingVariantHttpError,
+    change_rating_variant,
+    list_variants_response,
+)
 from leagues.schemas import (
     AcceptLeagueInviteRequest,
     AcceptLeagueInviteResponse,
@@ -69,12 +74,15 @@ from leagues.schemas import (
     LeagueSummaryResponse,
     NamedLeagueInviteResponse,
     PendingInviteCountResponse,
+    RatingVariantChangeResponse,
+    RatingVariantListResponse,
     ReplaceLeagueMemberRequest,
     RespondNamedLeagueInviteResponse,
     SetLeagueRoleOverrideRequest,
     TransferLeagueAdminRequest,
     TransitionLeagueStateRequest,
     UpdateLeagueRulesRequest,
+    UpdateRatingVariantRequest,
 )
 from leagues.service import LeagueService
 from leagues.standings_service import compute_league_standings, list_league_standings
@@ -161,6 +169,15 @@ def list_available_competitions(
     che applica comunque lo stesso controllo lato server.
     """
     return service.list_available_competitions(season_year)
+
+
+@router.get("/rating-variants", response_model=RatingVariantListResponse)
+def list_rating_variants(
+    _current_user: User = Depends(require_permissions(Permission.LEAGUE_VIEW)),
+    session: Session = Depends(get_db_session),
+) -> RatingVariantListResponse:
+    """Le varianti del calcolo voti tra cui scegliere (dalla tabella), con i dettagli."""
+    return list_variants_response(session)
 
 
 @router.post("", response_model=LeagueDetailResponse, status_code=status.HTTP_201_CREATED)
@@ -400,6 +417,27 @@ def update_league_rules(
     """Update league rules while the league is configurable."""
     try:
         return service.update_rules(league_access, body)
+    except AuthError as exc:
+        return _error_response(exc)
+
+
+@router.put(
+    "/{league_id}/amministrazione/variante-voti",
+    response_model=RatingVariantChangeResponse,
+)
+def update_league_rating_variant(
+    body: UpdateRatingVariantRequest,
+    league_access: LeagueAccess = Depends(require_league_permissions(Permission.LEAGUE_ADMIN)),
+    session: Session = Depends(get_db_session),
+) -> RatingVariantChangeResponse | JSONResponse:
+    """Cambia la variante del calcolo voti; con `recalcMode=all` ricalcola i turni già finiti."""
+    try:
+        return change_rating_variant(session, league_access, body)
+    except RatingVariantHttpError as exc:
+        return JSONResponse(
+            status_code=exc.status_code,
+            content={"message": exc.message, "code": exc.code},
+        )
     except AuthError as exc:
         return _error_response(exc)
 

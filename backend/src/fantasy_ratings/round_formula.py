@@ -20,6 +20,7 @@ from sqlalchemy.orm import Session
 
 from database.enums import FantasyRoundHomologationStatus
 from fantasy_ratings.config import DEFAULT_FORMULA_VERSION
+from fantasy_ratings.variant_catalog import league_formula_version
 from fantasy_turns.models import FantasyRound, FantasyRoundFixture
 
 
@@ -27,21 +28,17 @@ def formula_version_for_round(session: Session, fantasy_round: FantasyRound) -> 
     """La formula dei voti di un turno.
 
     - turno omologato: la formula con cui è stato omologato (`homologation_formula_version`),
-      anche se nel frattempo la formula predefinita è un'altra;
-    - altrimenti (provvisorio, in corso, da giocare): la formula predefinita.
-
-    PUNTO DI ESTENSIONE: in futuro una lega potrà scegliere la sua formula (vedi «Ricalcola turno»,
-    `docs/api/round_recalc.md`). La scelta della lega si aggiunge qui, dopo il caso del turno
-    omologato e prima di ricadere sulla predefinita, senza toccare nessuno dei chiamanti. Per questo
-    la funzione riceve la sessione anche se oggi non la usa.
+      anche se nel frattempo la lega ha cambiato variante;
+    - altrimenti (provvisorio, in corso, da giocare): la formula della variante scelta dalla lega
+      (`leagues.rating_variant_code` → `rating_variants.formula_version`). È ciò che rende
+      «solo dalle successive» un cambio di variante: i turni già conclusi restano com'erano.
     """
-    del session  # oggi non serve: con la formula scelta dalla lega servirà a leggerla.
     if (
         fantasy_round.homologation_status == FantasyRoundHomologationStatus.HOMOLOGATED
         and fantasy_round.homologation_formula_version
     ):
         return fantasy_round.homologation_formula_version
-    return DEFAULT_FORMULA_VERSION
+    return league_formula_version(session, fantasy_round.league_id)
 
 
 def formula_versions_for_fixtures(
@@ -70,6 +67,13 @@ def formula_versions_for_fixtures(
             FantasyRoundFixture.excluded_at.is_(None),
         )
     ).all()
+    league_version = league_formula_version(session, league_id)
     for fixture_id, fantasy_round in rows:
-        versions[fixture_id] = formula_version_for_round(session, fantasy_round)
+        if (
+            fantasy_round.homologation_status == FantasyRoundHomologationStatus.HOMOLOGATED
+            and fantasy_round.homologation_formula_version
+        ):
+            versions[fixture_id] = fantasy_round.homologation_formula_version
+        else:
+            versions[fixture_id] = league_version
     return versions

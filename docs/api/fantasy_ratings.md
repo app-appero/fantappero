@@ -107,8 +107,47 @@ scontri (`leagues.scoring_service`), i punteggi del turno (`fantasy_ratings.roun
 la formula del turno di quella lega che la contiene (`formula_versions_for_fixtures`, nello stesso modulo). Restano sulla
 formula predefinita le letture globali senza lega: listone, storico della carriera, valore di mercato, le formazioni IA,
 le statistiche della stagione (`current_season`), la funzione di contesto dell'assistente
-(`ai_assistant.feature_store`) e l'impronta dei dati del valore di mercato. In futuro la formula scelta da una lega si
-aggiunge solo in quella funzione. Come si applica a un turno e come si torna indietro: [`round_recalc.md`](./round_recalc.md).
+(`ai_assistant.feature_store`) e l'impronta dei dati del valore di mercato. Dal 5/12/2026 la formula scelta dalla lega si legge in quella funzione (sezione sotto). Come si applica a un turno e come si torna indietro: [`round_recalc.md`](./round_recalc.md).
+
+## Varianti del calcolo voti scelte dalla lega (5/12/2026)
+
+Ogni lega ha una **variante del calcolo voti** (`leagues.rating_variant_code`). Le varianti stanno nella tabella
+`rating_variants` (non nel codice): `code`, `name`, `summary` (una riga), `description` (spiegazione in italiano
+semplice), `details` (elenco «cosa cambia»), `sort_order`, `is_active` e `formula_version`, la chiave che seleziona la
+regola di calcolo nel codice (`FORMULA_CONFIGS`). **Aggiungere una variante = una riga in tabella**; una variante con la
+stessa regola di un'altra punta alla stessa `formula_version`. Oggi sono due (migrazione `b3e5a7c9d142`):
+
+| Codice | Nome | Formula | Ordine |
+| --- | --- | --- | --- |
+| `variante_c` | Variante C (più severa) | `beta-v0.2` | 10 (proposta di partenza) |
+| `formula_attuale` | Formula classica | `beta-v0.1` | 20 |
+
+**Leghe esistenti**: la migrazione le imposta TUTTE su `variante_c`. Le leghe nuove nascono con la variante scelta alla
+creazione, o con `variante_c` se il campo manca.
+
+Percorsi (contratto in `packages/contracts/src/ratingVariants.ts`):
+
+- `GET /leagues/rating-variants` (utente con `league:view`): le varianti **attive** con i testi, più `defaultCode`.
+- `POST /leagues` accetta `ratingVariantCode` (facoltativo; 400 `rating_variant_invalid` se non esiste o non è attiva).
+- `GET /leagues/{id}` e `GET /leagues/{id}/amministrazione` rispondono con `ratingVariant` (la scelta attuale, con i dettagli).
+- `PUT /leagues/{id}/amministrazione/variante-voti` `{ratingVariantCode, recalcMode}` (amministratore di lega) →
+  `{ratingVariant, recalcMode, roundsToRecalc, jobId, message}`.
+  - `recalcMode = "from_next"`: cambia solo la variante. Vale dai turni non ancora conclusi: la formula di un turno
+    **omologato** resta quella con cui è stato omologato (`formula_version_for_round`); gli altri turni (da giocare, in
+    corso, provvisori) usano la formula della variante della lega, e anche i voti nuovi (`compute_fixture_ratings` con
+    `league_id` senza formula esplicita).
+  - `recalcMode = "all"`: cambia la variante e mette in coda il **ricalcolo di tutti i turni già finiti** della lega che
+    non hanno già la formula di arrivo, con lo stesso meccanismo di «Ricalcola turno» (`recalc_rounds_formula_task`,
+    stesso blocco «un solo ricalcolo alla volta», stesse regole: voti già salvati riusati, nessuna notifica, registro
+    `round_formula_recalcs` con il motivo «Cambio della variante di calcolo voti…»). `jobId` è il lavoro in coda
+    (`roundsToRecalc` = turni messi in coda; 0 e `jobId` nullo se non c'è nulla da rifare). Se un altro ricalcolo è in
+    corso: 409 `round_recalc_already_running` e la variante **non** cambia; 503 `round_recalc_lock_unavailable`; 502
+    `round_recalc_dispatch_failed` (la variante torna com'era). Errori di validazione: 400 `rating_variant_invalid`.
+  - Il cambio è scritto nell'audit della lega (`league_rating_variant_changed`, con variante di partenza e di arrivo,
+    modalità e turni).
+
+Restano sulla formula predefinita (`beta-v0.1`) le letture globali senza lega (listone, storico, valori di mercato,
+statistiche della stagione, formazioni IA), come prima.
 
 ## Bonus e malus `bonus-beta-v0.1` (FR-SCO-02)
 
