@@ -574,7 +574,26 @@ export type TurnDisplayInput = {
   effectiveStatus?: FantasyTurnStatus;
   cutoffAt?: string | null;
   firstLockAt?: string | null;
+  /** Fine della finestra del turno: serve a scartare i turni rimasti «non conclusi» da giorni. */
+  windowEndAt?: string | null;
+  closesAt?: string | null;
 };
+
+/** Un turno la cui finestra è finita da oltre questi giorni non è più «il turno attuale». */
+export const STALE_TURN_DAYS = 2;
+
+/**
+ * Turno vecchio rimasto «non concluso» (es. una partita di ottobre bloccata in stato live o
+ * sospeso, bug pilota 4/12): la sua finestra è finita da più di `STALE_TURN_DAYS` giorni.
+ */
+export function isStaleTurn(turn: TurnDisplayInput, now: Date = new Date()): boolean {
+  const end = turn.windowEndAt ?? turn.closesAt ?? null;
+  if (!end) {
+    return false;
+  }
+  const endMs = Date.parse(end);
+  return Number.isFinite(endMs) && now.getTime() - endMs > STALE_TURN_DAYS * 24 * 60 * 60 * 1000;
+}
 
 function turnLifecycleStatus(turn: TurnDisplayInput): FantasyTurnStatus | undefined {
   return turn.effectiveStatus ?? turn.status;
@@ -657,11 +676,18 @@ export function resolveTurnDisplayStates<T extends TurnDisplayInput>(
  * e non saltato, vince quello. Se i turni saltati non conclusi sono gli
  * unici rimasti, vale la scelta di prima (il primo non concluso). Specchio
  * di `resolve_default_turn` in `backend/src/fantasy_turns/rules.py`.
+ *
+ * I turni con la finestra finita da oltre 2 giorni e ancora «non conclusi» sono ignorati (bug
+ * pilota 4/12: il turno 6 di ottobre, con una partita bloccata, vinceva sul 13).
  */
 export function resolveDefaultEuropeanTurn<T extends TurnDisplayInput>(
   turns: readonly T[],
+  now: Date = new Date(),
 ): T | null {
-  const unfinished = turns.filter((turn) => turn.matchStatus !== "completed");
+  // Un turno vecchio rimasto «non concluso» (finestra finita da giorni) non è il turno attuale.
+  const unfinished = turns.filter(
+    (turn) => turn.matchStatus !== "completed" && !isStaleTurn(turn, now),
+  );
   const playable = unfinished.find((turn) => !isSkippedTurn(turn));
   if (playable) {
     return playable;

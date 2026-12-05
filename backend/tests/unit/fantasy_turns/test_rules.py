@@ -384,3 +384,22 @@ def test_unplayed_fixture_status_is_postponed_or_not_played() -> None:
     assert not is_unplayed_fixture_status("NS")
     assert not is_unplayed_fixture_status("FT")
     assert not is_unplayed_fixture_status(None)
+
+
+def test_default_turn_ignores_a_stale_unfinished_turn() -> None:
+    """Bug pilota 4/12: il turno 6 di ottobre, rimasto «non concluso» per una partita bloccata,
+    vinceva sul turno 13 in corso. Un turno con la finestra finita da giorni non conta."""
+    from fantasy_turns.rules import is_stale_window
+
+    entries = [("t6", "live"), ("t12", "completed"), ("t13", "live"), ("t14", "scheduled")]
+    assert resolve_default_turn(entries) == "t6"
+    assert resolve_default_turn(entries, is_stale=lambda item: item == "t6") == "t13"
+    now = datetime(2026, 12, 4, 20, 0, tzinfo=UTC)
+    assert is_stale_window(datetime(2026, 10, 11, tzinfo=UTC), now=now) is True
+    assert is_stale_window(datetime(2026, 12, 3, tzinfo=UTC), now=now) is False
+    assert is_stale_window(None, now=now) is False
+
+
+def test_default_turn_falls_back_to_the_last_turn_when_only_stale_ones_remain() -> None:
+    entries = [("t5", "completed"), ("t6", "live")]
+    assert resolve_default_turn(entries, is_stale=lambda item: item == "t6") == "t6"
