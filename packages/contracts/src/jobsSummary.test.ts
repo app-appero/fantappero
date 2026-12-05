@@ -141,3 +141,14 @@ describe("asta live: «Offerta personalizzata» (sito e app 1.5)", () => {
     assert.equal(customRaisePlaceholder(null), "");
   });
 });
+
+describe("limiti sotto il minuto (QA 5/12)", () => {
+  it("15 e 30 secondi si scrivono in secondi, non «1 minuto»", () => {
+    assert.equal(formatJobIntervalBound(15), "15 secondi");
+    assert.equal(formatJobIntervalBound(30), "30 secondi");
+    assert.equal(formatJobIntervalBound(1), "1 secondo");
+    assert.equal(formatJobIntervalBound(60), "1 minuto");
+    assert.equal(formatJobIntervalBound(90), "2 minuti");
+    assert.equal(formatJobIntervalBound(3600), "1 ora");
+  });
+});

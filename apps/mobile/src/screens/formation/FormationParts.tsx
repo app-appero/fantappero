@@ -1,4 +1,5 @@
 import { DISPLAY_FONT } from "../../theme/fonts";
+import { closeIconButtonStyle } from "../../theme/buttonStyle";
 import { SV_COLORS } from "../../theme/svColors";
 import { HScroll } from "../../components/HScroll";
 import type { LineupRole } from "@fantappero/contracts";
@@ -355,7 +356,7 @@ export function BottomSheet({
               <Text style={styles.sheetTitle}>{title}</Text>
               {subtitle ? <Text style={styles.sheetSubtitle}>{subtitle}</Text> : null}
             </View>
-            <Pressable accessibilityRole="button" accessibilityLabel="Chiudi" onPress={onClose} hitSlop={12}>
+            <Pressable accessibilityRole="button" accessibilityLabel="Chiudi" onPress={onClose} style={closeIconButtonStyle()}>
               <Text style={styles.close}>✕</Text>
             </Pressable>
           </View>

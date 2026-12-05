@@ -97,3 +97,17 @@ export function disabledButtonStyle() {
 export function disabledLabelStyle() {
   return { color: colors.foregroundMuted, fontWeight: typography.fontWeight.semibold };
 }
+
+/**
+ * «✕» dei fogli dal basso: bersaglio da 44×44 (prima 17×24 con `hitSlop`, QA 5/12). I margini
+ * negativi tengono invariato l'ingombro nell'intestazione del foglio.
+ */
+export function closeIconButtonStyle() {
+  return {
+    width: 44,
+    height: 44,
+    margin: -10,
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+  };
+}

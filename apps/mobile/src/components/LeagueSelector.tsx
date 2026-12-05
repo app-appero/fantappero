@@ -1,4 +1,5 @@
 import { HIT_SLOP_PILL } from "../layout/touchTarget";
+import { closeIconButtonStyle } from "../theme/buttonStyle";
 import { DISPLAY_FONT } from "../theme/fonts";
 import { lazyStyles } from "../theme/lazyStyles";
 import { useState, type ReactNode } from "react";
@@ -120,7 +121,7 @@ export function LeagueSelector({
               <Text style={styles.sheetTitle}>
                 Le tue leghe <Text style={styles.sheetCount}>{leagues.length}</Text>
               </Text>
-              <Pressable accessibilityRole="button" accessibilityLabel="Chiudi" onPress={close} hitSlop={12}>
+              <Pressable accessibilityRole="button" accessibilityLabel="Chiudi" onPress={close} style={closeIconButtonStyle()}>
                 <Text style={styles.sheetClose}>✕</Text>
               </Pressable>
             </View>

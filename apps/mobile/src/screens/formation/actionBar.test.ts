@@ -64,6 +64,7 @@ describe("Formazione: barra delle azioni (scelta di stile 11)", () => {
     assert.ok(!/•••/.test(screen), "niente più cerchio «•••» senza nome");
     const parts = read("formation/FormationParts.tsx");
     assert.ok(/<Modal visible=\{visible\} transparent animationType="slide" onRequestClose=\{onClose\}>/.test(parts), "indietro chiude il foglio");
-    assert.ok(/accessibilityLabel="Chiudi" onPress=\{onClose\} hitSlop=\{12\}/.test(parts));
+    // «✕» da 44 dp con lo stile comune (QA 5/12), non più hitSlop.
+    assert.ok(/accessibilityLabel="Chiudi" onPress=\{onClose\} style=\{closeIconButtonStyle\(\)\}/.test(parts));
   });
 });
