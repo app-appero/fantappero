@@ -2454,9 +2454,10 @@ def test_role_override_without_current_round_starts_after_the_latest_open_or_loc
     turno 1, e la formazione dei turni già bloccati o aperti mostrava subito il ruolo nuovo.
 
     Il turno corrente lo calcola il server: l'override vale dal turno dopo il più alto già
-    aperto, bloccato o in corso. Con due turni aperti insieme vale dopo il secondo, così non
-    cambia una formazione che si può già schierare. Il `currentRound` del client conta solo se
-    è più avanti."""
+    aperto, bloccato o in corso. Dal 6/12 i turni si aprono uno alla volta, ma due turni aperti
+    insieme restano possibili (apertura forzata dell'operatore, correzione di un turno omologato):
+    allora vale dopo il secondo, così non cambia una formazione che si può già schierare.
+    Il `currentRound` del client conta solo se è più avanti."""
     token, _ = _register_and_login(client, "lineup.override.server.round@example.com")
     league_id = _create_league(client, token, competition_ids, "Lega Override Turno Server")
     headers = {"Authorization": f"Bearer {token}"}

@@ -1719,6 +1719,15 @@ class FantasyTurnService:
             fantasy_round, now=now
         ):
             return False
+        # Un turno alla volta (decisione di Rosario, 6/12/2026, 1.6): se in lega c'è già un turno
+        # aperto e non ancora omologato, il successivo non si apre, anche se le partite del primo
+        # sono finite: si apre quando il precedente è omologato (`try_open_next_round`) o quando
+        # il giro orario lo trova libero. Come per le partite spostate, i turni già aperti restano.
+        # La sessione può non fare autoflush: si scrivono prima gli stati appena cambiati (un turno
+        # aperto poco fa nello stesso giro conta come aperto).
+        self._session.flush()
+        if self._other_unhomologated_open_round_numbers(fantasy_round):
+            return False
         if trigger == "schedule" and fantasy_round.cutoff_at is not None:
             # Il batch e "sincronizza" aprono solo i turni vicini: quelli lontani restano
             # modificabili (esclusione di partite rinviate) e si apriranno a loro tempo.
@@ -1750,6 +1759,29 @@ class FantasyTurnService:
         )
         get_metrics().incr("fantasy_turn_opened_total", labels={"result": "auto"})
         return True
+
+    def _other_unhomologated_open_round_numbers(self, fantasy_round: FantasyRound) -> list[int]:
+        """Numeri degli altri turni della lega aperti (o chiusi dal blocco) e non omologati.
+
+        «Aperto» è lo stato memorizzato ``open``/``locked``: anche dopo il blocco, o a partite
+        finite, il turno resta in corso finché non è omologato. Non contano i turni saltati
+        (``skipped``: non si giocano), quelli in programma, quelli omologati (anche un turno
+        omologato mai aperto) e i turni di altre leghe. Un turno omologato che viene riaperto
+        da una correzione torna non omologato: finché non si omologa di nuovo blocca i turni
+        ancora chiusi, ma non chiude quelli già aperti.
+        """
+        return list(
+            self._session.scalars(
+                select(FantasyRound.number)
+                .where(
+                    FantasyRound.league_id == fantasy_round.league_id,
+                    FantasyRound.id != fantasy_round.id,
+                    FantasyRound.status.in_((FantasyTurnStatus.OPEN, FantasyTurnStatus.LOCKED)),
+                    FantasyRound.homologation_status == FantasyRoundHomologationStatus.PROVISIONAL,
+                )
+                .order_by(FantasyRound.number.asc())
+            ).all()
+        )
 
     def _has_moved_fixtures_case(self, round_id: UUID) -> bool:
         return self._session.get(MovedFixtureCase, round_id) is not None
@@ -1838,18 +1870,23 @@ class FantasyTurnService:
         league = self._session.get(League, league_id)
         if league is None or league.state != LeagueState.ACTIVE:
             return False
-        next_round = self._session.scalars(
+        # Il «successivo» è il primo turno con numero maggiore che non sia saltato: un turno
+        # «Soglia non raggiunta» non si gioca e non deve tenere chiuso quello dopo.
+        later_rounds = self._session.scalars(
             select(FantasyRound)
             .where(
                 FantasyRound.league_id == league_id,
-                FantasyRound.number == current_number + 1,
+                FantasyRound.number > current_number,
+                FantasyRound.status != FantasyTurnStatus.SKIPPED,
             )
+            .order_by(FantasyRound.number.asc())
+            .limit(1)
             .with_for_update()
-        ).first()
-        if next_round is None:
+        ).all()
+        if not later_rounds:
             return False
         return self._try_auto_open(
-            next_round,
+            later_rounds[0],
             now=datetime.now(UTC),
             actor_id=actor_id,
             trigger="homologation",
@@ -1881,6 +1918,10 @@ class FantasyTurnService:
                 code="invalid_turn_status",
             )
         self._reconcile_cutoff(fantasy_round, now=now, actor_id=actor_id, commit=False)
+        # Apertura manuale (solo operatore di piattaforma): può forzare anche con un altro turno
+        # aperto e non omologato (per esempio un turno bloccato che non si omologa mai); l'audit
+        # annota quali turni erano ancora aperti.
+        still_open_numbers = self._other_unhomologated_open_round_numbers(fantasy_round)
         effective = derive_effective_status(
             FantasyTurnStatus.OPEN,
             now=now,
@@ -1897,7 +1938,11 @@ class FantasyTurnService:
             league_id=fantasy_round.league_id,
             actor_id=actor_id,
             action=LeagueAuditAction.FANTASY_TURN_OPENED,
-            details={"roundId": str(fantasy_round.id), "number": fantasy_round.number},
+            details={
+                "roundId": str(fantasy_round.id),
+                "number": fantasy_round.number,
+                **({"forcedWithOpenRounds": still_open_numbers} if still_open_numbers else {}),
+            },
         )
         notify_turn_opened(
             self._session,
