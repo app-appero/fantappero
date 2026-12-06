@@ -5,6 +5,7 @@ import { athleteAverageView, avatarInitials, formatFantasyPoints,
   LOCKED_CARD_LABEL,
   matchupSummary,
   playerAvatarUrl,
+  providerPositionLabel,
   REPLACE_IN_LINEUP_LABEL,
 } from "@fantappero/contracts";
 import { theme } from "@fantappero/ui/theme";
@@ -217,7 +218,7 @@ function AthleteCardView({ card }: { card: AthleteCard }) {
     });
   }
   if (card.providerPositionRaw) {
-    facts.push({ label: "Posizione provider", value: card.providerPositionRaw });
+    facts.push({ label: "Posizione del fornitore", value: providerPositionLabel(card.providerPositionRaw) });
   }
   if (card.shirtNumber != null) {
     facts.push({ label: "Maglia", value: String(card.shirtNumber) });

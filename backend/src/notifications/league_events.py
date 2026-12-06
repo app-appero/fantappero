@@ -168,19 +168,25 @@ def _close_pending_named_invites(
     from leagues.named_invite_service import invite_notification_dedup_key
 
     now = datetime.now(UTC)
-    pending = session.execute(
+    # Tutti gli inviti della lega, non solo quelli in attesa: la notifica «Nuovo invito» di un
+    # invito già accettato o rifiutato restava in campanella dopo l'eliminazione (QA 5→6/12).
+    invites = session.execute(
         select(
-            NamedLeagueInvite.id, NamedLeagueInvite.recipient_id, NamedLeagueInvite.expires_at
-        ).where(
-            NamedLeagueInvite.league_id == league.id,
-            NamedLeagueInvite.status == NamedInviteStatus.PENDING,
-        )
+            NamedLeagueInvite.id,
+            NamedLeagueInvite.recipient_id,
+            NamedLeagueInvite.expires_at,
+            NamedLeagueInvite.status,
+        ).where(NamedLeagueInvite.league_id == league.id)
     ).all()
-    for invite_id, recipient_id, expires_at in pending:
+    for invite_id, recipient_id, expires_at, status in invites:
         service.delete_notification_by_dedup_key(
             user_id=recipient_id, dedup_key=invite_notification_dedup_key(invite_id)
         )
-        if expires_at <= now or recipient_id in skip_user_ids:
+        if (
+            status != NamedInviteStatus.PENDING
+            or expires_at <= now
+            or recipient_id in skip_user_ids
+        ):
             continue
         _notify_deleted(service, league=league, user_id=recipient_id, params=params)
         skip_user_ids.add(recipient_id)

@@ -12,6 +12,7 @@ import {
   LISTONE_ROLES_KEPT_MESSAGE,
   listoneRefreshSummary,
   listoneRolesAppliedMessage,
+  providerPositionLabel,
 } from "@fantappero/contracts";
 import { theme } from "@fantappero/ui/theme";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -375,7 +376,7 @@ export function AdminListoneScreen() {
                     <Text style={styles.meta}>{ROLE_LABEL[entry.officialRole]}</Text>
                     <Text style={styles.meta}>Club: {entry.clubName ?? "—"}</Text>
                     <Text style={styles.meta}>
-                      Posizione provider: {entry.providerPositionRaw ?? "—"}
+                      Posizione del fornitore: {entry.providerPositionRaw ? providerPositionLabel(entry.providerPositionRaw) : "—"}
                     </Text>
                   </View>
                 ))}

@@ -46,6 +46,7 @@ from leagues.models.competition import Competition
 from leagues.models.league import League
 from sports_data.catalog.models import Club, SportSeason
 from sports_data.fixtures.models import Fixture, PlayerMatchStat
+from sports_data.listone.models import RoleAssignment
 from sports_data.roster.models import Athlete, SquadMembership
 from sports_data.season_stats.current_season import materialize_current_season
 
@@ -617,3 +618,75 @@ def test_card_matchups_follow_the_requested_round(
 
     foreign = client.get(url, params={"roundId": str(uuid4())}, headers=headers).json()
     assert foreign["matchups"] is None
+
+
+# -- «Media voto» della scheda e del listone/mercato: stesso numero in ogni lega (QA 5→6/12) ------
+
+
+def _market_average(session: Session, league_id: UUID, athlete_id: UUID) -> float | None:
+    from market.valuation_service import load_market_info
+
+    session.expire_all()
+    info = load_market_info(session, league_id=league_id, athlete_ids=[athlete_id])[athlete_id]
+    return info.season_average.value if info.season_average is not None else None
+
+
+def test_card_and_market_average_agree_in_variant_c_and_classic_leagues(
+    db_session: Session,
+) -> None:
+    """Lega con «Voti severi» (turno non omologato, formula della lega) e lega «classici»: la
+    «Media voto» della scheda e quella del listone/mercato (`seasonAverage`) coincidono, in
+    entrambe. Prima il listone restava sempre sulla formula predefinita (7,50 contro 7,58)."""
+    from market.valuation_service import refresh_market_values
+
+    round_c = _calculated_round(db_session)
+    round_classic = _calculated_round(db_session)
+    athlete = _card_athlete(db_session)
+    fixture = _fixture(db_session)
+    actor = _operator(db_session)
+    v1 = _db_vote(db_session, athlete.id, fixture.id, V1)
+    # I voti della variante C esistono (ricalcolo), poi la lega C riapre il turno: non omologato,
+    # vale la formula della lega.
+    recalc_rounds_formula(
+        db_session, round_ids=[round_c.id], formula_version=V2, actor_id=actor, reason="Prova"
+    )
+    v2 = _db_vote(db_session, athlete.id, fixture.id, V2)
+    assert v2[0] != v1[0]
+    apply_round_correction(
+        db_session, round_id=round_c.id, actor_id=actor, reason="Correzione", notify=False
+    )
+    league_c = db_session.get(League, round_c.league_id)
+    league_classic = db_session.get(League, round_classic.league_id)
+    assert league_c is not None and league_classic is not None
+    league_c.rating_variant_code = "variante_c"
+    league_classic.rating_variant_code = "formula_attuale"
+    if (
+        db_session.scalar(
+            select(RoleAssignment.id).where(
+                RoleAssignment.athlete_id == athlete.id, RoleAssignment.season_year == 2026
+            )
+        )
+        is None
+    ):
+        db_session.add(
+            RoleAssignment(
+                athlete_id=athlete.id,
+                season_year=2026,
+                role=FantasyRole.C,
+                mapping_version="v1.0.0",
+                provider_position_raw="Midfielder",
+            )
+        )
+    db_session.commit()
+    refresh_market_values(db_session, season_year=2026, force=True)
+    db_session.commit()
+
+    card_c = _card(db_session, league_c.id, athlete.id)
+    card_classic = _card(db_session, league_classic.id, athlete.id)
+    assert card_c["seasonStats"]["averageRating"] == v2[0]
+    assert card_classic["seasonStats"]["averageRating"] == v1[0]
+    assert _market_average(db_session, league_c.id, athlete.id) == v2[0]
+    assert _market_average(db_session, league_classic.id, athlete.id) == v1[0]
+    # La scheda mostra la stessa media anche nel suo `seasonAverage` (stessa funzione del listone).
+    assert card_c["seasonAverage"]["value"] == v2[0]
+    assert card_classic["seasonAverage"]["value"] == v1[0]

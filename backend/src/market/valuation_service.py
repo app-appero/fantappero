@@ -30,6 +30,7 @@ from sqlalchemy.orm import Session
 from database.enums import FlagScope
 from database.models.infrastructure import SystemFlag
 from fantasy_ratings.config import DEFAULT_FORMULA_VERSION
+from fantasy_ratings.league_votes import league_season_averages
 from fantasy_ratings.models import PlayerMatchRating
 from fantasy_teams.ledger import resolve_initial_credits
 from fantasy_turns.readiness import FINISHED_FIXTURE_STATUSES
@@ -600,6 +601,27 @@ def load_market_info(
                 value=average, season_year=average_year, is_current=bool(is_current)
             ),
         )
+    # «Media voto» della stagione in corso con la formula della LEGA (come la scheda): per le leghe
+    # su una variante, o con turni omologati con un'altra formula, la media materializzata
+    # (formula predefinita) si rifà con i voti di quella formula.
+    current_ids = [
+        athlete_id
+        for athlete_id, info in result.items()
+        if info.season_average is not None and info.season_average.is_current
+    ]
+    if current_ids:
+        league_averages = league_season_averages(
+            session, league_id=league_id, season_year=season_year, athlete_ids=current_ids
+        )
+        for athlete_id, value in league_averages.items():
+            base = result[athlete_id].season_average
+            assert base is not None
+            result[athlete_id] = AthleteMarketInfo(
+                market_value=result[athlete_id].market_value,
+                season_average=season_average_response(
+                    value=value, season_year=base.season_year, is_current=True
+                ),
+            )
     missing = [athlete_id for athlete_id in ids if athlete_id not in result]
     if missing:
         for athlete_id, role in session.execute(
