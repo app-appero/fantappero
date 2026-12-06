@@ -211,3 +211,20 @@ def match_player(
         if len(by_shirt) == 1:
             return PlayerMatch(by_shirt[0].athlete_id, "shirt_surname", 0.8)
     return None
+
+
+def unmatched_reason(*, name: str, birth_date: date | None, squad: Sequence[SquadEntry]) -> str:
+    """Motivo (solo per il log) per cui un giocatore SportAPI7 non ha trovato un abbinamento."""
+    target = normalize_person(name).split()
+    if not squad:
+        return "rosa_vuota"
+    if not target:
+        return "nome_vuoto"
+    fitting = [entry for entry in squad if _surname_fits(target, entry)]
+    if len(fitting) > 1:
+        return f"ambiguo:{len(fitting)}_con_stesso_cognome"
+    if len(fitting) == 1:
+        return "cognome_ok_ma_iniziale_diversa"
+    if birth_date is not None and any(entry.birth_date == birth_date for entry in squad):
+        return "stessa_data_nascita_ma_cognome_diverso"
+    return "nessun_cognome_in_rosa"

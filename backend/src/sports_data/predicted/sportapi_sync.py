@@ -31,6 +31,7 @@ from sports_data.predicted.sportapi_match import (
     SquadEntry,
     match_event,
     match_player,
+    unmatched_reason,
 )
 from sports_data.predicted.sportapi_parse import (
     SportApiAbsence,
@@ -423,7 +424,10 @@ class _PlayerResolver:
         self.unmatched = 0
 
     def resolve(
-        self, person: SportApiPlayer | SportApiAbsence, squad: list[SquadEntry]
+        self,
+        person: SportApiPlayer | SportApiAbsence,
+        squad: list[SquadEntry],
+        club_label: str = "",
     ) -> UUID | None:
         known = self._known.get(person.sofa_id)
         if known is not None:
@@ -437,6 +441,15 @@ class _PlayerResolver:
         )
         if result is None:
             self.unmatched += 1
+            logger.info(
+                "sportapi_player_unmapped name=%r short=%r club=%r birth=%s shirt=%s motivo=%s",
+                person.name,
+                person.short_name,
+                club_label,
+                person.birth_date,
+                person.shirt_number,
+                unmatched_reason(name=person.name, birth_date=person.birth_date, squad=squad),
+            )
             return None
         if result.confidence >= _MIN_LINK_CONFIDENCE and self._save_link(person, result):
             self.new_links += 1
@@ -479,10 +492,13 @@ def _store_snapshot(
         "away": _squad_entries(session, fixture.away_club_id, fixture.sport_season_id),
     }
     sides = {"home": lineup.home, "away": lineup.away}
+    club_labels = {"home": fixture.home_club.name, "away": fixture.away_club.name}
     resolved: dict[str, dict[int, UUID | None]] = {"home": {}, "away": {}}
     for side_name, side in sides.items():
         for person in (*side.players, *side.absences):
-            resolved[side_name][person.sofa_id] = resolver.resolve(person, squads[side_name])
+            resolved[side_name][person.sofa_id] = resolver.resolve(
+                person, squads[side_name], club_labels[side_name]
+            )
 
     starters_total = sum(len(side.starters) for side in sides.values())
     starters_mapped = sum(
