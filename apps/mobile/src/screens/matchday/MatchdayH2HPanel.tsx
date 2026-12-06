@@ -6,7 +6,7 @@ import {
   H2H_POINTS_LABEL,
   describeH2HResult,
   h2hResultAriaLabel,
-  h2hRoundName,
+  h2hRoundNameParts,
   h2hRoundOptions,
   h2hVisibleRounds,
   labelFantasyTurnStatus,
@@ -314,7 +314,13 @@ export function MatchdayH2HPanel({
       {activeRound ? (
         <View style={styles.round} testID={`h2h-round-${activeRound.roundNumber}`}>
           <View style={styles.roundHeader}>
-            <Text style={styles.heading}>{h2hRoundName(calendar, activeRound)}</Text>
+            <Text style={styles.heading} testID="h2h-round-title">
+              {h2hRoundNameParts(calendar, activeRound).primary}
+              {/* «Turno europeo 13» non si spezza: a 411 dp il numero non va a capo da solo. */}
+              <Text style={styles.headingSecondary}>
+                {` · ${h2hRoundNameParts(calendar, activeRound).secondary.replace(/ /g, "\u00a0")}`}
+              </Text>
+            </Text>
             <StatusBadge
               label={roundStatusHint(activeRound)}
               color={activeRound.homologationStatus === "homologated" ? colors.success : colors.warning}
@@ -397,6 +403,11 @@ const styles = lazyStyles(() => StyleSheet.create({
     fontSize: typography.fontSize.xl,
     fontWeight: "700",
     flexShrink: 1,
+  },
+  headingSecondary: {
+    fontSize: typography.fontSize.sm,
+    fontWeight: typography.fontWeight.regular,
+    color: colors.foregroundMuted,
   },
   matchup: {
     borderWidth: 1,

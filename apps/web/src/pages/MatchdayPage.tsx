@@ -910,7 +910,7 @@ export function MatchdayPage() {
               <div className="fa-matchday-europei-detail" data-testid="matchday-turn-detail">
                 <header className="fa-matchday-round__header">
                   <div>
-                    <h2>{leagueTurnName(selected)}</h2>
+                    <h2>{selected.leagueRoundNumber != null ? leagueTurnName(selected) : `Turno europeo ${selected.number}`}</h2>
                     <p className="fa-matchday-lede">
                       Stato: <strong>{TURN_DISPLAY_LABEL[selectedDisplayState]}</strong>
                       {selectedSkipped ? (

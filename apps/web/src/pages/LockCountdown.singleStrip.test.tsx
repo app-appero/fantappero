@@ -259,7 +259,7 @@ describe("Una sola riga «Prossimo blocco»: la fascia dell'intestazione (28/11,
     await renderAppAt("/turni?tab=europei");
 
     // La pagina mostra proprio il turno del conto alla rovescia (il caso delle due righe).
-    expect(container.querySelector('[data-testid="matchday-turn-detail"] h2')?.textContent).toBe("Turno 12");
+    expect(container.querySelector('[data-testid="matchday-turn-detail"] h2')?.textContent).toBe("Turno europeo 12");
     expect(fetchLineupLockCountdownMock).toHaveBeenCalledWith("access-token", "league-1");
     expectOnlyHeaderStrip();
   });
@@ -287,7 +287,7 @@ describe("Una sola riga «Prossimo blocco»: la fascia dell'intestazione (28/11,
       it("Turni: il testo c'è nella pagina e non compare nessun «Prossimo blocco»", async () => {
         await renderAppAt("/turni?tab=europei");
 
-        expect(container.querySelector('[data-testid="matchday-turn-detail"] h2')?.textContent).toBe("Turno 12");
+        expect(container.querySelector('[data-testid="matchday-turn-detail"] h2')?.textContent).toBe("Turno europeo 12");
         const main = container.querySelector("#main-content");
         const note = main?.querySelector('[data-testid="lock-countdown"]');
         expect(note?.textContent).toBe(label);

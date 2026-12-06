@@ -421,8 +421,9 @@ export function MatchdayScreen() {
         {selected ? (
           <View style={styles.section} testID="matchday-turn-detail">
             <Text style={styles.heading}>
-              {leagueTurnParts(selected).primary}
-              {leagueTurnParts(selected).secondary ? ` · ${leagueTurnParts(selected).secondary}` : ""}
+              {selected.leagueRoundNumber != null
+                ? `${leagueTurnParts(selected).primary} · ${leagueTurnParts(selected).secondary}`
+                : `Turno europeo ${selected.number}`}
             </Text>
             {selectedSkipped ? (
               <View style={styles.statusRow}>

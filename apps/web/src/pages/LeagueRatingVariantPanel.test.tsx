@@ -113,6 +113,8 @@ describe("«Calcolo dei voti» in Amministrazione lega", () => {
       "Voti severi",
     );
     expect(byTestId("league-rating-variant-option-formula_attuale")).not.toBeNull();
+    // La sintesi della variante in uso compare una volta sola (nell'elenco), non anche nella riga «in uso».
+    expect(byTestId("league-rating-variant-current")?.textContent).not.toContain("Voti più severi.");
     // La spiegazione si apre dal tastino «i» (finestra), non sta sotto la scelta.
     expect(byTestId("league-rating-variant-details-variante_c")).toBeNull();
     await click("league-rating-variant-info-variante_c");

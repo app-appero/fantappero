@@ -158,7 +158,8 @@ export function LeagueRatingVariantCard({
         </Text>
         <Text style={styles.body} testID={`${testID}-current`}>
           Variante in uso: <Text style={styles.strong}>{ratingVariantName(current)}</Text>
-          {current ? ` · ${current.summary}` : ""}
+          {/* La sintesi sta già nell'elenco sotto: qui solo se l'elenco non c'è. */}
+          {current && variants.length === 0 ? ` · ${current.summary}` : ""}
         </Text>
 
         {loadFailed ? (

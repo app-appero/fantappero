@@ -180,7 +180,8 @@ export function LeagueRatingVariantPanel({ leagueId, isDemoMode, current, onChan
       <h2 id={titleId}>Calcolo dei voti</h2>
       <p data-testid="league-rating-variant-current">
         Variante in uso: <strong>{ratingVariantName(current)}</strong>
-        {current ? <span className="fa-variant-panel__muted"> · {current.summary}</span> : null}
+        {/* La sintesi sta già nell'elenco sotto: qui solo se l'elenco non c'è. */}
+        {current && variants.length === 0 ? <span className="fa-variant-panel__muted"> · {current.summary}</span> : null}
       </p>
 
       {loadFailed ? (
