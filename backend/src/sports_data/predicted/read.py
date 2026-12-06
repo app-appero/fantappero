@@ -12,9 +12,17 @@ from sqlalchemy.orm import Session, selectinload
 
 from fantasy_turns.models import FantasyRoundFixture
 from fantasy_turns.rules import STARTED_FIXTURE_STATUSES
+from sports_data.availability.models import PlayerAvailability
 from sports_data.catalog.models import Club
 from sports_data.fixtures.models import Fixture
 from sports_data.listone.mapping import map_provider_position_to_role
+from sports_data.predicted.estimate import (
+    ESTIMATED_SOURCE,
+    EstimatedAbsence,
+    EstimatedSide,
+    absences_for,
+    estimated_sides,
+)
 from sports_data.predicted.models import PredictedLineupPlayer, PredictedLineupSnapshot
 from sports_data.predicted.names import normalize_person
 from sports_data.predicted.validate import (
@@ -79,6 +87,9 @@ class AthleteProbable:
     #: Questionable, Day to day…). ``hint``/``absence`` restano quelli di prima per l'app 1.4,
     #: che continua a mostrarlo grigio; i client nuovi lo mostrano arancione e selezionabile.
     doubtful: bool = False
+    #: Campo opzionale e retro-compatibile: ``"estimated_last_match"`` per i titolari stimati dalla
+    #: ultima partita (senza snapshot); ``None`` per tutto il resto. Non cambia l'aspetto.
+    source: str | None = None
 
 
 #: Stati del fornitore che dicono «può giocare, ma non è sicuro». Confronto su tipo e testo
@@ -198,7 +209,7 @@ def hints_for_fixtures(
         latest.setdefault(snapshot.fixture_id, snapshot)
     fixtures_by_id = {
         fixture.id: fixture
-        for fixture in session.scalars(select(Fixture).where(Fixture.id.in_(latest.keys()))).all()
+        for fixture in session.scalars(select(Fixture).where(Fixture.id.in_(fixture_ids))).all()
     }
     wanted = set(athlete_ids)
     found: dict[UUID, AthleteProbable] = {}
@@ -252,7 +263,96 @@ def hints_for_fixtures(
                     hint="unavailable", note="Non convocato", blocked=True, absence="other"
                 ),
             )
+    # Rete di sicurezza: partite senza nessuno snapshot utilizzabile → stima dall'ultima partita.
+    missing = [fid for fid in fixture_ids if fid not in latest]
+    if missing:
+        to_estimate = [fixtures_by_id[fid] for fid in missing if fid in fixtures_by_id]
+        for side in estimated_sides(session, to_estimate):
+            for athlete_id, hint in _estimated_hints(session, side).items():
+                if athlete_id in wanted:
+                    found.setdefault(athlete_id, hint)
+    # Stato quasi ufficiale (infortunio, squalifica, dubbio): vale sempre e colora l'alone anche
+    # senza snapshot. Priorità: stato ufficiale > snapshot vero > stima. Un dubbio non declassa
+    # un'assenza certa già nota dallo snapshot.
+    for athlete_id, hint in _official_absence_hints(session, fixture_ids, wanted).items():
+        current = found.get(athlete_id)
+        if current is not None and current.blocked and not hint.blocked:
+            continue
+        found[athlete_id] = hint
     return found
+
+
+def _absence_hint(absence: EstimatedAbsence, *, source: str | None = None) -> AthleteProbable:
+    label = absence.label or _absence_label(absence.kind)
+    return AthleteProbable(
+        hint="unavailable",
+        note=label,
+        blocked=absence.blocks_selection,
+        absence=absence_category(absence.kind, label),
+        doubtful=is_doubtful_absence(absence.kind, absence.label, blocked=absence.blocks_selection),
+        source=source,
+    )
+
+
+def _official_absence_hints(
+    session: Session, fixture_ids: list[UUID], wanted: set[UUID]
+) -> dict[UUID, AthleteProbable]:
+    """Infortuni e squalifiche segnalati dal fornitore per la partita (``player_availabilities``):
+    stato quasi ufficiale, vale SEMPRE, con o senza snapshot di formazione. «Questionable» = in
+    dubbio (non blocca)."""
+    hints: dict[UUID, AthleteProbable] = {}
+    for athlete_id, category, status in session.execute(
+        select(
+            PlayerAvailability.athlete_id,
+            PlayerAvailability.category,
+            PlayerAvailability.status_type_raw,
+        ).where(
+            PlayerAvailability.fixture_id.in_(fixture_ids),
+            PlayerAvailability.athlete_id.in_(wanted),
+            PlayerAvailability.category.in_(("injury", "suspension", "illness")),
+        )
+    ).all():
+        doubtful = (status or "").strip().lower() == "questionable"
+        hint = _absence_hint(
+            EstimatedAbsence(category, "In dubbio" if doubtful else None, not doubtful)
+        )
+        current = hints.get(athlete_id)
+        if current is None or (hint.blocked and not current.blocked):
+            hints[athlete_id] = hint
+    return hints
+
+
+def _estimated_hints(session: Session, side: EstimatedSide) -> dict[UUID, AthleteProbable]:
+    """Aloni di una squadra stimata, con gli STESSI enum e testi di sempre: titolari «starter»,
+    panchina «bench», assenti col loro «unavailable» (rosso, grigio, arancione)."""
+    bench = set(side.bench)
+    absences = dict(side.absences)
+    if not bench:
+        # Nei dati dell'ultima partita non c'è la panchina: la solita deduzione dalla rosa.
+        inferred = _inferred_bench_ids(
+            session,
+            fixture=side.fixture,
+            lineup_type="predicted",
+            club_id=side.club_id,
+            known_ids=set(side.starters),
+        )
+        bench = inferred - set(side.starters)
+        absences.update(
+            absences_for(session, side.club_id, bench, last=side.last, target=side.fixture)
+        )
+    hints: dict[UUID, AthleteProbable] = {}
+    for athlete_id in bench:
+        hints[athlete_id] = AthleteProbable(
+            hint="bench", note="Possibile panchina", blocked=False, source=ESTIMATED_SOURCE
+        )
+    for athlete_id in side.starters:
+        hints[athlete_id] = AthleteProbable(
+            hint="starter", note="Titolare probabile", blocked=False, source=ESTIMATED_SOURCE
+        )
+    for athlete_id, absence in absences.items():
+        if athlete_id in hints:
+            hints[athlete_id] = _absence_hint(absence, source=ESTIMATED_SOURCE)
+    return hints
 
 
 def _not_in_squad_ids(

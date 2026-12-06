@@ -109,9 +109,26 @@ def league_season_averages(
     season_year: int,
     athlete_ids: Iterable[UUID],
 ) -> dict[UUID, float]:
-    """«Media voto» della stagione per la lega, SOLO per i calciatori che hanno almeno un voto in
-    una partita con formula diversa dalla predefinita (gli altri restano sulla media materializzata,
-    identica). Letture: al massimo 4 in tutto, nessuna per calciatore."""
+    """«Media voto» della stagione per la lega (vedi ``league_season_samples``)."""
+    return {
+        athlete_id: average
+        for athlete_id, (average, _votes) in league_season_samples(
+            session, league_id=league_id, season_year=season_year, athlete_ids=athlete_ids
+        ).items()
+    }
+
+
+def league_season_samples(
+    session: Session,
+    *,
+    league_id: UUID,
+    season_year: int,
+    athlete_ids: Iterable[UUID],
+) -> dict[UUID, tuple[float, int]]:
+    """«Media voto» della stagione per la lega e numero di partite con voto, SOLO per i calciatori
+    che hanno almeno un voto in una partita con formula diversa dalla predefinita (gli altri restano
+    sulla media materializzata, identica). Letture: al massimo 4 in tutto, nessuna per calciatore.
+    È l'unica fonte per «Media voto» e per il Valore di mercato in lega."""
     non_default = league_non_default_fixture_formulas(session, league_id)
     if not non_default:
         return {}
@@ -146,10 +163,13 @@ def league_season_averages(
     for row in rows:
         if row.athlete_id is not None:
             by_athlete.setdefault(row.athlete_id, []).append(row)
-    result: dict[UUID, float] = {}
+    result: dict[UUID, tuple[float, int]] = {}
     for athlete_id, athlete_rows in by_athlete.items():
         votes = pick_match_votes(athlete_rows, non_default)
         displays = [vote.display for vote in votes.values() if vote.display is not None]
         if displays:
-            result[athlete_id] = round(sum(displays) / len(displays), SEASON_AVERAGE_DECIMALS)
+            result[athlete_id] = (
+                round(sum(displays) / len(displays), SEASON_AVERAGE_DECIMALS),
+                len(displays),
+            )
     return result

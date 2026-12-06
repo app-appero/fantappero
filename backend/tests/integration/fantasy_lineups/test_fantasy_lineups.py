@@ -373,7 +373,8 @@ def test_full_roster_and_lineup_query_counts_are_bounded(
     # fantasy_lineups.departures): una query costante, solo a turno programmato o aperto.
     # +1: lettura della variante del calcolo voti della lega (5/12/2026,
     # `fantasy_ratings.variant_catalog.league_formula_version`): una query costante.
-    assert lineup_queries <= 53
+    # 55: +2 query fisse (stima dall'ultima partita, infortuni ufficiali), mai per calciatore.
+    assert lineup_queries <= 55
 
 
 def test_roster_exposes_athlete_photo_url_when_available(

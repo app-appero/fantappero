@@ -51,3 +51,29 @@ Il log `fotmob_predicted_lineups_synced` riporta i conteggi, mai la chiave.
 - Il tetto di chiamate può lasciare fuori partite più lontane nello stesso giro.
 - Una formazione `predicted` non è una conferma sportiva. Ligue 1 non è stata verificata su chiamate reali in questo ambiente.
 - Il motore di voto e le formazioni IA non usano questi dati: cambierebbero i risultati senza un backtest.
+
+## Stima dall'ultima partita (6/12, rete di sicurezza)
+
+Per una partita futura **senza nessuno snapshot utilizzabile** (né probabile né ufficiale: succede se Soccer-Oracle
+risponde senza formazioni e FotMob by-date dà 502) `sports_data.predicted.read.hints_for_fixtures` stima dall'ultima
+partita finita della stessa squadra (formazione ufficiale salvata `official_lineups`, altrimenti `player_match_stats`):
+
+- **titolari probabili** (verde, `hint="starter"`): gli 11 titolari di quella partita;
+- **possibile panchina** (giallo, `hint="bench"`): i suoi panchinari; se nei dati non c'è la panchina, la solita
+  deduzione dalla rosa attiva;
+- **assenti di oggi** (rosso/grigio/arancione, `hint="unavailable"` con `absence`/`blocked`/`doubtful` come sempre):
+  infortunati, squalificati e «in dubbio» dalle fonti attuali (`player_availabilities` per la partita, «Questionable» =
+  in dubbio; assenze lette in una formazione dopo l'ultima partita; espulsi nell'ultima partita). NON escono dalla
+  stima: ricevono il loro colore, ed è l'unico caso in cui l'alone cambia;
+- **fuori rosa** (non più nella rosa attiva del club): nessun alone.
+
+Se i titolari restano meno di 11 si mostrano solo quelli che ci sono; nessuna stima se l'ultima partita non ha titolari
+noti. Stessi enum, testi e colori di prima, nessuna voce di legenda nuova. L'unico campo in più, opzionale,
+è `AthleteProbable.source = "estimated_last_match"` (`None` per il resto), non esposto dalle API. Con uno snapshot
+vero la stima non viene più calcolata. Codice: `sports_data/predicted/estimate.py`; nessuna chiamata ai fornitori.
+
+**Priorità degli aloni (dal 6/12):** stato quasi ufficiale (infortunio, squalifica, «in dubbio» da
+`player_availabilities` per la partita) > snapshot vero > stima dall'ultima partita. Lo stato quasi ufficiale colora
+l'alone SEMPRE (rosso/grigio/arancione), anche senza snapshot e senza stima; prima di questa data, senza snapshot
+`hints_for_fixtures` non leggeva `player_availabilities` e tutti avevano «Nessuna informazione». Un «in dubbio» non
+declassa un'assenza certa già nota dallo snapshot. L'espulsione nell'ultima partita colora solo dentro la stima.

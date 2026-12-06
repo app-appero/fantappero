@@ -690,3 +690,71 @@ def test_card_and_market_average_agree_in_variant_c_and_classic_leagues(
     # La scheda mostra la stessa media anche nel suo `seasonAverage` (stessa funzione del listone).
     assert card_c["seasonAverage"]["value"] == v2[0]
     assert card_classic["seasonAverage"]["value"] == v1[0]
+
+
+# -- Valore di mercato: segue la formula della lega ----------------------------------------------
+
+
+def _seed_market_rows(session: Session, athlete: Athlete) -> None:
+    """Righe del Valore con la media predefinita: il nostro (7,5 su 1 partita) davanti a due altri
+    del suo ruolo (6,8 e 7,0 su 10 partite). Con la variante C (6,0) passa dietro."""
+    from market.valuation_models import AthleteMarketValue
+
+    session.query(AthleteMarketValue).filter(AthleteMarketValue.season_year == 2026).delete()
+    others = session.scalars(select(Athlete).where(Athlete.id != athlete.id).limit(2)).all()
+    assert len(others) == 2
+    for who, average, votes in ((athlete, 7.5, 1), (others[0], 6.8, 10), (others[1], 7.0, 10)):
+        empty = {"average": None, "appearances": 0}
+        session.add(
+            AthleteMarketValue(
+                athlete_id=who.id,
+                athlete_provider_id=who.provider_id,
+                season_year=2026,
+                role=FantasyRole.C,
+                value_index=0.5,
+                reference_value=100.0,
+                season_average=average,
+                season_average_year=2026,
+                season_average_is_current=True,
+                current_votes=votes,
+                components_json={
+                    "seasons": {
+                        "current": {"average": average, "appearances": votes},
+                        "previous": empty,
+                        "twoSeasonsAgo": empty,
+                    }
+                },
+            )
+        )
+    session.commit()
+
+
+def test_market_value_follows_the_league_formula(db_session: Session) -> None:
+    """Lega su beta-v0.2: Valore e media derivano dagli stessi voti; l'altra lega non cambia."""
+    from market.valuation_service import load_market_info
+
+    round_a = _calculated_round(db_session)
+    round_b = _calculated_round(db_session)
+    athlete = _card_athlete(db_session)
+    _seed_market_rows(db_session, athlete)
+
+    def info(league_id: UUID):
+        db_session.expire_all()
+        return load_market_info(db_session, league_id=league_id, athlete_ids=[athlete.id])[
+            athlete.id
+        ]
+
+    before_a, before_b = info(round_a.league_id), info(round_b.league_id)
+    assert before_a == before_b
+    recalc_rounds_formula(
+        db_session,
+        round_ids=[round_a.id],
+        formula_version=V2,
+        actor_id=_operator(db_session),
+        reason="Misura della differenza fra formule",
+    )
+    after_a = info(round_a.league_id)
+    assert after_a.season_average is not None and before_a.season_average is not None
+    assert after_a.season_average.value < before_a.season_average.value
+    assert after_a.market_value < before_a.market_value
+    assert info(round_b.league_id) == before_b
