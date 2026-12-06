@@ -22,6 +22,9 @@ from sports_data.predicted.estimate import (
     EstimatedSide,
     absences_for,
     estimated_sides,
+    last_finished_by_club,
+    sent_off_in_last_match,
+    upcoming_fixtures,
 )
 from sports_data.predicted.models import PredictedLineupPlayer, PredictedLineupSnapshot
 from sports_data.predicted.names import normalize_person
@@ -31,6 +34,8 @@ from sports_data.predicted.validate import (
     USABLE_RELIABILITY,
 )
 from sports_data.roster.models import Athlete, SquadMembership
+
+INFERRED_BENCH_SUFFIX = " (dedotta)"
 
 
 @dataclass(frozen=True)
@@ -253,7 +258,9 @@ def hints_for_fixtures(
                 found.setdefault(
                     athlete_id,
                     AthleteProbable(
-                        hint="bench", note="Possibile panchina (dedotta)", blocked=False
+                        hint="bench",
+                        note=f"Possibile panchina{INFERRED_BENCH_SUFFIX}",
+                        blocked=False,
                     ),
                 )
         for athlete_id in _not_in_squad_ids(session, snapshot, fixture) & wanted:
@@ -263,22 +270,30 @@ def hints_for_fixtures(
                     hint="unavailable", note="Non convocato", blocked=True, absence="other"
                 ),
             )
+    # Priorità: formazione reale (titolare/panchina/assente) > espulso nell'ultima partita (rosso)
+    # > stato ufficiale (infortunio, squalifica, dubbio) > stima dall'ultima partita.
+    # La panchina «dedotta» dalla rosa non è una formazione che elenca il giocatore.
+    real_ids = {a for a, h in found.items() if not h.note.endswith(INFERRED_BENCH_SUFFIX)}
+    targets = upcoming_fixtures([f for f in fixtures_by_id.values() if f.id in set(fixture_ids)])
+    last_by_club = last_finished_by_club(session, targets) if targets else {}
     # Rete di sicurezza: partite senza nessuno snapshot utilizzabile → stima dall'ultima partita.
-    missing = [fid for fid in fixture_ids if fid not in latest]
-    if missing:
-        to_estimate = [fixtures_by_id[fid] for fid in missing if fid in fixtures_by_id]
-        for side in estimated_sides(session, to_estimate):
+    missing = {fid for fid in fixture_ids if fid not in latest}
+    to_estimate = [f for f in targets if f.id in missing]
+    if to_estimate:
+        for side in estimated_sides(session, to_estimate, last_by_club):
             for athlete_id, hint in _estimated_hints(session, side).items():
                 if athlete_id in wanted:
                     found.setdefault(athlete_id, hint)
-    # Stato quasi ufficiale (infortunio, squalifica, dubbio): vale sempre e colora l'alone anche
-    # senza snapshot. Priorità: stato ufficiale > snapshot vero > stima. Un dubbio non declassa
-    # un'assenza certa già nota dallo snapshot.
+    # Stato quasi ufficiale (infortunio, squalifica, «in dubbio» del fornitore): colora l'alone
+    # anche senza snapshot e senza stima, ma non batte una formazione reale.
     for athlete_id, hint in _official_absence_hints(session, fixture_ids, wanted).items():
-        current = found.get(athlete_id)
-        if current is not None and current.blocked and not hint.blocked:
-            continue
-        found[athlete_id] = hint
+        if athlete_id not in real_ids:
+            found[athlete_id] = hint
+    # Espulso nell'ultima partita: rosso, anche senza stima; non batte una formazione reale.
+    if targets:
+        for athlete_id in sent_off_in_last_match(session, targets, last_by_club, wanted):
+            if athlete_id not in real_ids:
+                found[athlete_id] = _absence_hint(EstimatedAbsence("red_card", None, True))
     return found
 
 

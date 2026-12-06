@@ -61,22 +61,66 @@ class EstimatedSide:
     absences: dict[UUID, EstimatedAbsence] = field(default_factory=dict)
 
 
-def estimated_sides(session: Session, fixtures: list[Fixture]) -> list[EstimatedSide]:
-    """Per ogni squadra delle partite date (SENZA snapshot utilizzabile) la stima dall'ultima
-    partita. Partite già iniziate o inattive ignorate; nessuna stima senza titolari noti."""
-    now = datetime.now(UTC)
-    targets = [
+def upcoming_fixtures(fixtures: list[Fixture]) -> list[Fixture]:
+    """Partite ancora da giocare (non iniziate, non rinviate/annullate)."""
+    return [
         fixture
         for fixture in fixtures
         if (fixture.status_short or "").strip().upper()
         not in (STARTED_FIXTURE_STATUSES | INACTIVE_FIXTURE_STATUSES)
     ]
+
+
+def last_finished_by_club(session: Session, fixtures: list[Fixture]) -> dict[UUID, Fixture]:
+    """Ultima partita finita di ogni squadra delle partite date."""
+    clubs = {f.home_club_id for f in fixtures} | {f.away_club_id for f in fixtures}
+    return _last_finished_fixture_by_club(session, clubs, datetime.now(UTC)) if clubs else {}
+
+
+def sent_off_in_last_match(
+    session: Session,
+    targets: list[Fixture],
+    last_by_club: dict[UUID, Fixture],
+    wanted: set[UUID],
+) -> set[UUID]:
+    """Espulsi (rosso diretto o doppia ammonizione) nell'ultima partita della loro squadra, che
+    gioca una delle partite date: squalifica quasi certa per la prossima."""
+    clubs = {f.home_club_id for f in targets} | {f.away_club_id for f in targets}
+    last_ids = {last_by_club[c].id for c in clubs if c in last_by_club}
+    if not last_ids or not wanted:
+        return set()
+    sent_off: set[UUID] = set()
+    for athlete_id, fixture_id, club_id in session.execute(
+        select(MatchEvent.athlete_id, MatchEvent.fixture_id, MatchEvent.club_id).where(
+            MatchEvent.fixture_id.in_(last_ids),
+            MatchEvent.athlete_id.in_(wanted),
+            MatchEvent.is_active.is_(True),
+            MatchEvent.retracted_at.is_(None),
+            func.lower(MatchEvent.event_type) == "card",
+            or_(
+                func.lower(func.coalesce(MatchEvent.event_detail, "")).like("%red%"),
+                func.lower(func.coalesce(MatchEvent.event_detail, "")).like("%second yellow%"),
+            ),
+        )
+    ).all():
+        last = last_by_club.get(club_id) if club_id is not None else None
+        if last is not None and last.id == fixture_id and club_id in clubs:
+            sent_off.add(athlete_id)
+    return sent_off
+
+
+def estimated_sides(
+    session: Session,
+    fixtures: list[Fixture],
+    last_by_club: dict[UUID, Fixture] | None = None,
+) -> list[EstimatedSide]:
+    """Per ogni squadra delle partite date (SENZA snapshot utilizzabile) la stima dall'ultima
+    partita. Partite già iniziate o inattive ignorate; nessuna stima senza titolari noti."""
+    targets = upcoming_fixtures(fixtures)
     if not targets:
         return []
-    clubs = {fixture.home_club_id for fixture in targets} | {
-        fixture.away_club_id for fixture in targets
-    }
-    last_by_club = _last_finished_fixture_by_club(session, clubs, now)
+    if last_by_club is None:
+        last_by_club = last_finished_by_club(session, targets)
     result: list[EstimatedSide] = []
     for fixture in targets:
         for club_id in (fixture.home_club_id, fixture.away_club_id):

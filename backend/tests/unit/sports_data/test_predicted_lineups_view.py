@@ -393,7 +393,14 @@ def test_hints_for_fixtures_infers_bench_when_fotmob_omits_it() -> None:
     fixtures_scalars.all.return_value = [fixture]
     squad_scalars = MagicMock()
     squad_scalars.all.return_value = [starter_id, bench_one]
-    session.scalars.side_effect = [snapshots_scalars, fixtures_scalars, squad_scalars]
+    last_match_scalars = MagicMock()
+    last_match_scalars.all.return_value = []
+    session.scalars.side_effect = [
+        snapshots_scalars,
+        fixtures_scalars,
+        squad_scalars,
+        last_match_scalars,
+    ]
 
     hints = hints_for_fixtures(session, [fixture_id], [starter_id, bench_one, away_bench_id])
 
@@ -460,7 +467,14 @@ def test_official_lineup_marks_squad_players_left_out_as_not_called() -> None:
     fixtures_scalars.all.return_value = [fixture]
     home_squad = MagicMock()
     home_squad.all.return_value = [starter_id, bench_id, not_called_id]
-    session.scalars.side_effect = [snapshots_scalars, fixtures_scalars, home_squad]
+    last_match_scalars = MagicMock()
+    last_match_scalars.all.return_value = []
+    session.scalars.side_effect = [
+        snapshots_scalars,
+        fixtures_scalars,
+        home_squad,
+        last_match_scalars,
+    ]
 
     hints = hints_for_fixtures(session, [fixture_id], [starter_id, bench_id, not_called_id])
 

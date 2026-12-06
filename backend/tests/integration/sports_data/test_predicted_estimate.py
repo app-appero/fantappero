@@ -322,8 +322,7 @@ def test_official_absence_colors_the_halo_even_without_snapshot_or_estimate(sess
     assert p[3].id not in hints
 
 
-def test_official_absence_beats_a_real_snapshot(session, world) -> None:
-    p = world["players"]
+def _snapshot(session, world, athlete, *, starter=True) -> None:
     session.add(
         PredictedLineupSnapshot(
             fixture_id=world["upcoming"].id,
@@ -334,11 +333,11 @@ def test_official_absence_beats_a_real_snapshot(session, world) -> None:
             fetched_at=datetime.now(UTC),
             players=[
                 PredictedLineupPlayer(
-                    athlete_id=p[0].id,
+                    athlete_id=athlete.id,
                     club_id=world["home"].id,
                     side="home",
-                    display_name="Titolare",
-                    is_starter=True,
+                    display_name="Listato",
+                    is_starter=starter,
                     is_unavailable=False,
                     sort_order=1,
                 )
@@ -346,7 +345,66 @@ def test_official_absence_beats_a_real_snapshot(session, world) -> None:
         )
     )
     session.flush()
-    assert _hints(session, world)[p[0].id].hint == "starter"
-    _availability(session, world, p[0], "injury")
+
+
+def _red_card(session, world, athlete) -> None:
+    session.add(
+        MatchEvent(
+            provider_event_key=f"red-{athlete.provider_id}",
+            fixture_id=world["last"].id,
+            athlete_id=athlete.id,
+            club_id=world["home"].id,
+            event_type="Card",
+            event_detail="Red Card",
+        )
+    )
+    session.flush()
+
+
+def test_a_real_formation_beats_the_official_status(session, world) -> None:
+    """Formazione reale > stato ufficiale: il dubbio (e anche l'infortunio) non cambia l'alone di
+    chi la formazione reale elenca; chi non è elencato prende il colore dello stato ufficiale."""
+    p = world["players"]
+    _snapshot(session, world, p[0], starter=True)
+    _availability(session, world, p[0], "injury", status="Questionable")
+    hints = _hints(session, world)
+    assert hints[p[0].id].hint == "starter" and hints[p[0].id].source is None
+    _snapshot(session, world, p[1], starter=False)
+    _availability(session, world, p[1], "injury")
+    _availability(session, world, p[2], "injury", status="Questionable")
+    hints = _hints(session, world)
+    assert hints[p[1].id].hint == "unavailable" or hints[p[1].id].hint == "bench"
+    # p[2] non è elencato dalla formazione reale: il dubbio vale (arancione).
+    assert (hints[p[2].id].hint, hints[p[2].id].doubtful) == ("unavailable", True)
+
+
+def test_sent_off_in_the_last_match_is_red_always(session, world) -> None:
+    p = world["players"]
+    _red_card(session, world, p[0])
+    # Nessuno snapshot e nessuna stima (l'ultima partita non ha titolari noti): rosso lo stesso.
     hint = _hints(session, world)[p[0].id]
-    assert (hint.hint, hint.absence, hint.blocked) == ("unavailable", "injured", True)
+    assert (hint.hint, hint.absence, hint.blocked, hint.note) == (
+        "unavailable",
+        "suspended",
+        True,
+        "Espulso",
+    )
+    # Con uno snapshot reale che NON lo elenca resta rosso.
+    _snapshot(session, world, p[5], starter=True)
+    assert _hints(session, world)[p[0].id].absence == "suspended"
+
+
+def test_a_real_formation_listing_the_sent_off_player_wins(session, world) -> None:
+    p = world["players"]
+    _red_card(session, world, p[0])
+    _snapshot(session, world, p[0], starter=True)
+    assert _hints(session, world)[p[0].id].hint == "starter"
+
+
+def test_sent_off_beats_official_status_and_estimate(session, world) -> None:
+    _official_lineup(session, world)
+    p = world["players"]
+    _red_card(session, world, p[0])
+    _availability(session, world, p[0], "injury", status="Questionable")
+    hint = _hints(session, world)[p[0].id]
+    assert (hint.absence, hint.blocked, hint.doubtful) == ("suspended", True, False)

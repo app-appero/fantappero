@@ -72,8 +72,13 @@ noti. Stessi enum, testi e colori di prima, nessuna voce di legenda nuova. L'uni
 è `AthleteProbable.source = "estimated_last_match"` (`None` per il resto), non esposto dalle API. Con uno snapshot
 vero la stima non viene più calcolata. Codice: `sports_data/predicted/estimate.py`; nessuna chiamata ai fornitori.
 
-**Priorità degli aloni (dal 6/12):** stato quasi ufficiale (infortunio, squalifica, «in dubbio» da
-`player_availabilities` per la partita) > snapshot vero > stima dall'ultima partita. Lo stato quasi ufficiale colora
-l'alone SEMPRE (rosso/grigio/arancione), anche senza snapshot e senza stima; prima di questa data, senza snapshot
-`hints_for_fixtures` non leggeva `player_availabilities` e tutti avevano «Nessuna informazione». Un «in dubbio» non
-declassa un'assenza certa già nota dallo snapshot. L'espulsione nell'ultima partita colora solo dentro la stima.
+**Priorità degli aloni (dal 6/12):** formazione reale (titolare, panchina o assente in uno snapshot probabile/ufficiale;
+la panchina solo «dedotta» dalla rosa non conta come elenco) > espulso nell'ultima partita (rosso, «Espulso») > stato
+ufficiale (infortunio, squalifica, «in dubbio» da `player_availabilities` per la partita) > stima dall'ultima partita.
+
+- L'espulsione dell'ultima partita della squadra (rosso diretto o doppia ammonizione) colora l'alone di rosso SEMPRE,
+  anche con uno snapshot reale che non elenca il giocatore e senza stima; se lo snapshot lo elenca, vale lo snapshot.
+- Infortunio, squalifica e «in dubbio» del fornitore colorano l'alone anche senza snapshot e senza stima
+  (prima del 6/12 senza snapshot non si leggeva `player_availabilities`: tutti «Nessuna informazione»), ma non battono
+  una formazione reale: un «in dubbio» di chi è titolare/panchina in uno snapshot resta verde/giallo; arancione solo
+  quando la formazione reale non lo elenca o non c'è nessuna formazione (stima compresa).
