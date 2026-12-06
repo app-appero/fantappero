@@ -448,7 +448,12 @@ class _PlayerResolver:
                 club_label,
                 person.birth_date,
                 person.shirt_number,
-                unmatched_reason(name=person.name, birth_date=person.birth_date, squad=squad),
+                unmatched_reason(
+                    name=person.name,
+                    birth_date=person.birth_date,
+                    squad=squad,
+                    shirt_number=person.shirt_number,
+                ),
             )
             return None
         if result.confidence >= _MIN_LINK_CONFIDENCE and self._save_link(person, result):

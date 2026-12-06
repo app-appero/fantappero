@@ -213,7 +213,13 @@ def match_player(
     return None
 
 
-def unmatched_reason(*, name: str, birth_date: date | None, squad: Sequence[SquadEntry]) -> str:
+def unmatched_reason(
+    *,
+    name: str,
+    birth_date: date | None,
+    squad: Sequence[SquadEntry],
+    shirt_number: int | None = None,
+) -> str:
     """Motivo (solo per il log) per cui un giocatore SportAPI7 non ha trovato un abbinamento."""
     target = normalize_person(name).split()
     if not squad:
@@ -222,9 +228,21 @@ def unmatched_reason(*, name: str, birth_date: date | None, squad: Sequence[Squa
         return "nome_vuoto"
     fitting = [entry for entry in squad if _surname_fits(target, entry)]
     if len(fitting) > 1:
-        return f"ambiguo:{len(fitting)}_con_stesso_cognome"
-    if len(fitting) == 1:
-        return "cognome_ok_ma_iniziale_diversa"
-    if birth_date is not None and any(entry.birth_date == birth_date for entry in squad):
-        return "stessa_data_nascita_ma_cognome_diverso"
-    return "nessun_cognome_in_rosa"
+        reason = f"ambiguo:{len(fitting)}_con_stesso_cognome"
+    elif len(fitting) == 1:
+        reason = "cognome_ok_ma_iniziale_diversa"
+    elif birth_date is not None and any(entry.birth_date == birth_date for entry in squad):
+        reason = "stessa_data_nascita_ma_cognome_diverso"
+    else:
+        reason = "nessun_cognome_in_rosa"
+    tokens = {token for token in target if len(token) >= 3}
+    near = [
+        entry
+        for entry in squad
+        if (shirt_number is not None and entry.shirt_number == shirt_number)
+        or tokens & set(normalize_person(entry.canonical_name).split())
+    ]
+    hints = "; ".join(
+        f"{entry.canonical_name}/{entry.birth_date}/#{entry.shirt_number}" for entry in near[:3]
+    )
+    return f"{reason} rosa={len(squad)} vicini=[{hints}]"
