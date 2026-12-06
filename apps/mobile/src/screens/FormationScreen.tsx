@@ -1742,6 +1742,8 @@ export function FormationScreen() {
               setActionError(null);
               const footer = athleteCardFooter({ editable, locked: playerLocked(id) });
               athleteCard.open(id, {
+                // Questo componente sta fuori da AthleteCardRoundScope: il turno va passato qui.
+                roundId: context.roundId,
                 footer:
                   footer === "replace"
                     ? { kind: "replace", onPress: () => setPickerIndex(index) }
