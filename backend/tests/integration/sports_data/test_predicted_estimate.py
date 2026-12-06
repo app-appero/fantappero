@@ -408,3 +408,160 @@ def test_sent_off_beats_official_status_and_estimate(session, world) -> None:
     _availability(session, world, p[0], "injury", status="Questionable")
     hint = _hints(session, world)[p[0].id]
     assert (hint.absence, hint.blocked, hint.doubtful) == ("suspended", True, False)
+
+
+def _absences_only(session, world, rows, *, fetched_at=None, source="sportapi7") -> None:
+    """Snapshot «solo assenti» come lo salva SportAPI7: scartato, senza nessun titolare."""
+    session.add(
+        PredictedLineupSnapshot(
+            fixture_id=world["upcoming"].id,
+            lineup_type="predicted",
+            source=source,
+            reliability="rejected",
+            warning_codes=["sportapi_absences_only"],
+            fetched_at=fetched_at or datetime.now(UTC),
+            players=[
+                PredictedLineupPlayer(
+                    athlete_id=athlete.id,
+                    club_id=world["home"].id,
+                    side="home",
+                    display_name=athlete.canonical_name,
+                    is_unavailable=True,
+                    blocks_selection=blocks,
+                    unavailability_type=kind,
+                    unavailability_label=label,
+                    sort_order=index,
+                )
+                for index, (athlete, kind, label, blocks) in enumerate(rows)
+            ],
+        )
+    )
+    session.flush()
+
+
+def _shape(hints, athlete):
+    h = hints[athlete.id]
+    return (h.hint, h.blocked, h.absence, h.doubtful, h.note)
+
+
+def test_sportapi_absences_only_colour_the_halos_and_keep_the_estimate(session, world) -> None:
+    _official_lineup(session, world)
+    p = world["players"]
+    _absences_only(
+        session,
+        world,
+        [
+            (p[0], "injury", "Knee Injury", True),
+            (p[1], "suspension", "Squalificato", True),
+            (p[2], "absent", "Con la nazionale", True),
+            (p[5], "doubtful", "In dubbio", False),
+            (p[12], "injury", "Muscle Injury", True),
+        ],
+    )
+    hints = _hints(session, world)
+    assert _shape(hints, p[0]) == ("unavailable", True, "injured", False, "Knee Injury")
+    assert _shape(hints, p[1])[:4] == ("unavailable", True, "suspended", False)
+    assert _shape(hints, p[2]) == ("unavailable", True, "other", False, "Con la nazionale")
+    assert _shape(hints, p[5])[:4] == ("unavailable", False, "other", True)
+    assert _shape(hints, p[12])[:3] == ("unavailable", True, "injured")
+    # La stima dall'ultima partita resta: titolari e panchina come prima, nessun nuovo giocatore.
+    assert _starters(hints) == {a.id for a in p[3:11] if a.id != p[5].id}
+    assert hints[p[3].id].source == ESTIMATED_SOURCE
+    assert (hints[p[11].id].hint, hints[p[11].id].note) == ("bench", "Possibile panchina")
+    assert len(hints) == 13
+    # Non si scrive in player_availabilities.
+    assert session.scalar(select(PlayerAvailability.id).limit(1)) is None
+
+
+def test_sportapi_absences_without_estimate_do_not_infer_the_whole_squad(session, world) -> None:
+    p = world["players"]
+    _absences_only(session, world, [(p[0], "injury", "Knee Injury", True)])
+    hints = _hints(session, world)
+    assert set(hints) == {p[0].id}
+
+
+def test_sportapi_absences_never_beat_a_real_formation_or_a_red_card(session, world) -> None:
+    _official_lineup(session, world)
+    p = world["players"]
+    session.add(
+        MatchEvent(
+            provider_event_key=f"red-{p[2].provider_id}",
+            fixture_id=world["last"].id,
+            athlete_id=p[2].id,
+            club_id=world["home"].id,
+            event_type="Card",
+            event_detail="Red Card",
+        )
+    )
+    _absences_only(
+        session,
+        world,
+        [(p[2], "doubtful", "In dubbio", False), (p[4], "injury", "Injury", True)],
+        fetched_at=datetime.now(UTC) - timedelta(hours=2),
+    )
+    # Formazione reale più nuova: elenca p[4] come titolare; p[2] non è elencato.
+    session.add(
+        PredictedLineupSnapshot(
+            fixture_id=world["upcoming"].id,
+            lineup_type="predicted",
+            source="oracle",
+            reliability="validated",
+            warning_codes=[],
+            fetched_at=datetime.now(UTC),
+            players=[
+                PredictedLineupPlayer(
+                    athlete_id=p[4].id,
+                    club_id=world["home"].id,
+                    side="home",
+                    display_name="Quattro",
+                    is_starter=True,
+                    is_unavailable=False,
+                    sort_order=1,
+                )
+            ],
+        )
+    )
+    session.flush()
+    hints = _hints(session, world)
+    assert hints[p[4].id].hint == "starter"
+    # Snapshot assenti più vecchio della formazione reale: non si usa, ma il rosso sì.
+    assert _shape(hints, p[2])[:4] == ("unavailable", True, "suspended", False)
+
+
+def test_red_card_beats_sportapi_doubtful_without_a_real_formation(session, world) -> None:
+    _official_lineup(session, world)
+    p = world["players"]
+    session.add(
+        MatchEvent(
+            provider_event_key=f"red-{p[2].provider_id}",
+            fixture_id=world["last"].id,
+            athlete_id=p[2].id,
+            club_id=world["home"].id,
+            event_type="Card",
+            event_detail="Red Card",
+        )
+    )
+    _absences_only(session, world, [(p[2], "doubtful", "In dubbio", False)])
+    assert _shape(_hints(session, world), p[2])[:4] == ("unavailable", True, "suspended", False)
+
+
+def test_sportapi_absence_vs_official_status_blocking_wins(session, world) -> None:
+    _official_lineup(session, world)
+    p = world["players"]
+    _availability(session, world, p[0], "injury", "Questionable")  # ufficiale: in dubbio
+    _availability(session, world, p[1], "injury")  # ufficiale: certo
+    _absences_only(
+        session,
+        world,
+        [(p[0], "injury", "Knee Injury", True), (p[1], "doubtful", "In dubbio", False)],
+    )
+    hints = _hints(session, world)
+    assert _shape(hints, p[0])[1:4] == (True, "injured", False)  # SportAPI7 certo > dubbio
+    assert _shape(hints, p[1])[1:4] == (True, "injured", False)  # ufficiale certo > dubbio
+
+
+def test_only_sportapi_absence_snapshots_are_read_when_rejected(session, world) -> None:
+    _official_lineup(session, world)
+    p = world["players"]
+    _absences_only(session, world, [(p[0], "injury", "Injury", True)], source="oracle")
+    assert _hints(session, world)[p[0].id].hint == "starter"

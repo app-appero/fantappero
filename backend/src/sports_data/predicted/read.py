@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from typing import Literal
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import Session, selectinload
 
 from fantasy_turns.models import FantasyRoundFixture
@@ -30,12 +30,15 @@ from sports_data.predicted.models import PredictedLineupPlayer, PredictedLineupS
 from sports_data.predicted.names import normalize_person
 from sports_data.predicted.validate import (
     RELIABILITY_PARTIAL,
+    RELIABILITY_REJECTED,
     RELIABILITY_VALIDATED,
     USABLE_RELIABILITY,
 )
 from sports_data.roster.models import Athlete, SquadMembership
 
 INFERRED_BENCH_SUFFIX = " (dedotta)"
+#: Avvertenza di SportAPI7 per gli snapshot con soli assenti (vedi ``sportapi_sync``).
+SPORTAPI_ABSENCES_ONLY = "sportapi_absences_only"
 
 
 @dataclass(frozen=True)
@@ -204,14 +207,24 @@ def hints_for_fixtures(
         select(PredictedLineupSnapshot)
         .where(
             PredictedLineupSnapshot.fixture_id.in_(fixture_ids),
-            PredictedLineupSnapshot.reliability.in_(tuple(USABLE_RELIABILITY)),
+            or_(
+                PredictedLineupSnapshot.reliability.in_(tuple(USABLE_RELIABILITY)),
+                and_(
+                    PredictedLineupSnapshot.source == "sportapi7",
+                    PredictedLineupSnapshot.reliability == RELIABILITY_REJECTED,
+                ),
+            ),
         )
         .options(selectinload(PredictedLineupSnapshot.players))
         .order_by(PredictedLineupSnapshot.fetched_at.desc())
     ).all()
     latest: dict[UUID, PredictedLineupSnapshot] = {}
+    absence_only: dict[UUID, PredictedLineupSnapshot] = {}
     for snapshot in snapshots:
-        latest.setdefault(snapshot.fixture_id, snapshot)
+        if snapshot.reliability in USABLE_RELIABILITY:
+            latest.setdefault(snapshot.fixture_id, snapshot)
+        elif SPORTAPI_ABSENCES_ONLY in (snapshot.warning_codes or []):
+            absence_only.setdefault(snapshot.fixture_id, snapshot)
     fixtures_by_id = {
         fixture.id: fixture
         for fixture in session.scalars(select(Fixture).where(Fixture.id.in_(fixture_ids))).all()
@@ -285,8 +298,15 @@ def hints_for_fixtures(
                 if athlete_id in wanted:
                     found.setdefault(athlete_id, hint)
     # Stato quasi ufficiale (infortunio, squalifica, «in dubbio» del fornitore): colora l'alone
-    # anche senza snapshot e senza stima, ma non batte una formazione reale.
-    for athlete_id, hint in _official_absence_hints(session, fixture_ids, wanted).items():
+    # anche senza snapshot e senza stima, ma non batte una formazione reale. Stesso livello: gli
+    # assenti di SportAPI7 salvati senza titolari; a parità vince chi blocca, poi lo stato
+    # ufficiale.
+    official = _official_absence_hints(session, fixture_ids, wanted)
+    for athlete_id, hint in _sportapi_absence_hints(absence_only, latest, wanted).items():
+        current = official.get(athlete_id)
+        if current is None or (hint.blocked and not current.blocked):
+            official[athlete_id] = hint
+    for athlete_id, hint in official.items():
         if athlete_id not in real_ids:
             found[athlete_id] = hint
     # Espulso nell'ultima partita: rosso, anche senza stima; non batte una formazione reale.
@@ -334,6 +354,32 @@ def _official_absence_hints(
         current = hints.get(athlete_id)
         if current is None or (hint.blocked and not current.blocked):
             hints[athlete_id] = hint
+    return hints
+
+
+def _sportapi_absence_hints(
+    absence_only: dict[UUID, PredictedLineupSnapshot],
+    usable_latest: dict[UUID, PredictedLineupSnapshot],
+    wanted: set[UUID],
+) -> dict[UUID, AthleteProbable]:
+    """Assenti di SportAPI7 da snapshot «solo assenti» (nessun titolare, scartato come formazione).
+
+    Colorano l'alone (infortunio, squalifica, «Con la nazionale», in dubbio) ma NON fanno da
+    formazione: la stima dall'ultima partita e la panchina dedotta restano come prima. Si usa il
+    più recente per partita, e solo se non c'è una formazione utilizzabile più nuova.
+    """
+    hints: dict[UUID, AthleteProbable] = {}
+    for fixture_id, snapshot in absence_only.items():
+        usable = usable_latest.get(fixture_id)
+        if usable is not None and usable.fetched_at >= snapshot.fetched_at:
+            continue
+        for player in snapshot.players:
+            if player.athlete_id not in wanted or not player.is_unavailable:
+                continue
+            hint = _hint_for(player)
+            current = hints.get(player.athlete_id)
+            if hint is not None and (current is None or (hint.blocked and not current.blocked)):
+                hints[player.athlete_id] = hint
     return hints
 
 

@@ -486,3 +486,23 @@ def test_without_sportapi_nothing_changes_for_the_other_sources(
     )
     assert oracle.lineups.call_args.args[0] == [fixture.provider_id]
     assert not any(k.startswith("sportapi") for k in summary.diag)
+
+
+def test_absences_only_snapshot_reaches_the_halos_without_a_lineup(
+    session: Session, fake: FakeSportApi, world: dict[str, Any]
+) -> None:
+    from sports_data.availability.models import PlayerAvailability
+    from sports_data.predicted.read import hints_for_fixtures
+
+    fixture = world["fixtures"][16285120]
+    _sync(session, fake, [fixture], fixture.kickoff_at - timedelta(hours=47))
+    [snapshot] = _snapshots(session, fixture)
+    absent = [r for r in _players(session, snapshot) if r.is_unavailable and r.athlete_id]
+    assert absent
+    hints = hints_for_fixtures(session, [fixture.id], [r.athlete_id for r in absent])
+    assert set(hints) == {r.athlete_id for r in absent}
+    for row in absent:
+        hint = hints[row.athlete_id]
+        assert hint.hint == "unavailable" and hint.blocked == row.blocks_selection
+        assert hint.doubtful == (row.unavailability_type == "doubtful")
+    assert session.scalar(select(PlayerAvailability.id).limit(1)) is None
