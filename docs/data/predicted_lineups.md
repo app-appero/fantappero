@@ -114,3 +114,12 @@ Nuova fonte di formazioni probabili/ufficiali e assenti: SportAPI7 su RapidAPI (
 **Diagnosi** (`predicted_lineups_diag`, senza segreti): `sportapi_considered`, `sportapi_due`, `sportapi_linked_new`, `sportapi_link_not_found`, `sportapi_link_retry_wait`, `sportapi_404`, `sportapi_snapshots`, `sportapi_absences_only`, `sportapi_players_unmapped`, `sportapi_player_links_new`, `sportapi_requests`, `sportapi_budget_exhausted`, `sportapi_error_status_N`, `covered_by_sportapi`.
 
 **Job:** `sports_data.sync_sportapi_lineups` (chiave pannello `sports-sportapi-lineups`, ogni 10 minuti, quasi sempre senza chiamate) per i punti T-90…T-30; il giro orario delle formazioni lo richiama prima di Oracle/FotMob. Codice: `sports_data/predicted/sportapi_{client,parse,match,sync}.py`. Piano Pro (15 $/mese, 15.000 richieste): con questi punti una giornata da 10 partite costa circa 70 richieste di formazioni più 5 di collegamento, per 5 campionati qualche centinaio a settimana.
+
+### Misura di copertura giocatori SportAPI7 (sola lettura, da lanciare a mano)
+
+Comando: `python -m sports_data.predicted.sportapi_coverage` (da `backend/`). Per ognuno dei 5 campionati (stagione 26/27: 95836, 96668, 97268, 97464, 96127) legge la classifica (5 chiamate) e la rosa di ogni squadra (circa 96 chiamate `/team/{id}/players`), e la abbina alle nostre rose con `match_player` (stessa costruzione di rosa del sync). **Non scrive nel db**, nemmeno i legami giocatore.
+
+- Su Railway dev (servizio worker, che ha `SPORTAPI7_API_KEY`): `railway ssh --service <worker> -- python -m sports_data.predicted.sportapi_coverage`, oppure shell del servizio dal pannello.
+- Opzioni: `--cache-dir` (default `/tmp/sportapi_coverage_cache`, le risposte 200 si riusano nelle esecuzioni successive), `--no-cache`, `--pause` (secondi tra chiamate, default 1), `--year` (default 2026).
+- Un solo thread; 404 mai ritentato (squadra in `squadre_404`); alla quota mensile (429 «MONTHLY») o a 401/403/429 si ferma subito (`fermato`, uscita 1).
+- Output: una riga JSON per campionato (`abbinati`, `non_abbinati`, `tasso`, `chiamate`, `non_abbinati_elenco` con nome, squadra, motivo e simili in rosa, `squadre_senza_club_nostro`) più una riga `totale`. La chiave non compare mai. Codice: `sports_data/predicted/sportapi_coverage.py`.

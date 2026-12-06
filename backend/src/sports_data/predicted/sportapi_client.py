@@ -76,6 +76,16 @@ class SportApiClient:
         """Formazioni di una partita. ``None`` se non ancora disponibili (404)."""
         return self._request(f"/event/{event_id}/lineups", allow_404=True)
 
+    def standings(self, tournament_id: int, season_id: int) -> Any:
+        """Classifica totale: serve solo a ricavare le squadre (id e nome) di un campionato."""
+        return self._request(
+            f"/unique-tournament/{tournament_id}/season/{season_id}/standings/total"
+        )
+
+    def team_players(self, team_id: int) -> Any | None:
+        """Rosa di una squadra. ``None`` se non trovata (404, mai ritentato)."""
+        return self._request(f"/team/{team_id}/players", allow_404=True)
+
     def _request(self, path: str, *, allow_404: bool = False) -> Any:
         url = f"{_API_PREFIX}{path}"
         attempt = 0
@@ -107,6 +117,9 @@ class SportApiClient:
                 raise SportApiError(status, f"SportAPI7: accesso rifiutato ({status}).")
             if status == 404:
                 raise SportApiError(status, "SportAPI7: risorsa non trovata.")
+            if status == 429 and "monthly" in response.text.lower():
+                # Quota mensile finita: riprovare è inutile e brucia altre richieste.
+                raise SportApiError(status, "SportAPI7: quota mensile esaurita (429).")
             if status == 429 or status >= 500:
                 # Un 429 vuol dire quota finita o troppe richieste: un solo nuovo tentativo.
                 if attempt >= self._max_retries:
