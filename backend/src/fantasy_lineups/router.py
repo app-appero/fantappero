@@ -49,8 +49,12 @@ LineupTeamId = Annotated[UUID | None, Query(alias="teamId")]
 
 
 def _error_response(exc: AuthError) -> JSONResponse:
+    # Turno chiuso: la bozza non c'è più da eliminare (409, non un 200 che non fa niente).
+    status_code = (
+        status.HTTP_409_CONFLICT if exc.code == "turn_closed" else status.HTTP_400_BAD_REQUEST
+    )
     return JSONResponse(
-        status_code=status.HTTP_400_BAD_REQUEST,
+        status_code=status_code,
         content={"message": exc.message, "code": exc.code},
     )
 

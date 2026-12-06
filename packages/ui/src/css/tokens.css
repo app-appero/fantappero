@@ -178,7 +178,8 @@
      scritto (prima bianco pieno, più chiaro del testo vero). */
   --fa-color-input-placeholder: #8a93b0;
   --fa-color-disabled-bg: var(--fa-pitch-700);
-  --fa-color-disabled-fg: var(--fa-slate-500);
+  /* Campi spenti nel tema scuro: slate-400 su pitch-700 (circa 6:1); slate-500 faceva circa 2,7:1. */
+  --fa-color-disabled-fg: var(--fa-slate-400);
 
   /* Formazione: alone «In dubbio» (1.5). Arancione, ben distinto dal giallo «Possibile
      panchina» (#facc15). Uguale nei due temi: almeno 3:1 sugli sfondi chiari e scuri (legenda),

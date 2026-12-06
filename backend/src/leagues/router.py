@@ -11,7 +11,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
 from auth.dependencies import get_db_session, get_rate_limiter
-from auth.exceptions import AuthError
+from auth.exceptions import AuthError, error_headers
 from auth.models.user import User
 from auth.rate_limit import AuthRateLimiter
 from authorization.context import LeagueAccess, PermissionContext
@@ -104,6 +104,7 @@ def _error_response(exc: AuthError) -> JSONResponse:
     return JSONResponse(
         status_code=status_code,
         content={**exc.extra, "message": exc.message, "code": exc.code},
+        headers=error_headers(exc),
     )
 
 

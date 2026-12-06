@@ -25,7 +25,7 @@ from ai_assistant.router import router as ai_assistant_router
 from app.deps_health import aggregate_health
 from app.security_middleware import install_body_size_guard, install_range_header_guard
 from app.static_files import FlatStaticFiles
-from auth.exceptions import AuthError
+from auth.exceptions import AuthError, error_headers
 from auth.profile_router import router as profile_router
 from auth.router import router as auth_router
 from authorization.exceptions import AuthorizationError
@@ -226,6 +226,7 @@ def auth_error_handler(_request: object, exc: AuthError) -> JSONResponse:
     return JSONResponse(
         status_code=status_code,
         content={"message": exc.message, "code": exc.code, **getattr(exc, "extra", {})},
+        headers=error_headers(exc),
     )
 
 

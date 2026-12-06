@@ -89,12 +89,40 @@ class AccountBlockedError(AuthError):
         )
 
 
+def format_wait_it(seconds: int) -> str:
+    """Attesa in italiano semplice: «30 secondi», «1 minuto», «2 minuti», «1 ora»."""
+    seconds = max(1, int(seconds))
+    if seconds < 60:
+        return "1 secondo" if seconds == 1 else f"{seconds} secondi"
+    minutes = -(-seconds // 60)
+    if minutes < 60:
+        return "1 minuto" if minutes == 1 else f"{minutes} minuti"
+    hours = -(-minutes // 60)
+    return "1 ora" if hours == 1 else f"{hours} ore"
+
+
 class RateLimitExceededError(AuthError):
-    def __init__(self) -> None:
+    def __init__(self, retry_after_seconds: int | None = None) -> None:
+        if retry_after_seconds is None or retry_after_seconds < 1:
+            super().__init__(
+                "Troppi tentativi. Riprova tra qualche minuto.",
+                code="rate_limit_exceeded",
+            )
+            self.retry_after_seconds: int | None = None
+            return
+        wait = int(retry_after_seconds)
         super().__init__(
-            "Troppi tentativi. Riprova tra qualche minuto.",
+            f"Troppi tentativi. Riprova tra {format_wait_it(wait)}.",
             code="rate_limit_exceeded",
+            extra={"retryAfterSeconds": wait},
         )
+        self.retry_after_seconds = wait
+
+
+def error_headers(exc: AuthError) -> dict[str, str] | None:
+    """Intestazioni della risposta d'errore: ``Retry-After`` (secondi) per i limiti di frequenza."""
+    wait = getattr(exc, "retry_after_seconds", None)
+    return {"Retry-After": str(wait)} if wait else None
 
 
 class ValidationAuthError(AuthError):

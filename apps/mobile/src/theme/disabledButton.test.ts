@@ -69,3 +69,17 @@ describe("pulsante spento: testo leggibile (≥ 4,5:1) in tema chiaro e scuro", 
     );
   });
 });
+
+describe("campo Email spento del Profilo (6/12): leggibile nel tema scuro", () => {
+  it("niente trasparenza: testo e fondo dai token, almeno 4,5:1 nei due temi", () => {
+    const screen = read("screens/ProfileScreen.tsx");
+    const block = screen.slice(screen.indexOf("  readonly: {"), screen.indexOf("  avatarImage: {"));
+    assert.ok(!/opacity/.test(block), "il campo spento non si attenua con la trasparenza");
+    assert.ok(/color: colors\.foregroundMuted/.test(block));
+    assert.ok(/backgroundColor: colors\.backgroundSubtle/.test(block));
+    for (const scheme of ["light", "dark"] as const) {
+      const c = schemeColors(scheme);
+      assert.ok(contrastRatio(c.foregroundMuted!, c.backgroundSubtle!) >= 4.5, `${scheme}: Email spenta`);
+    }
+  });
+});

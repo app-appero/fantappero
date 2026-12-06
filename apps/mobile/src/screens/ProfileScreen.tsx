@@ -768,8 +768,10 @@ const styles = lazyStyles(() => StyleSheet.create({
     color: colors.foreground,
     backgroundColor: colors.backgroundElevated,
   },
+  // Campo spento: niente trasparenza (nel tema scuro il testo non si leggeva), testo attenuato dai token.
   readonly: {
-    opacity: 0.7,
+    color: colors.foregroundMuted,
+    backgroundColor: colors.backgroundSubtle,
   },
   avatarImage: {
     width: 88,
