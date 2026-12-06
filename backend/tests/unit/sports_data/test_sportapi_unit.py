@@ -23,6 +23,7 @@ from sports_data.predicted.sportapi_match import (
     match_player,
     parse_tournament_map,
     sportapi_clubs_match,
+    unmatched_reason,
 )
 from sports_data.predicted.sportapi_parse import (
     absence_type_and_label,
@@ -311,6 +312,35 @@ def test_player_match_never_guesses_between_namesakes() -> None:
         name="Thuram", short_name=None, shirt_number=19, birth_date=None, squad=squad
     )
     assert by_shirt is not None and by_shirt.athlete_id == squad[1].athlete_id
+
+
+def test_player_match_nickname_needs_prefix_and_same_shirt() -> None:
+    chupe = _entry("Chupe", shirt=9)
+    squad = [chupe, _entry("Rafita", shirt=31), _entry("Pote", shirt=28)]
+
+    def find(name: str, shirt: int | None):
+        result = match_player(
+            name=name, short_name=name, shirt_number=shirt, birth_date=None, squad=squad
+        )
+        return None if result is None else result.athlete_id
+
+    assert find("Chupete", 9) == chupe.athlete_id
+    assert find("Chupete", 10) is None  # maglia diversa
+    assert find("Chupete", None) is None  # senza maglia mai
+    assert find("Pedro Gonçalves", 28) is None  # nessuna parentela di nome: non si abbina
+    assert find("Rafa Garrido", 31) is None  # due parole: non è un soprannome
+    twin = squad + [_entry("Chupa", shirt=9)]
+    result = match_player(
+        name="Chupete", short_name=None, shirt_number=9, birth_date=None, squad=twin
+    )
+    assert result is not None and result.athlete_id == chupe.athlete_id  # «Chupa» non è prefisso
+
+
+def test_unmatched_reason_explains_and_lists_near_players() -> None:
+    squad = [_entry("Pote", shirt=28, birth=date(1998, 6, 28))]
+    text = unmatched_reason(name="Pedro Gonçalves", birth_date=None, squad=squad, shirt_number=28)
+    assert text.startswith("nessun_cognome_in_rosa") and "Pote" in text
+    assert unmatched_reason(name="X Y", birth_date=None, squad=[]) == "rosa_vuota"
 
 
 # --- punti di controllo ---------------------------------------------------------------------

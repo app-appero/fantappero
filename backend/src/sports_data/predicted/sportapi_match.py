@@ -210,6 +210,26 @@ def match_player(
         ]
         if len(by_shirt) == 1:
             return PlayerMatch(by_shirt[0].athlete_id, "shirt_surname", 0.8)
+    return _match_nickname_by_shirt(target, shirt_number, squad)
+
+
+def _match_nickname_by_shirt(
+    target: list[str], shirt_number: int | None, squad: Sequence[SquadEntry]
+) -> PlayerMatch | None:
+    """Soprannome a una parola in due forme («Chupete» / «Chupe»): una è l'inizio dell'altra
+    (almeno 4 lettere) e la maglia è la stessa. Serve entrambi i segnali e un solo candidato."""
+    if shirt_number is None or len(target) != 1 or len(target[0]) < 4:
+        return None
+    found: list[SquadEntry] = []
+    for entry in squad:
+        parts = normalize_person(entry.canonical_name).split()
+        if entry.shirt_number != shirt_number or len(parts) != 1:
+            continue
+        short, long_ = sorted((parts[0], target[0]), key=len)
+        if len(short) >= 4 and long_.startswith(short):
+            found.append(entry)
+    if len(found) == 1:
+        return PlayerMatch(found[0].athlete_id, "nickname_shirt", 0.8)
     return None
 
 
