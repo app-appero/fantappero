@@ -37,6 +37,7 @@ def test_i_job_che_usano_la_quota_del_fornitore_sono_quelli_che_lo_chiamano() ->
         "sports-data-sync-catalog",
         "sports-data-sync-fixtures",
         "sports-predicted-lineups",
+        "sports-sportapi-lineups",
     }
     # «Medie e Valore di mercato» dice di non chiamare il fornitore.
     assert not SYSTEM_JOBS_BY_KEY["market-values-refresh"].uses_provider_quota

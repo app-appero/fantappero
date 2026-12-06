@@ -246,6 +246,22 @@ SYSTEM_JOBS: tuple[SystemJobSpec, ...] = (
         uses_provider_quota=True,
     ),
     SystemJobSpec(
+        key="sports-sportapi-lineups",
+        task="sports_data.sync_sportapi_lineups",
+        title="Formazioni SportAPI7",
+        description=(
+            "Controlla SportAPI7 (fonte preferita) solo ai punti prima del calcio d'inizio: "
+            "circa 48 ore, 24 ore, 3 ore, 90, 60, 45 e 30 minuti. Si ferma dopo la formazione "
+            "ufficiale e non chiama mai a partita iniziata. Senza chiave non fa nulla."
+        ),
+        enabled_attr="sportapi_lineups_enabled",
+        interval_attr="sportapi_lineups_interval_seconds",
+        default_interval_seconds=600,
+        min_interval_seconds=300,
+        max_interval_seconds=86_400,
+        uses_provider_quota=True,
+    ),
+    SystemJobSpec(
         key="market-values-refresh",
         task="market.refresh_market_values",
         title="Medie e Valore di mercato",

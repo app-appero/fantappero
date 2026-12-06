@@ -40,6 +40,14 @@ from sports_data.predicted.parse import (
     parse_lineup_payload,
     parse_matches_by_date,
 )
+from sports_data.predicted.sportapi_client import SportApiClient
+from sports_data.predicted.sportapi_sync import (
+    SOURCE as SPORTAPI_SOURCE,
+)
+from sports_data.predicted.sportapi_sync import (
+    fixtures_covered_by_sportapi,
+    sync_sportapi_lineups,
+)
 from sports_data.predicted.validate import (
     RELIABILITY_PARTIAL,
     RELIABILITY_REJECTED,
@@ -92,8 +100,16 @@ def sync_predicted_lineups(
     oracle: SoccerOracleClient | None = None,
     oracle_min_confidence: float = 0.6,
     oracle_max_lookup_calls: int = 30,
+    sportapi: SportApiClient | None = None,
+    sportapi_max_calls: int = 30,
+    sportapi_tournament_map: dict[int, int] | None = None,
 ) -> PredictedSyncSummary:
     """Aggiorna le partite non iniziate della finestra.
+
+    Ordine delle fonti: SportAPI7 (se ``sportapi`` è configurato; controlli solo ai punti
+    prima del calcio d'inizio) → Soccer-Oracle → FotMob → (a lettura) stima dall'ultima partita.
+    Le partite con uno snapshot SportAPI7 con titolari recente non si chiedono alle altre fonti;
+    se SportAPI7 dà errore, 429 o manca la chiave, tutto ricade sulle altre.
 
     Se ``oracle`` è configurato, le formazioni arrivano da Soccer-Oracle
     (ID esatti invece dell'abbinamento per nome). Se l'API non risponde o la
@@ -101,14 +117,40 @@ def sync_predicted_lineups(
     Senza né client né oracle non si chiama nulla.
     """
     summary = PredictedSyncSummary()
-    if client is None and oracle is None:
+    if client is None and oracle is None and sportapi is None:
         summary.message = _MISSING_KEY
         return summary
     moment = now or datetime.now(UTC)
     fixtures = _candidate_fixtures(session, now=moment, horizon=horizon, league_id=league_id)
     summary.fixtures_considered = len(fixtures)
+    sportapi_covered: set[UUID] = set()
+    if sportapi is not None:
+        try:
+            sync_sportapi_lineups(
+                session,
+                sportapi,
+                fixtures,
+                summary,
+                now=moment,
+                tournament_map=sportapi_tournament_map or {},
+                max_calls=sportapi_max_calls,
+                force=force,
+            )
+        except Exception:
+            logger.warning("sportapi_sync_failed_falling_back", exc_info=True)
+        # SportAPI7 è la fonte preferita: una sua formazione recente (o ufficiale) con titolari
+        # copre la partita, e Oracle/FotMob non si chiamano.
+        sportapi_covered = fixtures_covered_by_sportapi(
+            session,
+            [fixture.id for fixture in fixtures],
+            since=moment - max(min_age, timedelta(hours=26)),
+        )
     pending: list[Fixture] = []
     for fixture in fixtures:
+        if fixture.id in sportapi_covered:
+            summary.skipped_recent += 1
+            summary.bump("covered_by_sportapi")
+            continue
         if not force and _has_recent_snapshot(session, fixture.id, moment - min_age):
             summary.skipped_recent += 1
             continue
@@ -294,7 +336,15 @@ def _candidate_fixtures(
 def _has_recent_snapshot(session: Session, fixture_id: UUID, cutoff: datetime) -> bool:
     fetched_at = session.scalar(
         select(PredictedLineupSnapshot.fetched_at)
-        .where(PredictedLineupSnapshot.fixture_id == fixture_id)
+        .where(
+            PredictedLineupSnapshot.fixture_id == fixture_id,
+            # SportAPI7 «solo assenti» (rejected): non è una formazione, le altre fonti restano.
+            or_(
+                PredictedLineupSnapshot.source.is_(None),
+                PredictedLineupSnapshot.source != SPORTAPI_SOURCE,
+                PredictedLineupSnapshot.reliability != RELIABILITY_REJECTED,
+            ),
+        )
         .order_by(PredictedLineupSnapshot.fetched_at.desc())
         .limit(1)
     )

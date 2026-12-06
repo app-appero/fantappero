@@ -167,6 +167,59 @@ class SportsDataSyncSettingsMixin:
         ),
     )
 
+    sportapi7_api_key: SecretStr | None = Field(
+        default=None,
+        validation_alias="SPORTAPI7_API_KEY",
+        description=(
+            "RapidAPI key for SportAPI7 (Sofascore data). Optional: without it the source is "
+            "off and the sync falls back to Soccer-Oracle / FotMob. Never logged."
+        ),
+    )
+    sportapi7_base_url: str = Field(
+        default="https://sportapi7.p.rapidapi.com",
+        validation_alias="SPORTAPI7_BASE_URL",
+    )
+    sportapi7_timeout_seconds: float = Field(
+        default=8.0, validation_alias="SPORTAPI7_TIMEOUT_SECONDS", gt=0, le=60
+    )
+    sportapi7_max_retries: int = Field(
+        default=1, validation_alias="SPORTAPI7_MAX_RETRIES", ge=0, le=3
+    )
+    sportapi7_max_calls_per_run: int = Field(
+        default=30,
+        validation_alias="SPORTAPI7_MAX_CALLS_PER_RUN",
+        ge=0,
+        le=500,
+        description="Hard cap on SportAPI7 requests (link + lineups) in one sync round.",
+    )
+    sportapi7_tournament_map: str = Field(
+        default="135:23,39:17,140:8,78:35,61:34",
+        validation_alias="SPORTAPI7_TOURNAMENT_MAP",
+        description=(
+            "Our league provider id : Sofascore uniqueTournament id, comma separated. "
+            "Default: Serie A, Premier, LaLiga, Bundesliga, Ligue 1."
+        ),
+    )
+    sportapi_lineups_enabled: bool = Field(
+        default=True,
+        validation_alias="SPORTAPI_LINEUPS_ENABLED",
+        description="When true, beat runs the SportAPI7 lineup checks (no-op without the key).",
+    )
+    sportapi_lineups_interval_seconds: int = Field(
+        default=600,
+        validation_alias="SPORTAPI_LINEUPS_INTERVAL_SECONDS",
+        ge=300,
+        le=86_400,
+        description="How often the SportAPI7 job looks for fixtures at a check point.",
+    )
+
+    @field_validator("sportapi7_api_key", mode="before")
+    @classmethod
+    def _blank_sportapi7_key(cls, value: object) -> object:
+        if isinstance(value, str) and not value.strip():
+            return None
+        return value
+
     @field_validator("rapidapi_key", mode="before")
     @classmethod
     def _blank_rapidapi_key(cls, value: object) -> object:
@@ -194,6 +247,12 @@ class SportsDataSyncSettingsMixin:
         value = self.rapidapi_key.get_secret_value().strip()
         return value or None
 
+    def resolved_sportapi7_key(self) -> str | None:
+        if self.sportapi7_api_key is None:
+            return None
+        value = self.sportapi7_api_key.get_secret_value().strip()
+        return value or None
+
     def resolved_soccer_oracle_key(self) -> str | None:
         if self.soccer_oracle_players_key is None:
             return None
@@ -211,6 +270,7 @@ class SportsDataSyncSettingsMixin:
         "sports_data_catalog_sync_enabled",
         "sports_data_fixtures_sync_enabled",
         "predicted_lineups_enabled",
+        "sportapi_lineups_enabled",
         "market_values_refresh_enabled",
         mode="before",
     )

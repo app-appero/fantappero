@@ -82,3 +82,35 @@ ufficiale (infortunio, squalifica, «in dubbio» da `player_availabilities` per 
   (prima del 6/12 senza snapshot non si leggeva `player_availabilities`: tutti «Nessuna informazione»), ma non battono
   una formazione reale: un «in dubbio» di chi è titolare/panchina in uno snapshot resta verde/giallo; arancione solo
   quando la formazione reale non lo elenca o non c'è nessuna formazione (stima compresa).
+
+## SportAPI7 (6/12, fonte preferita)
+
+Nuova fonte di formazioni probabili/ufficiali e assenti: SportAPI7 su RapidAPI (host `sportapi7.p.rapidapi.com`, base `/api/v1/`, dati e ID di Sofascore). **Ordine nel sync:** SportAPI7 → Soccer-Oracle → FotMob → (a lettura) stima dall'ultima partita. Soccer-Oracle e FotMob restano com'erano; la nuova fonte è autosufficiente (non usa i loro id) così in futuro si potranno spegnere.
+
+**Variabili** (da impostare su Railway, API e worker, lo fa Rosario; mai nel repository):
+
+| Variabile | Effetto |
+|---|---|
+| `SPORTAPI7_API_KEY` | Chiave RapidAPI, header `X-RapidAPI-Key`. **Senza chiave la fonte è spenta** e il sync usa le altre. In cloud/dev, dove il proxy mette la chiave da solo, basta un valore qualsiasi (segnaposto). Mai in log, URL o errori. |
+| `SPORTAPI7_MAX_CALLS_PER_RUN` | Tetto di richieste per giro (default 30). |
+| `SPORTAPI7_TOURNAMENT_MAP` | Lega nostra : torneo Sofascore, separati da virgola. Default `135:23,39:17,140:8,78:35,61:34` (Serie A, Premier, LaLiga, Bundesliga, Ligue 1). |
+| `SPORTAPI_LINEUPS_ENABLED` / `SPORTAPI_LINEUPS_INTERVAL_SECONDS` | Interruttore e frequenza del job `sports-sportapi-lineups` (default acceso, ogni 10 minuti, minimo 5). |
+| `SPORTAPI7_BASE_URL`, `SPORTAPI7_TIMEOUT_SECONDS`, `SPORTAPI7_MAX_RETRIES` | Opzionali. |
+
+**Id dei tornei Sofascore:** verificati con chiamate vere il 6/12 (nome stagione «Serie A / Premier League / LaLiga / Bundesliga / Ligue 1 26/27»): 23, 17, 8, 35, 34. Le leghe nostre senza voce nella tabella (`MVP_LEAGUE_IDS` ha solo quelle cinque) non vengono controllate (`sportapi_league_without_sofascore_id` nel diag).
+
+**Endpoint usati:** `unique-tournament/{id}/seasons` (una volta, poi l'id stagione si riusa dai legami salvati per 120 giorni), `unique-tournament/{id}/season/{sid}/events/next/0` (una chiamata per campionato e giro, solo se ci sono partite da collegare) e `event/{id}/lineups`. `sport/football/scheduled-events/{data}` e `unique-tournament/{id}/scheduled-events/{data}` **non esistono** su questa API (404 «Endpoint does not exist»).
+
+**Quando chiama (risparmio di quota):** per ogni partita solo ai punti 48 ore, 24 ore, 3 ore, 90, 60, 45, 30 minuti prima del calcio d'inizio (`CHECKPOINTS_MINUTES`); dopo un fermo basta un controllo per l'ultimo punto passato. Mai a partita iniziata o rinviata; si smette dopo la formazione ufficiale (`confirmed:true`). Un 404 sulle formazioni (non ancora pubblicate) vale «non disponibile», senza errore né avvertenza. 401/403/429 fermano il giro e le altre fonti coprono le partite. Le partite con uno snapshot SportAPI7 validato/parziale preso nelle ultime 26 ore (o dalla soglia del mattino, se più larga) non si chiedono a Oracle/FotMob.
+
+**Collegamento partite** (tabella `sportapi_fixture_links`): squadre casa e trasferta normalizzate (accenti, «AC Milan»/«Milan», «Hellas Verona»/«Verona»…, più `SPORTAPI_CLUB_ALIASES` in `sportapi_match.py`, da ampliare con le non abbinate) e orario d'inizio entro ±12 ore; motivo salvato in `matched_by` (`names+time`, `names+time_shift`, `manual`). Il legame non si rifà. Non abbinata = riga senza evento e nuovo tentativo dopo 3 ore. Il legame manuale si fa scrivendo `sportapi_event_id` e `matched_by='manual'`.
+
+**Collegamento giocatori** (tabella `sportapi_player_links`, athlete ↔ id Sofascore con `source` e `confidence`): prima il legame salvato, poi nella rosa del club della partita per data di nascita + cognome (0,97), nome/cognome con iniziale (0,88), con la maglia (0,9), logica storica di `names.py` o maglia+cognome (0,8). Mai a forza: se ambiguo resta non abbinato. Un legame `manual` o già presente non si sovrascrive. Non dipende da Oracle (non esiste una tabella locale dei suoi link giocatori).
+
+**Salvataggio:** `PredictedLineupSnapshot` con `source="sportapi7"`, `lineup_type` «confirmed»/«predicted», titolari = `substitute:false`, panchina = `substitute:true`. Affidabilità come per Oracle (validata se tutti e 22 i titolari sono abbinati e ognuna squadra ne ha 11; parziale se solo alcuni; `sportapi_unmapped_starters:N`, `sportapi_starters_not_11`). Assenti da `missingPlayers`: `type` «doubtful» → tipo `doubtful` (in dubbio, non blocca, come «Questionable»); «missing» → indisponibile (blocca la scelta se abbinato e `expectedEndDate` dopo l'inizio). Tipo e testo vengono dal campo `description` del fornitore: «…Injury»/«…Surgery» → infortunio, «red_card_suspension» → squalifica, «national_team» → «Con la nazionale» (tipo `absent`, colore grigio). Il codice numerico `reason` **non è documentato** e non si interpreta: si salva nelle avvertenze come `sportapi_reason:N`. Ipotesi **da convalidare** sui dati del 6/12: 1 = infortunio, 4 = nazionale, 13 = espulsione/squalifica.
+
+**Solo assenti (nessun titolare, es. partita a 7 giorni o a 48 ore senza formazione):** si salva uno snapshot `rejected` con `sportapi_absences_only` (nessun titolare inventato) così gli assenti restano consultabili, ma **non arrivano ancora agli aloni**: `hints_for_fixtures` legge solo snapshot validati/parziali e, se ne desse uno senza titolari, spegnerebbe la stima dall'ultima partita e dedurrebbe tutta la rosa in panchina. Per usarli servirebbe una piccola modifica a `read.py` (leggere gli assenti anche da snapshot senza titolari, lasciando la stima) rimandata all'altro lavoro sulle priorità degli aloni. Non si scrive in `player_availabilities` (è del fornitore principale e fa partire notifiche).
+
+**Diagnosi** (`predicted_lineups_diag`, senza segreti): `sportapi_considered`, `sportapi_due`, `sportapi_linked_new`, `sportapi_link_not_found`, `sportapi_link_retry_wait`, `sportapi_404`, `sportapi_snapshots`, `sportapi_absences_only`, `sportapi_players_unmapped`, `sportapi_player_links_new`, `sportapi_requests`, `sportapi_budget_exhausted`, `sportapi_error_status_N`, `covered_by_sportapi`.
+
+**Job:** `sports_data.sync_sportapi_lineups` (chiave pannello `sports-sportapi-lineups`, ogni 10 minuti, quasi sempre senza chiamate) per i punti T-90…T-30; il giro orario delle formazioni lo richiama prima di Oracle/FotMob. Codice: `sports_data/predicted/sportapi_{client,parse,match,sync}.py`. Piano Pro (15 $/mese, 15.000 richieste): con questi punti una giornata da 10 partite costa circa 70 richieste di formazioni più 5 di collegamento, per 5 campionati qualche centinaio a settimana.
