@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID
@@ -166,7 +167,7 @@ def run_sportapi_lineup_sync(*, force: bool = False, manual: bool = False) -> di
                 now=moment,
                 tournament_map=parse_tournament_map(settings.sportapi7_tournament_map),
                 max_calls=settings.sportapi7_max_calls_per_run,
-                force=force,
+                force=force or os.environ.get("SPORTAPI_DIAG_FORCE") == "1",  # TEMP diag
             )
     finally:
         sportapi.close()
