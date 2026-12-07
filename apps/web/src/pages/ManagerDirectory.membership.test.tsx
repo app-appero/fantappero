@@ -72,6 +72,12 @@ describe("Directory fantallenatori: riga vecchia, si rileggono anche gli iscritt
         Fragment,
         null,
         createElement("span", { "data-testid": "members-reload-token" }, String(membersReloadToken)),
+        // Un altro pannello (es. «Partecipanti iscritti» dopo una rimozione) fa ripartire il contatore.
+        createElement(
+          "button",
+          { "data-testid": "other-panel-reload", onClick: () => setMembersReloadToken((current) => current + 1) },
+          "altro pannello",
+        ),
         createElement(ManagerDirectory, {
           leagueId: "league-1",
           isDemoMode: false,
@@ -202,6 +208,31 @@ describe("Directory fantallenatori: riga vecchia, si rileggono anche gli iscritt
     expect(onMembershipChanged).toHaveBeenCalledTimes(1);
     expect(onInvitesChanged).not.toHaveBeenCalled();
     expect(text('[data-testid="manager-directory-success"]')).toContain("è entrato automaticamente nella lega");
+  });
+
+  it("ingresso automatico, poi un altro pannello (rimozione di quel membro) ricarica la pagina: il messaggio vecchio sparisce", async () => {
+    vi.mocked(fetchManagerDirectory).mockResolvedValue(page([PINA]));
+    vi.mocked(createNamedLeagueInvite).mockResolvedValue({
+      id: "invite-2",
+      leagueId: "league-1",
+      leagueName: "Lega Test",
+      recipientUserId: "user-pina",
+      recipientDisplayName: "Pina Pendente",
+      recipientUserType: "ai",
+      status: "accepted",
+      expiresAt: "2026-12-01T00:00:00Z",
+      respondedAt: "2026-11-30T00:00:00Z",
+      createdAt: "2026-11-30T00:00:00Z",
+      autoAccepted: true,
+    });
+    await mount();
+
+    await click('[data-testid="manager-invite-user-pina"]');
+    expect(text('[data-testid="manager-directory-success"]')).toContain("è entrato automaticamente nella lega");
+
+    await click('[data-testid="other-panel-reload"]');
+
+    expect(text('[data-testid="manager-directory-success"]')).toBeNull();
   });
 
   it("annullare un invito ancora in attesa non cambia gli iscritti: solo gli inviti", async () => {

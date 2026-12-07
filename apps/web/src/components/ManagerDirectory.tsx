@@ -509,9 +509,18 @@ export function ManagerDirectory({
   }, [availableFilter, debouncedQuery, demoState, isDemoMode, leagueId, page, reloadToken, userType]);
 
   const reloadTokenRef = useRef(reloadToken);
+  // Vero solo quando è questo pannello a far ripartire il ricaricamento (ingresso automatico, lega piena,
+  // riga vecchia): i messaggi restano. Se il contatore sale per un altro pannello (es. «Partecipanti
+  // iscritti» dopo una rimozione) i messaggi vecchi non sono più veri e spariscono.
+  const keepMessagesOnPageReloadRef = useRef(false);
+  const notifyMembershipChanged = () => {
+    keepMessagesOnPageReloadRef.current = true;
+    onMembershipChanged?.();
+  };
   useEffect(() => {
-    const reloadedByPage = reloadTokenRef.current !== reloadToken;
+    const reloadedByPage = reloadTokenRef.current !== reloadToken && keepMessagesOnPageReloadRef.current;
     reloadTokenRef.current = reloadToken;
+    keepMessagesOnPageReloadRef.current = false;
     void load({ keepMessages: reloadedByPage });
   }, [load, reloadToken]);
 
@@ -588,14 +597,14 @@ export function ManagerDirectory({
           : current,
       );
       if (created.autoAccepted) {
-        onMembershipChanged?.();
+        notifyMembershipChanged();
       } else {
         onInvitesChanged?.();
       }
     } catch (error) {
       if (error instanceof ApiError && error.code === "league_full") {
         setCapacityReached(true);
-        onMembershipChanged?.();
+        notifyMembershipChanged();
         return;
       }
       if (inviteErrorMeansStaleRow(error)) {
@@ -607,7 +616,7 @@ export function ManagerDirectory({
         // essere entrato nel frattempo, e l'avviso del mercato diceva già 3/4 (QA 30/11).
         await load();
         onInvitesChanged?.();
-        onMembershipChanged?.();
+        notifyMembershipChanged();
       }
       setInviteError(inviteErrorMessage(error));
     } finally {
@@ -670,7 +679,7 @@ export function ManagerDirectory({
         // si rileggono anche gli iscritti (QA 30/11).
         await load();
         onInvitesChanged?.();
-        onMembershipChanged?.();
+        notifyMembershipChanged();
       }
       setRevokeError(revokeErrorMessage(error));
     } finally {
