@@ -115,7 +115,7 @@ Nuova fonte di formazioni probabili/ufficiali e assenti: SportAPI7 su RapidAPI (
 
 **Job:** `sports_data.sync_sportapi_lineups` (chiave pannello `sports-sportapi-lineups`, ogni 10 minuti, quasi sempre senza chiamate) per i punti T-90…T-30; il giro orario delle formazioni lo richiama prima di Oracle/FotMob. Codice: `sports_data/predicted/sportapi_{client,parse,match,sync}.py`. Piano Pro (15 $/mese, 15.000 richieste): con questi punti una giornata da 10 partite costa circa 70 richieste di formazioni più 5 di collegamento, per 5 campionati qualche centinaio a settimana.
 
-**Interruttore TEMPORANEO (da rimuovere dopo la misura):** non essendoci una shell su Railway, il worker lancia la misura da solo se ha la variabile `SPORTAPI_COVERAGE_ON_BOOT=1`. Al segnale `worker_ready` (`app/worker.py`) `sports_data/predicted/sportapi_coverage_boot.py` imposta la chiave Redis `sportapi_coverage:done` (SET NX, scadenza 7 giorni): se esiste già non fa nulla; altrimenti avvia un thread che esegue la misura una volta e scrive righe di log `sportapi_coverage {json}` (nessun segreto). Dopo la misura: togliere la variabile dal worker e cancellare `sportapi_coverage_boot.py`, il suo test `tests/unit/sports_data/test_sportapi_coverage_boot.py`, l'handler `worker_ready` in `app/worker.py` e questo paragrafo.
+Eseguita una volta su dev il 7/12/2026 con un interruttore temporaneo all'avvio del worker (variabile `SPORTAPI_COVERAGE_ON_BOOT`, già rimosso dal codice e dal worker); 100 chiamate, 2405 giocatori abbinati e 311 no (88,5%).
 
 ### Misura di copertura giocatori SportAPI7 (sola lettura, da lanciare a mano)
 

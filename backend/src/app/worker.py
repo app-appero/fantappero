@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from celery import Celery
-from celery.signals import worker_ready
 
 from config.settings.loader import validate_worker_settings
 from fantasy_lineups.schedule import ai_lineups_beat_schedule
@@ -101,14 +100,6 @@ def ping() -> str:
 def fail() -> None:
     """Task that always fails — used by observability unit tests."""
     raise RuntimeError("intentional_job_failure")
-
-
-@worker_ready.connect
-def _sportapi_coverage_on_boot(**_kwargs: object) -> None:
-    """TEMPORANEO: misura copertura SportAPI7, una volta, solo con SPORTAPI_COVERAGE_ON_BOOT=1."""
-    from sports_data.predicted.sportapi_coverage_boot import maybe_start
-
-    maybe_start()
 
 
 # Register task modules for the worker process (import side effects).
