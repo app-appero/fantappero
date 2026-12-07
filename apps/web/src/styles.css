@@ -12283,12 +12283,12 @@ html:has(.fa-formation-layout__actions) {
   }
 }
 
-/* ── Design beta · Scontro diretto: le due squadre a pagine affiancate (telefono) ─── */
+/* ── Design beta · Scontro diretto e partita dei turni europei: le due squadre a pagine affiancate (telefono) ─── */
 .fa-sidepager {
   display: none;
 }
 
-@media (max-width: 40rem) {
+@media (max-width: 767px) {
   [data-testid="matchup-result-summary"] {
     padding: 12px 16px;
   }
@@ -12337,12 +12337,13 @@ html:has(.fa-formation-layout__actions) {
   }
 
   [data-testid="matchup-detail"],
-  [data-testid="matchup-detail"] .fa-page-container__body {
+  [data-testid="fixture-detail"],
+  .fa-swipe-sides {
     min-width: 0;
     max-width: 100%;
   }
 
-  [data-testid="matchup-detail"] .fa-pitch-row {
+  .fa-swipe-sides > .fa-pitch-row {
     display: flex;
     flex-direction: row;
     flex-wrap: nowrap;
@@ -12353,14 +12354,14 @@ html:has(.fa-formation-layout__actions) {
     max-width: 100%;
   }
 
-  [data-testid="matchup-detail"] .fa-pitch-row > section {
+  .fa-swipe-sides > .fa-pitch-row > section {
     flex: 0 0 86%;
     min-width: 0;
     scroll-snap-align: center;
   }
 
   /* Panchina e tribuna: due colonne che scorrono di lato invece di una lista lunga. */
-  [data-testid="matchup-detail"] .fa-pitch-row .fa-mlist {
+  .fa-swipe-sides .fa-pitch-row .fa-mlist {
     display: grid;
     grid-auto-flow: column;
     grid-template-rows: repeat(5, auto);
@@ -12371,11 +12372,11 @@ html:has(.fa-formation-layout__actions) {
     padding-bottom: 6px;
   }
 
-  [data-testid="matchup-detail"] .fa-pitch-row .fa-mlist > li {
+  .fa-swipe-sides .fa-pitch-row .fa-mlist > li {
     scroll-snap-align: start;
   }
 
-  [data-testid="matchup-detail"] .fa-pitch-row .fa-mtabs__hint {
+  .fa-swipe-sides .fa-pitch-row .fa-mtabs__hint {
     display: none;
   }
 }
