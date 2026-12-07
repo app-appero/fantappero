@@ -451,3 +451,42 @@ def test_manual_links_apply_only_with_same_club_and_shirt() -> None:
     valde = _entry("Valde", shirt=None)
     assert _find([valde], "Valdepeñas", 11, club="Málaga") == valde.athlete_id
     assert _find([valde], "Valdepeñas", 11, club="Cadiz") is None
+
+
+def _partial(name: str, shirt: int | None, squad: list[SquadEntry]):
+    found = match_player(
+        name=name, short_name=None, shirt_number=shirt, birth_date=None, squad=squad
+    )
+    return found.athlete_id if found else None
+
+
+def test_partial_surname_matches_with_same_shirt_and_single_candidate() -> None:
+    nicolussi = _entry("H. Nicolussi", shirt=8)
+    mpasi = _entry("L. Mpasi", shirt=1)
+    avom = _entry("A. Avom", shirt=5)
+    fatawu = _entry("A. Fatawu", shirt=11)
+    casseres = _entry("C. Cásseres", shirt=7)
+    del_prato = _entry("Del Prato", shirt=23)
+    squad = [nicolussi, mpasi, avom, fatawu, casseres, del_prato, _entry("Altro", shirt=99)]
+    assert _partial("Hans Nicolussi Caviglia", 8, squad) == nicolussi.athlete_id
+    assert _partial("Lionel Mpasi Nzau", 1, squad) == mpasi.athlete_id
+    assert _partial("Arthur Avom Ebong", 5, squad) == avom.athlete_id
+    assert _partial("Fatawu Issahaku", 11, squad) == fatawu.athlete_id
+    assert _partial("Cásseres Jr.", 7, squad) == casseres.athlete_id
+    assert _partial("Enrico Delprato", 23, squad) == del_prato.athlete_id
+
+
+def test_partial_surname_never_guesses() -> None:
+    nicolussi = _entry("H. Nicolussi", shirt=8)
+    # maglia diversa o ignota
+    assert _partial("Hans Nicolussi Caviglia", 9, [nicolussi]) is None
+    assert _partial("Hans Nicolussi Caviglia", None, [nicolussi]) is None
+    assert _partial("Del Prato Enrico", 9, [_entry("Del Prato", shirt=23)]) is None
+    # iniziale diversa (Femi Azeez / O. Azeez)
+    assert _partial("Femi Azeez", 17, [_entry("O. Azeez", shirt=18)]) is None
+    # due candidati con la stessa maglia
+    twins = [_entry("H. Nicolussi", shirt=8), _entry("H. Nicolussi", shirt=8)]
+    assert _partial("Hans Nicolussi Caviglia", 8, twins) is None
+    assert _partial("Jordan Henderson", 1, [_entry("J. Pickford", shirt=1)]) is None
+    # iniziale diversa con cognome nel mezzo e stessa maglia
+    assert _partial("Federico Nicolussi Caviglia", 8, [nicolussi]) is None

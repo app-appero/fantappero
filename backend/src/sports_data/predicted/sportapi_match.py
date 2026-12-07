@@ -265,6 +265,7 @@ def match_player(
         _match_reordered_name(target, shirt_number, squad)
         or _match_nickname_by_shirt(target, shirt_number, squad)
         or _match_short_name_in_full_name(target, shirt_number, squad)
+        or _match_partial_surname(target, shirt_number, squad)
     )
 
 
@@ -331,6 +332,42 @@ def _match_reordered_name(
     ]
     if len(found) == 1:
         return PlayerMatch(found[0].athlete_id, "name_reordered", 0.85)
+    return None
+
+
+def _match_partial_surname(
+    target: list[str], shirt_number: int | None, squad: Sequence[SquadEntry]
+) -> PlayerMatch | None:
+    """Cognome nostro = parte intera (spesso l'inizio) del cognome composto SportAPI7 («H.
+    Nicolussi» / «Hans Nicolussi Caviglia», «C. Cásseres» / «Cásseres Jr.»), oppure scritto
+    attaccato («Del Prato» / «Delprato»). Servono la stessa maglia (nota), l'iniziale compatibile
+    (se la abbiamo) e un solo candidato in rosa."""
+    if shirt_number is None or len(target) < 2:
+        return None
+    found: list[SquadEntry] = []
+    for entry in squad:
+        if entry.shirt_number != shirt_number:
+            continue
+        surname = _surname_tokens(entry)
+        n = len(surname)
+        if not surname:
+            continue
+        parts = _fold(entry.canonical_name).split()
+        if len(parts) < 2:
+            continue  # nome di una parola: ci pensano le altre regole
+        initial = _given_initial(entry)
+        # Se il cognome apre il nome SportAPI7 («Fatawu Issahaku») il nome di battesimo non c'è:
+        # l'iniziale si controlla solo quando c'è una parola prima del cognome.
+        inside = any(
+            target[i : i + n] == surname and (i == 0 or initial in {"", target[0][0]})
+            for i in range(len(target) - n + 1)
+        )
+        squashed = "".join(parts)
+        glued = len(squashed) >= 6 and squashed in target
+        if inside or glued:
+            found.append(entry)
+    if len(found) == 1:
+        return PlayerMatch(found[0].athlete_id, "partial_surname_shirt", 0.8)
     return None
 
 
