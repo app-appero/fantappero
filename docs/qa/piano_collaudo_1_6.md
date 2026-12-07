@@ -37,3 +37,9 @@ Chiusura della 1.6: **mercoledì 9/12** (slittata da lunedì 7/martedì 8). Il t
 > **Limiti:** nessun commit, nessun push, nessun ramo nuovo, nessuna funzione nuova. Se trovi un difetto riproducibile nel codice, descrivi causa probabile e correzione minima con file e righe nel rapporto: la correzione la fa la sessione di coordinamento.
 >
 > **Rapporto finale (ultimo messaggio):** riepilogo in 5 righe in cima (cosa è stato provato, problemi nuovi per gravità, già noti ancora presenti, non verificabile, cosa serve), poi una riga per voce di copertura. Dopo il rapporto non scrivere altro.
+
+## Aggiornamento sera del 7/12 (Rosario: sì a entrambi)
+
+- **APK finale unico: domani sera (8/12)**, a corse e prove di giornata finite, da `main` con versione **1.6.3 (versionCode 10)** (la coordinazione sale la versione in `app.json` e nella riga fissata da `apps/mobile/src/layout/partiteSpostate.test.ts`, test verdi, push, poi Rosario scrive «ok build» nella chat di «rosario-hidden-emerson»). Poi ultimo giro emulatore (mercato compreso, se il turno 13 è calcolato) e telefono vero.
+- **Telefono vero oggi** (Rosario, ~15 minuti) con l'APK già pronto `C:\Users\trott\fantappero-qa\apk\fantappero-dev-1.6.2-318a55b5.apk`: installazione; accesso con email (qa-09, operatore); push con «Operatore › Notifiche › Invia a me come prova» (notifica anche con l'app chiusa; il tocco apre la schermata giusta); tastiera in «Segnala un problema» (il campo «Cosa è successo?» resta sopra la tastiera) e nella schermata di accesso; accesso con Google. Esito per ogni punto: OK o non va (con schermata).
+- Il Gruppo B parte alle **23:43 UTC** (00:43 ora di Roma).
