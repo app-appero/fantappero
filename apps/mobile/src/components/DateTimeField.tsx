@@ -5,6 +5,7 @@ import { getActiveColorScheme, theme } from "@fantappero/ui/theme";
 import { useMemo, useState } from "react";
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { lazyStyles } from "../theme/lazyStyles";
+import { monthWeeks } from "./calendarWeeks";
 import { DISPLAY_FONT } from "../theme/fonts";
 import { scrollRowChipHitSlop, scrollRowTouchStyles } from "../layout/touchTarget";
 
@@ -85,6 +86,7 @@ export function DateTimeField({
     const count = new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate();
     return [...Array.from({ length: offset }, () => 0), ...Array.from({ length: count }, (_, i) => i + 1)];
   }, [month]);
+  const weeks = useMemo(() => monthWeeks(days), [days]);
 
   const today = new Date();
   const isToday = (day: number) =>
@@ -146,28 +148,34 @@ export function DateTimeField({
               </Pressable>
             </View>
 
-            <View style={styles.grid}>
-              {WEEKDAYS.map((weekday, index) => (
-                <Text key={`w${index}`} style={styles.weekday}>
-                  {weekday}
-                </Text>
+            <View>
+              <View style={styles.weekRow}>
+                {WEEKDAYS.map((weekday, index) => (
+                  <Text key={`w${index}`} style={styles.weekday}>
+                    {weekday}
+                  </Text>
+                ))}
+              </View>
+              {weeks.map((week, weekIndex) => (
+                <View key={`wk${weekIndex}`} style={styles.weekRow}>
+                  {week.map((day, index) =>
+                    day === 0 ? (
+                      <View key={`e${index}`} style={styles.cell} />
+                    ) : (
+                      <Pressable
+                        key={`d${day}`}
+                        style={[styles.cell, isToday(day) && styles.cellToday, isSelected(day) && styles.cellSelected, isBeforeMin(day) && styles.cellDisabled]}
+                        disabled={isBeforeMin(day)}
+                        onPress={() => pickDay(day)}
+                        accessibilityLabel={`${day} ${MONTHS[month.getMonth()]}`}
+                        accessibilityState={{ selected: isSelected(day) }}
+                      >
+                        <Text style={[styles.cellLabel, isSelected(day) && styles.cellLabelSelected]}>{day}</Text>
+                      </Pressable>
+                    ),
+                  )}
+                </View>
               ))}
-              {days.map((day, index) =>
-                day === 0 ? (
-                  <View key={`e${index}`} style={styles.cell} />
-                ) : (
-                  <Pressable
-                    key={`d${day}`}
-                    style={[styles.cell, isToday(day) && styles.cellToday, isSelected(day) && styles.cellSelected, isBeforeMin(day) && styles.cellDisabled]}
-                    disabled={isBeforeMin(day)}
-                    onPress={() => pickDay(day)}
-                    accessibilityLabel={`${day} ${MONTHS[month.getMonth()]}`}
-                    accessibilityState={{ selected: isSelected(day) }}
-                  >
-                    <Text style={[styles.cellLabel, isSelected(day) && styles.cellLabelSelected]}>{day}</Text>
-                  </Pressable>
-                ),
-              )}
             </View>
 
             <Text style={styles.timeTitle}>Ora</Text>
@@ -263,9 +271,9 @@ const styles = lazyStyles(() =>
     monthRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
     arrow: { width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center", backgroundColor: colors.background },
     monthLabel: { color: colors.foreground, fontSize: 18, fontWeight: "700", textTransform: "capitalize" },
-    grid: { flexDirection: "row", flexWrap: "wrap" },
-    weekday: { width: `${100 / 7}%`, textAlign: "center", color: colors.foregroundMuted, fontSize: 12, paddingVertical: 4 },
-    cell: { width: `${100 / 7}%`, aspectRatio: 1, alignItems: "center", justifyContent: "center", borderRadius: 999 },
+    weekRow: { flexDirection: "row" },
+    weekday: { flex: 1, textAlign: "center", color: colors.foregroundMuted, fontSize: 12, paddingVertical: 4 },
+    cell: { flex: 1, aspectRatio: 1, alignItems: "center", justifyContent: "center", borderRadius: 999 },
     cellToday: { borderWidth: 1, borderColor: colors.accent },
     cellDisabled: { opacity: 0.25 },
     invalid: { color: colors.danger, textAlign: "center" },
