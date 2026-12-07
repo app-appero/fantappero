@@ -219,6 +219,23 @@ describe("riquadro in Rosa e Formazione e apertura automatica", () => {
     assert.equal(replacementBanner(null), null);
   });
 
+  it("il pulsante nomina il ruolo da cui parte la finestra (P, D, C, A), non il sostituto più vecchio (QA 7/12)", () => {
+    const banner = replacementBanner(
+      status({
+        filledSlots: 33,
+        pending: [
+          { id: "r1", role: "A", tradeProposalId: "p1", createdAt: "2026-11-25T10:00:00Z" },
+          { id: "r2", role: "P", tradeProposalId: "p1", createdAt: "2026-11-25T10:00:01Z" },
+        ],
+        missingRoles: [
+          { role: "P", count: 1 },
+          { role: "A", count: 1 },
+        ],
+      }),
+    );
+    assert.equal(banner?.action, "Scegli il sostituto (Portiere)");
+  });
+
   it("una volta per sessione", () => {
     assert.equal(replacementPromptStorageKey("lega-1"), "fa.sostituto.rimandato.lega-1");
     assert.equal(shouldAutoOpenReplacement(status(), false), true);

@@ -10209,6 +10209,10 @@ body:has(.fa-listone-refresh-bar) .fa-page-container {
 .fa-live-auction-table__value {
   justify-content: center;
   margin-top: 0.25rem;
+  /* Il centro del tavolo resta scuro anche in tema chiaro: qui servono i colori del tema scuro (QA 7/12). */
+  --fa-market-value-color: #ffd166;
+  --fa-market-current-color: var(--fa-success-500);
+  --fa-market-previous-color: #a5b0d6;
 }
 
 .fa-auction-live-lot__value {

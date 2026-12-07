@@ -731,7 +731,8 @@ export function replacementBanner(
   }
   const total = missingRolesTotal(status.missingRoles);
   const roles = replacementRoles(status.missingRoles);
-  const first = status.pending[0]?.role ?? roles[0] ?? "D";
+  // Stesso ruolo con cui si apre la finestra (`replacementRoles(...)[0]`): il pulsante non deve nominarne un altro.
+  const first = roles[0] ?? status.pending[0]?.role ?? "D";
   const many = total > 1;
   return {
     title: `Rosa incompleta: ${status.filledSlots}/${status.rosterSize}`,
