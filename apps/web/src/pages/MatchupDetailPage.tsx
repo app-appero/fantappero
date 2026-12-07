@@ -19,6 +19,7 @@ import {
   probableToneOf, playerAvatarUrl
 } from "@fantappero/contracts";
 import {
+  AvatarInitials,
   Badge,
   Button,
   FootballPitch,
@@ -27,7 +28,7 @@ import {
   type PitchPlayer,
 } from "@fantappero/ui";
 import { LeagueBreadcrumb } from "../components/PageBreadcrumbs";
-import { SwipeSides } from "../components/SwipeSides";
+import { SwipeSides, type SwipeSideTeam } from "../components/SwipeSides";
 import { useCallback, useEffect, useState } from "react";
 import { AthleteCardRoundScope, useAthleteCard } from "../athletes/AthleteCard";
 import { fetchH2HMatchup } from "../api/leagues";
@@ -156,10 +157,10 @@ function toFantasyPitchPlayers(players: readonly H2HPlayerScore[], now: number):
   }));
 }
 
-/** «Squadra · modulo» per il selettore delle due pagine (telefono). */
-function sideLabel(side: H2HSideLineup): string {
-  const module = sideModuleLabel(side);
-  return `${side.teamName ?? side.displayName}${module ? ` · ${module}` : ""}`;
+/** Il selettore delle due pagine (telefono): solo il nome dell'allenatore, intero, con il suo avatar sopra. */
+function sideTeam(side: H2HSideLineup): SwipeSideTeam {
+  const label = side.nickname?.trim() || side.displayName;
+  return { label, icon: <AvatarInitials name={label} className="fa-sidepager__avatar" /> };
 }
 
 type MatchupView = "campo" | "affiancata";
@@ -502,7 +503,7 @@ export function MatchupDetailPage() {
                   <RosterVersus home={detail.home} away={detail.away} />
                 ) : (
                   <SwipeSides
-                    labels={detail.away ? [sideLabel(detail.home), sideLabel(detail.away)] : [sideLabel(detail.home)]}
+                    teams={detail.away ? [sideTeam(detail.home), sideTeam(detail.away)] : [sideTeam(detail.home)]}
                     testId="matchup-sides"
                   >
                     <SideBlock side={detail.home} title="home" roundConcluded={isMatchupRoundConcluded(detail)} />

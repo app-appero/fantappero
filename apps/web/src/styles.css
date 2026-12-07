@@ -12163,6 +12163,76 @@ html:has(.fa-formation-layout__actions) {
 /* ── Partita e Scontro diretto a telefono: le due squadre come pagine a tutta larghezza ───────
    Selettore «Squadra A | Squadra B» in alto; ogni pagina occupa tutto lo schermo (come se ci fosse
    una sola formazione) e si passa all'altra sfogliando di lato. Su schermi larghi restano affiancate. */
+/* Header a telefono: la lega attiva come bottoncino tondo con le iniziali e il pallino dello
+   stato (scelta 2-B), accanto a notifiche e profilo. Il selettore nativo sta sopra, invisibile:
+   il tocco apre la stessa scelta di prima. */
+.fa-app-header__league-badge {
+  display: none;
+}
+
+@media (max-width: 767px) {
+  .fa-app-header__league-context {
+    flex: 0 0 auto;
+  }
+
+  .fa-app-header__league-pick {
+    position: relative;
+    flex: 0 0 auto;
+    width: 2.75rem;
+    height: 2.75rem;
+  }
+
+  .fa-app-header__league-badge {
+    position: absolute;
+    inset: 4px;
+    display: block;
+    pointer-events: none;
+  }
+
+  .fa-app-header__league-initials {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    height: 100%;
+    border-radius: 50%;
+    font-size: 0.8125rem;
+    font-weight: 800;
+  }
+
+  .fa-app-header__league-dot {
+    position: absolute;
+    top: -2px;
+    right: -2px;
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    border: 2px solid var(--fa-color-background);
+  }
+
+  .fa-app-header__league-pick .fa-league-selector {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+  }
+
+  .fa-app-header__league-pick .fa-field,
+  .fa-app-header__league-pick .fa-select {
+    width: 100%;
+    height: 100%;
+    min-width: 0;
+    margin: 0;
+  }
+
+  .fa-app-header__league-pick .fa-field__label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
+}
+
 .fa-sidepager {
   display: none;
 }
@@ -12178,7 +12248,7 @@ html:has(.fa-formation-layout__actions) {
     gap: 8px;
     margin: 6px 0 10px;
     padding: 4px;
-    border-radius: 999px;
+    border-radius: 26px;
     border: 1px solid var(--fa-color-border);
   }
 
@@ -12186,7 +12256,6 @@ html:has(.fa-formation-layout__actions) {
     flex: 1 1 0;
     min-width: 0;
     min-height: 2.75rem;
-    padding: 0 8px;
     border: 0;
     border-radius: 999px;
     background: transparent;
@@ -12194,9 +12263,42 @@ html:has(.fa-formation-layout__actions) {
     font: inherit;
     font-weight: 700;
     font-size: 0.875rem;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    line-height: 1.2;
+    /* Stemma o avatar sopra, nome intero sotto: il nome va a capo, non viene mai tagliato. */
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    padding: 6px 8px;
+    border-radius: 22px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    text-align: center;
+  }
+
+  .fa-sidepager__icon {
+    display: inline-flex;
+    width: 28px;
+    height: 28px;
+    flex: 0 0 auto;
+  }
+
+  .fa-sidepager__crest {
+    width: 28px;
+    height: 28px;
+    object-fit: contain;
+  }
+
+  .fa-sidepager__avatar {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    font-size: 0.6875rem;
+    font-weight: 800;
   }
 
   .fa-sidepager__tab--active {

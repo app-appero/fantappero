@@ -581,10 +581,10 @@ export function FixtureDetailBody({ detail }: { detail: FixtureLiveDetail }) {
         // A telefono le due squadre sono due pagine a tutta larghezza da sfogliare di lato
         // (selettore in alto), come nello Scontro diretto; la cronologia sta sotto.
         <SwipeSides
-          labels={[
-            `${detail.homeClubName}${detail.homeLineup?.formation ? ` · ${detail.homeLineup.formation}` : ""}`,
-            `${detail.awayClubName}${detail.awayLineup?.formation ? ` · ${detail.awayLineup.formation}` : ""}`,
-          ]}
+          teams={[detail.homeClubName, detail.awayClubName].map((club) => ({
+            label: club,
+            icon: <img className="fa-sidepager__crest" src={clubCrestUrl(club)} alt="" aria-hidden="true" />,
+          }))}
           rowId={FIXTURE_LINEUPS_ANCHOR}
           testId="fixture-sides"
         >

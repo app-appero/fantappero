@@ -691,9 +691,9 @@ export function FixtureDetailScreen() {
             testID="fixture-lineups"
           >
             <SwipeTeams
-              labels={[
-                `${detail.homeClubName}${detail.homeLineup?.formation ? ` · ${detail.homeLineup.formation}` : ""}`,
-                `${detail.awayClubName}${detail.awayLineup?.formation ? ` · ${detail.awayLineup.formation}` : ""}`,
+              teams={[
+                { label: detail.homeClubName, icon: <AvatarImage uri={clubCrestUrl(detail.homeClubName)} size={28} /> },
+                { label: detail.awayClubName, icon: <AvatarImage uri={clubCrestUrl(detail.awayClubName)} size={28} /> },
               ]}
               tabTestIDs={["fixture-lineups-tab-home", "fixture-lineups-tab-away"]}
               testID="fixture-sides"

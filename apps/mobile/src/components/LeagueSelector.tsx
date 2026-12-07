@@ -1,4 +1,4 @@
-import { HIT_SLOP_PILL } from "../layout/touchTarget";
+import { HIT_SLOP_PILL, HIT_SLOP_ICON } from "../layout/touchTarget";
 import { closeIconButtonStyle } from "../theme/buttonStyle";
 import { DISPLAY_FONT } from "../theme/fonts";
 import { lazyStyles } from "../theme/lazyStyles";
@@ -52,6 +52,11 @@ export type LeagueSelectorProps = {
    * 220 dp massimi: serve all'intestazione quando va sulla seconda riga (sotto 380 dp, 1/12).
    */
   fullWidth?: boolean;
+  /**
+   * Bottone tondo con le iniziali della lega e il pallino di stato, accanto a profilo e campanello
+   * (scelta del 7/12): al tocco apre la stessa finestra delle leghe.
+   */
+  compact?: boolean;
 };
 
 /** Selettore lega compatto: nome della lega corrente + tasto che apre l'elenco in una modale. */
@@ -67,6 +72,7 @@ export function LeagueSelector({
   onCreatePress,
   onJoinPress,
   fullWidth = false,
+  compact = false,
 }: LeagueSelectorProps) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -96,22 +102,36 @@ export function LeagueSelector({
           {accessory}
         </View>
       ) : null}
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={`${label}: ${current?.label ?? placeholder}. Cambia lega`}
-        onPress={() => setOpen(true)}
-        hitSlop={HIT_SLOP_PILL}
-        style={[styles.pill, fullWidth && styles.pillFull]}
-        testID={`${testID}-trigger`}
-      >
-        <StateDot state={current?.state} style={styles.pillDot} />
-        <Text style={[styles.pillLabel, fullWidth && styles.pillLabelFull]} numberOfLines={1}>
-          {current?.label ?? placeholder}
-        </Text>
-        <View style={styles.pillCaret}>
-          <Feather name="chevron-down" size={20} color={colors.onBrand} />
-        </View>
-      </Pressable>
+      {compact ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`${label}: ${current?.label ?? placeholder}. Cambia lega`}
+          onPress={() => setOpen(true)}
+          hitSlop={HIT_SLOP_ICON}
+          style={styles.compact}
+          testID={`${testID}-trigger`}
+        >
+          <InitialsAvatar name={current?.label ?? placeholder} size={36} />
+          <StateDot state={current?.state} style={styles.compactDot} />
+        </Pressable>
+      ) : (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`${label}: ${current?.label ?? placeholder}. Cambia lega`}
+          onPress={() => setOpen(true)}
+          hitSlop={HIT_SLOP_PILL}
+          style={[styles.pill, fullWidth && styles.pillFull]}
+          testID={`${testID}-trigger`}
+        >
+          <StateDot state={current?.state} style={styles.pillDot} />
+          <Text style={[styles.pillLabel, fullWidth && styles.pillLabelFull]} numberOfLines={1}>
+            {current?.label ?? placeholder}
+          </Text>
+          <View style={styles.pillCaret}>
+            <Feather name="chevron-down" size={20} color={colors.onBrand} />
+          </View>
+        </Pressable>
+      )}
 
       <Modal visible={open} transparent animationType="slide" onRequestClose={close}>
         <Pressable style={styles.backdrop} onPress={close}>
@@ -310,6 +330,17 @@ const styles = lazyStyles(() => StyleSheet.create({
   },
   pillDot: {
     flexShrink: 0,
+  },
+  compact: { width: 36, height: 36, flexShrink: 0 },
+  compactDot: {
+    position: "absolute",
+    top: -2,
+    right: -2,
+    width: 12,
+    height: 12,
+    borderRadius: 6,
+    borderWidth: 2,
+    borderColor: colors.background,
   },
   avatarDot: {
     position: "absolute",

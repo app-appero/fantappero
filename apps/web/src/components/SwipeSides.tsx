@@ -5,13 +5,16 @@ import { useRef, useState, type ReactNode } from "react";
  * pagine affiancate: un selettore in alto e lo swipe di lato per passare dall'una all'altra.
  * Su schermi larghi il selettore è nascosto e le due colonne restano affiancate (CSS).
  */
+export type SwipeSideTeam = { label: string; icon?: ReactNode };
+
 export function SwipeSides({
-  labels,
+  teams,
   children,
   rowId,
   testId = "swipe-sides",
 }: {
-  labels: readonly [string, string] | readonly [string];
+  /** Nome intero (mai tagliato) e, sopra, stemma o avatar di ciascuna squadra. */
+  teams: readonly SwipeSideTeam[];
   children: ReactNode;
   rowId?: string;
   testId?: string;
@@ -36,9 +39,9 @@ export function SwipeSides({
   };
   return (
     <div className="fa-swipe-sides" data-testid={testId}>
-      {labels.length === 2 ? (
+      {teams.length === 2 ? (
         <div className="fa-sidepager" role="tablist" aria-label="Squadre" data-testid={`${testId}-pager`}>
-          {labels.map((label, index) => (
+          {teams.map((team, index) => (
             <button
               key={index}
               type="button"
@@ -48,7 +51,8 @@ export function SwipeSides({
               onClick={() => go(index)}
               data-testid={`${testId}-tab-${index}`}
             >
-              {label}
+              {team.icon ? <span className="fa-sidepager__icon">{team.icon}</span> : null}
+              <span className="fa-sidepager__label">{team.label}</span>
             </button>
           ))}
         </div>

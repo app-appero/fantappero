@@ -33,6 +33,7 @@ import { BenchTabs, MatchupPlayerRow, RosterVersus, SideMovesBadge, kickoffCount
 import { fetchH2HMatchup } from "../api/leagues";
 import { PitchView } from "../components/match/PitchView";
 import { SwipeTeams } from "../components/match/SwipeTeams";
+import { TeamAvatar } from "../components/TeamAvatar";
 import { probableTone } from "./formation/FormationParts";
 import { LeagueBreadcrumb } from "../components/PageBreadcrumb";
 import { StatusBadge } from "../components/StatusBadge";
@@ -84,10 +85,9 @@ function outcomeLabel(outcome: "home" | "away" | "draw" | null): string {
   return "Esito non disponibile";
 }
 
-/** «Squadra · modulo» per il selettore delle due pagine. */
-function sideLabel(side: H2HSideLineup): string {
-  const module = sideModuleLabel(side);
-  return `${side.teamName ?? side.displayName}${module ? ` · ${module}` : ""}`;
+/** Solo il nome dell'allenatore nel selettore delle due pagine (il modulo è già nel titolo del campo). */
+function coachLabel(side: H2HSideLineup): string {
+  return side.nickname?.trim() || side.displayName;
 }
 
 type MatchupView = "campo" | "affiancata";
@@ -381,7 +381,10 @@ export function MatchupDetailScreen() {
               ) : (
               detail.away ? (
                 <SwipeTeams
-                  labels={[sideLabel(detail.home), sideLabel(detail.away)]}
+                  teams={[
+                    { label: coachLabel(detail.home), icon: <TeamAvatar name={coachLabel(detail.home)} size={28} /> },
+                    { label: coachLabel(detail.away), icon: <TeamAvatar name={coachLabel(detail.away)} size={28} /> },
+                  ]}
                   testID="matchup-sides"
                   pages={[
                     <SideBlock key="home" side={detail.home} title="home" roundConcluded={isMatchupRoundConcluded(detail)} />,

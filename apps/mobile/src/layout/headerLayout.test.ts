@@ -19,10 +19,12 @@ describe("selettore della lega nell'intestazione sui telefoni stretti (1/12)", (
     assert.equal(shouldStackLeagueSelector(0), false);
   });
 
-  it("l'intestazione usa la regola e mette il selettore in una riga a parte", () => {
+  it("dal 7/12 l'intestazione sta su una riga: la lega è un bottone tondo con le iniziali, mai su una seconda riga", () => {
     const source = readFileSync(fileURLToPath(new URL("./AppHeader.tsx", import.meta.url)), "utf8");
-    assert.match(source, /shouldStackLeagueSelector\(width\)/);
-    assert.match(source, /"header-league-row"/);
+    assert.doesNotMatch(source, /"header-league-row"/);
+    assert.match(source, /<LeagueSelector[\s\S]*?\bcompact\b[\s\S]*?\/>/);
+    // Il bottone della lega viene prima del profilo e del campanello.
+    assert.ok(source.indexOf("{leagueControl}") < source.indexOf("header-profile-button"));
   });
 });
 
@@ -30,10 +32,10 @@ describe("selettore della lega a tutta riga quando va sulla seconda riga (2/12)"
   const header = readFileSync(fileURLToPath(new URL("./AppHeader.tsx", import.meta.url)), "utf8");
   const selector = readFileSync(fileURLToPath(new URL("../components/LeagueSelector.tsx", import.meta.url)), "utf8");
 
-  it("AppHeader passa fullWidth al selettore SOLO quando lo mette sulla seconda riga", () => {
-    assert.match(header, /<LeagueSelector[\s\S]*?fullWidth=\{stackLeague\}[\s\S]*?\/>/);
-    // La stessa condizione che porta il selettore nella riga sua.
-    assert.match(header, /const stackLeague = hasLeagueControl && shouldStackLeagueSelector\(width\)/);
+  it("AppHeader usa il bottone compatto (iniziali e pallino di stato), che apre la stessa finestra delle leghe", () => {
+    assert.match(header, /<LeagueSelector[\s\S]*?\bcompact\b[\s\S]*?\/>/);
+    assert.match(selector, /compact\?: boolean;/);
+    assert.match(selector, /<InitialsAvatar name=\{current\?\.label \?\? placeholder\} size=\{36\} \/>/);
   });
 
   it("LeagueSelector ha la prop fullWidth (spenta di serie) e toglie il tetto dei 220 dp", () => {
