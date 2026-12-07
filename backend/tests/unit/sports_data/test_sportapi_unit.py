@@ -7,6 +7,7 @@ ridotte ai soli campi usati.
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
@@ -32,6 +33,7 @@ from sports_data.predicted.sportapi_parse import (
 )
 from sports_data.predicted.sportapi_sync import CHECKPOINTS_MINUTES, due_checkpoint, pick_season_id
 from sports_data.predicted.tasks import _build_sportapi_client
+from sports_data.predicted.validate import blocks_selection
 
 _FIX = Path(__file__).resolve().parents[2] / "fixtures" / "sportapi7"
 
@@ -181,7 +183,23 @@ def test_absence_types_come_from_the_provider_text_not_the_number() -> None:
     fiorentina = parse_lineup_payload(_load("lineups_16285107.json"))
     assert fiorentina is not None
     croci = next(a for a in fiorentina.home.absences if a.name == "Federico Croci")
-    assert absence_type_and_label(croci) == ("absent", "Con la nazionale")
+    assert absence_type_and_label(croci) == ("internationalDuty", "Con la nazionale")
+
+
+def test_national_team_absence_blocks_selection_and_doubtful_stays_doubtful() -> None:
+    fiorentina = parse_lineup_payload(_load("lineups_16285107.json"))
+    assert fiorentina is not None
+    croci = next(a for a in fiorentina.home.absences if a.name == "Federico Croci")
+    kind, _ = absence_type_and_label(croci)
+    assert blocks_selection(
+        mapped=True,
+        unavailability_type=kind,
+        uncertain=False,
+        expected_return_at=None,
+        kickoff_at=None,
+    )
+    doubtful = replace(croci, kind="doubtful")
+    assert absence_type_and_label(doubtful) == ("doubtful", "Con la nazionale")
 
 
 # --- abbinamento partite --------------------------------------------------------------------

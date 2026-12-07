@@ -226,7 +226,10 @@ def absence_type_and_label(absence: SportApiAbsence) -> tuple[str, str | None]:
     if "suspension" in lowered or "red_card" in lowered or "yellow_card" in lowered:
         return "suspension", "Squalificato"
     if lowered == "national_team":
-        return ("doubtful" if absence.kind == "doubtful" else "absent"), "Con la nazionale"
+        # Stesso tipo che FotMob manda per la nazionale («internationalDuty»): sito e app lo
+        # mostrano «Impegno con la nazionale» con pillola «Nazionale» (non «Assente»).
+        kind = "doubtful" if absence.kind == "doubtful" else "internationalDuty"
+        return kind, "Con la nazionale"
     if absence.kind == "doubtful":
         return "doubtful", f"In dubbio ({description})" if description else "In dubbio"
     if "injury" in lowered or "surgery" in lowered:

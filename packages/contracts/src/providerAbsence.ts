@@ -447,6 +447,10 @@ export function absenceLine(
   if (text.toLowerCase().startsWith(`${kindLabel.toLowerCase()} `)) {
     return text;
   }
+  // «Impegno con la nazionale» + «Con la nazionale» (SportAPI7) dicono la stessa cosa.
+  if (kindLabel === "Impegno con la nazionale" && text.toLowerCase() === "con la nazionale") {
+    return kindLabel;
+  }
   return `${kindLabel} · ${text}`;
 }
 

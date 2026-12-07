@@ -253,6 +253,11 @@ describe("riga «Infortunati e squalificati»", () => {
     assert.equal(italianAbsenceText("Season ending injury"), "Fuori per tutta la stagione");
   });
 
+  it("la nazionale di SportAPI7 non si ripete («Impegno con la nazionale · Con la nazionale»)", () => {
+    assert.equal(absenceLine("internationalDuty", "Con la nazionale"), "Impegno con la nazionale");
+    assert.equal(absenceChipLabel("internationalDuty"), "Nazionale");
+  });
+
   it("non ripete il tipo quando il testo lo dice già", () => {
     assert.equal(absenceLine("injury", "Shoulder Injury"), "Infortunio alla spalla");
     assert.equal(absenceLine("injury", "Broken Leg"), "Infortunio · Frattura alla gamba");
