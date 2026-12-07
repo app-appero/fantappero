@@ -2562,7 +2562,8 @@ const styles = lazyStyles(() => StyleSheet.create({
     backgroundColor: "rgba(61, 220, 151, 0.16)",
   },
   benchPhoto: { width: 38, height: 38, borderRadius: 19, borderWidth: 3 },
-  benchNameRow: { flexDirection: "row", alignItems: "center", gap: spacing.xs, flexWrap: "wrap" },
+  // Niente «a capo» fra cerchio del ruolo e nome (a 360 dp il cerchio finiva solo sopra il nome, 6.12): è il nome a restringersi.
+  benchNameRow: { flexDirection: "row", alignItems: "center", gap: spacing.xs },
   benchLock: {
     color: colors.foreground,
     fontSize: 11,
@@ -2585,7 +2586,7 @@ const styles = lazyStyles(() => StyleSheet.create({
   // (scura nel tema scuro, bianca nel chiaro, dove fondi blu, rosso e ambra sono scuri).
   benchRoleText: { color: colors.accentContrast, fontWeight: "800", fontStyle: "italic" },
   benchBody: { flex: 1, minWidth: 0 },
-  benchName: { color: colors.foreground, fontSize: typography.fontSize.md, fontWeight: "700" },
+  benchName: { color: colors.foreground, fontSize: typography.fontSize.md, fontWeight: "700", flexShrink: 1 },
   benchChange: {
     minHeight: 36,
     paddingHorizontal: spacing.sm,
