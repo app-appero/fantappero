@@ -59,7 +59,33 @@ SPORTAPI_CLUB_ALIASES: dict[str, str] = {
     "stade reims": "reims",
     "as saint etienne": "saint etienne",
     "saint etienne": "saint etienne",
+    # «Paris FC» perde «FC» nella pulizia e diventa «paris», che il confronto per sottostringa
+    # prende per «Paris Saint-Germain»: PSG riceveva la rosa del Paris FC (misura dev 7/12,
+    # 26 su 26 non abbinati). Forma canonica senza spazi, che non è contenuta in nessun altro nome.
+    "paris": "parisfc",
 }
+
+
+#: Legami certi a mano, per i soprannomi senza alcuna parentela di nome (o con un nome nostro
+#: che il fornitore scrive diverso). Si applicano SOLO se il club coincide, il nome SportAPI7 è
+#: esattamente quello indicato e (quando indicata) la maglia coincide; nella rosa deve esserci
+#: un solo giocatore con quel nome nostro. Si amplia a mano, una riga per caso verificato.
+#: ``shirt=None`` = maglia non verificata: bastano club e i due nomi esatti.
+@dataclass(frozen=True)
+class ManualPlayerLink:
+    club: str  # confronto con sportapi_clubs_match
+    sportapi_name: str  # nome SportAPI7 esatto
+    our_name: str  # nome nella nostra rosa (canonical_name)
+    shirt: int | None
+    source: str  # da dove viene la certezza (resta nel codice)
+
+
+MANUAL_PLAYER_LINKS: tuple[ManualPlayerLink, ...] = (
+    # Rosario, 7/12: «Pote» è il soprannome di Pedro Gonçalves (maglia 28, Fiorentina).
+    ManualPlayerLink("Fiorentina", "Pedro Gonçalves", "Pote", 28, "indicazione di Rosario 7/12"),
+    # Rosario, 7/12: «Valde» è Valdepeñas (Málaga). Maglia non verificata.
+    ManualPlayerLink("Málaga", "Valdepeñas", "Valde", None, "indicazione di Rosario 7/12"),
+)
 
 
 def parse_tournament_map(raw: str | None) -> dict[int, int]:
@@ -72,6 +98,17 @@ def parse_tournament_map(raw: str | None) -> dict[int, int]:
         if sep and left.strip().isdigit() and right.strip().isdigit():
             out[int(left)] = int(right)
     return out or dict(DEFAULT_TOURNAMENT_MAP)
+
+
+def find_our_club(ours: Sequence[str], theirs: str) -> str | None:
+    """Nome club nostro per un club SportAPI7: prima l'uguaglianza esatta (dopo gli alias), poi
+    il confronto largo. Evita che un nome contenuto in un altro («Paris FC» in «Paris
+    Saint-Germain») prenda il posto di quello giusto."""
+    canonical = _canonical_club(theirs)
+    for name in ours:
+        if _canonical_club(name) == canonical:
+            return name
+    return next((name for name in ours if sportapi_clubs_match(name, theirs)), None)
 
 
 def _canonical_club(name: str | None) -> str:
@@ -138,16 +175,25 @@ class PlayerMatch:
     confidence: float
 
 
+_APOSTROPHES = str.maketrans("", "", "´’ʼ`'")
+
+
+def _fold(value: str | None) -> str:
+    """``normalize_person`` ma con gli apostrofi tolti (non sostituiti da uno spazio):
+    «N´Guessan» = «N'Guessan» = «NGuessan»."""
+    return normalize_person(value.translate(_APOSTROPHES) if value else value)
+
+
 def _surname_tokens(entry: SquadEntry) -> list[str]:
-    explicit = normalize_person(entry.last_name).split()
-    return explicit or normalize_person(entry.canonical_name).split()[-1:]
+    explicit = _fold(entry.last_name).split()
+    return explicit or _fold(entry.canonical_name).split()[-1:]
 
 
 def _given_initial(entry: SquadEntry) -> str:
-    given = normalize_person(entry.first_name)
+    given = _fold(entry.first_name)
     if given:
         return given[0]
-    parts = normalize_person(entry.canonical_name).split()
+    parts = _fold(entry.canonical_name).split()
     return parts[0][0] if len(parts) > 1 else ""
 
 
@@ -169,11 +215,16 @@ def match_player(
     shirt_number: int | None,
     birth_date: date | None,
     squad: Sequence[SquadEntry],
+    club_name: str | None = None,
 ) -> PlayerMatch | None:
     """Collega un giocatore SportAPI7 a uno della rosa del club. Mai a forza: se ambiguo, None."""
-    target = normalize_person(name).split()
+    target = _fold(name).split()
     if not target or not squad:
         return None
+
+    manual = _match_manual(name, shirt_number, club_name, squad)
+    if manual is not None:
+        return manual
 
     if birth_date is not None:
         same_birth = [entry for entry in squad if entry.birth_date == birth_date]
@@ -210,7 +261,11 @@ def match_player(
         ]
         if len(by_shirt) == 1:
             return PlayerMatch(by_shirt[0].athlete_id, "shirt_surname", 0.8)
-    return _match_nickname_by_shirt(target, shirt_number, squad)
+    return (
+        _match_reordered_name(target, shirt_number, squad)
+        or _match_nickname_by_shirt(target, shirt_number, squad)
+        or _match_short_name_in_full_name(target, shirt_number, squad)
+    )
 
 
 def _match_nickname_by_shirt(
@@ -230,6 +285,72 @@ def _match_nickname_by_shirt(
             found.append(entry)
     if len(found) == 1:
         return PlayerMatch(found[0].athlete_id, "nickname_shirt", 0.8)
+    return None
+
+
+def _match_manual(
+    name: str, shirt_number: int | None, club_name: str | None, squad: Sequence[SquadEntry]
+) -> PlayerMatch | None:
+    """Tabella ``MANUAL_PLAYER_LINKS``: solo con club, nome SportAPI7 e (se noto) maglia uguali."""
+    if not club_name:
+        return None
+    for link in MANUAL_PLAYER_LINKS:
+        if _fold(link.sportapi_name) != _fold(name) or not sportapi_clubs_match(
+            link.club, club_name
+        ):
+            continue
+        if link.shirt is not None and shirt_number != link.shirt:
+            continue
+        found = [e for e in squad if _fold(e.canonical_name) == _fold(link.our_name)]
+        if link.shirt is not None:
+            found = [e for e in found if e.shirt_number in (None, link.shirt)]
+        if len(found) == 1:
+            return PlayerMatch(found[0].athlete_id, "manual_table", 0.95)
+    return None
+
+
+def _entry_tokens(entry: SquadEntry) -> list[str]:
+    if entry.first_name and entry.last_name:
+        return _fold(f"{entry.first_name} {entry.last_name}").split()
+    return _fold(entry.canonical_name).split()
+
+
+def _match_reordered_name(
+    target: list[str], shirt_number: int | None, squad: Sequence[SquadEntry]
+) -> PlayerMatch | None:
+    """Stesse parole in ordine diverso («Lee Jae-Sung» / «Jae-sung Lee», nomi asiatici).
+    Almeno due parole, un solo candidato; se le maglie sono entrambe note devono coincidere."""
+    if len(target) < 2:
+        return None
+    found = [
+        e
+        for e in squad
+        if len(_entry_tokens(e)) == len(target)
+        and sorted(_entry_tokens(e)) == sorted(target)
+        and (shirt_number is None or e.shirt_number in (None, shirt_number))
+    ]
+    if len(found) == 1:
+        return PlayerMatch(found[0].athlete_id, "name_reordered", 0.85)
+    return None
+
+
+def _match_short_name_in_full_name(
+    target: list[str], shirt_number: int | None, squad: Sequence[SquadEntry]
+) -> PlayerMatch | None:
+    """Nostro nome di una sola parola contenuto nel nome completo SportAPI7 («Fermín» in
+    «Fermín López», «Kepa», «Yuri»…): serve la stessa maglia e un solo candidato."""
+    if shirt_number is None or len(target) < 2:
+        return None
+    found = [
+        e
+        for e in squad
+        if e.shirt_number == shirt_number
+        and len(parts := _fold(e.canonical_name).split()) == 1
+        and len(parts[0]) >= 4
+        and parts[0] in target
+    ]
+    if len(found) == 1:
+        return PlayerMatch(found[0].athlete_id, "short_name_shirt", 0.8)
     return None
 
 

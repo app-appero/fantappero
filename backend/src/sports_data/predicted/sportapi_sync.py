@@ -438,6 +438,7 @@ class _PlayerResolver:
             shirt_number=person.shirt_number,
             birth_date=person.birth_date,
             squad=squad,
+            club_name=club_label or None,
         )
         if result is None:
             self.unmatched += 1

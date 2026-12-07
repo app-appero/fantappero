@@ -379,3 +379,75 @@ def test_season_pick_uses_our_year_then_falls_back_to_the_newest() -> None:
     assert pick_season_id(seasons, 2031) == 95836  # nessuna corrispondenza: la più recente
     assert pick_season_id({"seasons": []}, 2026) is None
     assert pick_season_id(None, 2026) is None
+
+
+def _find(squad, name, shirt, club=None, short=None):
+    result = match_player(
+        name=name,
+        short_name=short,
+        shirt_number=shirt,
+        birth_date=None,
+        squad=squad,
+        club_name=club,
+    )
+    return None if result is None else result.athlete_id
+
+
+def test_paris_fc_is_not_paris_saint_germain() -> None:
+    from sports_data.predicted.sportapi_match import find_our_club, sportapi_clubs_match
+
+    assert not sportapi_clubs_match("Paris FC", "Paris Saint-Germain")
+    assert not sportapi_clubs_match("Paris Saint-Germain", "Paris FC")
+    assert sportapi_clubs_match("Paris FC", "Paris FC")
+    assert sportapi_clubs_match("Paris Saint Germain", "Paris Saint-Germain")
+    assert sportapi_clubs_match("PSG", "Paris Saint-Germain")
+    ours = ["Paris FC", "Paris Saint Germain", "Lyon"]
+    assert find_our_club(ours, "Paris Saint-Germain") == "Paris Saint Germain"
+    assert find_our_club(ours, "Paris FC") == "Paris FC"
+    assert find_our_club(ours, "Olympique Lyonnais") == "Lyon"
+    assert find_our_club(["Paris FC", "Paris SG"], "Paris Saint-Germain") == "Paris SG"
+
+
+def test_single_word_name_inside_full_name_needs_same_shirt_and_one_candidate() -> None:
+    fermin = _entry("Fermín", shirt=16)
+    kepa = _entry("Kepa", shirt=13)
+    squad = [fermin, kepa, _entry("Rafita", shirt=7)]
+    assert _find(squad, "Fermín López", 16) == fermin.athlete_id
+    assert _find(squad, "Kepa Arrizabalaga", 13) == kepa.athlete_id
+    assert _find(squad, "Fermín López", 17) is None  # maglia diversa
+    assert _find(squad, "Fermín López", None) is None  # senza maglia mai
+    twin = [*squad, _entry("Fermín", shirt=16)]
+    assert _find(twin, "Fermín López", 16) is None  # due candidati
+    assert _find([_entry("Rui", shirt=5)], "Rui Silva", 5) is None  # tre lettere: troppo corto
+
+
+def test_reordered_asian_names_and_apostrophe_variants() -> None:
+    jae = _entry("Jae-sung Lee", "Jae-sung", "Lee", 7)
+    assert _find([jae], "Lee Jae-Sung", 7) == jae.athlete_id
+    assert _find([jae], "Lee Jae-Sung", None) == jae.athlete_id
+    assert _find([jae], "Lee Jae-Sung", 9) is None  # maglie note e diverse
+    twin = [jae, _entry("Jae-sung Lee", "Jae-sung", "Lee", 7)]
+    assert _find(twin, "Lee Jae-Sung", 7) is None  # ambiguo
+    assert _find([jae], "Jae-sung Kim", 7) is None
+
+    nguessan = _entry("D. N´Guessan", "Djylian", "N´Guessan", 39)
+    assert _find([nguessan], "Djylian N'Guessan", 39) == nguessan.athlete_id
+    assert _find([nguessan], "Djylian N’Guessan", None) == nguessan.athlete_id
+
+
+def test_manual_links_apply_only_with_same_club_and_shirt() -> None:
+    from sports_data.predicted.sportapi_match import MANUAL_PLAYER_LINKS
+
+    assert {link.our_name for link in MANUAL_PLAYER_LINKS} >= {"Pote", "Valde"}
+    pote = _entry("Pote", shirt=28)
+    squad = [pote, _entry("Rafita", shirt=31)]
+    assert _find(squad, "Pedro Gonçalves", 28, club="Fiorentina") == pote.athlete_id
+    assert _find(squad, "Pedro Gonçalves", 28, club="Sporting CP") is None  # altro club
+    assert _find(squad, "Pedro Gonçalves", 10, club="Fiorentina") is None  # altra maglia
+    assert _find(squad, "Pedro Gonçalves", 28) is None  # club ignoto
+    twin = [*squad, _entry("Pote", shirt=28)]
+    assert _find(twin, "Pedro Gonçalves", 28, club="Fiorentina") is None
+
+    valde = _entry("Valde", shirt=None)
+    assert _find([valde], "Valdepeñas", 11, club="Málaga") == valde.athlete_id
+    assert _find([valde], "Valdepeñas", 11, club="Cadiz") is None

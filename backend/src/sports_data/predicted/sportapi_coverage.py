@@ -26,8 +26,8 @@ from sports_data.predicted.names import normalize_person
 from sports_data.predicted.sportapi_client import SportApiClient, SportApiError
 from sports_data.predicted.sportapi_match import (
     SquadEntry,
+    find_our_club,
     match_player,
-    sportapi_clubs_match,
     unmatched_reason,
 )
 from sports_data.predicted.sportapi_parse import _player_fields
@@ -169,7 +169,7 @@ def measure_league(
         teams = parse_teams(payload)
         report.teams = len(teams)
         for team_id, team_name in teams:
-            club = next((c for c in rosters if sportapi_clubs_match(c, team_name)), None)
+            club = find_our_club(list(rosters), team_name)
             if club is None:
                 report.teams_without_our_club.append(team_name)
                 continue
@@ -194,6 +194,7 @@ def measure_league(
                     shirt_number=shirt,
                     birth_date=birth,
                     squad=squad,
+                    club_name=team_name,
                 )
                 if found is not None:
                     report.matched += 1
