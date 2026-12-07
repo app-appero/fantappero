@@ -17,7 +17,7 @@ Chiusura della 1.6: **mercoledì 9/12** (slittata da lunedì 7/martedì 8). Il t
 | 3 | Collaudo app nel browser a misura di telefono (area 10, 12 parte web, 13) | nuova sessione cloud (prompt sotto) | dopo Mercato |
 | 4 | Gruppo B (aree 3, 6) e Valore uguale fra scheda e listone | notte 7→8 (00:43) | automatico |
 | 5 | Gruppo C (7, 8), D, Verifica | notti 8→9 | automatico |
-| 6 | App Android sull'emulatore (voci EMU, flussi Maestro 01–08) | sessione PC «rosario-quirky-marble», **solo dopo «ok build» scritto da Rosario** (APK da `main`) | dopo «ok build» |
+| 6 | App Android sull'emulatore (voci EMU, flussi Maestro 01–08) | sessione PC «rosario-hidden-emerson» (al posto di «rosario-quirky-marble», eliminata), **solo con «ok build» scritto da Rosario nella sua chat**: costruisce l'APK dev da `main` senza commit né push (versione 1.6.2/9 invariata), poi voci EMU di `copertura_test.md` e flussi Maestro 01–08 dalle 14:30 alle 23:30 ora di Roma (mai in parallelo con le corse cloud). Le attività Windows `\FantAppero\` vanno spente. Il rapporto è l'ultimo messaggio della sua chat | dopo «ok build» |
 | 7 | Telefono vero: push, accesso Google, tastiera (~15 minuti) | Rosario | dopo l'APK |
 | 8 | Turno vero: testi «Giornata N (turno europeo M)» nelle notifiche; richieste e snapshot SportAPI7 dei log del worker dev | sessione di coordinamento | con le partite di domenica/lunedì |
 | 9 | Pubblicazione su `pilota` (54 commit di `main`, una migrazione additiva `d5f7b9c1e264`) | coordinamento, con «via» di Rosario | mercoledì 9/12 |
