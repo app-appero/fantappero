@@ -12160,6 +12160,76 @@ html:has(.fa-formation-layout__actions) {
   }
 }
 
+/* ── Partita e Scontro diretto a telefono: le due squadre come pagine a tutta larghezza ───────
+   Selettore «Squadra A | Squadra B» in alto; ogni pagina occupa tutto lo schermo (come se ci fosse
+   una sola formazione) e si passa all'altra sfogliando di lato. Su schermi larghi restano affiancate. */
+.fa-sidepager {
+  display: none;
+}
+
+@media (max-width: 767px) {
+  .fa-swipe-sides {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .fa-sidepager {
+    display: flex;
+    gap: 8px;
+    margin: 6px 0 10px;
+    padding: 4px;
+    border-radius: 999px;
+    border: 1px solid var(--fa-color-border);
+  }
+
+  .fa-sidepager__tab {
+    flex: 1 1 0;
+    min-width: 0;
+    min-height: 2.75rem;
+    padding: 0 8px;
+    border: 0;
+    border-radius: 999px;
+    background: transparent;
+    color: var(--fa-color-foreground-muted);
+    font: inherit;
+    font-weight: 700;
+    font-size: 0.875rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .fa-sidepager__tab--active {
+    background: var(--fa-gradient-accent, linear-gradient(135deg, var(--fa-color-accent), var(--fa-color-accent)));
+    color: var(--fa-color-accent-contrast);
+  }
+
+  .fa-swipe-sides > .fa-pitch-row {
+    display: flex;
+    flex-direction: row;
+    flex-wrap: nowrap;
+    gap: 0;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x mandatory;
+    scrollbar-width: none;
+    max-width: 100%;
+  }
+
+  .fa-swipe-sides > .fa-pitch-row::-webkit-scrollbar {
+    display: none;
+  }
+
+  .fa-swipe-sides > .fa-pitch-row > * {
+    flex: 0 0 100%;
+    width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+    scroll-snap-align: start;
+    scroll-snap-stop: always;
+  }
+}
+
 /* ══ «Partite spostate» fuori dal turno (1.6): scheda dell'admin di lega, avviso ai membri e «i»
    accanto ai giocatori non inseribili. Solo colori e misure del tema: valgono nel tema chiaro e in
    quello scuro. Le schede dei casi hanno raggio e ombra di tutte le altre schede

@@ -105,29 +105,31 @@ describe("Stile n. 12b: dettaglio Partita a telefono", () => {
     window.matchMedia = originalMatchMedia;
   });
 
-  it("a 390 px c'è una sola scheda con due schede «Como | Juventus» e si vede una squadra alla volta", async () => {
+  it("a 390 px «Como | Juventus» in alto e le due formazioni come pagine a tutta larghezza da sfogliare", async () => {
     stubMatchMedia(true);
     await render();
     const sides = q("[data-testid='fixture-sides']");
     expect(sides).not.toBeNull();
-    const tabs = [...sides!.querySelectorAll('[role="tablist"][aria-label="Squadre"] > [role="tab"]')].map((tab) => tab.textContent);
-    expect(tabs).toEqual(["Como", "Juventus"]);
-    // Una sola formazione alla volta: la casa.
-    expect(q("[data-testid='fixture-lineup-home']")).not.toBeNull();
-    expect(q("[data-testid='fixture-lineup-away']")).toBeNull();
-    // Il punto di arrivo delle notifiche resta sullo stesso blocco.
-    expect(q(`#${FIXTURE_LINEUPS_ANCHOR}`)?.contains(sides!)).toBe(true);
+    const tabs = [...sides!.querySelectorAll('[role="tablist"][aria-label="Squadre"] > [role="tab"]')].map((tab) => tab.textContent ?? "");
+    expect(tabs).toHaveLength(2);
+    expect(tabs[0]).toMatch(/^Como/);
+    expect(tabs[1]).toMatch(/^Juventus/);
+    expect(q("[data-testid='fixture-sides-tab-0']")?.getAttribute("aria-selected")).toBe("true");
+    // Le due pagine stanno nella stessa riga che scorre di lato (il CSS le fa larghe quanto lo schermo).
+    const row = q(`#${FIXTURE_LINEUPS_ANCHOR}`);
+    expect(sides!.contains(row!)).toBe(true);
+    expect(row!.querySelector("[data-testid='fixture-lineup-home']")).not.toBeNull();
+    expect(row!.querySelector("[data-testid='fixture-lineup-away']")).not.toBeNull();
   });
 
-  it("toccare «Juventus» mostra la formazione ospite: tutte e due restano raggiungibili", async () => {
+  it("toccare «Juventus» seleziona la formazione ospite", async () => {
     stubMatchMedia(true);
     await render();
     await act(async () => {
-      q<HTMLButtonElement>("[data-testid='fixture-side-tab-away']")!.click();
+      q<HTMLButtonElement>("[data-testid='fixture-sides-tab-1']")!.click();
     });
-    expect(q("[data-testid='fixture-lineup-away']")).not.toBeNull();
-    expect(q("[data-testid='fixture-lineup-home']")).toBeNull();
-    expect(q("[data-testid='fixture-side-tab-away']")?.getAttribute("aria-selected")).toBe("true");
+    expect(q("[data-testid='fixture-sides-tab-1']")?.getAttribute("aria-selected")).toBe("true");
+    expect(q("[data-testid='fixture-sides-tab-0']")?.getAttribute("aria-selected")).toBe("false");
   });
 
   it("la cronologia degli eventi resta sotto, uguale a prima", async () => {

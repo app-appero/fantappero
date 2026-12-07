@@ -27,6 +27,7 @@ import {
   type PitchPlayer,
 } from "@fantappero/ui";
 import { LeagueBreadcrumb } from "../components/PageBreadcrumbs";
+import { SwipeSides } from "../components/SwipeSides";
 import { useCallback, useEffect, useState } from "react";
 import { AthleteCardRoundScope, useAthleteCard } from "../athletes/AthleteCard";
 import { fetchH2HMatchup } from "../api/leagues";
@@ -153,6 +154,12 @@ function toFantasyPitchPlayers(players: readonly H2HPlayerScore[], now: number):
       return kind === "sv" || kind === "provisional" ? kind : kind === "voted" ? "final" : null;
     })(),
   }));
+}
+
+/** «Squadra · modulo» per il selettore delle due pagine (telefono). */
+function sideLabel(side: H2HSideLineup): string {
+  const module = sideModuleLabel(side);
+  return `${side.teamName ?? side.displayName}${module ? ` · ${module}` : ""}`;
 }
 
 type MatchupView = "campo" | "affiancata";
@@ -494,12 +501,15 @@ export function MatchupDetailPage() {
                 {view === "affiancata" && detail.away ? (
                   <RosterVersus home={detail.home} away={detail.away} />
                 ) : (
-                  <div className="fa-pitch-row">
+                  <SwipeSides
+                    labels={detail.away ? [sideLabel(detail.home), sideLabel(detail.away)] : [sideLabel(detail.home)]}
+                    testId="matchup-sides"
+                  >
                     <SideBlock side={detail.home} title="home" roundConcluded={isMatchupRoundConcluded(detail)} />
                     {detail.away ? (
                       <SideBlock side={detail.away} title="away" roundConcluded={isMatchupRoundConcluded(detail)} />
                     ) : null}
-                  </div>
+                  </SwipeSides>
                 )}
               </AthleteCardRoundScope>
             </>
