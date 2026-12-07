@@ -287,7 +287,7 @@ def test_starter_and_bench_player_traded_together_get_one_notice_each(
     messages = _left_roster_messages(started)
     assert len(messages) == 2
     assert messages[0].startswith(
-        f"All'inizio del turno 1 {_name(db_session, entered)} è entrato al posto di "
+        f"All'inizio della giornata 1 (turno europeo 1) {_name(db_session, entered)} è entrato al posto di "
         f"{_name(db_session, starter)} (non più in rosa)"
     )
     assert messages[1] == _bench_filled_notice(
@@ -593,7 +593,7 @@ def test_departed_player_whose_match_is_locked_leaves_the_lineup_at_turn_start(
         {
             "code": LEFT_ROSTER_CODE,
             "message": (
-                f"All'inizio del turno 1 {_name(db_session, departed)} è stato tolto dalla "
+                f"All'inizio della giornata 1 (turno europeo 1) {_name(db_session, departed)} è stato tolto dalla "
                 "formazione: non è più nella tua rosa."
             ),
         }

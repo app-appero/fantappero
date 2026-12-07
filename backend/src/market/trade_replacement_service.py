@@ -43,6 +43,7 @@ from fantasy_teams.ledger import apply_ledger_movement, find_account_for_team
 from fantasy_teams.models import FantasyRosterSlot, FantasyTeam
 from fantasy_teams.ownership import sync_ownership_on_assign
 from fantasy_teams.schemas import RosterUnderQuotaRoleResponse
+from fantasy_turns.models import FantasyRound
 from leagues.models.league import League
 from leagues.models.league_audit_event import LeagueAuditEvent
 from leagues.models.league_membership import LeagueMembership
@@ -71,6 +72,7 @@ from market.trade_replacement_schemas import (
 )
 from market.trade_schemas import TradeMissingRoleResponse, TradeReplacementCostResponse
 from market.valuation_service import load_market_info
+from notifications.league_context import league_round_number_for
 from observability.logging import get_logger
 from observability.metrics import get_metrics
 from sports_data.catalog.models import Club
@@ -107,7 +109,16 @@ def insufficient_credits_message(name: str, price: int, balance: int) -> str:
     )
 
 
-def replacement_round_block_message(round_number: int) -> str:
+def replacement_round_block_message(
+    round_number: int, league_round_number: int | None = None
+) -> str:
+    """«La giornata 2 (turno europeo 13) è in corso…»; senza giornata della lega «Il turno 13…»."""
+    if league_round_number is not None:
+        return (
+            f"La giornata {league_round_number} (turno europeo {round_number}) è in corso e le "
+            f"rose sono ferme: potrai scegliere il sostituto appena la giornata "
+            f"{league_round_number} sarà calcolata."
+        )
     return (
         f"Il turno {round_number} è in corso e le rose sono ferme: potrai scegliere il sostituto "
         f"appena il turno {round_number} sarà calcolato."
@@ -117,6 +128,11 @@ def replacement_round_block_message(round_number: int) -> str:
 class TradeReplacementService:
     def __init__(self, session: Session) -> None:
         self._session = session
+
+    def _round_block_message(self, block: FantasyRound) -> str:
+        return replacement_round_block_message(
+            block.number, league_round_number_for(self._session, block.league_id, block.number)
+        )
 
     # -- letture -----------------------------------------------------------------
 
@@ -239,9 +255,7 @@ class TradeReplacementService:
         league = self._lock_league(league_access.league.id)
         block = league_round_in_progress(self._session, league.id)
         if block is not None:
-            raise ValidationAuthError(
-                replacement_round_block_message(block.number), code=ROUND_IN_PROGRESS_CODE
-            )
+            raise ValidationAuthError(self._round_block_message(block), code=ROUND_IN_PROGRESS_CODE)
         team = self._my_team(league_access, for_update=True)
         # Prima il conto, poi i sostituti: stesso ordine dello scambio (conti, slot, sostituti) e
         # delle altre assegnazioni, così un acquisto e uno scambio concorrenti non si bloccano.
@@ -493,9 +507,7 @@ class TradeReplacementService:
             receivedAthleteNames=received_names,
             receivedCredits=received_credits,
             blockedReason="round_in_progress" if block is not None else None,
-            blockedMessage=(
-                replacement_round_block_message(block.number) if block is not None else None
-            ),
+            blockedMessage=(self._round_block_message(block) if block is not None else None),
             canAffordReplacement=can_afford_replacements(balance, costs),
             cheapestReplacementPrice=min(cheapest) if cheapest else None,
             replacementCosts=[

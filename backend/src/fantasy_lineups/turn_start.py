@@ -102,6 +102,7 @@ from fantasy_turns.models import FantasyRound, FantasyRoundFixture
 from fantasy_turns.rules import STARTED_FIXTURE_STATUSES, ensure_utc
 from leagues.models.league import League
 from leagues.models.league_audit_event import LeagueAuditEvent
+from notifications.league_context import league_round_number_for
 from observability.context import get_correlation_id
 from observability.logging import get_logger
 from sports_data.fixtures.models import Fixture
@@ -358,6 +359,7 @@ def turn_start_notices(
         .order_by(LeagueAuditEvent.created_at.asc())
     ).all()
     notices: list[TurnStartNotice] = []
+    league_rounds: dict[int, int | None] = {}
     for details in rows:
         if not isinstance(details, dict):
             continue
@@ -374,7 +376,13 @@ def turn_start_notices(
             for item in details.get("fills") or ()
             if isinstance(item, dict) and item.get("leftById")
         }
-        messages = turn_start_messages(details)
+        number = details.get("roundNumber")
+        if isinstance(number, int) and number not in league_rounds:
+            league_rounds[number] = league_round_number_for(session, league_id, number)
+        messages = turn_start_messages(
+            details,
+            league_round_number=league_rounds.get(number) if isinstance(number, int) else None,
+        )
         if messages:
             notices.append(
                 TurnStartNotice(
@@ -386,10 +394,17 @@ def turn_start_notices(
     return notices
 
 
-def turn_start_messages(details: dict) -> list[str]:
-    """«All'inizio del turno 5 L. Rossi è entrato al posto di N. Zortea (non più in rosa); …»."""
+def turn_start_messages(details: dict, *, league_round_number: int | None = None) -> list[str]:
+    """«All'inizio della giornata 2 (turno europeo 5) L. Rossi è entrato al posto di N. Zortea
+    (non più in rosa); …». Senza giornata della lega (``league_round_number``): «All'inizio del
+    turno 5»."""
     number = details.get("roundNumber")
-    opening = f"All'inizio del turno {number}" if number is not None else "All'inizio del turno"
+    if number is not None and league_round_number is not None:
+        opening = f"All'inizio della giornata {league_round_number} (turno europeo {number})"
+    elif number is not None:
+        opening = f"All'inizio del turno {number}"
+    else:
+        opening = "All'inizio del turno"
     messages: list[str] = []
     for fill in details.get("fills") or ():
         if not isinstance(fill, dict):

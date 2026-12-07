@@ -99,8 +99,13 @@ describe("percorso in alto: area di tocco e riga che non va a capo", () => {
     assert.equal(crumbShrink(0, 3), 0, "«Leghe» non si accorcia");
     assert.equal(crumbShrink(1, 3), 3, "il nome della lega cede per primo");
     assert.equal(crumbShrink(2, 3), 0, "la pagina corrente non si accorcia mai");
-    assert.equal(crumbShrink(2, 4), 1, "una voce di mezzo cede un po'");
+    assert.equal(crumbShrink(2, 4), 0, "una voce di mezzo non diventa «Tu…» (QA 7/12, 360 dp)");
     assert.equal(crumbShrink(3, 4), 0);
+    for (const count of [3, 4, 5]) {
+      for (let index = 0; index < count; index += 1) {
+        assert.equal(crumbShrink(index, count), index === 1 ? 3 : 0, `voce ${index} di ${count}`);
+      }
+    }
     assert.equal(crumbShrink(1, 2), 1, "con due voci nessuna è «la lega»");
     assert.equal(crumbShrink(0, 2), 0, "«Operazioni» non si accorcia");
     const component = read("components/PageBreadcrumb.tsx");

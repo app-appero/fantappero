@@ -758,3 +758,140 @@ def test_market_value_follows_the_league_formula(db_session: Session) -> None:
     assert after_a.season_average.value < before_a.season_average.value
     assert after_a.market_value < before_a.market_value
     assert info(round_b.league_id) == before_b
+
+
+# -- Valore uguale in scheda e listone; il listone legge solo le colonne dei voti (QA 7/12) --
+
+
+def _seed_market_rows_from_votes(session: Session, fixture_id: UUID) -> list[UUID]:
+    """Righe del Valore (stagione 2026, ruolo C) per ogni calciatore con un voto beta-v0.1 nella
+    partita, con quel voto come media della stagione in corso (1 partita), più due calciatori senza
+    voti nella partita su 10 partite. Torna gli id dei calciatori con voto."""
+    from market.valuation_models import AthleteMarketValue
+
+    session.query(AthleteMarketValue).filter(AthleteMarketValue.season_year == 2026).delete()
+    rated: dict[UUID, float] = {}
+    for athlete_id, display in session.execute(
+        select(PlayerMatchRating.athlete_id, PlayerMatchRating.display).where(
+            PlayerMatchRating.fixture_id == fixture_id,
+            PlayerMatchRating.formula_version == V1,
+            PlayerMatchRating.athlete_id.is_not(None),
+            PlayerMatchRating.display.is_not(None),
+        )
+    ):
+        rated[athlete_id] = max(display, rated.get(athlete_id, 0.0))
+    others = session.scalars(select(Athlete).where(Athlete.id.not_in(list(rated))).limit(2)).all()
+    assert len(rated) >= 4 and len(others) == 2
+    entries = [(athlete_id, average, 1) for athlete_id, average in rated.items()]
+    entries += [(others[0].id, 6.8, 10), (others[1].id, 7.0, 10)]
+    providers = dict(
+        session.execute(
+            select(Athlete.id, Athlete.provider_id).where(
+                Athlete.id.in_([athlete_id for athlete_id, _a, _v in entries])
+            )
+        ).all()
+    )
+    empty = {"average": None, "appearances": 0}
+    for athlete_id, average, votes in entries:
+        session.add(
+            AthleteMarketValue(
+                athlete_id=athlete_id,
+                athlete_provider_id=providers[athlete_id],
+                season_year=2026,
+                role=FantasyRole.C,
+                value_index=0.5,
+                reference_value=100.0,
+                season_average=average,
+                season_average_year=2026,
+                season_average_is_current=True,
+                current_votes=votes,
+                components_json={
+                    "seasons": {
+                        "current": {"average": average, "appearances": votes},
+                        "previous": empty,
+                        "twoSeasonsAgo": empty,
+                    }
+                },
+            )
+        )
+    session.commit()
+    return list(rated)
+
+
+def test_market_value_does_not_depend_on_how_many_athletes_are_asked(
+    db_session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Lega su beta-v0.2: il Valore di un calciatore chiesto da solo (scheda) è quello che ha dentro
+    tutto il listone. Prima la scheda rifaceva con la formula della lega solo la sua media e
+    confrontava con il resto del ruolo sulla predefinita (A. Scott 15 nella scheda, 16 nel listone).
+    Con una sola partita nei dati di prova la differenza sta nei decimali del valore di riferimento:
+    si confronta quello, prima dell'arrotondamento in crediti."""
+    import market.valuation_service as valuation_service
+    from market.valuation_service import load_market_info
+
+    monkeypatch.setattr(
+        valuation_service, "credits_for_budget", lambda reference, _budget: round(reference, 9)
+    )
+
+    round_a = _calculated_round(db_session)
+    recalc_rounds_formula(
+        db_session,
+        round_ids=[round_a.id],
+        formula_version=V2,
+        actor_id=_operator(db_session),
+        reason="Valore uguale fra scheda e listone",
+    )
+    _card_athlete(db_session)  # porta la partita vera (2023) nella stagione 2026 della lega
+    rated = _seed_market_rows_from_votes(db_session, _fixture(db_session).id)
+    from market.valuation_models import AthleteMarketValue
+
+    everyone = list(db_session.scalars(select(AthleteMarketValue.athlete_id)))
+    db_session.expire_all()
+    listone = load_market_info(db_session, league_id=round_a.league_id, athlete_ids=everyone)
+    for athlete_id in rated:
+        db_session.expire_all()
+        alone = load_market_info(db_session, league_id=round_a.league_id, athlete_ids=[athlete_id])
+        assert alone[athlete_id] == listone[athlete_id], athlete_id
+
+
+def test_league_votes_read_only_the_vote_columns(db_session: Session) -> None:
+    """Il listone di una lega su beta-v0.2 non carica i campi JSON dei voti (prima caricava le righe
+    intere di `player_match_ratings` a ogni richiesta: 26-28 s su dev) e non fa una lettura per
+    calciatore."""
+    from sqlalchemy import event
+
+    from market.valuation_service import load_market_info
+
+    round_a = _calculated_round(db_session)
+    recalc_rounds_formula(
+        db_session,
+        round_ids=[round_a.id],
+        formula_version=V2,
+        actor_id=_operator(db_session),
+        reason="Lettura leggera dei voti",
+    )
+    _card_athlete(db_session)  # porta la partita vera (2023) nella stagione 2026 della lega
+    rated = _seed_market_rows_from_votes(db_session, _fixture(db_session).id)
+    db_session.expire_all()
+    statements: list[str] = []
+
+    def _capture(_conn, _cursor, statement, _params, _context, _many) -> None:  # noqa: ANN001
+        statements.append(statement)
+
+    engine = db_session.get_bind()
+    event.listen(engine, "before_cursor_execute", _capture)
+    try:
+        info = load_market_info(db_session, league_id=round_a.league_id, athlete_ids=rated)
+    finally:
+        event.remove(engine, "before_cursor_execute", _capture)
+    assert set(info) == set(rated)
+    heavy = [
+        s
+        for s in statements
+        if any(
+            f"player_match_ratings.{column}" in s
+            for column in ("input_json", "components_json", "formula_json", "bonus_malus_json")
+        )
+    ]
+    assert heavy == []
+    assert len(statements) <= 12

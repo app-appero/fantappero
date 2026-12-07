@@ -117,13 +117,13 @@ export function breadcrumbIsLink(items: readonly PageCrumb[], index: number): bo
 /**
  * Quanto si accorcia ogni voce quando manca spazio (a 360 dp il percorso non va a capo): la prima
  * («Leghe», «Operazioni») mai, il nome della lega (la seconda voce di un percorso lungo) per prima
- * e con i puntini, le voci di mezzo un po'; la pagina corrente (ultima di un percorso lungo) mai:
- * non finisce in «Fantallenat…» (360 dp con nome lega lungo).
+ * e con i puntini; le voci di mezzo e la pagina corrente mai: non finiscono in «Tu…» o
+ * «Fantallenat…» (360 dp con nome lega lungo, QA 7/12). Con due voci la seconda cede come prima.
  */
 export function crumbShrink(index: number, count: number): number {
   if (index === 0) return 0;
-  if (count >= 3 && index === count - 1) return 0;
-  return count >= 3 && index === 1 ? 3 : 1;
+  if (count >= 3) return index === 1 ? 3 : 0;
+  return 1;
 }
 
 /** Altezza (dp) della riga del percorso: la riga resta bassa, il tocco si allarga con `hitSlop`. */

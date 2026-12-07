@@ -588,7 +588,10 @@ def _league_reference_values(
                 if average is not None
                 else None
             )
-        if athlete_id in overrides:
+        # Solo chi ha già una media della stagione in corso (lo stesso criterio di «Media voto»
+        # verde nel listone): così il Valore non dipende da quali calciatori chiede la richiesta.
+        current_sample = samples[0]
+        if athlete_id in overrides and current_sample is not None and current_sample.usable:
             average, votes = overrides[athlete_id]
             samples[0] = SeasonSample(rating=average, appearances=votes)
         inputs.append(
@@ -648,36 +651,35 @@ def load_market_info(
     # «Media voto» della stagione in corso con la formula della LEGA (come la scheda): per le leghe
     # su una variante, o con turni omologati con un'altra formula, la media materializzata
     # (formula predefinita) si rifà con i voti di quella formula.
-    current_ids = [
-        athlete_id
-        for athlete_id, info in result.items()
-        if info.season_average is not None and info.season_average.is_current
-    ]
-    if current_ids:
-        league_samples = league_season_samples(
-            session, league_id=league_id, season_year=season_year, athlete_ids=current_ids
+    # Le medie della lega si calcolano per TUTTI i suoi calciatori: il Valore confronta ognuno con
+    # tutto il ruolo, quindi deve vedere le stesse medie sia per un calciatore (scheda) sia per il
+    # listone intero. «Media voto» cambia solo per i calciatori chiesti.
+    league_samples = league_season_samples(
+        session, league_id=league_id, season_year=season_year, athlete_ids=None
+    )
+    for athlete_id, info in list(result.items()):
+        sample = league_samples.get(athlete_id)
+        base = info.season_average
+        if sample is None or base is None or not base.is_current:
+            continue
+        result[athlete_id] = AthleteMarketInfo(
+            market_value=info.market_value,
+            season_average=season_average_response(
+                value=sample[0], season_year=base.season_year, is_current=True
+            ),
         )
-        for athlete_id, (value, _votes) in league_samples.items():
-            base = result[athlete_id].season_average
-            assert base is not None
-            result[athlete_id] = AthleteMarketInfo(
-                market_value=result[athlete_id].market_value,
-                season_average=season_average_response(
-                    value=value, season_year=base.season_year, is_current=True
-                ),
-            )
-        if league_samples:
-            # Anche il Valore segue la formula della lega: stessa media, stessa funzione di calcolo.
-            league_values = _league_reference_values(
-                session, season_year=season_year, overrides=league_samples
-            )
-            for athlete_id, info in list(result.items()):
-                reference = league_values.get(athlete_id)
-                if reference is not None:
-                    result[athlete_id] = AthleteMarketInfo(
-                        market_value=credits_for_budget(reference, budget),
-                        season_average=info.season_average,
-                    )
+    if league_samples:
+        # Anche il Valore segue la formula della lega: stessa media, stessa funzione di calcolo.
+        league_values = _league_reference_values(
+            session, season_year=season_year, overrides=league_samples
+        )
+        for athlete_id, info in list(result.items()):
+            reference = league_values.get(athlete_id)
+            if reference is not None:
+                result[athlete_id] = AthleteMarketInfo(
+                    market_value=credits_for_budget(reference, budget),
+                    season_average=info.season_average,
+                )
     missing = [athlete_id for athlete_id in ids if athlete_id not in result]
     if missing:
         for athlete_id, role in session.execute(

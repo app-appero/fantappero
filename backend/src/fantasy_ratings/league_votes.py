@@ -13,9 +13,10 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 from dataclasses import dataclass
+from typing import Protocol
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from database.enums import FantasyRoundHomologationStatus
@@ -39,8 +40,32 @@ class MatchVote:
     formula_version: str
 
 
+class MatchRatingRow(Protocol):
+    """Le sole colonne di un voto che servono a ``pick_match_votes`` (riga ORM o riga leggera)."""
+
+    @property
+    def fixture_id(self) -> UUID: ...
+
+    @property
+    def formula_version(self) -> str: ...
+
+    @property
+    def display(self) -> float | None: ...
+
+    @property
+    def fantasy_score(self) -> float | None: ...
+
+
+@dataclass(frozen=True)
+class _VoteRow:
+    fixture_id: UUID
+    formula_version: str
+    display: float | None
+    fantasy_score: float | None
+
+
 def pick_match_votes(
-    rating_rows: Iterable[PlayerMatchRating],
+    rating_rows: Iterable[MatchRatingRow],
     formula_by_fixture: dict[UUID, str],
 ) -> dict[UUID, MatchVote]:
     """Un solo voto per partita, nella formula scelta per quella partita (1.6).
@@ -49,7 +74,7 @@ def pick_match_votes(
     leghe, globale). Se per la formula scelta non esiste nessuna riga, per quella partita si
     ripiega sulla predefinita, così il voto non sparisce.
     """
-    by_fixture: dict[UUID, dict[str, list[PlayerMatchRating]]] = {}
+    by_fixture: dict[UUID, dict[str, list[MatchRatingRow]]] = {}
     for rating_row in rating_rows:
         by_fixture.setdefault(rating_row.fixture_id, {}).setdefault(
             rating_row.formula_version, []
@@ -123,18 +148,22 @@ def league_season_samples(
     *,
     league_id: UUID,
     season_year: int,
-    athlete_ids: Iterable[UUID],
+    athlete_ids: Iterable[UUID] | None,
 ) -> dict[UUID, tuple[float, int]]:
     """«Media voto» della stagione per la lega e numero di partite con voto, SOLO per i calciatori
     che hanno almeno un voto in una partita con formula diversa dalla predefinita (gli altri restano
-    sulla media materializzata, identica). Letture: al massimo 4 in tutto, nessuna per calciatore.
+    sulla media materializzata, identica). ``athlete_ids=None`` = tutti i calciatori della lega
+    (serve al Valore, che confronta ogni calciatore con tutto il ruolo). Letture: al massimo 4 in
+    tutto, nessuna per calciatore, e solo le colonne dei voti (mai i campi JSON).
     È l'unica fonte per «Media voto» e per il Valore di mercato in lega."""
     non_default = league_non_default_fixture_formulas(session, league_id)
     if not non_default:
         return {}
-    wanted = list(dict.fromkeys(athlete_ids))
-    if not wanted:
-        return {}
+    wanted_set: set[UUID] | None = None
+    if athlete_ids is not None:
+        wanted_set = set(athlete_ids)
+        if not wanted_set:
+            return {}
     versions = set(non_default.values())
     affected_stmt = (
         select(PlayerMatchRating.athlete_id)
@@ -145,24 +174,43 @@ def league_season_samples(
         )
         .distinct()
     )
-    wanted_set = set(wanted)
-    affected = {a for a in session.scalars(affected_stmt) if a in wanted_set}
+    affected = {a for a in session.scalars(affected_stmt) if wanted_set is None or a in wanted_set}
     if not affected:
         return {}
-    rows = session.scalars(
-        select(PlayerMatchRating)
+    # `pick_match_votes` sceglie solo fra la formula della partita e la predefinita, e per ognuna
+    # prende il voto più alto: basta il massimo per (calciatore, partita, formula) di quelle.
+    rows = session.execute(
+        select(
+            PlayerMatchRating.athlete_id,
+            PlayerMatchRating.fixture_id,
+            PlayerMatchRating.formula_version,
+            func.max(PlayerMatchRating.display),
+            func.max(PlayerMatchRating.fantasy_score),
+        )
         .join(Fixture, Fixture.id == PlayerMatchRating.fixture_id)
         .join(SportSeason, SportSeason.id == Fixture.sport_season_id)
         .where(
             PlayerMatchRating.athlete_id.in_(affected),
+            PlayerMatchRating.formula_version.in_(versions | {DEFAULT_FORMULA_VERSION}),
             SportSeason.year == season_year,
             Fixture.status_short.in_(sorted(FINISHED_FIXTURE_STATUSES)),
         )
+        .group_by(
+            PlayerMatchRating.athlete_id,
+            PlayerMatchRating.fixture_id,
+            PlayerMatchRating.formula_version,
+        )
     ).all()
-    by_athlete: dict[UUID, list[PlayerMatchRating]] = {}
-    for row in rows:
-        if row.athlete_id is not None:
-            by_athlete.setdefault(row.athlete_id, []).append(row)
+    by_athlete: dict[UUID, list[_VoteRow]] = {}
+    for athlete_id, fixture_id, formula_version, display, fantasy in rows:
+        by_athlete.setdefault(athlete_id, []).append(
+            _VoteRow(
+                fixture_id=fixture_id,
+                formula_version=formula_version,
+                display=display,
+                fantasy_score=fantasy,
+            )
+        )
     result: dict[UUID, tuple[float, int]] = {}
     for athlete_id, athlete_rows in by_athlete.items():
         votes = pick_match_votes(athlete_rows, non_default)
