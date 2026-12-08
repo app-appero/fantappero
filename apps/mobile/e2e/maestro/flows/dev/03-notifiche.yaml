@@ -14,10 +14,11 @@ appId: com.fantappero.mobile
     index: 0
 - waitForAnimationToEnd
 - assertNotVisible: { id: "screen-notifications" }
-# Le notifiche di scambio portano a Mercato > Scambi (deepLink /mercato).
+# Le notifiche di mercato portano a una pagina del Mercato: Scambi (`screen-market`), Asta
+# (`screen-auction`, es. «Busta aggiudicata») o Svincoli (`screen-waiver`).
 - runFlow:
     when:
       visible: { id: "market-hub-tabs" }
     commands:
-      - assertVisible: { id: "screen-market" }
+      - assertVisible: { id: "screen-(market|auction|waiver)" }
 - takeScreenshot: dev-03-destinazione

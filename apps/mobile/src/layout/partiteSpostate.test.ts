@@ -197,7 +197,7 @@ describe("partite spostate: regole di grafica e di codice dei file nuovi", () =>
     assert.ok(/movedFixturesHoursLeft/.test(read("leagues/movedFixturesCopy.ts")));
   });
 
-  it("i file di test nuovi sono nello script `test` del pacchetto e la versione dell'app è quella dell'APK dev 1.6.4", () => {
+  it("i file di test nuovi sono nello script `test` del pacchetto e la versione dell'app è quella dell'APK dev 1.6.5", () => {
     const pkg = read("../package.json");
     for (const file of [
       "src/api/movedFixtures.test.ts",
@@ -208,6 +208,6 @@ describe("partite spostate: regole di grafica e di codice dei file nuovi", () =>
       assert.ok(pkg.includes(file), file);
     }
     const app = read("../app.json");
-    assert.ok(/"version": "1\.6\.4"/.test(app) && /"versionCode": 11/.test(app));
+    assert.ok(/"version": "1\.6\.5"/.test(app) && /"versionCode": 12/.test(app));
   });
 });

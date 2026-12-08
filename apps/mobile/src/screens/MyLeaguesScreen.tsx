@@ -25,8 +25,9 @@ export function MyLeaguesScreen() {
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const { leagues, activeLeagueId, setActiveLeagueId } = useAuthSession();
   // Telefoni stretti (360 dp): il pulsante «Entra» va sotto il nome, che altrimenti si spezzava a metà
-  // parola quando non ha spazi (10.14, es. «QA-2026-11-19-01 / 53-B»).
-  const compact = useWindowDimensions().width < 400;
+  // parola quando non ha spazi (10.14, es. «QA-2026-11-19-01 / 53-B»). Soglia 380: i telefoni da
+  // 390–393 dp restano com'erano (prova sull'emulatore del 8/12 con soglia 400: «Entra» scendeva anche lì).
+  const compact = useWindowDimensions().width < 380;
 
   function openLeague(leagueId: string) {
     setActiveLeagueId(leagueId);
