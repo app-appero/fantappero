@@ -11,6 +11,7 @@ import {
 import {
   STANDING_CURRENT_ROW_OVERLAY,
   STANDING_RECORD_COLORS,
+  standingCurrentLinkColor,
   standingRecordColors,
 } from "./standingRecordColors.ts";
 
@@ -89,6 +90,14 @@ describe("classifica app: V · N · P al posto di «Gare» (29/11)", () => {
     );
     assert.ok(!/statValueDanger/.test(screen), "il vecchio colore fisso non deve tornare");
     assert.ok(contrast(rgb(standingRecordColors("light").lost), rgb("#ffffff")) >= 4.5);
+  });
+
+  it("il nome toccabile sulla scheda «tu» è almeno 4,5:1 nel tema chiaro (QA 8/12: era 4,07:1)", () => {
+    const light = standingCurrentLinkColor("light");
+    assert.ok(light !== null);
+    assert.ok(contrast(rgb(light), overlay(rgb("#ffffff"))) >= 4.5);
+    assert.equal(standingCurrentLinkColor("dark"), null);
+    assert.ok(/standingCurrentLinkColor\(getActiveColorScheme\(\)\)/.test(screen), "la classifica deve usare il colore");
   });
 
   it("testo almeno 4,5:1 in tema scuro e chiaro, sulla scheda normale e su quella «tu»", () => {

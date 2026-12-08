@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
 
@@ -24,7 +24,10 @@ from admin.schemas import (
     AdminHistoricalRepairRequest,
     AdminHistoricalRepairResultResponse,
     AdminLeagueTurnStatusResponse,
+    AdminPredictedFixtureSnapshotsResponse,
     AdminPredictedHintDiagnosisResponse,
+    AdminPredictedSnapshotPlayerResponse,
+    AdminPredictedSnapshotResponse,
     AdminResultRecoveryJobResponse,
     AdminResultRecoveryProgressResponse,
     AdminResultRecoveryResultResponse,
@@ -161,6 +164,74 @@ def diagnose_predicted_lineup_hints(
         )
         for diagnosis in diagnoses
     ]
+
+
+@router.get(
+    "/turni/probabili-formazioni/snapshot",
+    response_model=list[AdminPredictedFixtureSnapshotsResponse],
+)
+def list_predicted_lineup_snapshots(
+    roundId: UUID,
+    perFixture: int = Query(default=3, ge=1, le=10),
+    _operator: User = Depends(require_permissions(Permission.GLOBAL_OPERATE)),
+    session: Session = Depends(get_db_session),
+) -> list[AdminPredictedFixtureSnapshotsResponse]:
+    """Gli ultimi snapshot delle formazioni probabili salvati per ogni partita del turno.
+
+    Sola lettura, solo operatore: fonte, affidabilità, modulo, ora di salvataggio (e minuti
+    prima del calcio d'inizio) e giocatori con titolare/panchina/assente e abbinamento. Si vede
+    anche a partita già iniziata, quando la scheda Partita mostra solo la formazione ufficiale:
+    serve a confrontare il probabile con l'ufficiale. Non chiama nessun fornitore.
+    """
+    from sports_data.predicted.read import snapshots_for_round
+
+    result: list[AdminPredictedFixtureSnapshotsResponse] = []
+    for fixture, snapshots in snapshots_for_round(session, roundId, per_fixture=perFixture):
+        kickoff = fixture.kickoff_at
+        result.append(
+            AdminPredictedFixtureSnapshotsResponse(
+                fixtureId=str(fixture.id),
+                homeClubName=fixture.home_club.name if fixture.home_club else "?",
+                awayClubName=fixture.away_club.name if fixture.away_club else "?",
+                kickoffAt=kickoff,
+                statusShort=fixture.status_short,
+                snapshots=[
+                    AdminPredictedSnapshotResponse(
+                        id=str(snapshot.id),
+                        lineupType=snapshot.lineup_type,
+                        source=snapshot.source,
+                        reliability=snapshot.reliability,
+                        warningCodes=[str(code) for code in (snapshot.warning_codes or [])],
+                        homeFormation=snapshot.home_formation,
+                        awayFormation=snapshot.away_formation,
+                        fetchedAt=snapshot.fetched_at,
+                        minutesBeforeKickoff=(
+                            None
+                            if kickoff is None
+                            else int((kickoff - snapshot.fetched_at).total_seconds() // 60)
+                        ),
+                        players=[
+                            AdminPredictedSnapshotPlayerResponse(
+                                side=player.side,
+                                name=player.display_name,
+                                shirtNumber=player.shirt_number,
+                                isStarter=player.is_starter,
+                                isUnavailable=player.is_unavailable,
+                                unavailabilityType=player.unavailability_type,
+                                unavailabilityLabel=player.unavailability_label,
+                                mapped=player.athlete_id is not None,
+                            )
+                            for player in sorted(
+                                snapshot.players,
+                                key=lambda row: (row.side, not row.is_starter, row.sort_order),
+                            )
+                        ],
+                    )
+                    for snapshot in snapshots
+                ],
+            )
+        )
+    return result
 
 
 @router.post("/formazioni-ia/genera", response_model=AdminAiLineupsSyncResultResponse)

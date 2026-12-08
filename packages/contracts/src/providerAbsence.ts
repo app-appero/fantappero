@@ -66,6 +66,7 @@ const PHRASES: Record<string, string> = {
   uncertain: "Dubbio",
   doubt: "Dubbio",
   "in doubt": "Dubbio",
+  "in dubbio": "Dubbio",
   "50 50": "Dubbio",
   out: "Fuori",
   "ruled out": "Fuori",
@@ -323,6 +324,13 @@ function translateOutPhrase(raw: string): string | null {
 }
 
 function translateWhole(raw: string): string | null {
+  // «In dubbio (Muscle Injury)»: forma salvata dal server per gli «in dubbio» di SportAPI7 (sportapi_parse.py);
+  // vale il motivo tradotto, il tipo «Dubbio» lo mette già chi chiama.
+  const doubtWithReason = /^in dubbio\s*\((.+)\)$/i.exec(raw.trim());
+  if (doubtWithReason) {
+    const reason = (doubtWithReason[1] ?? "").trim();
+    return translateWhole(reason) ?? reason;
+  }
   const date = translateDate(raw);
   if (date !== null) {
     return date;

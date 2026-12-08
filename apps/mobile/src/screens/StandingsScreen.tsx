@@ -17,7 +17,12 @@ import { LeagueBreadcrumb } from "../components/PageBreadcrumb";
 import { TeamAvatar } from "../components/TeamAvatar";
 import { UiStatePanel } from "../components/UiStatePanel";
 import { useScreenData } from "../hooks/useScreenData";
-import { standingCurrentRowFill, standingPodiumFirstRankColor, standingRecordColors } from "../leagues/standingRecordColors";
+import {
+  standingCurrentLinkColor,
+  standingCurrentRowFill,
+  standingPodiumFirstRankColor,
+  standingRecordColors,
+} from "../leagues/standingRecordColors";
 import { statLabelForWidth } from "../leagues/standingLabels";
 import { PageContainer } from "../layout/PageContainer";
 import type { RootStackParamList } from "../navigation/types";
@@ -297,7 +302,16 @@ function StandingsTableBlock({
                 avatarUrl={row.managerAvatarUrl}
                 size={40}
               />
-              <Text style={[styles.rowName, onManagerPress ? styles.teamNameLink : null]} numberOfLines={1}>
+              <Text
+                style={[
+                  styles.rowName,
+                  onManagerPress ? styles.teamNameLink : null,
+                  onManagerPress && row.isCurrentUser && standingCurrentLinkColor(getActiveColorScheme())
+                    ? { color: standingCurrentLinkColor(getActiveColorScheme())! }
+                    : null,
+                ]}
+                numberOfLines={1}
+              >
                 {label}
               </Text>
               <View style={styles.rowPoints}>

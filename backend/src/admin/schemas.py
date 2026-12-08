@@ -468,6 +468,43 @@ class AdminPredictedHintDiagnosisResponse(ApiModel):
     similar_unmatched_names: list[str] = Field(default_factory=list, alias="similarUnmatchedNames")
 
 
+class AdminPredictedSnapshotPlayerResponse(ApiModel):
+    side: str
+    name: str
+    shirt_number: int | None = Field(default=None, alias="shirtNumber")
+    is_starter: bool = Field(alias="isStarter")
+    is_unavailable: bool = Field(alias="isUnavailable")
+    unavailability_type: str | None = Field(default=None, alias="unavailabilityType")
+    unavailability_label: str | None = Field(default=None, alias="unavailabilityLabel")
+    #: False = non abbinato a un atleta di FantApperò (rosa incompleta o nome diverso).
+    mapped: bool
+
+
+class AdminPredictedSnapshotResponse(ApiModel):
+    id: str
+    lineup_type: str = Field(alias="lineupType")
+    source: str | None = None
+    reliability: str
+    warning_codes: list[str] = Field(default_factory=list, alias="warningCodes")
+    home_formation: str | None = Field(default=None, alias="homeFormation")
+    away_formation: str | None = Field(default=None, alias="awayFormation")
+    fetched_at: datetime = Field(alias="fetchedAt")
+    #: Minuti fra il salvataggio e il calcio d'inizio (positivo = salvato prima della partita).
+    minutes_before_kickoff: int | None = Field(default=None, alias="minutesBeforeKickoff")
+    players: list[AdminPredictedSnapshotPlayerResponse] = Field(default_factory=list)
+
+
+class AdminPredictedFixtureSnapshotsResponse(ApiModel):
+    """Gli ultimi snapshot salvati di una partita del turno (sola lettura, operatore)."""
+
+    fixture_id: str = Field(alias="fixtureId")
+    home_club_name: str = Field(alias="homeClubName")
+    away_club_name: str = Field(alias="awayClubName")
+    kickoff_at: datetime | None = Field(default=None, alias="kickoffAt")
+    status_short: str | None = Field(default=None, alias="statusShort")
+    snapshots: list[AdminPredictedSnapshotResponse] = Field(default_factory=list)
+
+
 class AdminBlockedAccountResponse(ApiModel):
     id: str
     email: str

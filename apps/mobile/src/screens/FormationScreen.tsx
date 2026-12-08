@@ -1802,10 +1802,12 @@ export function FormationScreen() {
                   )}
                   <View style={styles.benchBody}>
                     <View style={styles.benchNameRow}>
-                      {row ? <BenchRoleDot role={role} testID={`formation-bench-role-${index}`} /> : null}
-                      <AthleteName plain athleteId={id} style={styles.benchName}>
-                        {name}
-                      </AthleteName>
+                      <View style={styles.benchNameGroup}>
+                        {row ? <BenchRoleDot role={role} testID={`formation-bench-role-${index}`} /> : null}
+                        <AthleteName plain athleteId={id} style={styles.benchName} containerStyle={styles.benchNameBox} numberOfLines={1}>
+                          {name}
+                        </AthleteName>
+                      </View>
                       {lockLabel(id) ? <Text style={styles.benchLock}>{lockLabel(id)}</Text> : null}
                       {movedFixtureIds.has(id) ? (
                         <MovedFixtureInfoButton
@@ -1885,10 +1887,12 @@ export function FormationScreen() {
                       )}
                       <View style={styles.benchBody}>
                         <View style={styles.benchNameRow}>
-                          {row ? <BenchRoleDot role={role} testID={`formation-bench-role-${index}`} /> : null}
-                          <AthleteName plain athleteId={id} style={styles.benchName}>
-                            {name}
-                          </AthleteName>
+                          <View style={styles.benchNameGroup}>
+                            {row ? <BenchRoleDot role={role} testID={`formation-bench-role-${index}`} /> : null}
+                            <AthleteName plain athleteId={id} style={styles.benchName} containerStyle={styles.benchNameBox} numberOfLines={1}>
+                              {name}
+                            </AthleteName>
+                          </View>
                           {lockLabel(id) ? <Text style={styles.benchLock}>{lockLabel(id)}</Text> : null}
                           {movedFixtureIds.has(id) ? (
                             <MovedFixtureInfoButton
@@ -2562,9 +2566,13 @@ const styles = lazyStyles(() => StyleSheet.create({
     backgroundColor: "rgba(61, 220, 151, 0.16)",
   },
   benchPhoto: { width: 38, height: 38, borderRadius: 19, borderWidth: 3 },
-  // Niente «a capo» fra cerchio del ruolo e nome (a 360 dp il cerchio finiva solo sopra il nome, 6.12): è il nome a restringersi.
-  benchNameRow: { flexDirection: "row", alignItems: "center", gap: spacing.xs },
+  // Cerchio del ruolo e nome stanno sempre insieme (6.12) e il nome si restringe (una riga); è il tempo al blocco
+  // («6g 16:08:12») a scendere sotto, senza restringersi (a 360 dp finiva a un carattere per riga, QA 8/12).
+  benchNameRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: spacing.xs, rowGap: 2 },
+  benchNameGroup: { flexDirection: "row", alignItems: "center", gap: spacing.xs, flexShrink: 1, minWidth: 0 },
+  benchNameBox: { flexShrink: 1, minWidth: 0 },
   benchLock: {
+    flexShrink: 0,
     color: colors.foreground,
     fontSize: 11,
     fontWeight: "700",

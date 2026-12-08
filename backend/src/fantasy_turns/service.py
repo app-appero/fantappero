@@ -2844,6 +2844,8 @@ class FantasyTurnService:
             modificationAllowed=summary.modification_allowed,
             matchStatus=summary.match_status,
             homologationStatus=summary.homologation_status,
+            beforeLeagueCreation=summary.before_league_creation,
+            leagueRoundNumber=summary.league_round_number,
             fixtures=fixtures,
             excludedFixtures=excluded,
         )

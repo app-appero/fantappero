@@ -49,6 +49,20 @@ export function standingRecordColors(scheme: StandingRecordScheme): StandingReco
 }
 
 /**
+ * Nome toccabile (profilo del fantallenatore) sulla scheda «tu»: nel tema chiaro il blu di `accent`
+ * sul fondo azzurro tenue faceva 4,07:1 (QA 8/12), qui un blu più scuro (5,8:1). `null` = si lascia
+ * il colore del tema (nel tema scuro basta già).
+ */
+export const STANDING_CURRENT_LINK_COLORS: Record<StandingRecordScheme, string | null> = {
+  dark: null,
+  light: "#1749b8",
+};
+
+export function standingCurrentLinkColor(scheme: StandingRecordScheme): string | null {
+  return STANDING_CURRENT_LINK_COLORS[scheme];
+}
+
+/**
  * Numero «1°» del podio (secondo giro dell'agente design, 1/12): l'oro `#ffd23f` va bene sul fondo
  * scuro ma sul tema chiaro faceva circa 1,3:1. Qui: oro scuro (ambra `#8a5a00`, 5,5:1 sul fondo
  * chiaro e sul velo «tu») nel tema chiaro, lo stesso oro di prima nello scuro.

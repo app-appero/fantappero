@@ -195,6 +195,41 @@ def latest_predicted_view(session: Session, fixture_id: UUID) -> PredictedView |
     )
 
 
+def snapshots_for_round(
+    session: Session, round_id: UUID, *, per_fixture: int = 3
+) -> list[tuple[Fixture, list[PredictedLineupSnapshot]]]:
+    """Snapshot salvati (anche scartati) per ogni partita attiva del turno, dal più recente.
+
+    Sola lettura per l'operatore: serve a confrontare le formazioni probabili con le ufficiali
+    anche a partita già iniziata (la scheda Partita, con l'ufficiale presente, nasconde il
+    probabile) e a sapere a che ora sono state salvate. Non filtra per affidabilità.
+    """
+    fixtures = list(
+        session.scalars(
+            select(Fixture)
+            .join(FantasyRoundFixture, FantasyRoundFixture.fixture_id == Fixture.id)
+            .where(
+                FantasyRoundFixture.round_id == round_id,
+                FantasyRoundFixture.excluded_at.is_(None),
+            )
+            .order_by(Fixture.kickoff_at, Fixture.id)
+        ).all()
+    )
+    if not fixtures:
+        return []
+    snapshots = session.scalars(
+        select(PredictedLineupSnapshot)
+        .where(PredictedLineupSnapshot.fixture_id.in_([fixture.id for fixture in fixtures]))
+        .order_by(PredictedLineupSnapshot.fetched_at.desc())
+    ).all()
+    newest: dict[UUID, list[PredictedLineupSnapshot]] = {}
+    for snapshot in snapshots:
+        rows = newest.setdefault(snapshot.fixture_id, [])
+        if len(rows) < per_fixture:
+            rows.append(snapshot)
+    return [(fixture, newest.get(fixture.id, [])) for fixture in fixtures]
+
+
 def hints_for_fixtures(
     session: Session,
     fixture_ids: list[UUID],

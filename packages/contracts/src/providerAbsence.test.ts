@@ -157,6 +157,14 @@ describe("testi che non si toccano", () => {
     assert.equal(italianAbsenceText("   "), null);
   });
 
+  it("«In dubbio (motivo)» di SportAPI7: resta il motivo tradotto (QA 8/12)", () => {
+    assert.equal(italianAbsenceText("In dubbio (Muscle Injury)"), "Infortunio muscolare");
+    assert.equal(italianAbsenceText("In dubbio"), "Dubbio");
+    assert.equal(italianAbsenceText("In dubbio (Motivo mai visto)"), "Motivo mai visto");
+    assert.equal(doubtNoteText("In dubbio (Muscle Injury)"), "Dubbio · infortunio muscolare");
+    assert.equal(absenceLine("doubtful", "In dubbio (Muscle Injury)"), "Dubbio · Infortunio muscolare");
+  });
+
   it("il testo già in italiano o sconosciuto resta com'è", () => {
     assert.equal(italianAbsenceText("Dubbio"), "Dubbio");
     assert.equal(italianAbsenceText("Squalificato"), "Squalificato");
