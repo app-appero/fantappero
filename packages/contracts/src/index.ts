@@ -571,6 +571,7 @@ export type {
   TradeProposalList,
   TradeStatus,
 } from "./market.js";
+export { pickCurrentMarketSession } from "./marketSession.js";
 export {
   isMarketActive,
   leagueNotFullMessage,

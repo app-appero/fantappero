@@ -95,6 +95,10 @@ export function WaiverScreen() {
     },
     { leagueId: activeLeagueId, accessToken, active: true },
   );
+  // Al ritorno sulla schermata rilegge le sessioni: l'esito di una busta risolta compare senza riavvio.
+  useScreenData(async (options) => {
+    await flow.reload(options);
+  });
 
   const [opensAt, setOpensAt] = useState("");
   const [closesAt, setClosesAt] = useState("");

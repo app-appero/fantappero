@@ -6,6 +6,7 @@ import type {
   MarketSession,
   SubmitMarketBidRequest,
 } from "@fantappero/contracts";
+import { pickCurrentMarketSession } from "@fantappero/contracts";
 import { useCallback, useEffect, useState } from "react";
 import { getApiErrorMessage } from "../session/DemoSessionContext";
 
@@ -70,9 +71,7 @@ export function useMarketSessionFlow(
   const [bidSuccess, setBidSuccess] = useState<string | null>(null);
 
   const currentSession: MarketSession | null =
-    sessions.find((row) => row.status === "open" || row.status === "closed") ??
-    sessions[0] ??
-    null;
+    pickCurrentMarketSession(sessions);
 
   const loadMyBids = useCallback(
     async (token: string, sessionId: string) => {
@@ -86,7 +85,8 @@ export function useMarketSessionFlow(
     [bindings, leagueId],
   );
 
-  const loadSessions = useCallback(async () => {
+  const loadSessions = useCallback(async (options?: { silent?: boolean }) => {
+    const silent = options?.silent === true;
     if (!active || !leagueId) {
       setLoading(false);
       setSessions([]);
@@ -98,22 +98,26 @@ export function useMarketSessionFlow(
       setLoadError("Sessione non disponibile. Accedi di nuovo.");
       return;
     }
-    setLoading(true);
+    // Lettura al ritorno sulla schermata: niente spinner e, se fallisce, si tiene ciò che si vede
+    // (difetto 12.13 dell'8/12: la pagina restava su «aperta» dopo la risoluzione della busta).
+    if (!silent) {
+      setLoading(true);
+    }
     setLoadError(null);
     try {
       const rows = await bindings.fetchSessions(accessToken, leagueId);
       setSessions(rows);
-      const candidate = rows.find((row) => row.status === "open" || row.status === "closed") ??
-        rows[0] ??
-        null;
+      const candidate = pickCurrentMarketSession(rows);
       if (candidate) {
         await loadMyBids(accessToken, candidate.id);
       } else {
         setMyBids([]);
       }
     } catch (error) {
-      setSessions([]);
-      setLoadError(getApiErrorMessage(error, "Impossibile caricare le sessioni di mercato."));
+      if (!silent) {
+        setSessions([]);
+        setLoadError(getApiErrorMessage(error, "Impossibile caricare le sessioni di mercato."));
+      }
     } finally {
       setLoading(false);
     }

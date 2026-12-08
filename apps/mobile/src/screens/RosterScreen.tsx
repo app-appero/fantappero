@@ -294,14 +294,23 @@ export function RosterScreen() {
       }
       setLoadError(null);
       try {
+        // Admin che guarda un'altra squadra: dopo un aggiornamento i crediti sono quelli di quella
+        // squadra, non i propri (difetto 12.10 dell'8/12: 964 al posto di 949).
+        const viewedId = isAdmin ? adminTeamIdRef.current : "";
         const [nextTeam, nextCredits, nextLedger] = await Promise.all([
           fetchMyFantasyTeam(accessToken, activeLeagueId),
-          fetchMyCredits(accessToken, activeLeagueId),
-          fetchMyCreditMovements(accessToken, activeLeagueId),
+          viewedId ? Promise.resolve(null) : fetchMyCredits(accessToken, activeLeagueId),
+          viewedId
+            ? fetchFantasyTeamCreditsForAdmin(accessToken, activeLeagueId, viewedId)
+            : fetchMyCreditMovements(accessToken, activeLeagueId),
         ]);
         setTeam(nextTeam);
-        setCredits(nextCredits);
-        setLedger(nextLedger);
+        if (nextCredits) {
+          setCredits(nextCredits);
+          setLedger(nextLedger);
+        } else {
+          applyLedgerResult(nextLedger);
+        }
         if (canEdit) {
           await loadEditContext();
         }
@@ -314,7 +323,7 @@ export function RosterScreen() {
         setLoading(false);
       }
     },
-    [accessToken, activeLeagueId, canView, canEdit, loadEditContext],
+    [accessToken, activeLeagueId, applyLedgerResult, canView, canEdit, isAdmin, loadEditContext],
   );
 
   const { refreshing, onRefresh } = useScreenData(loadRoster);
