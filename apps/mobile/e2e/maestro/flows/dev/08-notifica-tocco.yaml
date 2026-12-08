@@ -2,7 +2,9 @@
 # Voce 8.6: tocca una notifica precisa e fotografa la schermata di destinazione.
 # Esecuzione: maestro test -e NOTIF_ID=<uuid> -e NOME=<etichetta> 08-notifica-tocco.yaml
 # Gli id per tipo si leggono da GET /notifications dell'account (qa-02).
-# Oggi funziona solo con le ultime 30 notifiche: l'elenco dell'app non carica le precedenti.
+# L'elenco dell'app mostra le ultime notifiche e ha «Carica altre»: il flusso scorre solo la prima pagina.
+# Lo scorrimento è lento e basta il 50% della scheda visibile (la scheda è alta ~360 px: a velocità alta
+# e al 100% di visibilità il flusso la scavalcava senza mai fermarsi, emulatore 8/12).
 appId: com.fantappero.mobile
 ---
 - launchApp
@@ -13,7 +15,9 @@ appId: com.fantappero.mobile
     element: { id: "notification-${NOTIF_ID}" }
     direction: DOWN
     timeout: 120000
-    speed: 90
+    speed: 40
+    visibilityPercentage: 50
+    centerElement: true
 - tapOn: { id: "notification-${NOTIF_ID}" }
 - waitForAnimationToEnd
 - assertNotVisible: { id: "screen-notifications" }
