@@ -211,8 +211,14 @@ export {
   participantCountAfterRemoval,
   removeMemberConfirmation,
   usersLabel,
+  releaseSlotConfirmation,
 } from "./confirmations.js";
-export type { BroadcastConfirmInput, ConfirmCopy, RemovalCounts } from "./confirmations.js";
+export type {
+  BroadcastConfirmInput,
+  ConfirmCopy,
+  ReleaseSlotConfirmInput,
+  RemovalCounts,
+} from "./confirmations.js";
 
 export {
   COACH_RESET_FILTERS_LABEL,

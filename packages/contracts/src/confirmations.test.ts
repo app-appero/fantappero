@@ -7,6 +7,7 @@ import {
   memberRemovedMessage,
   operatorEmailConfirmation,
   participantCountAfterRemoval,
+  releaseSlotConfirmation,
   removeMemberConfirmation,
 } from "./confirmations.ts";
 
@@ -143,6 +144,54 @@ describe("«allineato agli iscritti» solo se i previsti cambiano davvero (QA 28
     assert.match(
       memberRemovedMessage("Anna", { participantCount: 8, remaining: 4 }),
       /allineato agli iscritti \(4\)\.$/,
+    );
+  });
+});
+
+describe("«Rimuovi» un calciatore dalla rosa: conferma con il rimborso (giro mercato 8/12)", () => {
+  it("l'allenatore vede la percentuale e i crediti che tornano, arrotondati per difetto", () => {
+    const copy = releaseSlotConfirmation({
+      athleteName: "A. Bakoune",
+      purchaseCredits: 9,
+      asAdmin: false,
+      refundPercent: 50,
+    });
+    assert.equal(copy.title, "Sei sicuro?");
+    assert.equal(copy.message, "Vuoi togliere A. Bakoune dalla tua rosa? Ti tornano 4 crediti (50% di 9).");
+    assert.equal(copy.confirmLabel, "Rimuovi");
+    assert.equal(copy.cancelLabel, "Annulla");
+  });
+
+  it("l'amministratore riprende l'intero prezzo e vede il nome della squadra", () => {
+    const copy = releaseSlotConfirmation({
+      athleteName: "A. Bakoune",
+      teamName: "QA Agente 2",
+      purchaseCredits: 9,
+      asAdmin: true,
+      refundPercent: 50,
+    });
+    assert.equal(
+      copy.message,
+      "Vuoi togliere A. Bakoune dalla rosa di QA Agente 2? Alla squadra tornano 9 crediti (prezzo pagato, per intero).",
+    );
+  });
+
+  it("singolare, nessun rimborso e percentuale non nota", () => {
+    assert.match(
+      releaseSlotConfirmation({ athleteName: "X", purchaseCredits: 1, asAdmin: true, teamName: "S" }).message,
+      /tornano 1 credito \(/,
+    );
+    assert.match(
+      releaseSlotConfirmation({ athleteName: "X", purchaseCredits: 0, asAdmin: false, refundPercent: 50 }).message,
+      /Non torna nessun credito\.$/,
+    );
+    assert.match(
+      releaseSlotConfirmation({ athleteName: "X", purchaseCredits: 1, asAdmin: false, refundPercent: 50 }).message,
+      /Non torna nessun credito\.$/,
+    );
+    assert.match(
+      releaseSlotConfirmation({ athleteName: "X", purchaseCredits: 5, asAdmin: false }).message,
+      /percentuale di rimborso prevista dal regolamento/,
     );
   });
 });

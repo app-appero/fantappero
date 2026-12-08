@@ -3,7 +3,7 @@
     "name": "FantApperò",
     "slug": "fantappero",
     "scheme": "fantappero",
-    "version": "1.6.3",
+    "version": "1.6.4",
     "orientation": "portrait",
     "userInterfaceStyle": "dark",
     "ios": {
@@ -15,7 +15,7 @@
     },
     "android": {
       "package": "com.fantappero.mobile",
-      "versionCode": 10,
+      "versionCode": 11,
       "googleServicesFile": "./google-services.json",
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
