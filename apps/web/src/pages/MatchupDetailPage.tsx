@@ -19,6 +19,7 @@ import {
   probableToneOf, playerAvatarUrl
 } from "@fantappero/contracts";
 import {
+  AvatarInitials,
   Badge,
   Button,
   FootballPitch,
@@ -27,6 +28,7 @@ import {
   type PitchPlayer,
 } from "@fantappero/ui";
 import { LeagueBreadcrumb } from "../components/PageBreadcrumbs";
+import { SwipeSides, type SwipeSideTeam } from "../components/SwipeSides";
 import { useCallback, useEffect, useState } from "react";
 import { AthleteCardRoundScope, useAthleteCard } from "../athletes/AthleteCard";
 import { fetchH2HMatchup } from "../api/leagues";
@@ -153,6 +155,12 @@ function toFantasyPitchPlayers(players: readonly H2HPlayerScore[], now: number):
       return kind === "sv" || kind === "provisional" ? kind : kind === "voted" ? "final" : null;
     })(),
   }));
+}
+
+/** Il selettore delle due pagine (telefono): solo il nome dell'allenatore, intero, con il suo avatar sopra. */
+function sideTeam(side: H2HSideLineup): SwipeSideTeam {
+  const label = side.nickname?.trim() || side.displayName;
+  return { label, icon: <AvatarInitials name={label} className="fa-sidepager__avatar" /> };
 }
 
 type MatchupView = "campo" | "affiancata";
@@ -494,12 +502,15 @@ export function MatchupDetailPage() {
                 {view === "affiancata" && detail.away ? (
                   <RosterVersus home={detail.home} away={detail.away} />
                 ) : (
-                  <div className="fa-pitch-row">
+                  <SwipeSides
+                    teams={detail.away ? [sideTeam(detail.home), sideTeam(detail.away)] : [sideTeam(detail.home)]}
+                    testId="matchup-sides"
+                  >
                     <SideBlock side={detail.home} title="home" roundConcluded={isMatchupRoundConcluded(detail)} />
                     {detail.away ? (
                       <SideBlock side={detail.away} title="away" roundConcluded={isMatchupRoundConcluded(detail)} />
                     ) : null}
-                  </div>
+                  </SwipeSides>
                 )}
               </AthleteCardRoundScope>
             </>

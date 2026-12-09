@@ -32,6 +32,8 @@ import { AthleteCardRoundScope, useAthleteCard } from "../athletes/AthleteCard";
 import { BenchTabs, MatchupPlayerRow, RosterVersus, SideMovesBadge, kickoffCountdown, useNow } from "../components/match/MatchupLists";
 import { fetchH2HMatchup } from "../api/leagues";
 import { PitchView } from "../components/match/PitchView";
+import { SwipeTeams } from "../components/match/SwipeTeams";
+import { TeamAvatar } from "../components/TeamAvatar";
 import { probableTone } from "./formation/FormationParts";
 import { LeagueBreadcrumb } from "../components/PageBreadcrumb";
 import { StatusBadge } from "../components/StatusBadge";
@@ -81,6 +83,11 @@ function outcomeLabel(outcome: "home" | "away" | "draw" | null): string {
     return "Pareggio";
   }
   return "Esito non disponibile";
+}
+
+/** Solo il nome dell'allenatore nel selettore delle due pagine (il modulo è già nel titolo del campo). */
+function coachLabel(side: H2HSideLineup): string {
+  return side.nickname?.trim() || side.displayName;
 }
 
 type MatchupView = "campo" | "affiancata";
@@ -372,12 +379,23 @@ export function MatchupDetailScreen() {
               {view === "affiancata" && detail.away ? (
                 <RosterVersus home={detail.home} away={detail.away} />
               ) : (
-              <View style={styles.sides}>
-                <SideBlock side={detail.home} title="home" roundConcluded={isMatchupRoundConcluded(detail)} />
-                {detail.away ? (
-                  <SideBlock side={detail.away} title="away" roundConcluded={isMatchupRoundConcluded(detail)} />
-                ) : null}
-              </View>
+              detail.away ? (
+                <SwipeTeams
+                  teams={[
+                    { label: coachLabel(detail.home), icon: <TeamAvatar name={coachLabel(detail.home)} size={28} /> },
+                    { label: coachLabel(detail.away), icon: <TeamAvatar name={coachLabel(detail.away)} size={28} /> },
+                  ]}
+                  testID="matchup-sides"
+                  pages={[
+                    <SideBlock key="home" side={detail.home} title="home" roundConcluded={isMatchupRoundConcluded(detail)} />,
+                    <SideBlock key="away" side={detail.away} title="away" roundConcluded={isMatchupRoundConcluded(detail)} />,
+                  ]}
+                />
+              ) : (
+                <View style={styles.sides}>
+                  <SideBlock side={detail.home} title="home" roundConcluded={isMatchupRoundConcluded(detail)} />
+                </View>
+              )
               )}
             </>
           )}

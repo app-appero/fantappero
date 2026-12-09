@@ -28,6 +28,7 @@ import { Image, Pressable, StyleSheet, Text, View, type ScrollViewInstance } fro
 import { fetchFixtureLiveDetail } from "../api/leagues";
 import { AthleteName, useAthleteCard } from "../athletes/AthleteCard";
 import { MatchTimeline, type TimelineEntry } from "../components/match/MatchTimeline";
+import { SwipeTeams } from "../components/match/SwipeTeams";
 import { PitchView } from "../components/match/PitchView";
 import { RoleBadge } from "../components/match/RoleBadge";
 import { LeagueBreadcrumb } from "../components/PageBreadcrumb";
@@ -554,7 +555,6 @@ export function FixtureDetailScreen() {
   }, [vai]);
 
   // Scelta di stile 12b: quale squadra mostra la scheda unica delle formazioni (di serie la prima).
-  const [lineupSide, setLineupSide] = useState<"home" | "away">("home");
   const [detail, setDetail] = useState<FixtureLiveDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -681,8 +681,8 @@ export function FixtureDetailScreen() {
             </Text>
           ) : null}
 
-          {/* Scelta di stile 12b: una sola scheda «Squadra A | Squadra B» al posto di due blocchi in fila.
-              Le formazioni e la cronologia restano a un tocco; l'altra squadra è un tocco più in alto. */}
+          {/* «Squadra A | Squadra B» in alto e due pagine a tutta larghezza da sfogliare di lato
+              (come lo Scontro diretto); la cronologia resta sotto. */}
           <View
             style={[styles.section, styles.lineupsCard]}
             onLayout={(event) => {
@@ -690,34 +690,31 @@ export function FixtureDetailScreen() {
             }}
             testID="fixture-lineups"
           >
-            <View style={styles.tabBar} accessibilityRole="tablist">
-              {(
-                [
-                  ["home", detail.homeClubName],
-                  ["away", detail.awayClubName],
-                ] as const
-              ).map(([id, name]) => (
-                <Pressable
-                  hitSlop={HIT_SLOP_CHIP}
-                  key={id}
-                  accessibilityRole="tab"
-                  accessibilityState={{ selected: lineupSide === id }}
-                  onPress={() => setLineupSide(id)}
-                  style={[styles.tab, lineupSide === id ? styles.tabActive : null]}
-                  testID={`fixture-lineups-tab-${id}`}
-                >
-                  {lineupSide === id ? <GradientFill /> : null}
-                  <Text style={[styles.tabText, lineupSide === id ? styles.tabTextActive : null]}>{name}</Text>
-                </Pressable>
-              ))}
-            </View>
-            <LineupBlock
-              key={lineupSide}
-              embedded
-              lineup={lineupSide === "home" ? detail.homeLineup : detail.awayLineup}
-              events={detail.events}
-              side={lineupSide}
-              unavailable={(detail.unavailablePlayers ?? []).filter((player) => player.side === lineupSide)}
+            <SwipeTeams
+              teams={[
+                { label: detail.homeClubName, icon: <AvatarImage uri={clubCrestUrl(detail.homeClubName)} size={28} /> },
+                { label: detail.awayClubName, icon: <AvatarImage uri={clubCrestUrl(detail.awayClubName)} size={28} /> },
+              ]}
+              tabTestIDs={["fixture-lineups-tab-home", "fixture-lineups-tab-away"]}
+              testID="fixture-sides"
+              pages={[
+                <LineupBlock
+                  key="home"
+                  embedded
+                  lineup={detail.homeLineup}
+                  events={detail.events}
+                  side="home"
+                  unavailable={(detail.unavailablePlayers ?? []).filter((player) => player.side === "home")}
+                />,
+                <LineupBlock
+                  key="away"
+                  embedded
+                  lineup={detail.awayLineup}
+                  events={detail.events}
+                  side="away"
+                  unavailable={(detail.unavailablePlayers ?? []).filter((player) => player.side === "away")}
+                />,
+              ]}
             />
           </View>
 

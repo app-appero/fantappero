@@ -518,16 +518,19 @@ describe("scelta 12: «più orizzontale» (Home lega e dettaglio Partita)", () =
     assert.ok(/testID="league-home-rules-empty"/.test(home));
   });
 
-  it("Partita: una sola scheda «Squadra A | Squadra B»; formazioni, panchina e cronologia restano raggiungibili", () => {
+  it("Partita: «Squadra A | Squadra B» in alto e due pagine a tutta larghezza da sfogliare; formazioni, panchina e cronologia restano raggiungibili", () => {
     const fixture = read("screens/FixtureDetailScreen.tsx");
-    assert.ok(/testID=\{`fixture-lineups-tab-\$\{id\}`\}/.test(fixture), "interruttore fra le due squadre");
-    assert.equal((fixture.match(/<LineupBlock\b/g) ?? []).length, 1, "un solo blocco formazione per volta, non due in fila");
+    const swipe = read("components/match/SwipeTeams.tsx");
+    assert.ok(/<SwipeTeams\b/.test(fixture), "le due squadre si sfogliano di lato");
+    assert.ok(/tabTestIDs=\{\["fixture-lineups-tab-home", "fixture-lineups-tab-away"\]\}/.test(fixture), "interruttore fra le due squadre");
+    assert.equal((fixture.match(/<LineupBlock\b/g) ?? []).length, 2, "una pagina per squadra");
     assert.ok(/embedded\b/.test(fixture) && /styles\.embedded/.test(fixture), "niente scheda dentro la scheda");
-    assert.ok(/\["home", detail\.homeClubName\],\s*\["away", detail\.awayClubName\]/.test(fixture), "i nomi delle due squadre");
+    assert.ok(/detail\.homeClubName/.test(fixture) && /detail\.awayClubName/.test(fixture), "i nomi delle due squadre");
     assert.ok(/testID="fixture-lineups"/.test(fixture), "il punto a cui porta «Formazioni ufficiali» resta");
     assert.ok(/SquadTabs bench=\{lineup\.bench\}/.test(fixture), "panchina e indisponibili restano");
     assert.ok(/<Text style=\{styles\.heading\}>Cronologia<\/Text>/.test(fixture), "la cronologia resta");
-    // L'interruttore ha la stessa area di tocco degli altri tab.
-    assert.ok(/hitSlop=\{HIT_SLOP_CHIP\}[\s\S]{0,600}fixture-lineups-tab/.test(fixture));
+    // Pagine a tutta larghezza (una sola formazione per schermata) e tab con la stessa area di tocco degli altri.
+    assert.ok(/pagingEnabled/.test(swipe) && /style=\{\{ width \}\}/.test(swipe), "ogni pagina larga quanto lo schermo");
+    assert.ok(/hitSlop=\{HIT_SLOP_CHIP\}/.test(swipe));
   });
 });
