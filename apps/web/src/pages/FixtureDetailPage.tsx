@@ -7,7 +7,7 @@ import type {
   MatchBadge,
   ProviderFeedState,
 } from "@fantappero/contracts";
-import { layoutFromGrid, layoutFromRoles, mapFixtureMatchStatus, pitchRoleCodeFromGrid, realMatchBadgesByAthlete,
+import { layoutFromGrid, layoutFromRoles, mapFixtureMatchStatus, pitchRoleCodeFromGrid, realMatchBadgesByAthlete, timelineGoalSide,
   playerAvatarUrl,
   clubCrestUrl,
   absenceChipLabel,
@@ -488,17 +488,17 @@ function buildTimelineEntries(detail: FixtureLiveDetail): TimelineEntry[] {
     }
 
     const side = eventSide(event, detail);
-    const detailText = (event.eventDetail ?? "").toLowerCase();
-    const isOwnGoal = event.scoringKind === "own_goal" || detailText.includes("own");
-    const isMissed = event.scoringKind === "penalty_missed" || detailText.includes("missed");
-    const isGoal = event.eventType.toLowerCase() === "goal" && !isMissed;
-    if (isGoal && side) {
-      const scoringSide = isOwnGoal ? (side === "home" ? "away" : "home") : side;
-      if (scoringSide === "home") {
-        homeScore += 1;
-      } else {
-        awayScore += 1;
-      }
+    // L'autogol arriva già dal lato di chi ne beneficia: niente seconda inversione.
+    const scoringSide = timelineGoalSide({
+      side,
+      eventType: event.eventType,
+      scoringKind: event.scoringKind,
+      eventDetail: event.eventDetail,
+    });
+    if (scoringSide === "home") {
+      homeScore += 1;
+    } else if (scoringSide === "away") {
+      awayScore += 1;
     }
 
     if (!side) {

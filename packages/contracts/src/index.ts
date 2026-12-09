@@ -578,6 +578,8 @@ export type {
   TradeStatus,
 } from "./market.js";
 export { pickCurrentMarketSession } from "./marketSession.js";
+export { timelineGoalSide } from "./fixtureTimelineScore.js";
+export type { TimelineGoalInput, TimelineSide } from "./fixtureTimelineScore.js";
 export {
   isMarketActive,
   leagueNotFullMessage,

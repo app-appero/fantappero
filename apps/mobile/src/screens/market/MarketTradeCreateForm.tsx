@@ -1,4 +1,5 @@
 import type { AthleteMarketFields, FantasyRosterSlot, TeamRosterPlayer } from "@fantappero/contracts";
+import { countWithNoun } from "@fantappero/contracts";
 import { GradientFill } from "../../components/GradientFill";
 import { DateTimeField, formatDateTimeValue } from "../../components/DateTimeField";
 import { AthleteMarketTags } from "../../market/AthleteMarketTags";
@@ -115,7 +116,7 @@ export function PickPanel({
         </View>
         {selected.length > 0 ? (
           <View style={styles.creditsChip}>
-            <Text style={styles.creditsChipLabel}>{selected.length} scelti</Text>
+            <Text style={styles.creditsChipLabel}>{countWithNoun(selected.length, "scelto", "scelti")}</Text>
           </View>
         ) : null}
       </View>
