@@ -1,10 +1,9 @@
 import { lazyStyles } from "../theme/lazyStyles";
 import { closeButtonStyle, secondaryLabelStyle } from "../theme/buttonStyle";
-import { shouldStackLeagueSelector } from "./headerLayout";
 import Feather from "@expo/vector-icons/Feather";
 import { theme } from "@fantappero/ui/theme";
 import { useState } from "react";
-import { Modal, Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import { Modal, Pressable, StyleSheet, Text, View } from "react-native";
 import { BrandLogo } from "../components/BrandLogo";
 import { LeagueSelector, type LeagueOption } from "../components/LeagueSelector";
 import { NavIcon } from "../navigation/NavIcons";
@@ -63,7 +62,6 @@ export function AppHeader({
   // restava con i colori vecchi finché qualcos'altro non lo faceva
   // ridisegnare (es. cambio schermata).
   useAppTheme();
-  const { width } = useWindowDimensions();
   const isAdmin = surface === "admin";
   const [leagueMenuOpen, setLeagueMenuOpen] = useState(false);
   const canAddLeague = Boolean(onCreateLeaguePress || onJoinLeaguePress);
@@ -74,9 +72,10 @@ export function AppHeader({
   }
 
   const hasLeagueControl = !isAdmin && (showLeagueSelector || canAddLeague);
-  const stackLeague = hasLeagueControl && shouldStackLeagueSelector(width);
+  // Scelta del 7/12: la lega è un bottone tondo con le iniziali accanto a profilo e campanello,
+  // su una sola riga a ogni larghezza (niente più seconda riga sotto le icone).
   const leagueControl = hasLeagueControl ? (
-          <View style={stackLeague ? styles.leagueStacked : styles.leagueInline} testID={stackLeague ? "header-league-row" : undefined}>
+          <View style={styles.leagueInline}>
             {showLeagueSelector && activeLeagueId && onLeagueChange && leagues.length > 0 ? (
               <LeagueSelector
                 label="Lega"
@@ -86,7 +85,7 @@ export function AppHeader({
                 onChange={onLeagueChange}
                 onCreatePress={onCreateLeaguePress}
                 onJoinPress={onJoinLeaguePress}
-                fullWidth={stackLeague}
+                compact
               />
             ) : null}
             {canAddLeague && !(showLeagueSelector && activeLeagueId && onLeagueChange && leagues.length > 0) ? (
@@ -144,6 +143,8 @@ export function AppHeader({
           )}
         </Pressable>
 
+        {leagueControl}
+
         {!isAdmin && onProfilePress ? (
           <Pressable
             accessibilityRole="button"
@@ -175,7 +176,6 @@ export function AppHeader({
           </Pressable>
         ) : null}
 
-        {!stackLeague ? leagueControl : null}
 
         {isAdmin ? (
         <View style={styles.actions}>
@@ -215,7 +215,6 @@ export function AppHeader({
         </View>
         ) : null}
       </View>
-      {stackLeague ? leagueControl : null}
     </View>
       <Modal
         visible={!isAdmin && leagueMenuOpen}
@@ -319,14 +318,6 @@ const styles = lazyStyles(() => StyleSheet.create({
   // Sui telefoni stretti (sotto 400 dp) il selettore sta su una riga sua, a tutta larghezza.
   // Solo questo stile (senza `leagueInline`): sommati, `flex: 1` e `flex: 0` portavano la riga ad
   // altezza 0 in react-native-web e il selettore copriva menu, logo e campanella (QA 4/12).
-  leagueStacked: {
-    flexDirection: "row",
-    alignItems: "center",
-    alignSelf: "stretch",
-    justifyContent: "flex-start",
-    gap: spacing.xs,
-    minWidth: 0,
-  },
   addLeagueButton: {
     width: 36,
     height: 36,

@@ -1,5 +1,6 @@
 import {
   AppHeader,
+  AvatarInitials,
   AppShell,
   BrandLogo,
   LeagueSelector,
@@ -8,8 +9,8 @@ import {
   SidebarNav,
   type NavLinkAnchorProps,
 } from "@fantappero/ui";
-import { pendingInvitesA11yLabel } from "@fantappero/contracts";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { LEAGUE_STATE_DOT_COLOR, pendingInvitesA11yLabel, type LeagueState } from "@fantappero/contracts";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useLocation } from "../router/simpleRouter";
 import { useAuth } from "../auth/AuthContext";
 import { LogoutButton } from "../auth/LogoutButton";
@@ -277,6 +278,9 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
               canSeeLeagueContext ? (
                 <div className="fa-app-header__league-context">
                   {leagues.length > 0 ? (
+                    <HeaderLeaguePicker
+                      league={leagues.find((league) => league.id === activeLeagueId) ?? leagues[0]}
+                    >
                     <LeagueSelector
                       label="Lega attiva"
                       leagues={leagues.map((league) => ({
@@ -287,6 +291,7 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
                       onChange={setActiveLeagueId}
                       placeholder="Seleziona lega"
                     />
+                    </HeaderLeaguePicker>
                   ) : null}
                   <HeaderLeagueActions />
                   {leaguesError ? (
@@ -515,5 +520,33 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
     >
       {children}
     </AppShell>
+  );
+}
+
+/**
+ * A telefono la lega attiva è un bottoncino tondo con le iniziali (e il pallino del suo stato),
+ * accanto a notifiche e profilo, sulla stessa riga: il selettore nativo resta sopra, trasparente,
+ * così il tocco apre la stessa scelta di sempre. Su schermi larghi il bottoncino è nascosto.
+ */
+function HeaderLeaguePicker({
+  league,
+  children,
+}: {
+  league: { name: string; state?: LeagueState | null } | undefined;
+  children: ReactNode;
+}) {
+  return (
+    <div className="fa-app-header__league-pick">
+      <span className="fa-app-header__league-badge" aria-hidden="true" data-testid="header-league-badge">
+        <AvatarInitials name={league?.name} className="fa-app-header__league-initials" />
+        {league?.state ? (
+          <span
+            className="fa-app-header__league-dot"
+            style={{ background: LEAGUE_STATE_DOT_COLOR[league.state] }}
+          />
+        ) : null}
+      </span>
+      {children}
+    </div>
   );
 }
