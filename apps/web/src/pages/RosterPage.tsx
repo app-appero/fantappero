@@ -11,8 +11,15 @@ import type {
   RosterTurnSnapshotDetail,
   RosterTurnSnapshotSummary,
 } from "@fantappero/contracts";
-import { canConfirmRosterImport, roleQuotaErrorMessage, rosterRoleQuota, teamUnderQuotaNotice } from "@fantappero/contracts";
+import {
+  canConfirmRosterImport,
+  releaseSlotConfirmation,
+  roleQuotaErrorMessage,
+  rosterRoleQuota,
+  teamUnderQuotaNotice,
+} from "@fantappero/contracts";
 import { Button, PageContainer, UiStatePanel } from "@fantappero/ui";
+import { RunConfirmModal } from "../admin/RunConfirmModal";
 import { LeagueBreadcrumb } from "../components/PageBreadcrumbs";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -27,6 +34,7 @@ import {
   fetchFantasyTeamCreditsForAdmin,
   fetchFantasyTeamForAdmin,
   fetchFantasyTeams,
+  fetchLeague,
   fetchLeagueListone,
   fetchMyCreditMovements,
   fetchMyCredits,
@@ -163,6 +171,9 @@ export function RosterPage() {
       : [],
   );
   const [adminBusy, setAdminBusy] = useState(false);
+  /** Calciatore per cui si sta chiedendo «Rimuovere?» (con la percentuale di rimborso della lega). */
+  const [releaseTargetId, setReleaseTargetId] = useState<string | null>(null);
+  const [releaseRefundPercent, setReleaseRefundPercent] = useState<number | null>(null);
   const [adminMessage, setAdminMessage] = useState<string | null>(null);
   const [adminError, setAdminError] = useState<string | null>(null);
   const [adminLoadError, setAdminLoadError] = useState<string | null>(null);
@@ -1352,6 +1363,44 @@ export function RosterPage() {
     }
   };
 
+  // «Rimuovi» (tasto in tabella o dal listone): prima conferma, con i crediti che tornano
+  // (giro mercato dell'8/12: lo svincolo partiva subito, senza dire il rimborso). Stessa cosa dell'app.
+  const requestReleaseAthlete = async (athleteId: string) => {
+    if (!ownership.get(athleteId)) {
+      void onReleaseAthlete(athleteId);
+      return;
+    }
+    setAdminMessage(null);
+    setAdminError(null);
+    // L'allenatore riprende la percentuale del regolamento: la si legge prima di chiedere conferma.
+    let percent: number | null = null;
+    const accessToken = loadStoredSession()?.accessToken;
+    if (!isAdmin && !isDemoMode && accessToken && activeLeagueId) {
+      try {
+        const detail = await fetchLeague(accessToken, activeLeagueId);
+        percent = detail.rules?.voluntaryReleaseRefundPercent ?? null;
+      } catch {
+        percent = null;
+      }
+    }
+    setReleaseRefundPercent(percent);
+    setReleaseTargetId(athleteId);
+  };
+  const releaseSlot = releaseTargetId
+    ? [team, adminTeam, ...teamDetails]
+        .flatMap((row) => row?.slots ?? [])
+        .find((row) => row.athleteId === releaseTargetId)
+    : undefined;
+  const releaseConfirmCopy = releaseTargetId
+    ? releaseSlotConfirmation({
+        athleteName: releaseSlot?.athleteName ?? "il calciatore",
+        teamName: ownership.get(releaseTargetId)?.teamName,
+        purchaseCredits: releaseSlot?.purchaseCredits,
+        asAdmin: isAdmin,
+        refundPercent: releaseRefundPercent,
+      })
+    : null;
+
   const onReleaseAthlete = async (athleteId: string) => {
     setAdminMessage(null);
     setAdminError(null);
@@ -1682,7 +1731,7 @@ export function RosterPage() {
                 filledByRole={filledByRole}
                 canEdit={canEdit}
                 adminBusy={adminBusy || rosterLocked}
-                onReleaseAthlete={onReleaseAthlete}
+                onReleaseAthlete={requestReleaseAthlete}
                 onUpdatePurchaseCredits={onUpdatePurchaseCredits}
               />
             )}
@@ -1708,7 +1757,7 @@ export function RosterPage() {
                 canReleaseAthlete={canReleaseAthlete}
                 adminBusy={adminBusy || rosterLocked}
                 remainingCredits={credits?.balance ?? null}
-                onReleaseAthlete={onReleaseAthlete}
+                onReleaseAthlete={requestReleaseAthlete}
                 onAssignAthlete={onAssignAthlete}
                 onRetryLoad={() => void loadEditContext()}
               />
@@ -1716,6 +1765,18 @@ export function RosterPage() {
           ) : null}
         </div>
       ) : null}
+      <RunConfirmModal
+        copy={releaseConfirmCopy}
+        onCancel={() => setReleaseTargetId(null)}
+        onConfirm={() => {
+          const athleteId = releaseTargetId;
+          setReleaseTargetId(null);
+          if (athleteId) {
+            void onReleaseAthlete(athleteId);
+          }
+        }}
+        testId="roster-release-confirm"
+      />
     </PageContainer>
   );
 }

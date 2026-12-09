@@ -41,7 +41,7 @@ from tests.integration.fantasy_lineups.test_trade_overflow_lineup import (  # no
 )
 
 from database.enums import FantasyRole, LeagueAuditAction, LineupSlotKind
-from fantasy_lineups.models import EffectiveLineup, LineupPlayer, TacticalMove
+from fantasy_lineups.models import EffectiveLineup, LineupPlayer, LineupSubmission, TacticalMove
 from fantasy_lineups.substitution_service import compute_round_effective_lineups
 from fantasy_teams.models import FantasyRosterSlot
 from fantasy_turns.live_pipeline import LIVE_PIPELINE_HORIZON, process_live_fantasy_rounds
@@ -526,6 +526,100 @@ def test_previous_round_copy_with_a_departed_starter_is_filled_not_zeroed(
     assert d[1] in {
         athlete_id for _, _, athlete_id in _stored(db_session, first_round, setup["team_a"])
     }
+
+
+def test_end_of_turn_copy_with_a_departed_starter_is_filled_even_if_the_turn_is_scored(
+    client: TestClient,
+    db_session: Session,
+    competition_ids: list[str],
+) -> None:
+    """D1 (corsa dell'8/12): la formazione automatica creata a fine turno non gioca più in 10.
+
+    A non ha formazione né bozza al turno 2; quella del turno 1 ha un titolare poi uscito dalla
+    rosa. Il turno risulta già calcolato (B ha una formazione effettiva), quindi la regola di
+    inizio turno non girava più: la copia restava con il posto vuoto e A giocava con 10. Ora la
+    formazione creata dal calcolo del turno copre il posto dalla panchina.
+    """
+    setup = _trade_league(
+        client, db_session, competition_ids, prefix="ts.fine", id_offset=9_550_000
+    )
+    d = setup["roles_a"][FantasyRole.D]
+    payload_a = _payload(setup)
+    payload_b = _payload(setup, team="b")
+    _save(client, setup, payload_a)
+    _save(client, setup, payload_b, team="b")
+    first_round = setup["round_id"]
+    _close_round(
+        db_session,
+        first_round,
+        started=datetime.now(UTC) - timedelta(days=6),
+        homologated=True,
+    )
+    # Il titolare D2 (3° posto) esce dalla rosa dopo il turno 1.
+    _replace_in_roster(db_session, setup, d[1], provider_id=9_559_999)
+    second_round = _add_future_round(
+        db_session,
+        setup,
+        number=2,
+        kickoff=datetime.now(UTC) + timedelta(minutes=30),
+        provider_offset=9_550_000 + 60_000,
+    )
+    second = {**setup, "round_id": second_round}
+    # B salva la sua formazione al turno 2; A no.
+    _save(client, second, payload_b, team="b")
+    _close_round(
+        db_session,
+        second_round,
+        started=datetime.now(UTC) - timedelta(days=3),
+        homologated=False,
+    )
+    fielded = {
+        UUID(item)
+        for payload in (payload_a, payload_b)
+        for item in (*payload["starterAthleteIds"], *payload["benchAthleteIds"])
+    }
+    _rate(db_session, second, {athlete_id: 6.0 for athlete_id in fielded})
+    # Turno già calcolato (solo per B): è il caso in cui la regola di inizio turno non vale.
+    compute_round_effective_lineups(db_session, round_id=UUID(second_round))
+    db_session.commit()
+    assert (
+        db_session.scalars(
+            select(LineupSubmission).where(
+                LineupSubmission.round_id == UUID(second_round),
+                LineupSubmission.fantasy_team_id == UUID(setup["team_a"]),
+            )
+        ).first()
+        is None
+    )
+
+    calculate_league_round(
+        db_session,
+        round_id=UUID(second_round),
+        league_id=UUID(setup["league_id"]),
+        actor_id=None,
+        automatic=True,
+    )
+    db_session.commit()
+
+    stored = _stored(db_session, second_round, setup["team_a"])
+    starters = dict(_starters(stored))
+    assert len(starters) == 11
+    assert starters[2] == d[4]  # D5, primo difensore della panchina
+    assert d[1] not in {athlete_id for _, _, athlete_id in stored}
+    effective_a = db_session.scalars(
+        select(EffectiveLineup).where(
+            EffectiveLineup.round_id == UUID(second_round),
+            EffectiveLineup.fantasy_team_id == UUID(setup["team_a"]),
+        )
+    ).one()
+    assert len(effective_a.effective_starter_ids) == 11
+    assert str(d[1]) not in effective_a.effective_starter_ids
+    assert str(d[4]) in effective_a.effective_starter_ids
+    audits = _turn_start_audits(db_session, second)
+    # La copia a fine turno ha già il buco vuoto: l'uscito non è più citato (leftById assente).
+    assert [(fill["leftById"], fill["starterId"]) for fill in audits[0]["fills"]] == [
+        (None, str(d[4]))
+    ]
 
 
 # -- 5. formazione completa e in regola: invariata ----------------------------------------

@@ -108,7 +108,11 @@ def calculate_league_round(
         # Solo a turno concluso: prima di questo momento un fantallenatore ha
         # ancora tempo per schierare da sé (vedi fallback_service).
         fallback_result = ensure_lineup_submissions_for_round(
-            session, round_id=round_id, league_id=league_id, actor_id=actor_id
+            session,
+            round_id=round_id,
+            league_id=league_id,
+            actor_id=actor_id,
+            settle_holes=True,
         )
 
     compute_round_effective_lineups(session, round_id=round_id)
