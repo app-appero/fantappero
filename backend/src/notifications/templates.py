@@ -55,6 +55,39 @@ def render_notification(
     return renderer(params)
 
 
+def _league_round(params: NotificationParams) -> int | None:
+    """«Giornata» della lega del turno citato, se nota (parametro ``league_round_number``)."""
+    value = params.get("league_round_number")
+    if isinstance(value, int) and not isinstance(value, bool) and value > 0:
+        return value
+    return None
+
+
+def _is_league_round_text(params: NotificationParams) -> bool:
+    """Vero se ``_turn_text`` scrive «giornata» (femminile) invece di «turno» (maschile)."""
+    number = params.get("round_number", params.get("number"))
+    return number is not None and _league_round(params) is not None
+
+
+def _turn_text(params: NotificationParams, *, capital: bool = False, article: bool = False) -> str:
+    """Come i messaggi citano un turno: «Giornata 2 (turno europeo 13)» se la lega ha una giornata
+    per quel turno (come sito e app), altrimenti «turno 13». ``capital``: iniziale maiuscola;
+    ``article``: con l'articolo («La giornata 2 (…)» / «Il turno 13»), per le frasi che lo usano.
+    Il numero è ``round_number`` (promemoria, omologazione) o ``number`` (turno aperto, saltato,
+    partite spostate)."""
+    number = params.get("round_number", params.get("number"))
+    league_round = _league_round(params)
+    if league_round is not None and number is not None:
+        text = f"giornata {league_round} (turno europeo {number})"
+        noun_article = "la"
+    else:
+        text = f"turno {number}"
+        noun_article = "il"
+    if article:
+        text = f"{noun_article} {text}"
+    return text[0].upper() + text[1:] if capital else text
+
+
 def _league_link(path: str, params: NotificationParams) -> str:
     """Aggiunge ``lega=<id>`` al link, così chi è in più leghe apre quella giusta."""
     league_id = params.get("league_id")
@@ -123,12 +156,11 @@ def _render_sistema_invito_lega_esito(params: NotificationParams) -> Notificatio
 
 @register_template("formazione.scadenza_turno", 1)
 def _render_formazione_scadenza_turno(params: NotificationParams) -> NotificationContent:
-    round_number = params.get("round_number")
     cutoff_local = params.get("cutoff_local")
     return NotificationContent(
         title="Scadenza formazione in arrivo",
         body=_league_body(
-            f"Il turno {round_number} chiude alle {cutoff_local}. "
+            f"{_turn_text(params, capital=True, article=True)} chiude alle {cutoff_local}. "
             "Salva la formazione prima del fischio d'inizio.",
             params,
         ),
@@ -166,12 +198,11 @@ def _render_formazione_scadenza_turno_v2(params: NotificationParams) -> Notifica
     (decisione del 16/11): la v1 diceva l'orario del calcio d'inizio, un quarto d'ora dopo
     il blocco vero.
     """
-    round_number = params.get("round_number")
     lock_local = params.get("lock_local")
     return NotificationContent(
         title="Scadenza formazione in arrivo",
         body=_league_body(
-            f"Turno {round_number}: la formazione si blocca alle {lock_local}. "
+            f"{_turn_text(params, capital=True)}: la formazione si blocca alle {lock_local}. "
             "Salvala prima del blocco.",
             params,
         ),
@@ -460,11 +491,13 @@ def _render_mercato_scambio(params: NotificationParams) -> NotificationContent:
 
 @register_template("risultati.omologazione", 1)
 def _render_risultati_omologazione(params: NotificationParams) -> NotificationContent:
-    round_number = params.get("round_number")
+    verb = "stata omologata" if _is_league_round_text(params) else "stato omologato"
     return NotificationContent(
         title="Turno omologato",
         body=_league_body(
-            f"Il turno {round_number} è stato omologato: il risultato è definitivo.", params
+            f"{_turn_text(params, capital=True, article=True)} è {verb}: "
+            "il risultato è definitivo.",
+            params,
         ),
         deep_link=_league_link("/classifica", params),
     )
@@ -479,11 +512,12 @@ def _render_risultati_omologazione_v2(params: NotificationParams) -> Notificatio
     """
     if not params.get("before_league_creation"):
         return _render_risultati_omologazione(params)
-    round_number = params.get("round_number")
+    verb = "conclusa" if _is_league_round_text(params) else "concluso"
     return NotificationContent(
         title="Turno concluso",
         body=_league_body(
-            f"Il turno {round_number} è concluso. La lega è nata a turno già iniziato: "
+            f"{_turn_text(params, capital=True, article=True)} è {verb}. "
+            "La lega è nata a turno già iniziato: "
             "nessuno scontro diretto, la classifica non cambia.",
             params,
         ),
@@ -493,11 +527,11 @@ def _render_risultati_omologazione_v2(params: NotificationParams) -> Notificatio
 
 @register_template("risultati.correzione", 1)
 def _render_risultati_correzione(params: NotificationParams) -> NotificationContent:
-    round_number = params.get("round_number")
+    verb = "stata riaperta" if _is_league_round_text(params) else "stato riaperto"
     return NotificationContent(
         title="Correzione al turno omologato",
         body=_league_body(
-            f"Il turno {round_number} è stato riaperto per una correzione: "
+            f"{_turn_text(params, capital=True, article=True)} è {verb} per una correzione: "
             "il punteggio sarà ricalcolato.",
             params,
         ),
@@ -909,6 +943,7 @@ def _render_turni_aperto(params: NotificationParams) -> NotificationContent:
     """Un turno si è aperto: si può schierare la formazione."""
     number = params.get("number")
     cutoff = params.get("cutoff_iso")
+    opened = "aperta" if _is_league_round_text(params) else "aperto"
     suffix = ""
     if isinstance(cutoff, str) and cutoff:
         try:
@@ -917,9 +952,28 @@ def _render_turni_aperto(params: NotificationParams) -> NotificationContent:
         except ValueError:
             suffix = ""
     return NotificationContent(
-        title=f"Turno {number} aperto" if number is not None else "Nuovo turno aperto",
+        title=f"{_turn_text(params, capital=True)} {opened}"
+        if number is not None
+        else "Nuovo turno aperto",
         body=_league_body(f"Schiera la formazione.{suffix}", params),
         deep_link=_league_link("/formazione", params),
+    )
+
+
+@register_template("turni.saltato_admin", 1)
+def _render_turni_saltato_admin(params: NotificationParams) -> NotificationContent:
+    """L'admin ha saltato un turno per le partite spostate: non si gioca e non conta per nessuno."""
+    number = params.get("number")
+    turn = _turn_text(params, capital=True) if number is not None else "Un turno"
+    skipped = "saltata" if _is_league_round_text(params) else "saltato"
+    return NotificationContent(
+        title=f"{turn} {skipped}",
+        body=_league_body(
+            "Per le partite spostate l'admin ha deciso di saltare il turno: "
+            "non si gioca e non conta per nessuno.",
+            params,
+        ),
+        deep_link=_league_link("/turni", params),
     )
 
 
@@ -935,7 +989,7 @@ def _render_lega_partite_spostate(params: NotificationParams) -> NotificationCon
     """Il fornitore ha spostato partite fuori dal turno: l'admin della lega sceglie (2/12/2026)."""
     number = params.get("number")
     fixtures = params.get("fixtures_label")
-    turn = f"Turno {number}" if number is not None else "Un turno"
+    turn = _turn_text(params, capital=True) if number is not None else "Un turno"
     what = f": {fixtures}" if fixtures else ""
     return NotificationContent(
         title="Partite spostate: scegli cosa fare",
@@ -954,7 +1008,7 @@ def _render_lega_partite_spostate(params: NotificationParams) -> NotificationCon
 def _render_lega_partite_spostate_deciso(params: NotificationParams) -> NotificationContent:
     """La scelta sulle partite spostate è stata fatta, dal sistema o da un altro admin."""
     number = params.get("number")
-    turn = f"Turno {number}" if number is not None else "Il turno"
+    turn = _turn_text(params, capital=True) if number is not None else "Il turno"
     label = params.get("policy_label")
     if params.get("by_system"):
         return NotificationContent(

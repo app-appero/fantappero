@@ -1,9 +1,12 @@
 /**
  * «Partite spostate fuori dal turno» (1.6, caso «Turno 21» del 2/12/2026, richiesta di Rosario):
  * quando il fornitore sposta una partita fuori dalle date del turno a cui era agganciata,
- * l'ADMIN DELLA LEGA sceglie cosa fare con tre pulsanti. Fino alla scelta la partita è «in attesa»:
- * non blocca, non apre e non avvisa il turno. Se l'admin non sceglie prima del calcio d'inizio
- * della prima partita spostata, vale la terza scelta (sicura).
+ * l'ADMIN DELLA LEGA sceglie cosa fare con due pulsanti («Salta il turno» ed «Escludi quei
+ * giocatori»). Fino alla scelta la partita è «in attesa»: non blocca, non apre e non avvisa il
+ * turno. Se l'admin non sceglie prima del calcio d'inizio della prima partita spostata, vale
+ * «Escludi quei giocatori» (la scelta sicura). «Schiera subito» (`play_now`) non si usa per ora
+ * (decisione di Rosario, 3/12/2026): resta nel tipo ma il server non lo elenca e le schermate
+ * non lo mostrano.
  *
  * Patto fra server, sito e app: tipi, percorsi e testi italiani uguali dappertutto.
  * Solo logica pura, nessun import (i test `node:test` dell'app lo caricano dal sorgente).
@@ -17,8 +20,11 @@
 
 export type MovedFixturePolicy = "play_now" | "skip_turn" | "exclude_players";
 
+/**
+ * Le scelte che si mostrano all'admin, nell'ordine dei pulsanti. `play_now` («Schiera subito») non
+ * c'è: non si usa per ora (problema col mercato aperto), né il server né le schermate lo elencano.
+ */
 export const MOVED_FIXTURE_POLICIES: readonly MovedFixturePolicy[] = [
-  "play_now",
   "skip_turn",
   "exclude_players",
 ];
@@ -49,6 +55,8 @@ export interface MovedFixturesCase {
   roundId: string;
   leagueId: string;
   roundNumber: number;
+  /** «Giornata» della lega (1 = primo turno disputato dalla lega); assente o `null` se non calcolabile. */
+  leagueRoundNumber?: number | null;
   /** Date originali del turno (ISO). */
   windowStart: string;
   windowEnd: string;
@@ -79,6 +87,7 @@ export interface MovedFixturesStatus {
   cases: Array<{
     roundId: string;
     roundNumber: number;
+    leagueRoundNumber?: number | null;
     status: MovedFixturesCaseStatus;
     policy: MovedFixturePolicy | null;
     fixturesCount: number;
@@ -108,6 +117,7 @@ export const MOVED_FIXTURE_POLICY_TEXTS: Record<
   MovedFixturePolicy,
   { label: string; description: string }
 > = {
+  // Non si usa e non si mostra (non è in `MOVED_FIXTURE_POLICIES`): c'è solo perché il tipo lo ha.
   play_now: {
     label: "Schiera subito",
     description:
@@ -117,7 +127,8 @@ export const MOVED_FIXTURE_POLICY_TEXTS: Record<
   skip_turn: {
     label: "Salta il turno",
     description:
-      "Questo turno non si gioca. I turni successivi scalano di uno: il 21 diventa il 22 di prima.",
+      "Questo turno non si gioca e non conta per nessuno: diventa «Turno saltato». " +
+      "Gli altri turni e le altre giornate del calendario restano come sono.",
   },
   exclude_players: {
     label: "Escludi quei giocatori",
@@ -127,6 +138,40 @@ export const MOVED_FIXTURE_POLICY_TEXTS: Record<
   },
 };
 
+/**
+ * «Salta il turno» (server, 3/12/2026): motivo che compare sul turno saltato («Turno saltato» con il «?»,
+ * come per la soglia partite non raggiunta). Stesso testo del server (`skipReason` del turno).
+ * Il turno diventa solo «saltato»: nessuna giornata scala e la numerazione dei turni non cambia.
+ */
+export const MOVED_FIXTURE_SKIP_TURN_REASON = "Partite spostate: turno saltato dall'admin";
+
+/**
+ * Perché «Salta il turno» può non essere disponibile: il server lo dice in
+ * `options[].unavailableReason` (e nella risposta 409 `moved_fixtures_policy_unavailable`) con questi testi.
+ * Il calendario non c'entra più: finché il caso è «da decidere» e il turno non è iniziato si può.
+ */
+export const MOVED_FIXTURE_SKIP_UNAVAILABLE_TEXTS = {
+  turnStarted: "Il turno è già iniziato: non si può più saltare.",
+  alreadySkipped: "Il turno è già saltato.",
+  /** Scelta già fatta (non è più cambiabile, salvo «Salta il turno» dopo la scelta automatica del sistema). */
+  alreadyDecided: "La scelta è già stata fatta e non si può cambiare.",
+} as const;
+
+/**
+ * Come si chiama il turno nei testi delle partite spostate: «Giornata 2 · Turno europeo 13» come nel
+ * resto di sito e app, o «Turno 13» se il server non manda la giornata.
+ */
+export function movedFixtureTurnName(input: {
+  roundNumber: number;
+  leagueRoundNumber?: number | null;
+}): string {
+  // Stessa frase di `leagueTurnName` (`fantasyTurns.ts`): qui scritta di nuovo perché questo file
+  // non importa altri file (un test controlla che le due restino uguali).
+  return input.leagueRoundNumber != null
+    ? `Giornata ${input.leagueRoundNumber} · Turno europeo ${input.roundNumber}`
+    : `Turno ${input.roundNumber}`;
+}
+
 /** «Real Sociedad–Real Madrid, Barcellona–Atletico». */
 export function movedFixturesSummary(fixtures: readonly MovedFixtureItem[]): string {
   return fixtures.map((fixture) => `${fixture.homeName}–${fixture.awayName}`).join(", ");
@@ -135,13 +180,14 @@ export function movedFixturesSummary(fixtures: readonly MovedFixtureItem[]): str
 /** Testo della finestra «Sei sicuro?» prima di applicare la scelta. */
 export function movedFixturesConfirmation(input: {
   roundNumber: number;
+  leagueRoundNumber?: number | null;
   policy: MovedFixturePolicy;
 }): { title: string; message: string; confirmLabel: string } {
   const text = MOVED_FIXTURE_POLICY_TEXTS[input.policy];
   return {
     title: MOVED_FIXTURES_TEXTS.confirmTitle,
     message:
-      `Turno ${input.roundNumber}: «${text.label}». ${text.description} ` +
+      `${movedFixtureTurnName(input)}: «${text.label}». ${text.description} ` +
       "La scelta vale per questa lega e non si può cambiare dopo.",
     confirmLabel: MOVED_FIXTURES_TEXTS.confirmLabel,
   };

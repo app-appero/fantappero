@@ -25,6 +25,7 @@ from config.settings.loader import get_api_settings
 from database.enums import (
     FantasyModule,
     FantasyRoundFixtureReason,
+    FantasyRoundHomologationStatus,
     FantasyTurnKind,
     FantasyTurnStatus,
     LeagueAuditAction,
@@ -488,7 +489,9 @@ def test_a_round_with_a_case_waits_for_the_earlier_rounds(
 
     assert service._try_auto_open(fantasy_round, now=now, actor_id=None) is False
 
+    # Il turno precedente si omologa: ora tocca a quello con il caso (e nessun altro è in corso).
     earlier.status = FantasyTurnStatus.LOCKED
+    earlier.homologation_status = FantasyRoundHomologationStatus.HOMOLOGATED
     db_session.commit()
     assert service._try_auto_open(fantasy_round, now=now, actor_id=None) is True
 

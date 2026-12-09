@@ -1,5 +1,6 @@
 import type { LeagueState, PaginatedAdminLeagues } from "@fantappero/contracts";
-import { Breadcrumb, Button, Input, PageContainer, UiStatePanel } from "@fantappero/ui";
+import { Button, Input, PageContainer, UiStatePanel } from "@fantappero/ui";
+import { AdminBreadcrumb } from "../components/PageBreadcrumbs";
 import { useCallback, useEffect, useState } from "react";
 import { deleteAdminLeague, fetchAdminLeagues } from "../api/admin";
 import { ApiError } from "../api/client";
@@ -86,12 +87,13 @@ export function AdminLeaguesPage() {
     <PageContainer
       title="Leghe"
       header={
-        <Breadcrumb items={[{ label: "Operazioni", href: "/admin" }, { label: "Leghe" }]} />
+        <AdminBreadcrumb page="Leghe" />
       }
     >
       <Input
         label="Cerca per nome lega"
         name="admin-leagues-query"
+        placeholder="Scrivi il nome della lega"
         value={query}
         onChange={(event) => setQuery(event.target.value)}
       />

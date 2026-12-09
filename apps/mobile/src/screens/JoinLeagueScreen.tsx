@@ -7,6 +7,7 @@ import { useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { AppTextInput as TextInput } from "../components/AppTextInput";
 import { acceptLeagueInvite } from "../api/leagues";
+import { LeaguesBreadcrumb } from "../components/PageBreadcrumb";
 import { UiStatePanel } from "../components/UiStatePanel";
 import { PageContainer } from "../layout/PageContainer";
 import type { RootStackParamList } from "../navigation/types";
@@ -40,7 +41,7 @@ export function JoinLeagueScreen() {
 
   if (!can(["league:view"])) {
     return (
-      <PageContainer title="Entra in una lega" testID="screen-join-league">
+      <PageContainer title="Entra in una lega" header={<LeaguesBreadcrumb page="Invito" />} testID="screen-join-league">
         <UiStatePanel
           state="forbidden"
           title="Permessi insufficienti"
@@ -78,7 +79,7 @@ export function JoinLeagueScreen() {
 
   if (loading) {
     return (
-      <PageContainer title="Entra in una lega" testID="screen-join-league">
+      <PageContainer title="Entra in una lega" header={<LeaguesBreadcrumb page="Invito" />} testID="screen-join-league">
         <UiStatePanel
           state="loading"
           title="Verifica invito"
@@ -91,7 +92,7 @@ export function JoinLeagueScreen() {
 
   if (result) {
     return (
-      <PageContainer title="Entra in una lega" testID="screen-join-league">
+      <PageContainer title="Entra in una lega" header={<LeaguesBreadcrumb page="Invito" />} testID="screen-join-league">
         <UiStatePanel
           state="success"
           title={result.alreadyMember ? "Sei già nella lega" : "Ingresso completato"}
@@ -111,7 +112,7 @@ export function JoinLeagueScreen() {
   }
 
   return (
-    <PageContainer title="Entra in una lega" testID="screen-join-league">
+    <PageContainer title="Entra in una lega" header={<LeaguesBreadcrumb page="Invito" />} testID="screen-join-league">
       <Text style={styles.hint}>
         Ingresso solo su invito: usa il link ricevuto oppure inserisci il codice. Non esiste una
         ricerca pubblica delle leghe.

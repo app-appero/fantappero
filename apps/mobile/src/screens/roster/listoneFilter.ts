@@ -119,7 +119,6 @@ export const ROLE_TABS: Array<{ value: RoleTab; label: string }> = [
   { value: "A", label: "Attaccanti" },
 ];
 
-export const ROSTER_PAGE_SIZE = 10;
 export const LISTONE_PAGE_SIZE = 20;
 
 export function filterByTab(entries: LeagueListoneEntry[], tab: RoleTab): LeagueListoneEntry[] {

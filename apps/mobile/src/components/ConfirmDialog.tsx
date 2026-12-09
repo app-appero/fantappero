@@ -1,4 +1,5 @@
 import { lazyStyles } from "../theme/lazyStyles";
+import { dangerButtonStyle, dangerLabelStyle } from "../theme/buttonStyle";
 import type { ConfirmCopy } from "@fantappero/contracts";
 import { theme } from "@fantappero/ui/theme";
 import { Modal, Pressable, StyleSheet, Text, View } from "react-native";
@@ -148,19 +149,9 @@ const styles = lazyStyles(() => StyleSheet.create({
     color: colors.onBrand,
     fontWeight: typography.fontWeight.semibold,
   },
-  danger: {
-    minHeight: 44,
-    paddingHorizontal: spacing.lg,
-    borderWidth: 1,
-    borderColor: colors.danger,
-    borderRadius: radius.pill,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  dangerLabel: {
-    color: colors.danger,
-    fontWeight: typography.fontWeight.semibold,
-  },
+  // Pericolo (scelta di stile 3): lo stesso rosso di tutti i pulsanti «Elimina».
+  danger: { ...dangerButtonStyle(), paddingHorizontal: spacing.lg },
+  dangerLabel: dangerLabelStyle(),
   disabled: {
     opacity: 0.5,
   },

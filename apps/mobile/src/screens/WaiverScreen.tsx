@@ -13,6 +13,7 @@ import {
   withdrawWaiverBid,
 } from "../api/market";
 import { OptionPicker } from "../components/OptionPicker";
+import { LeagueBreadcrumb } from "../components/PageBreadcrumb";
 import { ScreenTabs } from "../components/ScreenTabs";
 import { UiStatePanel } from "../components/UiStatePanel";
 import { useScreenData } from "../hooks/useScreenData";
@@ -94,6 +95,10 @@ export function WaiverScreen() {
     },
     { leagueId: activeLeagueId, accessToken, active: true },
   );
+  // Al ritorno sulla schermata rilegge le sessioni: l'esito di una busta risolta compare senza riavvio.
+  useScreenData(async (options) => {
+    await flow.reload(options);
+  });
 
   const [opensAt, setOpensAt] = useState("");
   const [closesAt, setClosesAt] = useState("");
@@ -155,7 +160,13 @@ export function WaiverScreen() {
   }, [entries]);
 
   return (
-    <PageContainer title="Svincolati" testID="screen-waiver" refreshing={refreshing} onRefresh={onRefresh}>
+    <PageContainer
+      title="Svincolati"
+      header={<LeagueBreadcrumb trail={[{ label: "Svincolati" }]} />}
+      testID="screen-waiver"
+      refreshing={refreshing}
+      onRefresh={onRefresh}
+    >
       <ScreenTabs
         items={MARKET_HUB_TABS}
         activeId="Waiver"

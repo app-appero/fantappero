@@ -1,7 +1,7 @@
-import { playerAvatarUrl } from "@fantappero/contracts";
+import { countWithNoun, playerAvatarUrl } from "@fantappero/contracts";
 import { foldSearchText } from "../utils/searchText";
 import type { FantasyRole, LeagueListoneEntry } from "@fantappero/contracts";
-import { PlayerPhotoBadge } from "@fantappero/ui";
+import { PlayerPhotoBadge, ScrollFade } from "@fantappero/ui";
 import { useEffect, useMemo, useState } from "react";
 import { AthleteMarketTags } from "../market/AthleteValueTags";
 
@@ -71,7 +71,7 @@ export function AthleteChooser({
         placeholder="Cerca per nome o squadra"
         aria-label="Cerca calciatore"
       />
-      <div className="fa-athlete-chooser__pills" role="tablist">
+      <ScrollFade className="fa-athlete-chooser__pills" role="tablist">
         {ROLE_PILLS.map((pill) => (
           <button
             key={pill.value}
@@ -84,10 +84,10 @@ export function AthleteChooser({
             {pill.label} {countFor(pill.value)}
           </button>
         ))}
-      </div>
+      </ScrollFade>
       <p className="fa-athlete-chooser__count">
         {filtered.length} {filtered.length === 1 ? "giocatore disponibile" : "giocatori disponibili"}
-        {selected.length > 0 && !single ? ` · ${selected.length} scelti` : ""}
+        {selected.length > 0 && !single ? ` · ${countWithNoun(selected.length, "scelto", "scelti")}` : ""}
       </p>
       {rows.length === 0 ? <p className="fa-athlete-chooser__count">Nessun giocatore disponibile con questi filtri.</p> : null}
       <ul className="fa-athlete-chooser__list">

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
+import { contrastRatio, schemeColors } from "../../theme/tokenContrast.mjs";
 
 /**
  * Test «guardia» di «Ricalcola turno» (app, 1.6): leggono i sorgenti delle schermate (le finestre
@@ -108,16 +109,17 @@ describe("Ricalcola turno (app): la finestra usa i testi e le regole condivise c
     assert.ok(/from "@fantappero\/contracts"/.test(win));
   });
 
-  it("ambito, formula, turni, motivo, pulsante, avanzamento e registro compaiono in quest'ordine", () => {
+  it("ambito, avanzamento, formula, turni e registro scorrono; motivo e pulsante stanno sotto, nel piede", () => {
     const order = [
       'testID="admin-round-recalc-scope"',
-      'testID="admin-round-recalc-formulas"',
-      'testID="admin-round-recalc-rounds"',
-      'testID="admin-round-recalc-reason-section"',
-      'testID="admin-round-recalc-submit"',
       'testID="admin-round-recalc-progress"',
       'testID="admin-round-recalc-result"',
+      'testID="admin-round-recalc-formulas"',
+      'testID="admin-round-recalc-rounds"',
       'testID="admin-round-recalc-log"',
+      'testID="admin-round-recalc-footer"',
+      'testID="admin-round-recalc-reason"',
+      'testID="admin-round-recalc-submit"',
     ].map((id) => {
       const index = win.indexOf(id);
       assert.ok(index >= 0, id);
@@ -132,7 +134,7 @@ describe("Ricalcola turno (app): la finestra usa i testi e le regole condivise c
     assert.ok(win.includes("row.blockedReason"));
     assert.ok(win.includes("blocked && local.roundRowBlocked"));
     assert.ok(win.includes("toggleRoundKey(current, rows, key)"));
-    assert.ok(win.includes("selectAllRoundKeys(rows)"));
+    assert.ok(win.includes("selectAllRoundKeys(visibleRecalcRounds(rows, showBlocked))"));
     assert.ok(win.includes("ROUND_RECALC_TEXTS.selectAllLabel"));
   });
 
@@ -144,6 +146,159 @@ describe("Ricalcola turno (app): la finestra usa i testi e le regole condivise c
   it("il registro mostra gli ultimi 10 ricalcoli", () => {
     assert.ok(win.includes("limit: ROUND_RECALC_LOG_LIMIT"));
     assert.ok(win.includes("ROUND_RECALC_TEXTS.logHeading"));
+  });
+});
+
+describe("Ricalcola turno (app): di serie solo i turni ricalcolabili (verifica grafica del 2/12)", () => {
+  it("l'elenco usa visibleRecalcRounds del patto e parte senza i turni grigi", () => {
+    assert.ok(/const \[showBlocked, setShowBlocked\] = useState\(false\)/.test(win));
+    assert.ok(win.includes("visibleRecalcRounds(rows, showBlocked)"));
+    assert.ok(win.includes("{visibleRows.map((row) => {"), "le righe mostrate sono solo le visibili");
+    assert.ok(!win.includes("{rows.map((row) => {"), "nessun giro su tutte le righe");
+  });
+
+  it("il pulsante «Mostra anche i turni non ricalcolabili (N)» c'è solo se ce ne sono e usa la frase del patto", () => {
+    const toggle = body(win, "{blockedCount > 0 ? (", "{emptyRounds ? (");
+    assert.ok(toggle.includes("recalcBlockedToggleLabel(blockedCount, showBlocked)"));
+    assert.ok(toggle.includes("setShowBlocked((current) => !current)"));
+    assert.ok(toggle.includes("hitSlop={HIT_SLOP_CHIP}"));
+    assert.ok(toggle.includes('testID="admin-round-recalc-toggle-blocked"'));
+    assert.ok(toggle.includes("accessibilityState={{ expanded: showBlocked }}"));
+    assert.ok(win.includes("const blockedCount = blockedRoundsCount(rows)"));
+  });
+
+  it("«Scegli tutti i ricalcolabili» sceglie solo i visibili ricalcolabili e si spegne se non ce ne sono", () => {
+    assert.ok(win.includes("const selectableVisibleKeys = selectAllRoundKeys(visibleRows)"));
+    assert.ok(win.includes("disabled={running || selectableVisibleKeys.length === 0}"));
+    assert.ok(win.includes("setSelectedKeys(selectAllRoundKeys(visibleRecalcRounds(rows, showBlocked)))"));
+  });
+
+  it("senza turni visibili compare «Nessun turno» (e il pulsante per vedere quelli grigi resta)", () => {
+    assert.ok(win.includes("visibleRows.length === 0"));
+    assert.ok(win.includes('testID="admin-round-recalc-rounds-empty"'));
+  });
+});
+
+describe("Ricalcola turno (app): «Motivo» e «Ricalcola con…» in un piede sempre visibile", () => {
+  it("il piede sta DOPO lo scorrimento, non dentro: la lista scorre, il piede resta", () => {
+    const scrollStart = win.indexOf("<ScrollView");
+    const scrollEnd = win.indexOf("</ScrollView>");
+    const footer = win.indexOf('testID="admin-round-recalc-footer"');
+    assert.ok(scrollStart > 0 && scrollEnd > scrollStart && footer > scrollEnd, "piede fuori dalla ScrollView");
+    const inside = win.slice(scrollStart, scrollEnd);
+    assert.ok(!inside.includes('testID="admin-round-recalc-reason"'), "il motivo non è nella lista");
+    assert.ok(!inside.includes('testID="admin-round-recalc-submit"'), "il pulsante non è nella lista");
+    const foot = win.slice(footer, win.indexOf("<ConfirmDialog"));
+    assert.ok(foot.includes('testID="admin-round-recalc-reason"'));
+    assert.ok(foot.includes('testID="admin-round-recalc-submit"'));
+    assert.ok(foot.includes("{recalcSubmitLabel(formula)}"));
+  });
+
+  it("il piede sale sopra la tastiera e sopra la barra di sistema", () => {
+    assert.ok(/local\.footer, \{ paddingBottom: spacing\.sm \+ insets\.bottom \+ keyboardInset \}/.test(win));
+    const style = body(win, "    footer: {", "    footerTitle: {");
+    assert.ok(style.includes("borderTopWidth: 1"));
+    assert.ok(style.includes("backgroundColor: colors.background"));
+    // La lista prende lo spazio che resta (flex: 1) e il piede non si schiaccia.
+    assert.ok(/scroll: \{\s*flex: 1,/.test(win));
+  });
+
+  it("il campo del motivo è più basso (64 dp) ma cresce fino a 120 dp: il piede non mangia la lista", () => {
+    const style = body(win, "    reasonInput: {", "    logReason: {");
+    assert.ok(/minHeight: 64/.test(style) && /maxHeight: 120/.test(style));
+  });
+
+  it("avanzamento e risultato stanno in alto nella lista e la lista torna in cima quando parte e quando finisce", () => {
+    const run = body(win, "async function onConfirmRun()", "function requestClose()");
+    assert.ok(run.includes("scrollRef.current?.scrollTo({ y: 0, animated: true })"));
+    assert.ok((run.match(/scrollTo\(\{ y: 0/g) ?? []).length >= 2, "all'avvio e alla fine");
+  });
+
+  it("con la tastiera aperta l'elenco di «cosa manca» non occupa posto", () => {
+    assert.ok(win.includes("missing.length > 0 && !running && keyboardInset === 0"));
+  });
+});
+
+describe("Ricalcola turno (app): un solo riquadro d'errore di caricamento, in italiano", () => {
+  it("la finestra non fa più un riquadro per ogni richiesta e non mostra il testo del server", () => {
+    assert.ok(!win.includes("loadErrors"), "niente elenco di riquadri");
+    assert.ok(!win.includes('title="Dati non disponibili"'));
+    assert.ok(!/Impossibile caricare (le formule|i turni|il registro)/.test(win));
+    const reload = body(win, "const reload = useCallback(", "useEffect(() => {\n    void reload();");
+    assert.ok(!reload.includes("getApiErrorMessage"), "il testo del server non entra nell'errore di caricamento");
+    assert.ok(reload.includes("setFormulasFailed(true)") && reload.includes("setRoundsFailed(true)") && reload.includes("setLogFailed(true)"));
+  });
+
+  it("il riquadro è uno e usa titolo e frase fissi del patto con «Riprova»", () => {
+    assert.equal((win.match(/testID="admin-round-recalc-load-error"/g) ?? []).length, 1);
+    assert.ok(win.includes("recalcLoadError({"));
+    assert.ok(win.includes("title={loadError.title}") && win.includes("message={loadError.message}"));
+    assert.ok(win.includes("{ROUND_RECALC_TEXTS.retryLabel}"));
+    assert.ok(!/>Riprova</.test(win), "«Riprova» viene dai testi condivisi");
+    assert.ok(win.includes('testID="admin-round-recalc-retry"'));
+  });
+});
+
+describe("Ricalcola turno (app): testi e pulsante spento si leggono (almeno 4,5:1, tema chiaro e scuro)", () => {
+  const ui = read("../../admin/adminUiStyles.ts");
+
+  it("il pulsante spento non usa più la trasparenza: fondo e testo espliciti dai token", () => {
+    const disabled = body(ui, "  buttonDisabled: {", "  rowActions: {");
+    assert.ok(/backgroundColor: colors\.backgroundSubtle/.test(disabled));
+    assert.ok(/color: colors\.foregroundMuted/.test(disabled));
+    assert.ok(!/opacity/.test(disabled));
+    const submit = body(win, 'testID="admin-round-recalc-submit"', "{/* Cosa manca");
+    assert.ok(/styles\.button, !submitEnabled && styles\.buttonDisabled/.test(win));
+    assert.ok(submit.includes("styles.buttonLabelDisabled"));
+  });
+
+  it("testo del pulsante spento sul suo fondo: almeno 4,5:1 in tutti e due i temi", () => {
+    for (const scheme of ["light", "dark"] as const) {
+      const c = schemeColors(scheme);
+      const ratio = contrastRatio(c.foregroundMuted!, c.backgroundSubtle!);
+      assert.ok(ratio >= 4.5, `${scheme}: pulsante spento ${ratio.toFixed(2)}:1`);
+    }
+  });
+
+  it("turni non ricalcolabili («Saltato», «Non ancora giocato»): riga, stato e motivo ≥ 4,5:1 sul fondo spento", () => {
+    for (const scheme of ["light", "dark"] as const) {
+      const c = schemeColors(scheme);
+      for (const [name, color] of [
+        ["riga", c.foreground!],
+        ["stato e motivo", c.foregroundMuted!],
+      ] as const) {
+        const ratio = contrastRatio(color, c.backgroundSubtle!);
+        assert.ok(ratio >= 4.5, `${scheme}: ${name} ${ratio.toFixed(2)}:1`);
+      }
+    }
+    assert.ok(/roundLineBlocked: \{\s*color: colors\.foreground,/.test(win));
+    assert.ok(/roundStatusBlocked: \{\s*color: colors\.foregroundMuted,/.test(win));
+    assert.ok(/blockedReason: \{\s*color: colors\.foregroundMuted,/.test(win));
+    // Il testo non si attenua con la trasparenza.
+    const blocked = body(win, "    roundRowBlocked: {", "    markBlocked: {");
+    assert.ok(!/opacity/.test(blocked));
+  });
+
+  it("«Chiudi» spento durante il lavoro usa lo stesso stato leggibile", () => {
+    assert.ok(win.includes("running && styles.buttonDisabled"));
+    assert.ok(win.includes("running && styles.buttonLabelDisabled"));
+  });
+});
+
+describe("Operatore › Turni (app): le etichette dei pulsanti spenti si leggono", () => {
+  it("«Sincronizza turni» ha l'etichetta del pulsante chiaro (non il bianco del pulsante pieno) e lo stato spento leggibile", () => {
+    const sync = body(screen, 'testID="admin-turni-sync-all"', 'testID="admin-turni-calendar-sync-all"');
+    assert.ok(sync.includes("styles.secondaryButtonLabel"));
+    assert.ok(!/styles\.buttonLabel[,\]}]/.test(sync), "niente etichetta bianca su un fondo chiaro");
+    assert.ok(sync.includes("syncingTurns && styles.buttonLabelDisabled"));
+    const pressable = screen.slice(screen.lastIndexOf("<Pressable", screen.indexOf('testID="admin-turni-sync-all"')));
+    assert.ok(pressable.includes("syncingTurns && styles.buttonDisabled"));
+  });
+
+  it("nessun pulsante di «Turni» si spegne più con la sola trasparenza", () => {
+    assert.ok(!/styles\.secondaryButton, [^\]]*&& styles\.disabled/.test(screen));
+    assert.ok(!/styles\.button, [^\]]*&& styles\.disabled/.test(screen));
+    assert.ok((screen.match(/styles\.buttonLabelDisabled/g) ?? []).length >= 12);
   });
 });
 

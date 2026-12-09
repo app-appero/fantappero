@@ -25,3 +25,34 @@ describe("selettore della lega nell'intestazione sui telefoni stretti (1/12)", (
     assert.match(source, /"header-league-row"/);
   });
 });
+
+describe("selettore della lega a tutta riga quando va sulla seconda riga (2/12)", () => {
+  const header = readFileSync(fileURLToPath(new URL("./AppHeader.tsx", import.meta.url)), "utf8");
+  const selector = readFileSync(fileURLToPath(new URL("../components/LeagueSelector.tsx", import.meta.url)), "utf8");
+
+  it("AppHeader passa fullWidth al selettore SOLO quando lo mette sulla seconda riga", () => {
+    assert.match(header, /<LeagueSelector[\s\S]*?fullWidth=\{stackLeague\}[\s\S]*?\/>/);
+    // La stessa condizione che porta il selettore nella riga sua.
+    assert.match(header, /const stackLeague = hasLeagueControl && shouldStackLeagueSelector\(width\)/);
+  });
+
+  it("LeagueSelector ha la prop fullWidth (spenta di serie) e toglie il tetto dei 220 dp", () => {
+    assert.match(selector, /fullWidth\?: boolean;/);
+    assert.match(selector, /fullWidth = false,/);
+    // Di serie la pillola resta con il tetto di 220 dp (da 380 dp in su il selettore sta accanto alle icone).
+    assert.match(selector, /pill: \{[^}]*maxWidth: 220/);
+    // A tutta riga: il contenitore cresce, la pillola va a 100% e il nome spinge la freccia a destra.
+    assert.match(selector, /style=\{\[styles\.wrapper, fullWidth && styles\.wrapperFull\]\}/);
+    assert.match(selector, /style=\{\[styles\.pill, fullWidth && styles\.pillFull\]\}/);
+    assert.match(selector, /style=\{\[styles\.pillLabel, fullWidth && styles\.pillLabelFull\]\}/);
+    assert.match(selector, /wrapperFull: \{[^}]*flexGrow: 1/);
+    assert.match(selector, /pillFull: \{[^}]*maxWidth: "100%"[^}]*alignSelf: "stretch"/);
+    assert.match(selector, /pillLabelFull: \{[^}]*flexGrow: 1/);
+  });
+
+  it("senza fullWidth l'aspetto è quello di prima: nessun altro stile cambia", () => {
+    assert.ok(!/fullWidth\s*\?/.test(selector.replace("fullWidth?: boolean;", "")), "nessuna ramificazione oltre agli stili");
+    // Il tocco della pillola resta allargato a 44 dp (HIT_SLOP_PILL).
+    assert.match(selector, /hitSlop=\{HIT_SLOP_PILL\}/);
+  });
+});

@@ -1,4 +1,8 @@
 import { lazyStyles } from "../theme/lazyStyles";
+import { secondaryButtonStyle } from "../theme/buttonStyle";
+import { closeButtonStyle, dangerButtonStyle, dangerLabelStyle } from "../theme/buttonStyle";
+import { InitialsAvatar } from "../components/InitialsAvatar";
+import { LeagueBreadcrumb } from "../components/PageBreadcrumb";
 import type {
   CalendarActionModalState,
   CalendarRosterTeamIssues,
@@ -16,7 +20,6 @@ import type {
 import {
   CALENDAR_CONFIRMED_MESSAGE,
   CALENDAR_PANEL_INTRO,
-  avatarInitials,
   calendarErrorNeedsParticipants,
   calendarGeneratedMessage,
   memberRemovedMessage,
@@ -24,7 +27,8 @@ import {
   orderLeagueSetupBlockers,
   removeMemberConfirmation,
 } from "@fantappero/contracts";
-import { theme } from "@fantappero/ui/theme";
+import { getActiveColorScheme, theme } from "@fantappero/ui/theme";
+import { switchTrackColors } from "../theme/switchColors";
 import { useNavigation, useRoute, type RouteProp } from "@react-navigation/core";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -69,6 +73,7 @@ import { CalendarActionDialog } from "../components/CalendarActionDialog";
 import { CoachDirectoryPanel } from "../components/CoachDirectoryPanel";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { LeagueRatingVariantCard } from "../components/LeagueRatingVariantCard";
+import { MovedFixturesCard } from "../components/MovedFixturesCard";
 import { ScreenTabs } from "../components/ScreenTabs";
 import { UiStatePanel } from "../components/UiStatePanel";
 import { useScreenData } from "../hooks/useScreenData";
@@ -81,6 +86,7 @@ import {
   participantsShortcutTab,
 } from "../leagues/calendarModalFlow";
 import { isLeagueDeletable, stackAfterLeagueDeleted } from "../leagues/leagueDeleteHelpers";
+import { useMovedFixturesAdmin } from "../leagues/useMovedFixtures";
 import { leagueStateLabel } from "../leagues/leagueLabels";
 import {
   RANDOM_ROSTER_FALLBACK_ERROR,
@@ -152,6 +158,9 @@ export function LeagueAdminScreen() {
   } = useAuthSession();
 
   const leagueId = route.params?.leagueId ?? activeLeagueId;
+  // «Partite spostate» (1.6): i casi su cui l'admin sceglie cosa fare; si rileggono con gli altri dati.
+  const movedFixtures = useMovedFixturesAdmin(can(["league:admin"]) ? accessToken : null, leagueId ?? null);
+  const reloadMovedFixtures = movedFixtures.reload;
 
   useEffect(() => {
     if (route.params?.leagueId) {
@@ -226,6 +235,7 @@ export function LeagueAdminScreen() {
         setLoading(true);
       }
       setLoadError(null);
+      void reloadMovedFixtures();
       try {
         const [panel, memberRows, inviteRows, cal] = await Promise.all([
           fetchLeagueAdminPanel(accessToken, leagueId),
@@ -256,7 +266,7 @@ export function LeagueAdminScreen() {
         setLoading(false);
       }
     },
-    [accessToken, leagueId],
+    [accessToken, leagueId, reloadMovedFixtures],
   );
 
   const { refreshing, onRefresh } = useScreenData(loadAll);
@@ -300,7 +310,11 @@ export function LeagueAdminScreen() {
   // React vedeva meno hook del giro prima e mostrava «Qualcosa è andato storto» (QA 22→23/11).
   if (!can(["league:admin"])) {
     return (
-      <PageContainer title="Amministrazione lega" testID="screen-league-admin">
+      <PageContainer
+        title="Amministrazione lega"
+        header={<LeagueBreadcrumb trail={[{ label: "Amministrazione" }]} />}
+        testID="screen-league-admin"
+      >
         <UiStatePanel
           state="forbidden"
           title="Permessi insufficienti"
@@ -664,6 +678,7 @@ export function LeagueAdminScreen() {
   return (
     <PageContainer
       title="Amministrazione lega"
+      header={<LeagueBreadcrumb trail={[{ label: "Amministrazione" }]} />}
       testID="screen-league-admin"
       scrollRef={pageScrollRef}
       refreshing={refreshing}
@@ -681,6 +696,15 @@ export function LeagueAdminScreen() {
           }
         }}
         testID="league-hub-tabs"
+      />
+      {/* Partite spostate fuori dal turno (1.6): in cima, solo se ci sono casi. */}
+      <MovedFixturesCard
+        cases={movedFixtures.cases}
+        loadError={movedFixtures.loadError}
+        decideError={movedFixtures.decideError}
+        busyRoundId={movedFixtures.busyRoundId}
+        onDecide={movedFixtures.decide}
+        testID="league-admin-moved-fixtures"
       />
       {loading ? (
         <UiStatePanel
@@ -725,7 +749,18 @@ export function LeagueAdminScreen() {
             setupBlockYRef.current = event.nativeEvent.layout.y;
           }}
         >
-          {calendar?.status === "confirmed" ? null : (
+          {calendar?.status === "confirmed" ? (
+            // Dopo «Conferma calendario» il pannello di modifica sparisce: il messaggio di esito
+            // resta comunque visibile (stesso testID del pannello non confermato).
+            calendarSuccess ? (
+              <UiStatePanel
+                state="success"
+                title="Calendario aggiornato"
+                message={calendarSuccess}
+                testID="league-calendar-success"
+              />
+            ) : null
+          ) : (
             <>
               <Text style={styles.heading}>Calendario fantallenatori</Text>
               <View style={styles.section} testID="league-calendar-panel">
@@ -949,6 +984,7 @@ export function LeagueAdminScreen() {
           <View style={styles.switchRow}>
             <Text style={[styles.body, styles.switchLabel]}>Abilita scambi</Text>
             <Switch
+              trackColor={switchTrackColors(getActiveColorScheme(), colors, colors.brand)}
               value={rules.options.allowTrades}
               disabled={!canConfigure}
               onValueChange={(value) =>
@@ -962,6 +998,7 @@ export function LeagueAdminScreen() {
           <View style={styles.switchRow}>
             <Text style={[styles.body, styles.switchLabel]}>Abilita inviti manuali</Text>
             <Switch
+              trackColor={switchTrackColors(getActiveColorScheme(), colors, colors.brand)}
               value={rules.options.allowManualInvites}
               disabled={!canConfigure}
               onValueChange={(value) =>
@@ -975,6 +1012,7 @@ export function LeagueAdminScreen() {
           <View style={styles.switchRow}>
             <Text style={[styles.body, styles.switchLabel]}>Richiedi approvazione amministratore per gli scambi</Text>
             <Switch
+              trackColor={switchTrackColors(getActiveColorScheme(), colors, colors.brand)}
               value={rules.options.requireTradeApproval}
               disabled={!canConfigure}
               onValueChange={(value) =>
@@ -1091,11 +1129,7 @@ export function LeagueAdminScreen() {
                     src={resolveAvatarUrl(member.avatarUrl ?? null)}
                     style={styles.memberAvatar}
                     fallback={
-                      <View style={styles.memberAvatarFallback}>
-                        <Text style={styles.memberAvatarInitial}>
-                          {avatarInitials(member.displayName)}
-                        </Text>
-                      </View>
+                      <InitialsAvatar name={member.displayName} size={40} />
                     }
                   />
                   <View style={styles.flex}>
@@ -1170,7 +1204,7 @@ export function LeagueAdminScreen() {
             />
           ) : null}
 
-          <Text style={styles.heading}>Directory fantallenatori</Text>
+          <Text style={styles.heading}>Fantallenatori</Text>
           {leagueId ? (
             <CoachDirectoryPanel
               leagueId={leagueId}
@@ -1431,7 +1465,7 @@ export function LeagueAdminScreen() {
               <Pressable
                 accessibilityRole="button"
                 onPress={() => setAdminOpen(false)}
-                style={styles.dialogGhost}
+                style={styles.dialogCloseButton}
               >
                 <Text style={styles.dialogGhostLabel}>Chiudi</Text>
               </Pressable>
@@ -1919,13 +1953,9 @@ const styles = lazyStyles(() => StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: colors.border,
   },
-  dialogGhost: {
-    minHeight: 44,
-    paddingHorizontal: spacing.lg,
-    borderRadius: radius.pill,
-    alignItems: "center",
-    justifyContent: "center",
-  },
+  dialogGhost: { ...secondaryButtonStyle(), paddingHorizontal: spacing.lg },
+  // «Chiudi» di una finestra: alto 48 dp, spazio occupato 44 (vedi `closeButtonStyle`).
+  dialogCloseButton: { ...closeButtonStyle(), paddingHorizontal: spacing.lg },
   dialogGhostLabel: { color: colors.foreground, fontWeight: typography.fontWeight.semibold },
   dialogPrimary: {
     minHeight: 44,
@@ -2007,31 +2037,9 @@ const styles = lazyStyles(() => StyleSheet.create({
     borderRadius: 20,
     backgroundColor: colors.border,
   },
-  memberAvatarFallback: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: colors.border,
-  },
-  memberAvatarInitial: {
-    color: colors.foreground,
-    fontWeight: typography.fontWeight.semibold,
-  },
-  dangerButton: {
-    minHeight: 44,
-    padding: spacing.sm,
-    borderWidth: 1,
-    borderColor: colors.danger,
-    borderRadius: radius.pill,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  dangerLabel: {
-    color: colors.danger,
-    fontWeight: typography.fontWeight.semibold,
-  },
+  // Pericolo (scelta di stile 3): «Elimina lega», «Rimuovi», «Revoca» con lo stesso rosso.
+  dangerButton: dangerButtonStyle(),
+  dangerLabel: dangerLabelStyle(),
   seasonChip: {
     minHeight: 40,
     paddingHorizontal: spacing.md,

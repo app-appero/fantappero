@@ -29,7 +29,7 @@ from fantasy_turns.readiness import evaluate_round_readiness
 from leagues.calendar_round_mapping import is_pre_creation_placeholder
 from leagues.models.league import League
 from leagues.models.league_audit_event import LeagueAuditEvent
-from notifications.league_context import league_params
+from notifications.league_context import league_params, league_round_params
 from notifications.recipients import user_ids_for_league
 from notifications.service import NotificationService
 from observability.context import get_correlation_id
@@ -157,6 +157,7 @@ def homologate_round(
                 template_version=2,
                 params={
                     "round_number": fantasy_round.number,
+                    **league_round_params(session, fantasy_round.league_id, fantasy_round.number),
                     **league_params(session, fantasy_round.league_id),
                 },
                 dedup_key=f"round_homologated:{round_id}:{now.isoformat()}:{user_id}",
@@ -278,6 +279,7 @@ def apply_round_correction(
                 template_version=1,
                 params={
                     "round_number": fantasy_round.number,
+                    **league_round_params(session, fantasy_round.league_id, fantasy_round.number),
                     **league_params(session, fantasy_round.league_id),
                 },
                 dedup_key=f"round_correction:{round_id}:{corrected_homologation}:{user_id}",

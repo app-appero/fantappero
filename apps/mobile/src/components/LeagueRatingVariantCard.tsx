@@ -1,71 +1,39 @@
 import {
   RATING_VARIANT_RECALC_CHOICES,
+  RATING_VARIANT_RECALC_POLL_MS,
+  RATING_VARIANT_RECALC_TEXTS,
   canSubmitRatingVariantChange,
   initialRatingVariantCode,
+  isRatingVariantRecalcFinished,
   ratingVariantChangeConfirmCopy,
   ratingVariantChangeResult,
   ratingVariantName,
+  ratingVariantRecalcView,
   ratingVariantSubmitLabel,
 } from "@fantappero/contracts";
-import type { RatingVariant, RatingVariantList, RatingVariantRecalcMode } from "@fantappero/contracts";
+import type {
+  RatingVariant,
+  RatingVariantList,
+  RatingVariantRecalcMode,
+  RatingVariantRecalcProgress,
+} from "@fantappero/contracts";
 import { theme } from "@fantappero/ui/theme";
 import { useCallback, useEffect, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
-import { changeLeagueRatingVariant, fetchRatingVariants } from "../api/ratingVariants";
+import {
+  changeLeagueRatingVariant,
+  fetchRatingVariantRecalcProgress,
+  fetchRatingVariants,
+} from "../api/ratingVariants";
+import { startRecalcPolling } from "../leagues/ratingVariantRecalcPoll";
+import { cardShape } from "../theme/cardStyle";
 import { lazyStyles } from "../theme/lazyStyles";
 import { getApiErrorMessage } from "../session/DemoSessionContext";
+import { AppButton } from "./AppButton";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { RatingVariantPicker } from "./RatingVariantPicker";
 
 const { colors, spacing, typography, radius } = theme;
-
-/** Pulsante pieno o a bordo (sul pilota non c'è ancora `AppButton`, arriva con la 1.6 completa). */
-function AppButton({
-  label,
-  variant = "primary",
-  onPress,
-  disabled = false,
-  testID,
-}: {
-  label: string;
-  variant?: "primary" | "secondary";
-  onPress: () => void;
-  disabled?: boolean;
-  testID?: string;
-}) {
-  const primary = variant === "primary";
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityState={{ disabled }}
-      disabled={disabled}
-      onPress={onPress}
-      style={[
-        buttonStyles.base,
-        primary ? buttonStyles.primary : buttonStyles.secondary,
-        disabled && buttonStyles.disabled,
-      ]}
-      testID={testID}
-    >
-      <Text style={primary ? buttonStyles.primaryLabel : buttonStyles.secondaryLabel}>{label}</Text>
-    </Pressable>
-  );
-}
-
-const buttonStyles = StyleSheet.create({
-  base: {
-    minHeight: 44,
-    paddingHorizontal: spacing.lg,
-    borderRadius: radius.pill,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  primary: { backgroundColor: colors.brand },
-  secondary: { borderWidth: 1, borderColor: colors.border },
-  disabled: { opacity: 0.5 },
-  primaryLabel: { color: colors.onBrand, fontWeight: typography.fontWeight.semibold },
-  secondaryLabel: { color: colors.foreground, fontWeight: typography.fontWeight.semibold },
-});
 
 type Props = {
   accessToken: string | null;
@@ -101,6 +69,10 @@ export function LeagueRatingVariantCard({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<string | null>(null);
+  // Il ricalcolo avviato dall'ultimo cambio (`jobId`) e come sta andando.
+  const [jobId, setJobId] = useState<string | null>(null);
+  const [recalc, setRecalc] = useState<RatingVariantRecalcProgress | null>(null);
+  const [recalcLost, setRecalcLost] = useState(false);
 
   const load = useCallback(async () => {
     if (!accessToken) {
@@ -123,6 +95,21 @@ export function LeagueRatingVariantCard({
     setSelected((previous) => previous ?? initialRatingVariantCode(list, currentCode));
   }, [list, currentCode]);
 
+  // Un controllo ogni pochi secondi: si ferma a lavoro finito (o non più trovato) e quando la
+  // scheda sparisce (cambio lega, uscita dalla schermata).
+  useEffect(() => {
+    if (!jobId || !leagueId || !accessToken) {
+      return undefined;
+    }
+    return startRecalcPolling({
+      fetchProgress: () => fetchRatingVariantRecalcProgress(accessToken, leagueId, jobId),
+      onProgress: setRecalc,
+      onLost: () => setRecalcLost(true),
+      intervalMs: RATING_VARIANT_RECALC_POLL_MS,
+      isFinished: isRatingVariantRecalcFinished,
+    });
+  }, [jobId, leagueId, accessToken]);
+
   if (!leagueId || !accessToken) {
     return null;
   }
@@ -144,12 +131,16 @@ export function LeagueRatingVariantCard({
     setBusy(true);
     setError(null);
     setResult(null);
+    setJobId(null);
+    setRecalc(null);
+    setRecalcLost(false);
     try {
       const change = await changeLeagueRatingVariant(accessToken, leagueId, {
         ratingVariantCode: selectedVariant.code,
         recalcMode: mode,
       });
       setResult(ratingVariantChangeResult(change));
+      setJobId(change.jobId);
       onChanged(change.ratingVariant);
     } catch (caught) {
       setError(getApiErrorMessage(caught, CHANGE_ERROR));
@@ -167,7 +158,8 @@ export function LeagueRatingVariantCard({
         </Text>
         <Text style={styles.body} testID={`${testID}-current`}>
           Variante in uso: <Text style={styles.strong}>{ratingVariantName(current)}</Text>
-          {current ? ` · ${current.summary}` : ""}
+          {/* La sintesi sta già nell'elenco sotto: qui solo se l'elenco non c'è. */}
+          {current && variants.length === 0 ? ` · ${current.summary}` : ""}
         </Text>
 
         {loadFailed ? (
@@ -233,6 +225,8 @@ export function LeagueRatingVariantCard({
               </Text>
             ) : null}
 
+            {jobId ? <RecalcProgressLine progress={recalc} lost={recalcLost} testID={testID} /> : null}
+
             <AppButton
               label={ratingVariantSubmitLabel(busy)}
               disabled={!canSubmit}
@@ -261,10 +255,52 @@ export function LeagueRatingVariantCard({
   );
 }
 
+/** «3 di 8 turni ricalcolati», poi «Ricalcolo finito» (o l'errore), con una barra. */
+function RecalcProgressLine({
+  progress,
+  lost,
+  testID,
+}: {
+  progress: RatingVariantRecalcProgress | null;
+  lost: boolean;
+  testID: string;
+}) {
+  if (lost) {
+    return (
+      <Text style={styles.body} accessibilityRole="alert" testID={`${testID}-recalc-lost`}>
+        {RATING_VARIANT_RECALC_TEXTS.lost}
+      </Text>
+    );
+  }
+  const view = ratingVariantRecalcView(progress);
+  return (
+    <View style={styles.progressBox} testID={`${testID}-recalc-progress`}>
+      <Text
+        style={view.tone === "error" ? styles.error : styles.body}
+        accessibilityRole="alert"
+        accessibilityLiveRegion="polite"
+        testID={`${testID}-recalc-text`}
+      >
+        {view.text}
+      </Text>
+      {!view.finished ? (
+        <View
+          style={styles.progressTrack}
+          accessibilityRole="progressbar"
+          accessibilityLabel="Avanzamento del ricalcolo"
+          accessibilityValue={{ min: 0, max: 100, now: view.percent }}
+        >
+          <View style={[styles.progressFill, { width: `${view.percent}%` }]} />
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
 const styles = lazyStyles(() =>
   StyleSheet.create({
     card: {
-      borderRadius: radius.xl,
+      ...cardShape(),
       gap: spacing.sm,
       padding: spacing.md,
       borderWidth: 1,
@@ -296,5 +332,13 @@ const styles = lazyStyles(() =>
       backgroundColor: colors.backgroundElevated,
     },
     modeRowChecked: { borderColor: colors.accent },
+    progressBox: { gap: spacing.xs },
+    progressTrack: {
+      height: 8,
+      borderRadius: radius.md,
+      backgroundColor: colors.border,
+      overflow: "hidden",
+    },
+    progressFill: { height: 8, backgroundColor: colors.accent },
   }),
 );

@@ -1,9 +1,20 @@
 import { lazyStyles } from "../theme/lazyStyles";
-import { theme } from "@fantappero/ui/theme";
-import { Pressable, ScrollView, StyleSheet, Text } from "react-native";
-import { HIT_SLOP_CHIP } from "../layout/touchTarget";
+import { getActiveColorScheme, theme } from "@fantappero/ui/theme";
+import { Pressable, StyleSheet, Text } from "react-native";
+import { FadedScroll } from "./FadedScroll";
+import { HIT_SLOP_CHIP, scrollRowTouchInsets } from "../layout/touchTarget";
+import { selectedChipStyle } from "../theme/brandGradient";
+import { GradientFill } from "./GradientFill";
 
 const { colors, spacing, typography, radius } = theme;
+
+/**
+ * I tab sono alti circa 29 dp. `hitSlop` dentro una riga che scorre di lato non basta (il
+ * contenitore taglia i tocchi fuori dal proprio bordo): il contenitore ha un padding verticale e
+ * un margine negativo uguale, così l'area che risponde arriva a 44 dp e la pagina resta uguale.
+ */
+const TAB_CHIP_HEIGHT_DP = 29;
+const tabTouch = scrollRowTouchInsets(TAB_CHIP_HEIGHT_DP);
 
 export type ScreenTabItem = {
   id: string;
@@ -35,7 +46,7 @@ export function ScreenTabs({
     return null;
   }
   return (
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.scroll} contentContainerStyle={styles.row} testID={testID}>
+    <FadedScroll style={styles.scroll} contentContainerStyle={styles.row} testID={testID}>
       {items.map((item) => {
         const selected = item.id === activeId;
         const disabled = disabledIds.includes(item.id);
@@ -51,21 +62,23 @@ export function ScreenTabs({
             style={[styles.chip, selected && styles.chipSelected, disabled && styles.chipDisabled]}
             testID={`${testID}-${item.id}`}
           >
+            {selected ? <GradientFill testID={`${testID}-${item.id}-gradient`} /> : null}
             <Text style={[styles.label, selected && styles.labelSelected]}>{item.label}</Text>
           </Pressable>
         );
       })}
-    </ScrollView>
+    </FadedScroll>
   );
 }
 
 const styles = lazyStyles(() => StyleSheet.create({
-  scroll: { flexGrow: 0, marginBottom: spacing.md },
+  scroll: { flexGrow: 0, marginTop: tabTouch.margin, marginBottom: spacing.md + tabTouch.margin },
   row: {
     flexDirection: "row",
     alignItems: "center",
     gap: spacing.xs,
     paddingRight: spacing.md,
+    paddingVertical: tabTouch.padding,
   },
   chip: {
     borderWidth: 1,
@@ -78,10 +91,8 @@ const styles = lazyStyles(() => StyleSheet.create({
   chipDisabled: {
     opacity: 0.45,
   },
-  chipSelected: {
-    borderColor: colors.brand,
-    backgroundColor: colors.brand,
-  },
+  // Scelta di stile 4: la scheda selezionata ha la sfumatura indaco → viola (`GradientFill`).
+  chipSelected: selectedChipStyle(getActiveColorScheme()),
   label: {
     fontSize: typography.fontSize.sm,
     color: colors.foreground,

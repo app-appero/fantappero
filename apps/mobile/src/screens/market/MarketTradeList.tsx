@@ -6,7 +6,6 @@ import type {
 } from "@fantappero/contracts";
 import {
   approveTradeNotices,
-  avatarLetters,
   myRosterAfter,
   TRADE_SHORTFALL_ACCEPT_LABEL,
   TRADE_SHORTFALL_APPROVE_LABEL,
@@ -16,6 +15,9 @@ import {
   type TradeAfterNotice,
 } from "@fantappero/contracts";
 import { HScroll } from "../../components/HScroll";
+import { InitialsAvatar } from "../../components/InitialsAvatar";
+import { GradientFill } from "../../components/GradientFill";
+import { HIT_SLOP_CHIP } from "../../layout/touchTarget";
 import { DateTimeField, formatDateTimeValue } from "../../components/DateTimeField";
 import { useEffect, useState } from "react";
 import { Alert, Pressable, Text, View } from "react-native";
@@ -90,6 +92,7 @@ function toggleId(list: string[], id: string): string[] {
 export function MarketTradeList({
   trade,
   selfTeamId,
+  selfTeamName,
   teams,
   occupancy,
   athleteNameById,
@@ -101,6 +104,8 @@ export function MarketTradeList({
 }: {
   trade: ReturnType<typeof useTradeFlow>;
   selfTeamId: string | undefined;
+  /** Nome reale della propria squadra (per l'avatar), se non è nell'elenco `teams`. */
+  selfTeamName?: string | null;
   teams: FantasyTeamSummary[];
   occupancy: RosterOccupancyEntry[];
   athleteNameById: Map<string, string>;
@@ -159,6 +164,18 @@ export function MarketTradeList({
       return "La tua squadra";
     }
     return teams.find((row) => row.id === teamId)?.name ?? "Squadra";
+  }
+
+  /** Nome vero della squadra, senza il «La tua squadra» del testo: serve all'avatar (iniziali). */
+  function realTeamName(teamId: string): string {
+    const fromList = teams.find((row) => row.id === teamId)?.name;
+    if (fromList) {
+      return fromList;
+    }
+    if (selfTeamId === teamId && selfTeamName) {
+      return selfTeamName;
+    }
+    return "Squadra";
   }
 
   function startCounter(proposalId: string) {
@@ -286,10 +303,12 @@ export function MarketTradeList({
           <Pressable
             key={item.id}
             style={[styles.pill, tab === item.id && styles.pillActive]}
+            hitSlop={HIT_SLOP_CHIP}
             onPress={() => setTab(item.id)}
             accessibilityState={{ selected: tab === item.id }}
             testID={`market-trade-tab-${item.id}`}
           >
+            {tab === item.id ? <GradientFill /> : null}
             <Text style={[styles.pillLabel, tab === item.id && styles.pillLabelActive]}>
               {item.count > 0 ? `${item.label} ${item.count}` : item.label}
             </Text>
@@ -355,11 +374,7 @@ export function MarketTradeList({
                 testID={`market-trade-proposal-${proposal.id}`}
               >
                 <View style={styles.proposalHead}>
-                  <View style={styles.proposalAvatar}>
-                    <Text style={styles.proposalAvatarLabel}>
-                      {avatarLetters(teamNameFor(proposal.proposerTeamId))}
-                    </Text>
-                  </View>
+                  <InitialsAvatar name={realTeamName(proposal.proposerTeamId)} size={34} />
                   <Text style={styles.proposalTitle}>
                     {teamNameFor(proposal.proposerTeamId)} → {teamNameFor(proposal.recipientTeamId)}
                   </Text>
@@ -388,12 +403,13 @@ export function MarketTradeList({
 
                 {proposal.status === "proposed" && isProposer ? (
                   <Pressable
-                    style={[styles.secondaryButton, pending && styles.disabled]}
+                    accessibilityRole="button"
+                    style={[styles.dangerButton, pending && styles.disabled]}
                     disabled={pending}
                     onPress={() => void trade.cancelProposal(proposal.id)}
                     testID={`market-trade-cancel-${proposal.id}`}
                   >
-                    <Text style={styles.secondaryButtonLabel}>Annulla</Text>
+                    <Text style={styles.dangerButtonLabel}>Ritira proposta</Text>
                   </Pressable>
                 ) : null}
 

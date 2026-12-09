@@ -44,6 +44,10 @@ export function jobIntervalUnitLabel(unit: JobIntervalUnit, amount: number): str
 
 /** «1 ora», «90 minuti», «7 giorni»: la frequenza minima o massima ammessa per un job. */
 export function formatJobIntervalBound(seconds: number): string {
+  // Sotto il minuto si scrivono i secondi: 15 o 30 secondi non sono «1 minuto» (QA 5/12).
+  if (seconds > 0 && seconds < JOB_INTERVAL_UNIT_SECONDS.minutes) {
+    return `${seconds} ${seconds === 1 ? "secondo" : "secondi"}`;
+  }
   const { amount, unit } = splitJobInterval(seconds);
   return `${amount} ${jobIntervalUnitLabel(unit, amount)}`;
 }

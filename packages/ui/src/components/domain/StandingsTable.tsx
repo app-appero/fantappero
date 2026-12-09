@@ -1,10 +1,10 @@
 import {
   STANDING_RECORD_LABEL,
-  avatarInitial,
   standingRecordA11yLabel,
   standingRecordCount,
 } from "@fantappero/contracts";
 import { Badge } from "../Badge.js";
+import { AvatarInitials } from "./AvatarInitials.js";
 import { AvatarWithFallback } from "./AvatarWithFallback.js";
 import {
   Table,
@@ -142,9 +142,10 @@ export function StandingsTable({
                     className="fa-standings-row__avatar"
                     src={row.managerAvatarUrl}
                     fallback={
-                      <span className="fa-standings-row__avatar fa-standings-row__avatar--initials" aria-hidden="true">
-                        {avatarInitial(row.managerDisplayName)}
-                      </span>
+                      <AvatarInitials
+                        name={primaryLabel(row)}
+                        className="fa-standings-row__avatar fa-standings-row__avatar--initials"
+                      />
                     }
                   />
                 ) : null}
@@ -219,7 +220,6 @@ function StandingsCards({
     <ul className="fa-standings-cards" data-testid={testId}>
       {rows.map((row) => {
         const name = primaryLabel(row);
-        const initial = avatarInitial(name);
         return (
           <li
             key={row.id}
@@ -233,9 +233,10 @@ function StandingsCards({
                 className="fa-standings-row__avatar"
                 src={row.managerAvatarUrl}
                 fallback={
-                  <span className="fa-standings-row__avatar fa-standings-row__avatar--initials" aria-hidden="true">
-                    {initial}
-                  </span>
+                  <AvatarInitials
+                    name={name}
+                    className="fa-standings-row__avatar fa-standings-row__avatar--initials"
+                  />
                 }
               />
               {onManagerClick && row.managerUserId ? (

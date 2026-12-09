@@ -194,7 +194,8 @@ def test_reminder_text_says_the_real_lock_time_not_the_kickoff(
     kickoff_local = _format_local(cutoff, "Europe/Rome")
     assert notification.title == "Scadenza formazione in arrivo"
     assert notification.body.endswith(
-        f"Turno 11: la formazione si blocca alle {lock_local}. Salvala prima del blocco."
+        f"Giornata 1 (turno europeo 11): la formazione si blocca alle {lock_local}. "
+        "Salvala prima del blocco."
     )
     assert kickoff_local not in notification.body
     assert notification.template_version == 2
@@ -228,3 +229,34 @@ def test_reminder_window_is_measured_on_the_lock(
     db_session.commit()
 
     assert _reminder_for(db_session, user_id) is not None
+
+
+def test_league_round_number_for_uses_the_league_start_rule(
+    client: TestClient, db_session: Session, competition_ids: list[str]
+) -> None:
+    """Stessa regola di sito e app: giornata = turno - primo turno disputato dalla lega + 1."""
+    from notifications.league_context import league_round_number_for, league_round_params
+
+    token, _ = _register_and_login(client, "reminder-league-round@example.com")
+    league_id = UUID(_create_league(client, token, competition_ids, "Lega Giornata"))
+    now = datetime.now(UTC)
+    # Turno 3: finito prima della creazione della lega, non è mai stato giocato dalla lega.
+    old = _create_round(db_session, str(league_id), cutoff=now - timedelta(days=30), number=3)
+    old.window_end_at = now - timedelta(days=20)
+    db_session.commit()
+    # Turni 20 e 25: dopo la lega. Il primo disputato parte dalla giornata 1.
+    _create_round(db_session, str(league_id), cutoff=now + timedelta(days=2), number=20)
+    _create_round(db_session, str(league_id), cutoff=now + timedelta(days=30), number=25)
+    first = db_session.scalar(
+        select(FantasyRound.number)
+        .where(FantasyRound.league_id == league_id, FantasyRound.number > 3)
+        .order_by(FantasyRound.number.asc())
+    )
+    assert first is not None
+    assert league_round_number_for(db_session, league_id, first) == 1
+    assert league_round_number_for(db_session, league_id, 25) == 25 - first + 1
+    assert league_round_number_for(db_session, league_id, 3) is None  # prima della lega
+    assert league_round_number_for(db_session, league_id, None) is None
+    assert league_round_params(db_session, league_id, 25) == {"league_round_number": 25 - first + 1}
+    # Lega inesistente: non calcolabile.
+    assert league_round_number_for(db_session, UUID(int=0), 25) is None

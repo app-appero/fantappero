@@ -41,7 +41,7 @@ from leagues.calendar_round_mapping import resting_membership_ids
 from leagues.models.league import League
 from leagues.models.league_membership import LeagueMembership
 from leagues.models.league_rules import LeagueRules
-from notifications.league_context import league_params
+from notifications.league_context import league_params, league_round_params
 from notifications.reminder_service import _format_local, _format_local_time
 from notifications.service import NotificationService
 
@@ -141,6 +141,7 @@ class LineupLockReminderService:
                     template_version=2,
                     params={
                         "round_number": round_.number,
+                        **league_round_params(self._session, round_.league_id, round_.number),
                         "lock_local": _format_local(lock_instant, tz_name),
                         "kickoff_time": _format_local_time(next_lock, tz_name),
                         "player_count": player_count,

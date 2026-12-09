@@ -166,7 +166,7 @@ export function LeagueSeasonPanel({
         <UiStatePanel
           state="empty"
           title="Stagione in corso"
-          message="La lega si concluderà automaticamente quando tutte le giornate saranno omologate."
+          message="La lega si concluderà automaticamente quando tutti i turni saranno omologati."
           testId="league-season-in-progress"
         />
       ) : null}

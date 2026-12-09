@@ -86,7 +86,7 @@ export function OptionPicker({
         style={[styles.trigger, disabled ? styles.disabled : null]}
         testID={testID ? `${testID}-trigger` : undefined}
       >
-        <Text style={selected ? styles.triggerValue : styles.triggerPlaceholder} numberOfLines={1}>
+        <Text style={selected ? styles.triggerValue : styles.triggerPlaceholder} numberOfLines={2}>
           {selected ? selected.label : placeholder}
           {selected?.secondary ? (
             <Text style={styles.secondaryText}>{` ${selected.secondary}`}</Text>
@@ -111,6 +111,10 @@ export function OptionPicker({
             ref={scrollRef}
             style={styles.menuScroll}
             nestedScrollEnabled
+            // Oltre l'inizio/fine dell'elenco lo scorrimento non passa al contenitore (che
+            // potrebbe ricaricare la schermata e chiudere il menù).
+            bounces={false}
+            overScrollMode="never"
             keyboardShouldPersistTaps="handled"
           >
             {options.length === 0 ? (
@@ -163,12 +167,17 @@ export function OptionPicker({
                       option.value === value ? styles.optionLabelActive : null,
                       option.disabled ? styles.optionLabelDisabled : null,
                     ]}
-                    // Una sola riga: la parte piccola non manda a capo, al più si accorcia con «…».
-                    numberOfLines={option.secondary ? 1 : undefined}
+                    // Al più due righe: «Turno saltato (Soglia non raggiunta: …)» non si taglia a metà.
+                    numberOfLines={option.secondary ? 2 : undefined}
                   >
                     {option.label}
                     {option.secondary ? (
-                      <Text style={styles.secondaryText}>{` ${option.secondary}`}</Text>
+                      <Text
+                        style={[
+                          styles.secondaryText,
+                          option.value === value ? styles.secondaryTextActive : null,
+                        ]}
+                      >{` ${option.secondary}`}</Text>
                     ) : null}
                   </Text>
                 </Pressable>
@@ -272,6 +281,9 @@ const styles = lazyStyles(() => StyleSheet.create({
     fontSize: typography.fontSize.xs,
     fontWeight: typography.fontWeight.regular,
     color: colors.foregroundMuted,
+  },
+  secondaryTextActive: {
+    color: colors.onBrand,
   },
   optionLabelDisabled: {
     color: colors.foregroundMuted,

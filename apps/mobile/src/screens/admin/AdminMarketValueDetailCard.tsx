@@ -18,6 +18,7 @@ import {
   marketValueStatusText,
 } from "@fantappero/contracts";
 import { theme } from "@fantappero/ui/theme";
+import { GradientFill } from "../../components/GradientFill";
 import { useMemo, useRef, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { adminUiStyles as styles } from "../../admin/adminUiStyles";
@@ -179,6 +180,7 @@ export function AdminMarketValueDetailCard({
                 accessibilityRole="button"
                 testID={`admin-value-detail-pick-${entry.athleteId}`}
               >
+                {selected ? <GradientFill /> : null}
                 <Text style={[styles.chipLabel, selected && styles.chipLabelActive]} numberOfLines={2}>
                   {loadingId === entry.athleteId ? "Carico… " : ""}
                   {entry.officialRole} · {entry.canonicalName}

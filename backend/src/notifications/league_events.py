@@ -13,6 +13,7 @@ from leagues.models.league import League
 from leagues.models.league_membership import LeagueMembership
 from leagues.models.league_rules import LeagueRules
 from leagues.models.named_league_invite import NamedLeagueInvite
+from notifications.league_context import league_round_params
 from notifications.service import NotificationService
 
 # Un turno si notifica solo se il blocco è vicino: la sincronizzazione può aprire mesi di turni
@@ -167,19 +168,25 @@ def _close_pending_named_invites(
     from leagues.named_invite_service import invite_notification_dedup_key
 
     now = datetime.now(UTC)
-    pending = session.execute(
+    # Tutti gli inviti della lega, non solo quelli in attesa: la notifica «Nuovo invito» di un
+    # invito già accettato o rifiutato restava in campanella dopo l'eliminazione (QA 5→6/12).
+    invites = session.execute(
         select(
-            NamedLeagueInvite.id, NamedLeagueInvite.recipient_id, NamedLeagueInvite.expires_at
-        ).where(
-            NamedLeagueInvite.league_id == league.id,
-            NamedLeagueInvite.status == NamedInviteStatus.PENDING,
-        )
+            NamedLeagueInvite.id,
+            NamedLeagueInvite.recipient_id,
+            NamedLeagueInvite.expires_at,
+            NamedLeagueInvite.status,
+        ).where(NamedLeagueInvite.league_id == league.id)
     ).all()
-    for invite_id, recipient_id, expires_at in pending:
+    for invite_id, recipient_id, expires_at, status in invites:
         service.delete_notification_by_dedup_key(
             user_id=recipient_id, dedup_key=invite_notification_dedup_key(invite_id)
         )
-        if expires_at <= now or recipient_id in skip_user_ids:
+        if (
+            status != NamedInviteStatus.PENDING
+            or expires_at <= now
+            or recipient_id in skip_user_ids
+        ):
             continue
         _notify_deleted(service, league=league, user_id=recipient_id, params=params)
         skip_user_ids.add(recipient_id)
@@ -256,6 +263,7 @@ def notify_turn_opened(
                 "league_name": league.name,
                 "league_id": str(league.id),
                 "number": number,
+                **league_round_params(session, league_id, number),
                 # Il blocco vero arriva prima del calcio d'inizio, del margine scelto dalla lega.
                 "cutoff_iso": lock_at.isoformat() if lock_at is not None else None,
             },
@@ -317,6 +325,7 @@ def notify_moved_fixtures_detected(
                 "league_name": league.name,
                 "league_id": str(league.id),
                 "number": number,
+                **league_round_params(session, league_id, number),
                 "fixtures_label": fixtures_label,
                 "hours_left": hours_left,
                 "deadline_iso": deadline_at.isoformat(),
@@ -335,8 +344,14 @@ def notify_moved_fixtures_decided(
     by_system: bool,
     decided_by_user_id: UUID | None = None,
     decided_by_name: str | None = None,
+    replaces_automatic: bool = False,
 ) -> None:
-    """Scelta fatta: «deciso dal sistema» a tutti gli admin, o «scelta fatta» agli altri admin."""
+    """Scelta fatta: «deciso dal sistema» a tutti gli admin, o «scelta fatta» agli altri admin.
+
+    ``replaces_automatic``: l'admin ha scelto dopo che il sistema aveva già applicato la scelta di
+    sicurezza («Salta il turno» dopo la scadenza): ha un suo dedup, così gli altri admin ricevono
+    anche questo avviso, una sola volta.
+    """
     league = session.get(League, league_id)
     if league is None:
         return
@@ -344,6 +359,9 @@ def notify_moved_fixtures_decided(
     for user_id in _league_admin_user_ids(session, league_id):
         if not by_system and user_id == decided_by_user_id:
             continue
+        dedup_key = moved_fixtures_decided_dedup_key(round_id, user_id)
+        if replaces_automatic:
+            dedup_key = f"{dedup_key}:admin"
         service.create_notification(
             user_id=user_id,
             category=NotificationCategory.FORMAZIONE,
@@ -353,11 +371,48 @@ def notify_moved_fixtures_decided(
                 "league_name": league.name,
                 "league_id": str(league.id),
                 "number": number,
+                **league_round_params(session, league_id, number),
                 "policy_label": policy_label,
                 "by_system": by_system,
                 "decided_by_name": decided_by_name,
             },
-            dedup_key=moved_fixtures_decided_dedup_key(round_id, user_id),
+            dedup_key=dedup_key,
+        )
+
+
+def turn_skipped_by_admin_dedup_key(round_id: UUID, user_id: UUID) -> str:
+    return f"turn_skipped_by_admin:{round_id}:{user_id}"
+
+
+def notify_turn_skipped_by_admin(
+    session: Session,
+    *,
+    league_id: UUID,
+    round_id: UUID,
+    number: int,
+) -> None:
+    """«Turno N saltato»: a tutti i membri della lega.
+
+    Una sola volta per turno e membro (dedup), qualunque cosa riprovi a mandarla. Il link porta
+    a Turni. Il turno non si gioca e non conta per nessuno; non scala nessuna giornata.
+    """
+    league = session.get(League, league_id)
+    if league is None:
+        return
+    service = NotificationService(session)
+    for user_id in _member_user_ids(session, league_id):
+        service.create_notification(
+            user_id=user_id,
+            category=NotificationCategory.FORMAZIONE,
+            template_key="turni.saltato_admin",
+            template_version=1,
+            params={
+                "league_name": league.name,
+                "league_id": str(league.id),
+                "number": number,
+                **league_round_params(session, league_id, number),
+            },
+            dedup_key=turn_skipped_by_admin_dedup_key(round_id, user_id),
         )
 
 

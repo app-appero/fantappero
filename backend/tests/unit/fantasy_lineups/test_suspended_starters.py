@@ -314,3 +314,16 @@ def test_the_notice_says_when_nobody_can_take_the_place() -> None:
         "All'inizio del turno 12 Thiago è squalificato e resta titolare: "
         "in panchina non c'è nessun portiere che possa prendere il suo posto."
     ]
+
+
+def test_the_notice_names_the_league_round_and_the_european_round() -> None:
+    """Rosario 7/12: «All'inizio della giornata N (turno europeo M)», come sito e app."""
+    details = {
+        "roundNumber": 14,
+        "suspendedNoSubstitute": [{"athleteName": "Thiago", "role": "P"}],
+    }
+
+    assert turn_start_messages(details, league_round_number=2) == [
+        "All'inizio della giornata 2 (turno europeo 14) Thiago è squalificato e resta titolare: "
+        "in panchina non c'è nessun portiere che possa prendere il suo posto."
+    ]

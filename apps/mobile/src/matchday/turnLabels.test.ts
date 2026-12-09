@@ -129,6 +129,21 @@ describe("menù dell'app: parte piccola sulla stessa riga (5/12)", () => {
     assert.match(readScreen("FormationScreen.tsx"), /turnNameOf\(context\.roundNumber\)/);
     assert.match(readScreen("MatchdayScreen.tsx"), /leagueTurnParts\(selected\)/);
     assert.doesNotMatch(readScreen("MatchdayScreen.tsx"), /Turno \{selected\.number\}/);
+    // Sotto Turni europei, senza giornata, il titolo è «Turno europeo 13», non «Turno 13».
+    assert.match(readScreen("MatchdayScreen.tsx"), /`Turno europeo \$\{selected\.number\}`/);
+  });
+
+  it("Calendario: il turno europeo del titolo non va a capo da solo", () => {
+    const panel = readFileSync(new URL("../screens/matchday/MatchdayH2HPanel.tsx", import.meta.url), "utf8");
+    assert.match(panel, /h2hRoundNameParts\(calendar, activeRound\)/);
+    assert.match(panel, /replace\(\/ \/g, "\\u00a0"\)/);
+  });
+});
+
+describe("Amministrazione lega: sintesi della variante una volta sola", () => {
+  it("la riga «Variante in uso» non ripete la sintesi se l'elenco è mostrato", () => {
+    const card = readFileSync(new URL("../components/LeagueRatingVariantCard.tsx", import.meta.url), "utf8");
+    assert.match(card, /current && variants\.length === 0 \? ` · \$\{current\.summary\}`/);
   });
 });
 

@@ -211,8 +211,14 @@ export {
   participantCountAfterRemoval,
   removeMemberConfirmation,
   usersLabel,
+  releaseSlotConfirmation,
 } from "./confirmations.js";
-export type { BroadcastConfirmInput, ConfirmCopy, RemovalCounts } from "./confirmations.js";
+export type {
+  BroadcastConfirmInput,
+  ConfirmCopy,
+  ReleaseSlotConfirmInput,
+  RemovalCounts,
+} from "./confirmations.js";
 
 export {
   COACH_RESET_FILTERS_LABEL,
@@ -484,6 +490,7 @@ export {
 export { blockedModuleCodes } from "./moduleLocks.js";
 
 export { countWithNoun, missingCount, missingStartersLabel, pendingInvitesA11yLabel } from "./plural.js";
+export { countryNameIt, providerPositionLabel } from "./displayNames.js";
 
 export {
   STANDING_RECORD_LABEL,
@@ -570,6 +577,9 @@ export type {
   TradeProposalList,
   TradeStatus,
 } from "./market.js";
+export { pickCurrentMarketSession } from "./marketSession.js";
+export { timelineGoalSide } from "./fixtureTimelineScore.js";
+export type { TimelineGoalInput, TimelineSide } from "./fixtureTimelineScore.js";
 export {
   isMarketActive,
   leagueNotFullMessage,
@@ -947,7 +957,14 @@ export {
   movesBadgeValue,
 } from "./movesBadge.js";
 export type { MovesBadgeTone } from "./movesBadge.js";
-export { avatarInitial, avatarInitials, avatarLetters, firstGrapheme, leadingGraphemes } from "./initials.js";
+export {
+  avatarInitial,
+  avatarInitials,
+  avatarInitialsText,
+  avatarLetters,
+  firstGrapheme,
+  leadingGraphemes,
+} from "./initials.js";
 export type { AvatarInitialsOptions } from "./initials.js";
 
 export {
@@ -1094,12 +1111,16 @@ export {
   italianAbsenceText,
 } from "./providerAbsence.js";
 export { italianVarEventText } from "./providerEventText.js";
+export { AVATAR_COLORS, AVATAR_TEXT_COLOR, avatarColorForName } from "./avatarColor.js";
 export {
   MOVED_FIXTURES_TEXTS,
   MOVED_FIXTURE_DEFAULT_POLICY,
   MOVED_FIXTURE_POLICIES,
   MOVED_FIXTURE_POLICY_TEXTS,
+  MOVED_FIXTURE_SKIP_TURN_REASON,
+  MOVED_FIXTURE_SKIP_UNAVAILABLE_TEXTS,
   MOVED_FIXTURE_UNAVAILABLE_CODE,
+  movedFixtureTurnName,
   movedFixturesConfirmation,
   movedFixturesHoursLeft,
   movedFixturesSummary,
@@ -1130,6 +1151,8 @@ export {
   roundRecalcErrorLine,
   roundRecalcProgressPath,
   roundRecalcSubmitLabel,
+  recalcBlockedToggleLabel,
+  visibleRecalcRounds,
 } from "./roundRecalc.js";
 export type {
   RatingFormulaInfo,
@@ -1150,14 +1173,19 @@ export type {
 export {
   RATING_VARIANT_PATHS,
   RATING_VARIANT_RECALC_CHOICES,
+  RATING_VARIANT_RECALC_POLL_MS,
+  RATING_VARIANT_RECALC_TEXTS,
   canSubmitRatingVariantChange,
   initialRatingVariantCode,
+  isRatingVariantRecalcFinished,
   leagueRatingVariantPath,
+  leagueRatingVariantRecalcPath,
   ratingVariantChangeConfirmCopy,
   ratingVariantChangeConfirmation,
   ratingVariantChangeResult,
   ratingVariantName,
   ratingVariantRecalcChoice,
+  ratingVariantRecalcView,
   ratingVariantSubmitLabel,
 } from "./ratingVariants.js";
 export type {
@@ -1166,5 +1194,23 @@ export type {
   RatingVariantList,
   RatingVariantRecalcChoice,
   RatingVariantRecalcMode,
+  RatingVariantRecalcProgress,
+  RatingVariantRecalcStatus,
+  RatingVariantRecalcView,
   UpdateRatingVariantRequest,
 } from "./ratingVariants.js";
+export type {
+  AthleteCardFooter,
+  AthleteCardMatchup,
+  MatchupLine,
+  MatchupSummary,
+} from "./athleteMatchups.js";
+export {
+  athleteCardFooter,
+  LOCKED_CARD_LABEL,
+  matchupLine,
+  matchupSummary,
+  NO_MATCH_IN_ROUND_LABEL,
+  pitchSlotTapAction,
+  REPLACE_IN_LINEUP_LABEL,
+} from "./athleteMatchups.js";

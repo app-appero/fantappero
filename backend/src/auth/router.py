@@ -11,7 +11,12 @@ from auth.dependencies import (
     get_current_user,
     get_mobile_handoff_store,
 )
-from auth.exceptions import AuthError, MobileHandoffExpiredError, RateLimitExceededError
+from auth.exceptions import (
+    AuthError,
+    MobileHandoffExpiredError,
+    RateLimitExceededError,
+    error_headers,
+)
 from auth.mobile_handoff import MobileHandoffStore
 from auth.models.user import User
 from auth.schemas import (
@@ -54,6 +59,7 @@ def _error_response(exc: AuthError) -> JSONResponse:
     return JSONResponse(
         status_code=status_code,
         content={"message": exc.message, "code": exc.code, **getattr(exc, "extra", {})},
+        headers=error_headers(exc),
     )
 
 

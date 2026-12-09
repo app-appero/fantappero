@@ -11,7 +11,12 @@ import type {
   RosterTurnSnapshotDetail,
   RosterTurnSnapshotSummary,
 } from "@fantappero/contracts";
-import { roleQuotaErrorMessage, rosterRoleQuota, teamUnderQuotaNotice } from "@fantappero/contracts";
+import {
+  releaseSlotConfirmation,
+  roleQuotaErrorMessage,
+  rosterRoleQuota,
+  teamUnderQuotaNotice,
+} from "@fantappero/contracts";
 import { useNavigation, useRoute, type NavigationProp, type RouteProp } from "@react-navigation/core";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, Text, View } from "react-native";
@@ -29,6 +34,7 @@ import {
   fetchFantasyTeams,
   fetchLeagueListone,
   fetchMyCreditMovements,
+  fetchLeague,
   fetchMyCredits,
   fetchMyFantasyTeam,
   fetchMyRosterHistory,
@@ -41,6 +47,8 @@ import {
   previewRosterCsvImport,
   releaseRosterSlot,
 } from "../api/leagues";
+import { ConfirmDialog } from "../components/ConfirmDialog";
+import { LeagueBreadcrumb } from "../components/PageBreadcrumb";
 import { ScreenTabs } from "../components/ScreenTabs";
 import { UiStatePanel } from "../components/UiStatePanel";
 import { useScreenData } from "../hooks/useScreenData";
@@ -106,6 +114,8 @@ export function RosterScreen() {
   const [leagueTeams, setLeagueTeams] = useState<FantasyTeamSummary[]>([]);
   const [adminTeamId, setAdminTeamId] = useState("");
   const [adminTeam, setAdminTeam] = useState<FantasyTeam | null>(null);
+  const [releaseTargetId, setReleaseTargetId] = useState<string | null>(null);
+  const [releaseRefundPercent, setReleaseRefundPercent] = useState<number | null>(null);
   const [teamDetails, setTeamDetails] = useState<FantasyTeam[]>([]);
   const [listone, setListone] = useState<LeagueListoneEntry[]>([]);
   const [occupancy, setOccupancy] = useState<RosterOccupancyEntry[]>([]);
@@ -293,14 +303,23 @@ export function RosterScreen() {
       }
       setLoadError(null);
       try {
+        // Admin che guarda un'altra squadra: dopo un aggiornamento i crediti sono quelli di quella
+        // squadra, non i propri (difetto 12.10 dell'8/12: 964 al posto di 949).
+        const viewedId = isAdmin ? adminTeamIdRef.current : "";
         const [nextTeam, nextCredits, nextLedger] = await Promise.all([
           fetchMyFantasyTeam(accessToken, activeLeagueId),
-          fetchMyCredits(accessToken, activeLeagueId),
-          fetchMyCreditMovements(accessToken, activeLeagueId),
+          viewedId ? Promise.resolve(null) : fetchMyCredits(accessToken, activeLeagueId),
+          viewedId
+            ? fetchFantasyTeamCreditsForAdmin(accessToken, activeLeagueId, viewedId)
+            : fetchMyCreditMovements(accessToken, activeLeagueId),
         ]);
         setTeam(nextTeam);
-        setCredits(nextCredits);
-        setLedger(nextLedger);
+        if (nextCredits) {
+          setCredits(nextCredits);
+          setLedger(nextLedger);
+        } else {
+          applyLedgerResult(nextLedger);
+        }
         if (canEdit) {
           await loadEditContext();
         }
@@ -313,7 +332,7 @@ export function RosterScreen() {
         setLoading(false);
       }
     },
-    [accessToken, activeLeagueId, canView, canEdit, loadEditContext],
+    [accessToken, activeLeagueId, applyLedgerResult, canView, canEdit, isAdmin, loadEditContext],
   );
 
   const { refreshing, onRefresh } = useScreenData(loadRoster);
@@ -867,6 +886,43 @@ export function RosterScreen() {
     }
   };
 
+  // «Rimuovi» (trascinamento a sinistra o dal listone): prima conferma, con i crediti che tornano
+  // (giro mercato dell'8/12: lo svincolo partiva subito, senza dire il rimborso).
+  const requestReleaseAthlete = async (athleteId: string) => {
+    if (!ownership.get(athleteId)) {
+      void onReleaseAthlete(athleteId);
+      return;
+    }
+    setAdminMessage(null);
+    setAdminError(null);
+    // L'allenatore riprende la percentuale del regolamento: la si legge prima di chiedere conferma.
+    let percent: number | null = null;
+    if (!isAdmin && accessToken && activeLeagueId) {
+      try {
+        const detail = await fetchLeague(accessToken, activeLeagueId);
+        percent = detail.rules?.voluntaryReleaseRefundPercent ?? null;
+      } catch {
+        percent = null;
+      }
+    }
+    setReleaseRefundPercent(percent);
+    setReleaseTargetId(athleteId);
+  };
+  const releaseSlot = releaseTargetId
+    ? [team, adminTeam, ...teamDetails]
+        .flatMap((row) => row?.slots ?? [])
+        .find((row) => row.athleteId === releaseTargetId)
+    : undefined;
+  const releaseConfirmCopy = releaseTargetId
+    ? releaseSlotConfirmation({
+        athleteName: releaseSlot?.athleteName ?? "il calciatore",
+        teamName: ownership.get(releaseTargetId)?.teamName,
+        purchaseCredits: releaseSlot?.purchaseCredits,
+        asAdmin: isAdmin,
+        refundPercent: releaseRefundPercent,
+      })
+    : null;
+
   const onAdminAdjust = async () => {
     setAdjustMessage(null);
     setAdjustError(null);
@@ -934,6 +990,7 @@ export function RosterScreen() {
   return (
     <PageContainer
       title="Rosa"
+      header={<LeagueBreadcrumb trail={[{ label: "Rosa" }]} />}
       testID="screen-roster"
       refreshing={refreshing}
       onRefresh={onRefresh}
@@ -1094,7 +1151,7 @@ export function RosterScreen() {
           filledByRole={filledByRole}
           canEdit={canEdit}
           adminBusy={adminBusy || rosterLocked}
-          onReleaseAthlete={onReleaseAthlete}
+          onReleaseAthlete={requestReleaseAthlete}
           onUpdatePurchaseCredits={onUpdatePurchaseCredits}
         />
       ) : null}
@@ -1112,7 +1169,7 @@ export function RosterScreen() {
           ownership={ownership}
           canReleaseAthlete={canReleaseAthlete}
           adminBusy={adminBusy || rosterLocked}
-          onReleaseAthlete={onReleaseAthlete}
+          onReleaseAthlete={requestReleaseAthlete}
           onAssignAthlete={onAssignAthlete}
           onSelectTargetTeam={onSelectAdminTeam}
           adminMessage={adminMessage}
@@ -1120,6 +1177,20 @@ export function RosterScreen() {
           remainingCredits={credits && targetTeam && credits.fantasyTeamId === targetTeam.id ? credits.balance : null}
         />
       ) : null}
+      <ConfirmDialog
+        copy={releaseConfirmCopy}
+        destructive
+        busy={adminBusy}
+        onCancel={() => setReleaseTargetId(null)}
+        onConfirm={() => {
+          const athleteId = releaseTargetId;
+          setReleaseTargetId(null);
+          if (athleteId) {
+            void onReleaseAthlete(athleteId);
+          }
+        }}
+        testID="roster-release-confirm-dialog"
+      />
     </PageContainer>
   );
 }

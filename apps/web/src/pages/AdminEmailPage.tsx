@@ -1,6 +1,7 @@
 import type { OperatorEmailHistoryItem } from "@fantappero/contracts";
 import { usersLabel } from "@fantappero/contracts";
-import { Breadcrumb, Button, Input, PageContainer, UiStatePanel } from "@fantappero/ui";
+import { Button, Input, PageContainer, ScrollFade, UiStatePanel } from "@fantappero/ui";
+import { AdminBreadcrumb } from "../components/PageBreadcrumbs";
 import { useCallback, useEffect, useState } from "react";
 import { fetchOperatorEmails, sendOperatorEmail } from "../api/notifications";
 import { getApiErrorMessage } from "../auth/AuthContext";
@@ -172,7 +173,9 @@ function HistoryTab() {
               <strong>{item.subject}</strong>
               <small>{item.audienceLabel} · {formatSent(item.sentAt)}</small>
             </div>
-            <span className="fa-nop-hist__nums">{item.recipientCount} destinatari</span>
+            <span className="fa-nop-hist__nums">
+              {item.recipientCount === 1 ? "1 destinatario" : `${item.recipientCount} destinatari`}
+            </span>
           </li>
         ))}
       </ul>
@@ -183,12 +186,12 @@ function HistoryTab() {
 export function AdminEmailPage() {
   const [tab, setTab] = useState<Tab>("nuova");
   return (
-    <PageContainer title="Email" header={<Breadcrumb items={[{ label: "Operazioni", href: "/admin" }, { label: "Email" }]} />}>
+    <PageContainer title="Email" header={<AdminBreadcrumb page="Email" />}>
       <div className="fa-nop" data-testid="admin-email">
         <p className="fa-jobs__intro">
           Scrivi e invia email agli utenti dal portale: solo per segnalazioni e comunicazioni particolari.
         </p>
-        <div className="fa-nop-filters" role="tablist" aria-label="Sezioni email">
+        <ScrollFade className="fa-nop-filters" role="tablist" aria-label="Sezioni email">
           {(["nuova", "storico"] as const).map((value) => (
             <button
               key={value}
@@ -202,7 +205,7 @@ export function AdminEmailPage() {
               {value === "nuova" ? "Nuova" : "Storico"}
             </button>
           ))}
-        </div>
+        </ScrollFade>
         {tab === "nuova" ? <ComposeTab /> : <HistoryTab />}
       </div>
     </PageContainer>

@@ -1,4 +1,5 @@
 import { lazyStyles } from "../theme/lazyStyles";
+import { cardShape } from "../theme/cardStyle";
 import type { LeagueStanding } from "@fantappero/contracts";
 import {
   STANDING_RECORD_LABEL,
@@ -12,10 +13,16 @@ import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { useCallback, useMemo, useState } from "react";
 import { Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { fetchLeagueStandings, fetchMyFantasyTeam } from "../api/leagues";
+import { LeagueBreadcrumb } from "../components/PageBreadcrumb";
 import { TeamAvatar } from "../components/TeamAvatar";
 import { UiStatePanel } from "../components/UiStatePanel";
 import { useScreenData } from "../hooks/useScreenData";
-import { standingPodiumFirstRankColor, standingRecordColors } from "../leagues/standingRecordColors";
+import {
+  standingCurrentLinkColor,
+  standingCurrentRowFill,
+  standingPodiumFirstRankColor,
+  standingRecordColors,
+} from "../leagues/standingRecordColors";
 import { statLabelForWidth } from "../leagues/standingLabels";
 import { PageContainer } from "../layout/PageContainer";
 import type { RootStackParamList } from "../navigation/types";
@@ -94,6 +101,7 @@ export function StandingsScreen() {
   return (
     <PageContainer
       title="Classifica"
+      header={<LeagueBreadcrumb trail={[{ label: "Classifica" }]} />}
       testID="screen-standings"
       refreshing={refreshing}
       onRefresh={onRefresh}
@@ -157,6 +165,8 @@ export function StandingsScreen() {
                     navigation.navigate("CoachProfile", {
                       userId: managerUserId,
                       leagueId: activeLeagueId,
+                      // Il percorso del profilo dice «Classifica» e non «Fantallenatori» (come `?from=classifica` sul sito).
+                      from: "classifica",
                     })
                 : undefined
             }
@@ -292,7 +302,16 @@ function StandingsTableBlock({
                 avatarUrl={row.managerAvatarUrl}
                 size={40}
               />
-              <Text style={[styles.rowName, onManagerPress ? styles.teamNameLink : null]} numberOfLines={1}>
+              <Text
+                style={[
+                  styles.rowName,
+                  onManagerPress ? styles.teamNameLink : null,
+                  onManagerPress && row.isCurrentUser && standingCurrentLinkColor(getActiveColorScheme())
+                    ? { color: standingCurrentLinkColor(getActiveColorScheme())! }
+                    : null,
+                ]}
+                numberOfLines={1}
+              >
                 {label}
               </Text>
               <View style={styles.rowPoints}>
@@ -340,6 +359,8 @@ const styles = lazyStyles(() => StyleSheet.create({
     gap: spacing.sm,
   },
   button: {
+    justifyContent: "center",
+    minHeight: 44,
     backgroundColor: colors.brand,
     borderRadius: radius.pill,
     padding: spacing.sm,
@@ -362,7 +383,7 @@ const styles = lazyStyles(() => StyleSheet.create({
     gap: 6,
     paddingVertical: spacing.sm,
     paddingHorizontal: spacing.xs,
-    borderRadius: radius.xl,
+    ...cardShape(),
     borderWidth: 1,
     borderColor: colors.border,
     backgroundColor: colors.backgroundElevated,
@@ -374,7 +395,7 @@ const styles = lazyStyles(() => StyleSheet.create({
     paddingVertical: spacing.md,
   },
   podiumCurrent: {
-    backgroundColor: "rgba(79, 92, 245, 0.22)",
+    backgroundColor: standingCurrentRowFill(colors.backgroundElevated),
   },
   podiumRank: {
     color: colors.foregroundMuted,
@@ -447,14 +468,14 @@ const styles = lazyStyles(() => StyleSheet.create({
     gap: 0,
     paddingVertical: spacing.sm,
     paddingHorizontal: spacing.md,
-    borderRadius: radius.xl,
+    ...cardShape(),
     borderWidth: 1,
     borderColor: colors.border,
     backgroundColor: colors.backgroundElevated,
   },
   rowCurrent: {
     borderColor: colors.accentSecondary,
-    backgroundColor: "rgba(79, 92, 245, 0.22)",
+    backgroundColor: standingCurrentRowFill(colors.backgroundElevated),
   },
   rowPos: {
     width: 22,

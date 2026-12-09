@@ -6,6 +6,7 @@ import type {
   MarketSession,
   SubmitMarketBidRequest,
 } from "@fantappero/contracts";
+import { pickCurrentMarketSession } from "@fantappero/contracts";
 import { useCallback, useEffect, useState } from "react";
 import { getApiErrorMessage } from "../auth/AuthContext";
 import { loadStoredSession } from "../auth/sessionStorage";
@@ -75,9 +76,7 @@ export function useMarketSessionFlow(
   }, []);
 
   const currentSession: MarketSession | null =
-    sessions.find((row) => row.status === "open" || row.status === "closed") ??
-    sessions[0] ??
-    null;
+    pickCurrentMarketSession(sessions);
 
   const loadMyBids = useCallback(
     async (accessToken: string, sessionId: string) => {
@@ -109,9 +108,7 @@ export function useMarketSessionFlow(
     try {
       const rows = await bindings.fetchSessions(accessToken, leagueId);
       setSessions(rows);
-      const candidate = rows.find((row) => row.status === "open" || row.status === "closed") ??
-        rows[0] ??
-        null;
+      const candidate = pickCurrentMarketSession(rows);
       if (candidate) {
         await loadMyBids(accessToken, candidate.id);
       } else {

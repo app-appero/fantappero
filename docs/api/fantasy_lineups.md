@@ -333,6 +333,13 @@ il calciatore né rimborsa mosse.
 | `POST` | `/leagues/{id}/turni/{roundId}/formazione/copia` | `roster:edit` |
 | `POST` | `/leagues/{id}/turni/{roundId}/formazione/migliore` | `roster:edit` |
 | `PUT` | `/leagues/{id}/turni/{roundId}/formazione/bozza` | `roster:edit` |
+| `DELETE` | `/leagues/{id}/turni/{roundId}/formazione/bozza` | `roster:edit` |
+
+`DELETE .../bozza` elimina la bozza e restituisce la formazione confermata («Ripristina»). Su un turno
+non aperto risponde `400 turn_not_open`; su un turno **chiuso** (omologato, oppure già iniziato per tutti
+i calciatori della squadra) risponde `409` con `code: "turn_closed"` e messaggio «Il turno è chiuso: la
+bozza non si può eliminare.» (prima rispondeva 200 senza fare niente). L'operatore che schiera la squadra
+di un altro non è fermato dal blocco.
 
 Il contesto include `serverNow`, `modificationAllowed` (turno editabile e almeno un
 calciatore sbloccato), `maxAutomaticSubstitutions`, `maxTacticalMoves`,

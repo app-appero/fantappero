@@ -1,7 +1,7 @@
 import type { LeagueStanding } from "@fantappero/contracts";
-import { avatarInitials, formatFantasyPoints, standingRecordShort } from "@fantappero/contracts";
+import { formatFantasyPoints, standingRecordShort } from "@fantappero/contracts";
 import {
-  Breadcrumb,
+  AvatarInitials,
   Button,
   PageContainer,
   StandingsTable,
@@ -9,6 +9,7 @@ import {
   UiStatePanel,
   WireframeSection,
 } from "@fantappero/ui";
+import { LeagueBreadcrumb } from "../components/PageBreadcrumbs";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { fetchLeagueStandings, fetchMyFantasyTeam } from "../api/leagues";
 import { getApiErrorMessage, useAuth } from "../auth/AuthContext";
@@ -118,9 +119,7 @@ function StandingsPodium({ rows }: { rows: StandingsRow[] }) {
           className={`fa-podium__card fa-podium__card--${row.position}`}
         >
           <span className="fa-podium__rank">{row.position}°</span>
-          <span className="fa-podium__avatar" aria-hidden="true">
-            {avatarInitials(row.teamName)}
-          </span>
+          <AvatarInitials name={row.teamName} className="fa-podium__avatar" />
           <span className="fa-podium__name">
             {row.teamName}
             {row.highlightLabel ? (
@@ -150,7 +149,8 @@ function StandingsTableBlock({
   onManagerClick?: (row: StandingsRow) => void;
 }) {
   return (
-    <WireframeSection label="Ranking lega" testId="wireframe-region-standings">
+    // Niente titoletto «Classifica» sopra la tabella: c'è già il titolo della pagina (verifica 2/12, N19).
+    <WireframeSection label="Classifica" hideLabel testId="wireframe-region-standings">
       <StandingsTable
         caption="Classifica lega"
         positionLabel="Pos."
@@ -173,7 +173,7 @@ function StandingsTableBlock({
 
 /** Classifica lega aggiornata dai risultati H2H (EP07-06). */
 export function StandingsPage() {
-  const { isDemoMode, activeLeagueId, activeLeague } = useAuth();
+  const { isDemoMode, activeLeagueId } = useAuth();
   const { search } = useLocation();
   const navigate = useNavigate();
   const demoState = isDemoMode ? parseWireframeStateFromSearch(search) : null;
@@ -280,12 +280,7 @@ export function StandingsPage() {
         title="Classifica"
         density="compact"
         header={
-          <Breadcrumb
-            items={[
-              { label: "Leghe", href: "/leghe" },
-              { label: "Classifica" },
-            ]}
-          />
+          <LeagueBreadcrumb trail={[{ label: "Classifica" }]} />
         }
       >
         <WireframePage
@@ -309,12 +304,7 @@ export function StandingsPage() {
       title="Classifica"
       density="compact"
       header={
-        <Breadcrumb
-          items={[
-            { label: "Leghe", href: "/leghe" },
-            { label: activeLeague?.name ?? "Classifica" },
-          ]}
-        />
+        <LeagueBreadcrumb trail={[{ label: "Classifica" }]} />
       }
     >
       {loading ? (

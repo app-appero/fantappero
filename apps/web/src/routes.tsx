@@ -36,6 +36,7 @@ import {
 } from "./pages/AppPages";
 import { DevShowcasePage } from "./pages/DevShowcasePage";
 import { FaqPage } from "./pages/FaqPage";
+import { MyLeaguesPage } from "./pages/MyLeaguesPage";
 import { FixtureDetailPage } from "./pages/FixtureDetailPage";
 import { PrivacyPage } from "./pages/PrivacyPage";
 import { WireframesHubPage } from "./pages/WireframesHubPage";
@@ -96,6 +97,16 @@ export function AppRoutes() {
       <AppSection>
         <RequirePermissions required={["league:view"]}>
           <LeagueHubPage />
+        </RequirePermissions>
+      </AppSection>
+    );
+  }
+
+  if (pathname === "/leghe/elenco") {
+    return (
+      <AppSection>
+        <RequirePermissions required={["league:view"]}>
+          <MyLeaguesPage />
         </RequirePermissions>
       </AppSection>
     );

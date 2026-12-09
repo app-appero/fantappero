@@ -430,3 +430,58 @@ test("1.5: «Scegli il sostituto dopo lo scambio» apre Rosa con la scelta, nell
     screen: "Roster",
   });
 });
+
+test("1.6: «Partite spostate: scegli cosa fare» apre l'Amministrazione lega della lega della notifica", () => {
+  const title = "Partite spostate: scegli cosa fare";
+  // Col link dell'amministrazione e con un link diverso: decide il titolo.
+  for (const deepLink of [
+    "/lega/amministrazione?lega=league-2",
+    "/partite-spostate?lega=league-2",
+    "/lega/partite-spostate?lega=league-2",
+  ]) {
+    assert.deepEqual(
+      resolveNotificationRoute({ title, deepLink }),
+      { kind: "stack", name: "LeagueAdmin", params: { leagueId: "league-2" } },
+      deepLink,
+    );
+  }
+  // Il titolo con in coda il turno (testo del server non ancora definitivo) apre lo stesso la schermata.
+  assert.deepEqual(
+    resolveNotificationRoute({
+      title: "Partite spostate: scegli cosa fare (Turno 21)",
+      deepLink: "/lega/amministrazione?lega=league-2",
+    }),
+    { kind: "stack", name: "LeagueAdmin", params: { leagueId: "league-2" } },
+  );
+  // Senza la lega nel link: l'amministrazione della lega attiva.
+  assert.deepEqual(resolveNotificationRoute({ title, deepLink: null }), { kind: "stack", name: "LeagueAdmin" });
+  assert.deepEqual(resolveNotificationRoute({ title, deepLink: "/lega/amministrazione" }), {
+    kind: "stack",
+    name: "LeagueAdmin",
+  });
+  // Percorsi senza titolo (es. contesto di una segnalazione) portano alla stessa schermata.
+  assert.deepEqual(resolveNotificationRoute({ title: "x", deepLink: "/partite-spostate?lega=league-2" }), {
+    kind: "stack",
+    name: "LeagueAdmin",
+    params: { leagueId: "league-2" },
+  });
+});
+
+test("1.6: la notifica delle partite spostate rende attiva la sua lega prima di aprire l'amministrazione", () => {
+  const item = { title: "Partite spostate: scegli cosa fare", deepLink: "/lega/amministrazione?lega=league-2" };
+  assert.deepEqual(
+    planNotificationOpen(item, { activeLeagueId: "league-1", leagues: [{ id: "league-1" }, { id: "league-2" }] }),
+    { route: { kind: "stack", name: "LeagueAdmin", params: { leagueId: "league-2" } }, switchToLeagueId: "league-2" },
+  );
+  // Lega già attiva: nessun cambio.
+  assert.equal(
+    planNotificationOpen(item, { activeLeagueId: "league-2", leagues: [{ id: "league-1" }, { id: "league-2" }] })
+      ?.switchToLeagueId,
+    null,
+  );
+  // Lega che non c'è più: la Home, come per le altre notifiche.
+  assert.deepEqual(planNotificationOpen(item, { activeLeagueId: "league-1", leagues: [{ id: "league-1" }] }), {
+    route: { kind: "stack", name: "LeagueHome" },
+    switchToLeagueId: null,
+  });
+});

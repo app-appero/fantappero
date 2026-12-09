@@ -111,7 +111,7 @@ describe("directory fantallenatori", () => {
     expect(capacity).toContain("Lega al completo");
     expect(capacity).toContain('data-testid="manager-directory-list"');
     expect(capacity).not.toContain('data-testid="manager-directory-error"');
-    expect(capacity).not.toContain("Directory non disponibile");
+    expect(capacity).not.toContain("Fantallenatori non disponibili");
   });
 
   it("a lega piena mostra l'avviso e tiene visibile la directory", () => {
@@ -125,7 +125,7 @@ describe("directory fantallenatori", () => {
     expect(html).toContain('data-testid="manager-directory-capacity"');
     expect(html).toContain("Lega al completo");
     expect(html).toContain('data-testid="manager-directory-list"');
-    expect(html).not.toContain("Directory non disponibile");
+    expect(html).not.toContain("Fantallenatori non disponibili");
     expect(html).toContain("Invita");
   });
 

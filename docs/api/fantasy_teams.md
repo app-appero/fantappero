@@ -182,3 +182,23 @@ docker compose --env-file infra/local/.env.example run --rm api \
 docker compose --env-file infra/local/.env.example --profile test run --rm api \
   sh -lc 'DATABASE_URL="$TEST_DATABASE_URL" python -m pytest tests/unit/fantasy_teams tests/integration/fantasy_teams -ra'
 ```
+
+## Scheda calciatore: «Contro chi gioca» (1.7)
+
+`GET /leagues/{id}/calciatori/{athleteId}?roundId={turnoId}` (permesso `roster:view`).
+
+Il parametro `roundId` è facoltativo. Con un turno della lega la risposta ha in più `matchups`,
+una voce per ogni partita del turno per il club del calciatore (senza orario):
+
+| Campo | Significato |
+| --- | --- |
+| `fixtureId` | partita |
+| `opponentName` | avversario |
+| `homeAway` | `home` (casa) o `away` (trasferta) |
+| `status` | `scheduled`, `live`, `finished` |
+| `ownGoals`, `opponentGoals` | gol del club e dell'avversario; `null` se non iniziata |
+| `minute` | minuto, solo se `live` e già noto |
+
+`matchups` è `[]` se il club non gioca nel turno («Non gioca in questo turno») e `null` senza
+`roundId`, con un turno di un'altra lega o se il club del calciatore non è noto. Il campo è solo
+aggiunto: i client senza `roundId` ricevono la risposta di prima (`matchups: null`).

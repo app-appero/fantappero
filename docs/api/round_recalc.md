@@ -43,9 +43,16 @@ Codice: `backend/src/fantasy_ratings/` (formule, motore, `round_formula.py`), `b
    un ricalcolo con `beta-v0.2` il voto cambia, tornando a `beta-v0.1` torna esattamente com'era. Senza lega nel
    contesto, per una partita che non sta in nessun turno della lega o in un turno non omologato vale la formula
    predefinita. Dettagli e tabella «dove si vede il voto» sotto, in «Scheda calciatore».
-9. **Restano sulla formula predefinita (`beta-v0.1`) le letture globali, senza lega**: «Media voto» del listone,
-   tabella dello storico della carriera (`athlete_season_stats`), valori di mercato e media stagionale
-   (`athlete_market_values`), statistiche della stagione e formazioni IA.
+9. **Restano sulla formula predefinita (`beta-v0.1`) le letture globali, senza lega**: tabella dello storico della
+   carriera (`athlete_season_stats`), tabella materializzata `athlete_market_values`, statistiche della stagione e
+   formazioni IA. **Dal 6/12 la «Media voto» della stagione in corso (`seasonAverage`) E il Valore di mercato
+   (`marketValue`) di listone, mercato, scambi, dirette e scheda seguono la formula della LEGA**, come la scheda
+   calciatore (stessa funzione, `fantasy_ratings.league_votes.league_season_samples`): così scheda e listone dicono lo
+   stesso numero in ogni lega. Il Valore si rifà con `market.valuation.compute_valuations` partendo dalle medie già
+   materializzate (`components_json`), cambiando solo la stagione in corso dei calciatori con voti di una formula
+   diversa (percentili del ruolo ricalcolati su tutto il listone; una lettura sola, nessuna per calciatore; solo per le
+   leghe non sulla predefinita, le altre non cambiano di un credito). Le stagioni passate restano quelle del fornitore. Turno omologato = formula dell'omologazione; altrimenti la variante della lega. La media «25/26» di ripiego
+   (stagione scorsa) resta quella del fornitore.
 
 ## Percorsi (permesso `global:operate`)
 
@@ -212,8 +219,9 @@ contesto di una lega.
   voti (`averageRating`, `votes`, `fantasyAverage`) si rifanno con gli stessi voti per partita (per club e
   competizione). Se tutte le partite sono sulla predefinita la riga resta esattamente quella della tabella. La tabella
   `athlete_season_stats` e il listone non cambiano mai.
-- **Resta predefinito** anche dentro la scheda: `marketValue`, `seasonAverage` (media del listone) e le righe delle
-  stagioni passate.
+- **Resta predefinito** anche dentro la scheda: le righe delle stagioni passate. `seasonAverage` (la «Media voto» della
+  stagione in corso, `isCurrent: true`) e `marketValue` seguono invece la formula della lega, come
+  `seasonStats.averageRating` (dal 6/12; prima restavano sulla predefinita e potevano differire, es. 7,50 contro 7,58).
 
 Dove un utente vede il voto di un calciatore e quale formula segue:
 
@@ -225,8 +233,9 @@ Dove un utente vede il voto di un calciatore e quale formula segue:
 | Scheda calciatore: voto e fantavoto per partita, «Media voto», «Media fantacalcio» | del turno della lega, partita per partita | `formula_versions_for_fixtures` |
 | Scheda calciatore: riga della stagione in corso dello storico | come sopra se una partita non è sulla predefinita | `_career_with_league_formulas` |
 | Scheda calciatore: voto live | predefinita | riga della lega o globale |
-| Scheda calciatore: `marketValue`, `seasonAverage`, stagioni passate | predefinita (globali) | tabelle materializzate |
-| Listone «Media voto» e storico della carriera (tabella) | predefinita (globale, senza lega) | `athlete_season_stats` |
+| Scheda calciatore: righe delle stagioni passate | predefinita (globali) | tabelle materializzate |
+| Listone, mercato, scambi, dirette e scheda: `seasonAverage` della stagione in corso e `marketValue` | della lega (turno omologato: quella dell'omologazione) | `market.valuation_service.load_market_info` → `league_season_samples` (poche letture, nessuna per calciatore; nessuna in più se la lega è sulla predefinita) |
+| Storico della carriera (tabella) | predefinita (globale, senza lega) | `athlete_season_stats` |
 | Statistiche della stagione | predefinita (globale) | `current_season` |
 | Formazioni dell'allenatore IA (forma recente) | predefinita | `fantasy_lineups.ai_service` |
 | Assistente (funzioni sul calciatore) | predefinita | `ai_assistant.feature_store` |
@@ -257,3 +266,15 @@ rigore causato, tetto +2,0, e su una partita vera).
   **motivo**, conferma «Sei sicuro?» (`roundRecalcConfirmation`), avanzamento e risultato, **registro** dei ricalcoli
   della lega (o di tutte).
 - Dopo un ricalcolo la lista si ricarica: la riga mostra la nuova formula e la data.
+- **Sito, come è fatta la finestra** (verifica grafica del 2/12): di serie l'elenco mostra **solo i turni ricalcolabili**;
+  il pulsante «Mostra anche i turni non ricalcolabili (N)» / «Nascondi i turni non ricalcolabili» (`visibleRecalcRounds`,
+  `recalcBlockedToggleLabel`) apre anche i grigi, e «Scegli tutti» sceglie solo i ricalcolabili che si vedono. La
+  finestra è una colonna: **titolo e ✕ in cima, «Motivo», «Ricalcola con…» e «Chiudi» nel piede**, scorre solo il corpo
+  (formule, turni, registro); il piede non è `fixed`, così a telefono non copre la tastiera. Il focus resta dentro la
+  finestra (Tab e Maiusc+Tab girano, Esc la chiude, alla chiusura torna al pulsante che l'ha aperta: vale per tutte le
+  finestre del sito, `Modal` di `@fantappero/ui`). Se formule, turni e registro non arrivano c'è **un solo riquadro**
+  («Non riesco a caricare i dati», `loadErrorTitle` / `loadErrorMessage`) con un solo «Riprova»; se manca una cosa sola, il
+  riquadro è al suo posto. Chiudere con un motivo già scritto chiede conferma («Chiudere senza ricalcolare?»).
+- **Scheda calciatore, «Voti per partita»** (sito): prima della «Carriera», una riga per partita dalla più recente con
+  Data (GG/MM/AAAA), Voto e Fantavoto da `seasonStats.matchRatings`; «formula nuova» accanto alle partite che non sono di
+  `beta-v0.1`; le ultime 8 con «Mostra tutte»; senza voti nessuna sezione.

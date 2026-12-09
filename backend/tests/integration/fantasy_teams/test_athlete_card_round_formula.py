@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import pytest
 from fastapi.testclient import TestClient
@@ -46,6 +46,7 @@ from leagues.models.competition import Competition
 from leagues.models.league import League
 from sports_data.catalog.models import Club, SportSeason
 from sports_data.fixtures.models import Fixture, PlayerMatchStat
+from sports_data.listone.models import RoleAssignment
 from sports_data.roster.models import Athlete, SquadMembership
 from sports_data.season_stats.current_season import materialize_current_season
 
@@ -524,3 +525,373 @@ def test_card_picks_the_formula_of_each_match_from_the_league_round(
     assert plain is not None
     assert {m.formula_version for m in plain.match_ratings} == {V1}
     assert plain.matches == 5
+
+
+def test_card_matchups_follow_the_requested_round(
+    client: TestClient,
+    db_session: Session,
+    competition_ids: list[str],
+) -> None:
+    """«Contro chi gioca» (1.7): con `?roundId=` la scheda dà le partite del turno per il club del
+    giocatore; senza turno niente; turno senza partite del club = lista vuota."""
+    token, _user_id = _register_and_login(client, "card.matchups@example.com")
+    headers = {"Authorization": f"Bearer {token}"}
+    league_id = UUID(
+        client.post(
+            "/leagues",
+            headers=headers,
+            json={"name": "Lega Matchups", "seasonYear": 2026, "competitionIds": competition_ids},
+        ).json()["id"]
+    )
+    competition_id = UUID(competition_ids[0])
+    season = db_session.scalars(
+        select(SportSeason).where(
+            SportSeason.competition_id == competition_id, SportSeason.year == 2026
+        )
+    ).first()
+    if season is None:
+        season = SportSeason(competition_id=competition_id, year=2026, is_current=True)
+        db_session.add(season)
+        db_session.flush()
+    mine = Club(provider_id=880601, name="Roma")
+    rival = Club(provider_id=880602, name="Lazio")
+    third = Club(provider_id=880603, name="Genoa")
+    db_session.add_all([mine, rival, third])
+    db_session.flush()
+    athlete = Athlete(provider_id=880604, canonical_name="Giocatore Prova")
+    db_session.add(athlete)
+    db_session.flush()
+    db_session.add(
+        SquadMembership(
+            athlete_id=athlete.id,
+            club_id=mine.id,
+            sport_season_id=season.id,
+            shirt_number=9,
+            provider_position_raw="Attacker",
+            is_active=True,
+            source="squads",
+        )
+    )
+    now = datetime.now(UTC)
+    derby = Fixture(
+        provider_id=880611,
+        sport_season_id=season.id,
+        home_club_id=rival.id,
+        away_club_id=mine.id,
+        kickoff_at=now - timedelta(hours=1),
+        status_short="2H",
+        status_elapsed=70,
+        home_goals=1,
+        away_goals=2,
+    )
+    other = Fixture(
+        provider_id=880612,
+        sport_season_id=season.id,
+        home_club_id=third.id,
+        away_club_id=rival.id,
+        kickoff_at=now + timedelta(days=1),
+        status_short="NS",
+    )
+    db_session.add_all([derby, other])
+    db_session.flush()
+    with_match = _round(db_session, league_id, 1, derby, formula=None)
+    without_match = _round(db_session, league_id, 2, other, formula=None)
+    db_session.commit()
+
+    url = f"/leagues/{league_id}/calciatori/{athlete.id}"
+    plain = client.get(url, headers=headers).json()
+    assert plain["matchups"] is None
+
+    body = client.get(url, params={"roundId": str(with_match.id)}, headers=headers).json()
+    assert len(body["matchups"]) == 1
+    row = body["matchups"][0]
+    assert row["opponentName"] == "Lazio" and row["homeAway"] == "away"
+    assert (row["status"], row["ownGoals"], row["opponentGoals"], row["minute"]) == (
+        "live",
+        2,
+        1,
+        70,
+    )
+
+    rest = client.get(url, params={"roundId": str(without_match.id)}, headers=headers).json()
+    assert rest["matchups"] == []
+
+    foreign = client.get(url, params={"roundId": str(uuid4())}, headers=headers).json()
+    assert foreign["matchups"] is None
+
+
+# -- «Media voto» della scheda e del listone/mercato: stesso numero in ogni lega (QA 5→6/12) ------
+
+
+def _market_average(session: Session, league_id: UUID, athlete_id: UUID) -> float | None:
+    from market.valuation_service import load_market_info
+
+    session.expire_all()
+    info = load_market_info(session, league_id=league_id, athlete_ids=[athlete_id])[athlete_id]
+    return info.season_average.value if info.season_average is not None else None
+
+
+def test_card_and_market_average_agree_in_variant_c_and_classic_leagues(
+    db_session: Session,
+) -> None:
+    """Lega con «Voti severi» (turno non omologato, formula della lega) e lega «classici»: la
+    «Media voto» della scheda e quella del listone/mercato (`seasonAverage`) coincidono, in
+    entrambe. Prima il listone restava sempre sulla formula predefinita (7,50 contro 7,58)."""
+    from market.valuation_service import refresh_market_values
+
+    round_c = _calculated_round(db_session)
+    round_classic = _calculated_round(db_session)
+    athlete = _card_athlete(db_session)
+    fixture = _fixture(db_session)
+    actor = _operator(db_session)
+    v1 = _db_vote(db_session, athlete.id, fixture.id, V1)
+    # I voti della variante C esistono (ricalcolo), poi la lega C riapre il turno: non omologato,
+    # vale la formula della lega.
+    recalc_rounds_formula(
+        db_session, round_ids=[round_c.id], formula_version=V2, actor_id=actor, reason="Prova"
+    )
+    v2 = _db_vote(db_session, athlete.id, fixture.id, V2)
+    assert v2[0] != v1[0]
+    apply_round_correction(
+        db_session, round_id=round_c.id, actor_id=actor, reason="Correzione", notify=False
+    )
+    league_c = db_session.get(League, round_c.league_id)
+    league_classic = db_session.get(League, round_classic.league_id)
+    assert league_c is not None and league_classic is not None
+    league_c.rating_variant_code = "variante_c"
+    league_classic.rating_variant_code = "formula_attuale"
+    if (
+        db_session.scalar(
+            select(RoleAssignment.id).where(
+                RoleAssignment.athlete_id == athlete.id, RoleAssignment.season_year == 2026
+            )
+        )
+        is None
+    ):
+        db_session.add(
+            RoleAssignment(
+                athlete_id=athlete.id,
+                season_year=2026,
+                role=FantasyRole.C,
+                mapping_version="v1.0.0",
+                provider_position_raw="Midfielder",
+            )
+        )
+    db_session.commit()
+    refresh_market_values(db_session, season_year=2026, force=True)
+    db_session.commit()
+
+    card_c = _card(db_session, league_c.id, athlete.id)
+    card_classic = _card(db_session, league_classic.id, athlete.id)
+    assert card_c["seasonStats"]["averageRating"] == v2[0]
+    assert card_classic["seasonStats"]["averageRating"] == v1[0]
+    assert _market_average(db_session, league_c.id, athlete.id) == v2[0]
+    assert _market_average(db_session, league_classic.id, athlete.id) == v1[0]
+    # La scheda mostra la stessa media anche nel suo `seasonAverage` (stessa funzione del listone).
+    assert card_c["seasonAverage"]["value"] == v2[0]
+    assert card_classic["seasonAverage"]["value"] == v1[0]
+
+
+# -- Valore di mercato: segue la formula della lega ----------------------------------------------
+
+
+def _seed_market_rows(session: Session, athlete: Athlete) -> None:
+    """Righe del Valore con la media predefinita: il nostro (7,5 su 1 partita) davanti a due altri
+    del suo ruolo (6,8 e 7,0 su 10 partite). Con la variante C (6,0) passa dietro."""
+    from market.valuation_models import AthleteMarketValue
+
+    session.query(AthleteMarketValue).filter(AthleteMarketValue.season_year == 2026).delete()
+    others = session.scalars(select(Athlete).where(Athlete.id != athlete.id).limit(2)).all()
+    assert len(others) == 2
+    for who, average, votes in ((athlete, 7.5, 1), (others[0], 6.8, 10), (others[1], 7.0, 10)):
+        empty = {"average": None, "appearances": 0}
+        session.add(
+            AthleteMarketValue(
+                athlete_id=who.id,
+                athlete_provider_id=who.provider_id,
+                season_year=2026,
+                role=FantasyRole.C,
+                value_index=0.5,
+                reference_value=100.0,
+                season_average=average,
+                season_average_year=2026,
+                season_average_is_current=True,
+                current_votes=votes,
+                components_json={
+                    "seasons": {
+                        "current": {"average": average, "appearances": votes},
+                        "previous": empty,
+                        "twoSeasonsAgo": empty,
+                    }
+                },
+            )
+        )
+    session.commit()
+
+
+def test_market_value_follows_the_league_formula(db_session: Session) -> None:
+    """Lega su beta-v0.2: Valore e media derivano dagli stessi voti; l'altra lega non cambia."""
+    from market.valuation_service import load_market_info
+
+    round_a = _calculated_round(db_session)
+    round_b = _calculated_round(db_session)
+    athlete = _card_athlete(db_session)
+    _seed_market_rows(db_session, athlete)
+
+    def info(league_id: UUID):
+        db_session.expire_all()
+        return load_market_info(db_session, league_id=league_id, athlete_ids=[athlete.id])[
+            athlete.id
+        ]
+
+    before_a, before_b = info(round_a.league_id), info(round_b.league_id)
+    assert before_a == before_b
+    recalc_rounds_formula(
+        db_session,
+        round_ids=[round_a.id],
+        formula_version=V2,
+        actor_id=_operator(db_session),
+        reason="Misura della differenza fra formule",
+    )
+    after_a = info(round_a.league_id)
+    assert after_a.season_average is not None and before_a.season_average is not None
+    assert after_a.season_average.value < before_a.season_average.value
+    assert after_a.market_value < before_a.market_value
+    assert info(round_b.league_id) == before_b
+
+
+# -- Valore uguale in scheda e listone; il listone legge solo le colonne dei voti (QA 7/12) --
+
+
+def _seed_market_rows_from_votes(session: Session, fixture_id: UUID) -> list[UUID]:
+    """Righe del Valore (stagione 2026, ruolo C) per ogni calciatore con un voto beta-v0.1 nella
+    partita, con quel voto come media della stagione in corso (1 partita), più due calciatori senza
+    voti nella partita su 10 partite. Torna gli id dei calciatori con voto."""
+    from market.valuation_models import AthleteMarketValue
+
+    session.query(AthleteMarketValue).filter(AthleteMarketValue.season_year == 2026).delete()
+    rated: dict[UUID, float] = {}
+    for athlete_id, display in session.execute(
+        select(PlayerMatchRating.athlete_id, PlayerMatchRating.display).where(
+            PlayerMatchRating.fixture_id == fixture_id,
+            PlayerMatchRating.formula_version == V1,
+            PlayerMatchRating.athlete_id.is_not(None),
+            PlayerMatchRating.display.is_not(None),
+        )
+    ):
+        rated[athlete_id] = max(display, rated.get(athlete_id, 0.0))
+    others = session.scalars(select(Athlete).where(Athlete.id.not_in(list(rated))).limit(2)).all()
+    assert len(rated) >= 4 and len(others) == 2
+    entries = [(athlete_id, average, 1) for athlete_id, average in rated.items()]
+    entries += [(others[0].id, 6.8, 10), (others[1].id, 7.0, 10)]
+    providers = dict(
+        session.execute(
+            select(Athlete.id, Athlete.provider_id).where(
+                Athlete.id.in_([athlete_id for athlete_id, _a, _v in entries])
+            )
+        ).all()
+    )
+    empty = {"average": None, "appearances": 0}
+    for athlete_id, average, votes in entries:
+        session.add(
+            AthleteMarketValue(
+                athlete_id=athlete_id,
+                athlete_provider_id=providers[athlete_id],
+                season_year=2026,
+                role=FantasyRole.C,
+                value_index=0.5,
+                reference_value=100.0,
+                season_average=average,
+                season_average_year=2026,
+                season_average_is_current=True,
+                current_votes=votes,
+                components_json={
+                    "seasons": {
+                        "current": {"average": average, "appearances": votes},
+                        "previous": empty,
+                        "twoSeasonsAgo": empty,
+                    }
+                },
+            )
+        )
+    session.commit()
+    return list(rated)
+
+
+def test_market_value_does_not_depend_on_how_many_athletes_are_asked(
+    db_session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Lega su beta-v0.2: il Valore di un calciatore chiesto da solo (scheda) è quello che ha dentro
+    tutto il listone. Prima la scheda rifaceva con la formula della lega solo la sua media e
+    confrontava con il resto del ruolo sulla predefinita (A. Scott 15 nella scheda, 16 nel listone).
+    Con una sola partita nei dati di prova la differenza sta nei decimali del valore di riferimento:
+    si confronta quello, prima dell'arrotondamento in crediti."""
+    import market.valuation_service as valuation_service
+    from market.valuation_service import load_market_info
+
+    monkeypatch.setattr(
+        valuation_service, "credits_for_budget", lambda reference, _budget: round(reference, 9)
+    )
+
+    round_a = _calculated_round(db_session)
+    recalc_rounds_formula(
+        db_session,
+        round_ids=[round_a.id],
+        formula_version=V2,
+        actor_id=_operator(db_session),
+        reason="Valore uguale fra scheda e listone",
+    )
+    _card_athlete(db_session)  # porta la partita vera (2023) nella stagione 2026 della lega
+    rated = _seed_market_rows_from_votes(db_session, _fixture(db_session).id)
+    from market.valuation_models import AthleteMarketValue
+
+    everyone = list(db_session.scalars(select(AthleteMarketValue.athlete_id)))
+    db_session.expire_all()
+    listone = load_market_info(db_session, league_id=round_a.league_id, athlete_ids=everyone)
+    for athlete_id in rated:
+        db_session.expire_all()
+        alone = load_market_info(db_session, league_id=round_a.league_id, athlete_ids=[athlete_id])
+        assert alone[athlete_id] == listone[athlete_id], athlete_id
+
+
+def test_league_votes_read_only_the_vote_columns(db_session: Session) -> None:
+    """Il listone di una lega su beta-v0.2 non carica i campi JSON dei voti (prima caricava le righe
+    intere di `player_match_ratings` a ogni richiesta: 26-28 s su dev) e non fa una lettura per
+    calciatore."""
+    from sqlalchemy import event
+
+    from market.valuation_service import load_market_info
+
+    round_a = _calculated_round(db_session)
+    recalc_rounds_formula(
+        db_session,
+        round_ids=[round_a.id],
+        formula_version=V2,
+        actor_id=_operator(db_session),
+        reason="Lettura leggera dei voti",
+    )
+    _card_athlete(db_session)  # porta la partita vera (2023) nella stagione 2026 della lega
+    rated = _seed_market_rows_from_votes(db_session, _fixture(db_session).id)
+    db_session.expire_all()
+    statements: list[str] = []
+
+    def _capture(_conn, _cursor, statement, _params, _context, _many) -> None:  # noqa: ANN001
+        statements.append(statement)
+
+    engine = db_session.get_bind()
+    event.listen(engine, "before_cursor_execute", _capture)
+    try:
+        info = load_market_info(db_session, league_id=round_a.league_id, athlete_ids=rated)
+    finally:
+        event.remove(engine, "before_cursor_execute", _capture)
+    assert set(info) == set(rated)
+    heavy = [
+        s
+        for s in statements
+        if any(
+            f"player_match_ratings.{column}" in s
+            for column in ("input_json", "components_json", "formula_json", "bonus_malus_json")
+        )
+    ]
+    assert heavy == []
+    assert len(statements) <= 12

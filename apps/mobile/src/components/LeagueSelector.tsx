@@ -1,4 +1,5 @@
 import { HIT_SLOP_PILL } from "../layout/touchTarget";
+import { closeIconButtonStyle } from "../theme/buttonStyle";
 import { DISPLAY_FONT } from "../theme/fonts";
 import { lazyStyles } from "../theme/lazyStyles";
 import { useState, type ReactNode } from "react";
@@ -6,7 +7,8 @@ import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-nati
 import { AppTextInput as TextInput } from "./AppTextInput";
 import Feather from "@expo/vector-icons/Feather";
 import { theme } from "@fantappero/ui/theme";
-import { avatarLetters, LEAGUE_STATE_DOT_COLOR, type LeagueState } from "@fantappero/contracts";
+import { LEAGUE_STATE_DOT_COLOR, type LeagueState } from "@fantappero/contracts";
+import { InitialsAvatar } from "./InitialsAvatar";
 
 const { colors, spacing, typography, radius } = theme;
 
@@ -45,6 +47,11 @@ export type LeagueSelectorProps = {
   /** Se presenti, la modale mostra anche «Crea lega» / «Unisciti». */
   onCreatePress?: () => void;
   onJoinPress?: () => void;
+  /**
+   * Il selettore occupa tutta la riga in cui sta (nome a sinistra, freccia a destra) invece dei
+   * 220 dp massimi: serve all'intestazione quando va sulla seconda riga (sotto 380 dp, 1/12).
+   */
+  fullWidth?: boolean;
 };
 
 /** Selettore lega compatto: nome della lega corrente + tasto che apre l'elenco in una modale. */
@@ -59,6 +66,7 @@ export function LeagueSelector({
   accessory,
   onCreatePress,
   onJoinPress,
+  fullWidth = false,
 }: LeagueSelectorProps) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -77,7 +85,7 @@ export function LeagueSelector({
   }
 
   return (
-    <View style={styles.wrapper} testID={testID}>
+    <View style={[styles.wrapper, fullWidth && styles.wrapperFull]} testID={testID}>
       {showLabel || accessory ? (
         <View style={styles.labelRow}>
           {showLabel ? (
@@ -93,11 +101,11 @@ export function LeagueSelector({
         accessibilityLabel={`${label}: ${current?.label ?? placeholder}. Cambia lega`}
         onPress={() => setOpen(true)}
         hitSlop={HIT_SLOP_PILL}
-        style={styles.pill}
+        style={[styles.pill, fullWidth && styles.pillFull]}
         testID={`${testID}-trigger`}
       >
         <StateDot state={current?.state} style={styles.pillDot} />
-        <Text style={styles.pillLabel} numberOfLines={1}>
+        <Text style={[styles.pillLabel, fullWidth && styles.pillLabelFull]} numberOfLines={1}>
           {current?.label ?? placeholder}
         </Text>
         <View style={styles.pillCaret}>
@@ -113,7 +121,7 @@ export function LeagueSelector({
               <Text style={styles.sheetTitle}>
                 Le tue leghe <Text style={styles.sheetCount}>{leagues.length}</Text>
               </Text>
-              <Pressable accessibilityRole="button" accessibilityLabel="Chiudi" onPress={close} hitSlop={12}>
+              <Pressable accessibilityRole="button" accessibilityLabel="Chiudi" onPress={close} style={closeIconButtonStyle()}>
                 <Text style={styles.sheetClose}>✕</Text>
               </Pressable>
             </View>
@@ -146,7 +154,7 @@ export function LeagueSelector({
                     testID={`${testID}-${league.value}`}
                   >
                     <View style={styles.avatar}>
-                      <Text style={styles.avatarLabel}>{avatarLetters(league.label)}</Text>
+                      <InitialsAvatar name={league.label} size={38} />
                       <StateDot state={league.state} style={styles.avatarDot} />
                     </View>
                     <Text style={styles.rowLabel} numberOfLines={1}>
@@ -201,6 +209,11 @@ const styles = lazyStyles(() => StyleSheet.create({
   wrapper: {
     flexShrink: 1,
   },
+  // A tutta riga: il selettore prende lo spazio che c'è (anche dentro una riga con `flex-start`).
+  wrapperFull: {
+    flexGrow: 1,
+    minWidth: 0,
+  },
   labelRow: {
     flexDirection: "row",
     alignItems: "center",
@@ -223,6 +236,14 @@ const styles = lazyStyles(() => StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.border,
     backgroundColor: colors.backgroundSubtle,
+  },
+  // A tutta riga niente tetto di 220 dp e il nome spinge la freccia sul bordo destro.
+  pillFull: {
+    maxWidth: "100%",
+    alignSelf: "stretch",
+  },
+  pillLabelFull: {
+    flexGrow: 1,
   },
   pillLabel: {
     flexShrink: 1,
@@ -276,13 +297,10 @@ const styles = lazyStyles(() => StyleSheet.create({
     borderColor: colors.border,
   },
   rowSelected: { borderColor: colors.brand, backgroundColor: colors.backgroundSubtle },
+  // Solo il posto per il pallino di stato: cerchio, iniziali e colore sono di `InitialsAvatar`.
   avatar: {
     width: 38,
     height: 38,
-    borderRadius: 19,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: colors.brand,
     position: "relative",
   },
   stateDot: {
@@ -303,7 +321,6 @@ const styles = lazyStyles(() => StyleSheet.create({
     borderWidth: 2,
     borderColor: colors.backgroundElevated,
   },
-  avatarLabel: { color: colors.onBrand, fontWeight: "800", fontStyle: "italic" },
   rowLabel: { flex: 1, color: colors.foreground, fontWeight: typography.fontWeight.semibold },
   check: { color: colors.accent, fontWeight: "800", fontSize: 18 },
   empty: { color: colors.foregroundMuted, textAlign: "center", padding: spacing.md },

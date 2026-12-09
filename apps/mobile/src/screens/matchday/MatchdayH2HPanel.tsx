@@ -1,11 +1,12 @@
 import { lazyStyles } from "../../theme/lazyStyles";
+import { cardShape } from "../../theme/cardStyle";
 import type { H2HCalendar, H2HCalendarMatchup, H2HCalendarRound } from "@fantappero/contracts";
 import {
   H2H_GOALS_LABEL,
   H2H_POINTS_LABEL,
   describeH2HResult,
   h2hResultAriaLabel,
-  h2hRoundName,
+  h2hRoundNameParts,
   h2hRoundOptions,
   h2hVisibleRounds,
   labelFantasyTurnStatus,
@@ -313,7 +314,13 @@ export function MatchdayH2HPanel({
       {activeRound ? (
         <View style={styles.round} testID={`h2h-round-${activeRound.roundNumber}`}>
           <View style={styles.roundHeader}>
-            <Text style={styles.heading}>{h2hRoundName(calendar, activeRound)}</Text>
+            <Text style={styles.heading} testID="h2h-round-title">
+              {h2hRoundNameParts(calendar, activeRound).primary}
+              {/* «Turno europeo 13» non si spezza: a 411 dp il numero non va a capo da solo. */}
+              <Text style={styles.headingSecondary}>
+                {` · ${h2hRoundNameParts(calendar, activeRound).secondary.replace(/ /g, "\u00a0")}`}
+              </Text>
+            </Text>
             <StatusBadge
               label={roundStatusHint(activeRound)}
               color={activeRound.homologationStatus === "homologated" ? colors.success : colors.warning}
@@ -371,6 +378,8 @@ const styles = lazyStyles(() => StyleSheet.create({
     backgroundColor: colors.backgroundElevated,
   },
   primaryButton: {
+    justifyContent: "center",
+    minHeight: 44,
     borderRadius: radius.pill,
     padding: spacing.sm,
     alignItems: "center",
@@ -395,10 +404,15 @@ const styles = lazyStyles(() => StyleSheet.create({
     fontWeight: "700",
     flexShrink: 1,
   },
+  headingSecondary: {
+    fontSize: typography.fontSize.sm,
+    fontWeight: typography.fontWeight.regular,
+    color: colors.foregroundMuted,
+  },
   matchup: {
     borderWidth: 1,
     borderColor: colors.border,
-    borderRadius: radius.xl,
+    ...cardShape(),
     padding: spacing.md,
     gap: spacing.sm,
     backgroundColor: colors.backgroundElevated,
@@ -481,6 +495,8 @@ const styles = lazyStyles(() => StyleSheet.create({
     fontSize: typography.fontSize.sm,
   },
   secondaryButton: {
+    justifyContent: "center",
+    minHeight: 44,
     borderWidth: 1,
     borderColor: colors.border,
     borderRadius: radius.pill,

@@ -5,6 +5,7 @@ import { StyleSheet, View } from "react-native";
 import { fetchLeagueAdminPanel, fetchLeagueMembers } from "../api/leagues";
 import { fetchMarketGate } from "../api/market";
 import { CoachDirectoryPanel } from "../components/CoachDirectoryPanel";
+import { LeagueBreadcrumb } from "../components/PageBreadcrumb";
 import { UiStatePanel } from "../components/UiStatePanel";
 import { PageContainer } from "../layout/PageContainer";
 import { useAuthSession } from "../session/DemoSessionContext";
@@ -84,7 +85,7 @@ export function ManagerDirectoryScreen() {
 
   if (!isAdmin) {
     return (
-      <PageContainer title="Fantallenatori" testID="screen-manager-directory">
+      <PageContainer title="Fantallenatori" header={<LeagueBreadcrumb trail={[{ label: "Fantallenatori" }]} />} testID="screen-manager-directory">
         <UiStatePanel
           state="forbidden"
           title="Permessi insufficienti"
@@ -97,7 +98,7 @@ export function ManagerDirectoryScreen() {
 
   if (!activeLeagueId) {
     return (
-      <PageContainer title="Fantallenatori" testID="screen-manager-directory">
+      <PageContainer title="Fantallenatori" header={<LeagueBreadcrumb trail={[{ label: "Fantallenatori" }]} />} testID="screen-manager-directory">
         <UiStatePanel
           state="empty"
           title="Nessuna lega selezionata"
@@ -111,6 +112,7 @@ export function ManagerDirectoryScreen() {
   return (
     <PageContainer
       title="Fantallenatori"
+      header={<LeagueBreadcrumb trail={[{ label: "Fantallenatori" }]} />}
       testID="screen-manager-directory"
       refreshing={refreshing}
       onRefresh={onRefresh}

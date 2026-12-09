@@ -43,7 +43,7 @@ export function Breadcrumb({
               )}
               {!isLast ? (
                 <span className="fa-breadcrumb__separator" aria-hidden="true">
-                  /
+                  ›
                 </span>
               ) : null}
             </li>

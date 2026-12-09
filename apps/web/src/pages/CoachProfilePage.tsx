@@ -1,4 +1,5 @@
-import { Breadcrumb, PageContainer, UiStatePanel } from "@fantappero/ui";
+import { PageContainer, UiStatePanel } from "@fantappero/ui";
+import { LeagueBreadcrumb } from "../components/PageBreadcrumbs";
 import { useEffect, useState } from "react";
 import type { FantasyCoachProfile } from "@fantappero/contracts";
 import { CoachProfilePanel, DEMO_MANAGERS, DEMO_PLACEMENTS } from "../components/ManagerDirectory";
@@ -39,7 +40,7 @@ export function CoachProfilePage({ userId }: { userId: string }) {
   const cameFromStandings = searchParams.get("from") === "classifica";
   const backHref = cameFromStandings ? "/classifica" : "/fantallenatori";
   const backLabel = cameFromStandings ? "Classifica" : "Fantallenatori";
-  const closeLabel = cameFromStandings ? "Torna alla classifica" : "Torna alla directory";
+  const closeLabel = cameFromStandings ? "Torna alla classifica" : "Torna ai fantallenatori";
 
   const [profile, setProfile] = useState<FantasyCoachProfile | null>(() =>
     isDemoMode ? demoProfileFor(userId) : null,
@@ -83,14 +84,13 @@ export function CoachProfilePage({ userId }: { userId: string }) {
   }, [isDemoMode, leagueId, userId]);
 
   return (
+    // Il nome compare una volta sola, nell'intestazione del profilo: il titolo della pagina è fisso
+    // (prima era il nome, ripetuto uguale subito sotto).
     <PageContainer
-      title={profile?.displayName ?? "Profilo fantallenatore"}
+      title="Profilo fantallenatore"
       header={
-        <Breadcrumb
-          items={[
-            { label: backLabel, href: backHref },
-            { label: profile?.displayName ?? "Profilo" },
-          ]}
+        <LeagueBreadcrumb
+          trail={[{ label: backLabel, href: backHref }, { label: profile?.displayName ?? "Profilo" }]}
         />
       }
     >

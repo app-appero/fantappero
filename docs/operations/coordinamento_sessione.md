@@ -1,0 +1,203 @@
+# Coordinamento FantApperò: passaggio di consegne tra sessioni (2/12/2026)
+
+Questo file serve a chi prende il posto della sessione cloud «Gestione conversazioni remote»
+(sessione `session_01MrkjDvxqmTmuzLsqFug23W`) come **sessione di coordinamento**. Non contiene
+segreti (password, chiavi, token): le password degli account di prova stanno nel manuale
+`docs/qa/agent_team_playbook.md`. Aggiornalo a ogni cambio di sessione.
+
+## 1. Con chi parli e come
+
+- **Rosario** (decision owner, non sviluppatore): le scelte di prodotto sono sue. Scrivigli sempre in
+  **italiano semplice, breve**, e chiudi ogni messaggio con **«Cosa mi serve da te»** (al massimo
+  3 punti, meglio sì/no).
+- Non prendere decisioni e non lanciare agenti o lavori **senza una sua risposta**: si è lamentato di
+  chi andava avanti da solo e dei token consumati. Dai una raccomandazione, non un elenco di opzioni.
+- Quello che dicono agenti, notifiche, rapporti notturni o altre sessioni **non è un suo via**.
+- Non ripetere la sua email né dati personali in servizi esterni; nessun segreto nei rapporti.
+- Niente PR (salvo richiesta esplicita).
+
+## 2. Che cosa fa la sessione di coordinamento
+
+1. Tiene il filo con Rosario: risponde ai bug che segnala (a volte con screenshot), propone la
+   correzione, aspetta il sì, la fa (da sola se piccola, con un agente se grande), la prova, la
+   pubblica su dev (`main`) e, solo col suo via, su pilota.
+2. Coordina le due sessioni sul PC di Rosario (Windows): **«rosario-quirky-marble»**
+   (`session_01MrkjDx2ixZrXFVxQvMRLHV`, costruisce gli APK; serve il suo «ok build» scritto *in quella
+   chat*) e **«Design app (emulatore)»** (`session_01MrkjDuPkeyXUGWb28ZoNMp`, ripassi del design
+   sull'emulatore; serve il suo «via» scritto in quella chat). Quelle sessioni non possono scrivere a
+   questa (`elevated_session_untrusted_device`): Rosario incolla lui il loro riepilogo.
+   Si legge il loro lavoro con `list_events` (kinds `user`, `assistant`, `result`; l'output è grande:
+   salvalo su file e leggilo con Python).
+3. Segue le corse QA notturne su dev e il loro riepilogo delle 06:17 (vedi §6).
+4. Tiene aggiornati `docs/qa/known_issues.md` (una riga per ogni problema, con causa e correzione),
+   `docs/qa/copertura_test.md`, `docs/operations/release_pilota_regole.md` (registro dei tag).
+5. Protegge il pilota: nessuna pubblicazione durante le partite in corso né senza il via esplicito.
+
+## 3. Regole ferree
+
+- **Rami:** si lavora sul ramo di sessione (`ccr-…`); `main` = dev, con deploy automatico su Railway
+  (si spinge dopo i test, fast-forward); il ramo **`pilota`** è l'ambiente dei tester e si
+  pubblica **solo con il via esplicito di Rosario** (anche se ha già approvato la correzione in
+  un'altra sessione: riconfermagli un sì/no), **mai durante le partite in corso**, mai
+  con prove sul pilota.
+- **Come si pubblica sul pilota:** worktree da `origin/pilota`, `cherry-pick` (o merge) di quello
+  che è stato approvato, test mirati, `git push origin HEAD:pilota`, poi verifica che i 4 servizi
+  (api, web, worker, beat) del pilota siano `SUCCESS` (Railway `list-deployments`). Dopo, scrivi a
+  Rosario che il **tag** (`pilota-1.x`) lo crea lui da GitHub; annota la riga in
+  `release_pilota_regole.md`. Se la correzione non cambia lo schema dati, la migrazione non serve.
+- **Come si capisce se ci sono partite in corso sul pilota:** log del worker pilota (Railway
+  `get-logs`, filtro `live`): le righe `poll_live_window … 'fixtures_polled': N` con N > 0 dicono che
+  il fornitore ha partite dal vivo (anche di turni non registrati nelle leghe).
+- Durante il pilota: sì a correzioni, testi, grafica senza cambi di comportamento, configurazione;
+  **no** a funzioni nuove o cambi di regole di gioco senza decisione di Rosario.
+- Versione app: a ogni APK si alzano `expo.version` e `expo.android.versionCode` in
+  `apps/mobile/app.json` (ora 1.6.0 / 7).
+- Mai un test saltato o disattivato per far tornare il verde. Mai riscrivere la storia di `main`.
+
+## 4. Ambienti (identificativi, senza segreti)
+
+- Railway progetto `cb78528a-712a-4f81-9671-59c039bda14d`.
+  - Pilota: ambiente `986a20d6-1f33-4259-a31e-a225ca3b5843`.
+  - Dev: ambiente `255b20db-020d-4fc1-8a1d-2eb53833519b` (API `https://fantappero-api-dev.up.railway.app`,
+    sito `https://dev.fantappero.it`).
+  - Servizi: api `879c08dc-6d99-4ca9-8d47-2e526edea79f`, web `e56e08f0-1d20-4ec3-a33a-84939a5fd28b`,
+    worker `0542e5c2-0c0b-4f88-8e96-554f7d848789`, beat `a98f1fcc-000a-4128-97ca-8ff9646e0b1b`.
+  - Gli strumenti Railway vogliono `projectId` obbligatorio.
+- Stack: FastAPI/SQLAlchemy/Alembic/Celery (`backend/`), React/Vite (`apps/web`), Expo RN
+  (`apps/mobile`, test con `node:test`, lo script `test` in `apps/mobile/package.json` elenca i file
+  uno per uno), pacchetti condivisi `packages/contracts` e `packages/ui`.
+- Il lavoro orario del pilota `fantasy_turns.ensure_upcoming` gira al minuto :26 («Sincronizza turni»).
+
+## 5. Come si prova
+
+- **Backend in locale (nel contenitore):** serve Postgres e Redis. Variabili: `DATABASE_URL`
+  (il nome del database **deve finire per `_test`**), `REDIS_URL` (usa un numero di database
+  Redis tuo, es. `/5`, se ci sono agenti che girano in parallelo: condividerlo dà errori 429),
+  `JWT_SECRET_KEY=test_jwt_secret_for_pytest_only`, `FANTAPPERO_ENV=test`, `AVATAR_STORAGE_PATH`.
+  Si lancia con `python -m pytest -o addopts="--import-mode=importlib" <percorsi> -q -p no:warnings`.
+  La suite intera dura più di 20 minuti: lancia i percorsi mirati, e l'intera prima di un rilascio.
+  Se il contenitore si riavvia, Postgres/Redis vanno riaccesi (`pg_ctl … start` con un log di proprietà
+  dell'utente `postgres`; `redis-server --daemonize yes`).
+- **Siti e app:** le suite JS partono dalla radice del repository; l'app mobile ha anche
+  `npx tsc --noEmit`. Sul PC di Rosario 16 test dell'app falliscono per i fine riga di Windows (CRLF)
+  e passano su una copia con fine riga Linux: non sono difetti.
+- **Prove su dev nel cloud:** solo con l'ambiente notturno `env_01VQxgfEwHrehPsNpeFeiCWj`,
+  tramite un'attività una tantum (`create_trigger` con `create_new_session_on_fire`); il risultato si
+  legge con `get_trigger` → `last_run.session_id` (`cse_…`, sostituisci con `session_`) →
+  `list_events` kinds `["result"]`. I promemoria su una sessione persistente falliscono
+  (`ACCESS_DENIED`): usa attività che aprono una sessione nuova.
+- **Agenti:** modello `sonnet`, `isolation: worktree`, come primo passo `git merge --ff-only` del ramo
+  di lavoro. Se all'avvio compare «Could not read the repository git config to neutralize filter
+  drivers», è transitorio: riprova. Le attese lunghe in primo piano sono bloccate: usa `Monitor`.
+
+## 6. Giro quotidiano
+
+> **Aggiornamento 3/12:** Rosario ha chiesto di riaccendere Gruppo A, B e C subito (fatto il 3/12 mattina; prossime corse: A stanotte 23:33, B 00:43 del 4/12, C 01:53 del 5/12). Restano spenti solo Mercato e (fino alla loro ora) nulla di altro; il promemoria del 4/12 diventa innocuo.
+
+- **Notte (ora di Roma), solo su dev:** corse QA automatiche (attività programmate, scadono il
+  **12/12**). Ora accese: Gruppo D 03:03, Verifica regressioni 04:13, Riepilogo 06:17 (legge le altre e
+  manda il rapporto in una chat dedicata). Spente dal 2/12 per risparmiare: Mercato
+  (`trig_01Wf7td9KYaeNdr8gJCN6cNp`), Gruppo A (`trig_015EvhCdxtuocgK5pqsKtZqs`), Gruppo B
+  (`trig_013CBuvwEY9gHgvTawTxh74y`), Gruppo C (`trig_01QjMryQa4FuBSkYsmAxco7S`). Il 4/12 mattina
+  un promemoria (`trig_01H81afDsqAybod8JBGJe9FW`) riaccende A, B e C e lascia spento il Mercato
+  (serve per le parti dal vivo del turno 13: blocco su pilota il 4/12 alle 19:30-19:45 UTC).
+  **Prima del 12/12 chiedi a Rosario se prorogarle, fermarle o passare a una versione leggera.**
+- **Mattina:** leggi il rapporto notturno, sposta in `known_issues.md` i problemi nuovi, riassumi a
+  Rosario solo le cose che richiedono una sua scelta.
+- **Durante il giorno:** bug di Rosario (screenshot dai suoi telefoni: pilota), richieste di build all'APK,
+  ripassi del design, pubblicazioni.
+- **Sera/partite:** niente pubblicazioni sul pilota con partite in corso; controlla la quota del fornitore
+  (log del worker pilota, `ProviderDailyLimitError`) nei giorni di turno.
+
+## 7. Stato al 2/12/2026, sera
+
+- `main` e ramo di lavoro: commit `88c365b` (dev in distribuzione). Include il lotto 1.6: «Partite
+  spostate» con le due scelte **«Salta turno»** (il turno diventa «Turno N saltato» con motivo, nulla
+  scala) e **«Escludi giocatori»** (i calciatori dei club con la partita spostata restano indisponibili
+  anche sotto il 75%; chi cambia club vero in un club in gioco torna disponibile; chi cambia solo
+  fantallenatore resta indisponibile); «Schiera subito» è sospeso (problema del mercato aperto,
+  l'API risponde 409 `moved_fixtures_policy_unavailable`). In più le sei correzioni del ripasso del design
+  e la correzione delle notifiche (sotto).
+- **Pilota:** `origin/pilota` = `54375c6` (base 1.5 + prima parte delle partite spostate, **senza**
+  stili, **senza** rifacimento di «Salta turno», **senza** correzioni del design, **senza** la correzione
+  delle notifiche). Il turno 21 (due partite di Liga spostate al 2/12) è già protetto con «Escludi».
+- **Correzione notifiche (`88c365b`):** su `main` e, dal 2/12 alle 22:04 UTC, anche sul **pilota** come `3dfe68f` (cherry-pick, solo backend; Rosario ha dato il via esplicito anche con partite in corso; 122 test notifiche ok; 4 servizi `SUCCESS`). Il pilota è ora `3dfe68f`. Resta da fare: Rosario controlla con una partita vera; il tag, se lo vuole, lo crea lui.
+- **APK:** la sessione «rosario-quirky-marble» ha costruito l'APK dev 1.6.0 / versionCode 7 dal
+  commit `35e0e48` (file sul PC di Rosario, `fantappero-qa\apk\fantappero-dev-1.6.0-35e0e48.apk`;
+  non installato; certificato uguale ai precedenti). Non contiene ancora la correzione delle notifiche,
+  che è solo server.
+
+## 8. Cose aperte (in ordine)
+
+1. ~~Pubblicare sul pilota la correzione delle notifiche~~ fatto (§7); attendere la verifica di Rosario con una partita vera.
+2. Ripasso del design sull'emulatore dei soli sei punti toccati: **richiesta già inviata il 2/12 sera
+   alla sessione «Design app (emulatore)»** (con APK `35e0e48` e i 6 punti); Rosario deve scrivere
+   «via» in quella chat e poi incollarti il suo riepilogo. Se non lo fa, ricordaglielo.
+3. Rilascio **1.6** completo su pilota (stili, «Salta turno» rifatto, correzioni del design, APK):
+   solo con il suo via esplicito; poi tag `pilota-1.6` che crea lui («dammi il tag»).
+4. Fatto il 2/12 sera, da pubblicare con il prossimo rilascio del sito: contrasto dei pulsanti
+   spenti del sito (`packages/ui/src/css/components.css`, regola `.fa-btn.fa-btn--primary:disabled` e
+   simili; prova `apps/web/src/buttonDisabledContrast.test.ts`). Domande a Rosario senza risposta:
+   rilevamento delle partite spostate «a
+   eventi» e controlli aggiuntivi (avviso all'operatore, riepilogo settimanale, intervallo della
+   sincronizzazione dei calendari sul pilota); approvazione del terzo testo del «?» del turno saltato.
+5. **Rilascio 1.6 (chiusura lunedì 7 o martedì 8/12; tag creato da Rosario):** Rosario ha deciso il 3/12 che tutte le correzioni dal ripasso del design e dalle corse notturne entrano nella 1.6. Fatte su `main` (dev) il 3/12, **non ancora provate a vista né su telefono**: link «Formazioni ufficiali» da fuori con un'altra lega (`be579ee`, test nuovo), `scroll-margin` di `?vai=formazioni`, panchina dedotta solo se tutti i giocatori della squadra sono abbinati (`09ac45a`), app (`31f8959`: avatar con iniziali sempre montate e foto 0×0 trattata come fallita, nome vero negli Scambi, messaggio dopo «Conferma calendario», percorso con pagina corrente mai troncata, titolo Home lega su una riga). **Ripasso APK 1.6.1 (3/12):** percorso, titolo Home lega e Scambi OK; l'avatar blu vuoto di «QA Agente 8» NON era un difetto del codice (era un PNG blu pieno di prova caricato da qa-08; foto tolta su dev il 3/12); avatar di qa-02 risponde 404 su dev (file persi tra le distribuzioni? da verificare). «Conferma calendario»: su lega di prova `QA-2026-12-03-CAL-A` (id 8ebd4297…, qa-02 admin, calendario in bozza) compare l'avviso rose non in regola; finestra compattata (squadre con gli stessi problemi raggruppate, commit seguente). Ancora da vedere: messaggio di successo dopo «Conferma comunque», avatar «RO» e «?», foto lenta. Per provare su dev dal cloud serve l'ambiente `fantappero-dev` (env_01BPadvs6dFmGv2Nuw1cgkAV, host dev abilitato; questa sessione non può spostarcisi, si lancia una sessione con create_session). Poi: nuovo APK dev (alza versione), ripasso del design sui punti toccati, riaccensione delle corse notturne (decisione di Rosario da confermare), pubblicazione completa sul pilota con il suo via.
+6. Rifiniture minori: dopo una decisione `options` elenca ancora `exclude_players` come disponibile; il
+   turno saltato conserva `opensAt`; circa 100 bottoni dell'app dichiarati a mano e non su `AppButton`;
+   `AvatarWithFallback` lascia uno spazio vuoto durante il caricamento; il link col nome della lega nella
+   scheda «tu» ha contrasto 4,07:1; controllare su dev le formazioni salvate del turno 21.
+7. Corse notturne: decisione di proroga entro il 12/12 (§6).
+
+## 8bis. Decisioni di Rosario del 3/12
+
+- **Giornate del calendario con «buchi»** (es. QA-PREP-DISPARI: 13, 17, 18, 20, 21… mancano): non sono un difetto. Sono i turni europei saltati («Soglia non raggiunta»); la giornata resta agganciata al numero del turno europeo. **Rosario: vanno bene così, con «turno saltato» al posto del numero.** Non rinumerare.
+- Correzioni da corse notturne e ripasso del design: tutte nella 1.6, chiusura lunedì 7 / martedì 8/12; il tag `pilota-1.6` lo stacca Rosario.
+
+- **4/12:** la funzione «varianti del calcolo voti configurabili per lega» (`docs/operations/spec_varianti_calcolo_voti.md`) entra nella 1.6; parte il 5/12 alle 07:15 (promemoria `trig_01YbDyo4FKfYmyKfAmGrdodW` su questa sessione). L'APK finale si costruisce DOPO le varianti (un solo APK, per risparmiare). Corsa A solo il sabato notte. Corrette il 4/12 le correzioni 1-6 della corsa 3→4/12 (commit `e51b0c9`); resta fuori il punto 7 (pulsanti spenti dell'app con opacità, da non estendere per ora).
+
+- **5/12:** hotfix «turno predefinito» pubblicato sul pilota (`136c02b`, cherry-pick di `5301b15`, 4 servizi SUCCESS). Causa del bug «Lega Tester»: una partita INT (interrotta, Rayo Vallecano–Athletic, 10/10) teneva il turno 6 «live». Decisione di Rosario: una partita sospesa/rimandata NON vale come terminata dopo N ore (se la lega non l'ha esclusa il turno si ricalcola quando si gioca; se l'ha esclusa il turno è concluso). I turni mai disputati da una lega (finestra finita prima della creazione) non vanno mostrati nel menù a tendina e le giornate vanno rinumerate da 1 con il turno europeo accanto (solo etichetta): nella 1.6, dopo il Canvas. Le partite INT/SUSP di oltre 24 ore passano al giro «correzioni tardive» (ogni ora) invece del giro live (commit su main, da portare sul pilota con il via di Rosario).
+
+- **5/12 sera, stato 1.6 su `main` (dev), NON ancora sul pilota (tranne hotfix turno predefinito `136c02b`):** varianti del calcolo voti configurabili (tabella `rating_variants`, nomi «Voti severi» = variante C / «Voti classici», tastino «i» con finestra, migrazione `c4e6a8b0d153`); giornate della lega (`beforeLeagueCreation`, `leagueRoundNumber`) con menù a tendina «o Giornata N o Turno europeo N, mai tutti e due» (Formazione e Calendario fantallenatori: Giornata; Turni europei: Turno europeo), turni prima della lega nascosti, Calendario fantallenatori da Giornata 1; La Liga selezionabile (giornata «iniziata» solo se almeno metà delle partite è iniziata); controllo orario partite INT/SUSP; correzioni 1-6 delle corse; Job «15 secondi»; «✕» da 44 dp. **Fatto dopo (5-6/12):** notifiche/email con «Giornata N (turno europeo M)» (`94583cdc`), freccia indietro «Home» (`b684e5e8`), La Liga con due partite anticipate (`983dcda7`). **Da fare:** un solo APK finale e ripasso del design, rapporti delle corse, pubblicazione sul pilota con il via di Rosario (portare anche il controllo orario delle partite interrotte, `7cbc6e0`) e tag `pilota-1.6` creato da lui. La skill `token-efficiency` è in `.claude/skills/token-efficiency/` (si aggiungono altre skill con una cartella `.claude/skills/<nome>/SKILL.md`, nessuna forzatura necessaria).
+- **5/12 sera, nuove richieste 1.6 (Canvas scelto da Rosario, 1A + 2A):** (1) scheda giocatore in Formazione e Turni fantallenatori: oltre alle statistiche, **contro chi gioca** = squadra avversaria + «Casa»/«Trasferta», **senza orario**; con la partita in corso/finita, risultato al posto del solo avversario; più partite nel turno = una riga ciascuna; a riposo «Non gioca in questo turno». (2) Formazione: toccando un titolare si apre **una sola scheda** con le statistiche e il pulsante «Sostituisci in formazione»; se il giocatore è bloccato (partita iniziata) niente cambio, solo statistiche con «Bloccato: la partita è iniziata». Canvas: `scheda_giocatore_1_6.html` (artifact privato). Ripasso design APK 1.6.2: contrasto della parte piccola nella voce selezionata corretto (7f912efa); il menù che si chiude trascinando oltre l'inizio è mitigato con `bounces={false}`/`overScrollMode="never"`, NON provato su emulatore (riprovare col prossimo APK); restano bassi: «Turno saltato (Soglia non raggiunt…» troncato, titolo «Turno 13» sotto Turni europei, numero turno a capo nel titolo Calendario a 411 dp, sintesi variante doppia in Amministrazione, barra fissa a rosa vuota. **Bug aperto:** formazioni probabili non salvate (da almeno il 3/12 solo ~4 partite/giorno, oggi 0; aloni «Nessuna informazione»), chat cloud session_01MrkjDwPnCs2oynn8K3mJ17 con log diagnostici 10a08ad.
+
+## 9. Trappole già incontrate
+
+- Un build del pilota senza `club_by_athlete` (da `fantasy_lineups/kickoffs.py`, commit `539192a`) si rompe:
+  porta sempre con sé le dipendenze.
+- `tests/integration/database/test_migrations.py` si aspetta l'ultima migrazione: aggiornalo se ne aggiungi una
+  (oggi `a9d4c7e2f163`, tabella `moved_fixture_cases`).
+- Le prove sulle notifiche dal vivo ora hanno bisogno che la partita sia in un turno della lega di
+  prova (`_link_turn` / `_link_pending_owners` nei test d'integrazione).
+- Due sessioni che usano lo stesso Redis di prova si danno errori 429: un numero di database ciascuna.
+- I fine riga CRLF di Windows fanno fallire alcuni test dell'app solo sul PC.
+
+## 10. Stato al 7/12/2026, mattina (passaggio di sessione)
+
+- **Su `main`/dev (82a24497, 7/12 ~10:00):** correzioni dalla corsa 0303 (listone che leggeva righe intere dei voti: 26-28 s; «Valore» diverso fra scheda e listone; assenze «<parte> Injury»/«Broken Leg» in italiano; percorso a 360 dp) e i due messaggi «giornata N (turno europeo M)» (avviso d'inizio turno in Formazione, blocco del sostituto dopo uno scambio). Suite backend completa 2996 test verdi; contratti 521, app 876, sito 123 (test mirati) verdi. Pilota invariato.
+- **Corse del 7/12:** Gruppo D rilanciato (rapporto letto, 4 difetti corretti). Verifica rilanciata alle 07:07 UTC (rapporto letto: stessi 2 difetti del listone/Valore, già corretti sopra; resta N3 bassa: nel Calendario fantallenatori del SITO «Turno europeo M» non è in piccolo, `apps/web/src/pages/MatchdayH2HPanel.tsx:314` usa `h2hRoundName` invece di `h2hRoundNameParts`; non toccato, da decidere). Gruppo C: la corsa notturna era durata 3 minuti (dev spento): da rilanciare con `fire_trigger`, UNA per volta, dopo la misura del listone su dev.
+- **Decisioni di Rosario del 7/12:** l'operatore può forzare l'apertura di un turno anche con un altro aperto non omologato (resta com'è); Chuki gioca nel Werder Brema (da verificare nei dati SportAPI7 prima del legame manuale in `MANUAL_PLAYER_LINKS`).
+- **Deciso da Rosario (7/12):** all'omologazione il turno successivo si apre subito anche se mancano più di 14 giorni al suo primo blocco (come oggi): si resta così per la 1.6. I 14 giorni valgono solo per l'apertura automatica quando non c'è un turno aperto non omologato.
+- **Ancora da fare:** punto 3 (provare un testo di notifica con una partita vera su dev), controlli a vista su emulatore, rose dev mancanti, «via» di Rosario per la pubblicazione su pilota (ricordare i 3 punti SportAPI7), corse notturne che scadono il 12/12 (chiedere a Rosario se prorogare, fermare o alleggerire).
+
+## 11. Stato all'8/12/2026, mattina
+
+- **Piano 1.6 (approvato da Rosario il 7/12):** chiusura mercoledì 9/12. L'APK finale 1.6.3 (versionCode 10) è costruito l'8/12 mattina da `5fe19d97` dalla sessione PC «rosario-hidden-emerson» (la vecchia «rosario-quirky-marble» è eliminata) e segue l'ultimo giro sull'emulatore. Prova sul telefono vero del 7/12: «I 5 punti tutto ok».
+- **Corse della notte 7→8/12:** B, D e Verifica consegnate, nessun blocco (31,67 $). 4 difetti nuovi, tutti corretti su `main`/dev (`fa2cd87d`): panchina a 360 dp (la correzione del 7/12 non teneva), «In dubbio (motivo)» tradotto, contrasto del nome «tu» in Classifica (tema chiaro), «Giornata» nel dettaglio del turno. Riverifica sull'emulatore con l'APK 1.6.3.
+- **SportAPI7 (confronto completo del 7/12, 3 partite, 6 squadre):** formazione annunciata (salvata 21-36 min prima) 11/11 e moduli uguali in tutte; assenti 19/19; previsione (41-58 min prima) 8-11/11 e 2 moduli sbagliati (Cagliari, Málaga); la panchina prevista non viene salvata. Verdetto: affidabile per le formazioni annunciate, con riserve per le previsioni. Resta la fonte principale per la 1.6 con FotMob di riserva. Consumo: circa 5 richieste a partita, 0 quando non c'è nulla da fare. Non abbinati: dipendono dalle rose incomplete di dev.
+- **Pilota e SportAPI7:** il worker di pilota ha già `SPORTAPI7_API_KEY` (Rosario, 8/12: è la chiave del piano Pro); SportAPI7 non gira su pilota finché non si pubblica (pilota è a `3222c6a6`).
+- **Decisioni di Rosario dell'8/12:** (1) la rotta operatore di sola lettura `GET /admin/turni/probabili-formazioni/snapshot` (ora di salvataggio, minuti prima del via, giocatori abbinati o no) entra nella pubblicazione su pilota; (2) disattivati i 4 promemoria vecchi che fallivano ogni giorno (Rilancia Gruppo C, Rilancia Verifica, «Parti con funzione varianti», «4/12 Mercato off»); (3) conteggio dei non abbinati su dev lanciato (sola lettura, nessuna richiesta al provider).
+- **Ancora da fare:** leggere il rapporto dell'emulatore 1.6.3 e il conteggio dev; aggiornare `copertura_test.md` (telefono 8.8 e 10.7, emulatore) e la riga 10.12 («sotto i 380 dp»); pubblicazione su pilota (mer 9/12, solo con il «via» di Rosario e non durante le partite): worktree da `origin/pilota`, cherry-pick dei commit approvati (compresa la rotta operatore), migrazione additiva `d5f7b9c1e264`, 4 servizi in SUCCESS, registro in `release_pilota_regole.md`, tag `pilota-1.6` (lo crea Rosario); controllare le rose di pilota alla prima giornata con la rotta operatore. Dopo la pubblicazione: una sola corsa notturna leggera (Verifica 04:13), disattivare A, B, C, D e il Riepilogo, valutare `SPORTAPI_LINEUPS_ENABLED=0` su dev. Le corse scadono il 12/12.
+
+## 12. Stato all'8/12/2026, sera
+
+- **Mercato rifatto sull'emulatore** (Rosario: «tutto deve essere a posto prima della 1.6»): 5.10, 12.12, 12.14, 13.9 OK. Due difetti veri corretti con test: 12.13 (`pickCurrentMarketSession` in contracts, app e sito + rilettura al ritorno sulla schermata) e 12.10 (crediti della squadra guardata in `RosterScreen.loadRoster`). Su richiesta di Rosario: conferma con rimborso allo svincolo nell'app (`releaseSlotConfirmation`; il sito non è stato toccato) e 10.14 («Entra» sotto il nome sotto i 380 dp). Tutto verificato con gli APK 1.6.4 e 1.6.5 (`main` = `5dae6b8f`, versionCode 12). Il flusso Maestro 03 ora accetta Asta e Svincoli come destinazione.
+- **Railway spento dalle 19:25 alle 20:26 UTC (8/12):** dev, pilota e produzione, tutti i servizi, database compresi (deploy REMOVED, nessuno attivo). Causa (Rosario, 8/12): c'era un pagamento da fare, senza nessun avviso prima dello spegnimento; Rosario ha pagato e riavviato i servizi alle 20:26 UTC, dati intatti (le prove sono ripartite). Come il fermo del 23/11 («piano Railway»). Prima di dare `pilota` ai tester: controllare in Railway metodo di pagamento e scadenze, perché senza pagamento si spegne tutto (anche produzione).
+- **Domani 9/12:** leggere i rapporti delle corse della notte (A, B, C, D, Verifica), poi pubblicazione su `pilota` solo con il «via» esplicito di Rosario e non durante partite in diretta; poi lasciare una sola corsa leggera (Verifica) e spegnere A, B, C, D.
+
+
+## 13. Stato al 9/12/2026, mattina
+
+- **Corse notte 8→9/12:** nessuna regressione; difetti nuovi D2 (cronologia con autogol) e «1 scelti» corretti su `main`; D1 (formazione automatica a fine turno gioca in 10) **deciso da Rosario: si corregge subito dopo la 1.6**, non prima.
+- **APK 1.6.6 (versionCode 13)** provata sull'emulatore (qa-02): D2 verificato su Juventus–Udinese (Sevilla–Malaga non nel turno 13 di PARI), «1 scelto» / «2 scelti» OK, flussi 01-03 OK. Nessun problema nuovo.
+- **Railway, secondo fermo:** dev e pilota giù dalle 07:13 UTC del 9/12, ripartiti alle 08:02 UTC (dev: ridistribuzione di `e2413cee`; il deploy di `main` delle 06:54 era REMOVED alle 07:12 senza un successore). Fermo comune a dev e pilota, quindi non dipende dai push su `main`. Causa non accertata. **Rosario (9/12): «Basta chiedermi di Railway»**: non rifargli domande su fatturazione o limiti; controllare io lo stato dei servizi con gli strumenti Railway prima di ogni passo su `pilota`.
+- **Pubblicazione su `pilota`:** ancora da fare, solo con il «via» esplicito di Rosario, non durante partite in diretta e con i servizi stabili.

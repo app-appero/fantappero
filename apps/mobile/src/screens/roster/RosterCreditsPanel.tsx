@@ -1,9 +1,10 @@
 import type { CreditAccount, FantasyTeamSummary } from "@fantappero/contracts";
-import { avatarLetters } from "@fantappero/contracts";
+import { InitialsAvatar } from "../../components/InitialsAvatar";
 import { theme } from "@fantappero/ui/theme";
 import { useState } from "react";
 import { Modal, Pressable, ScrollView, Text, View } from "react-native";
 import { HScroll } from "../../components/HScroll";
+import { HIT_SLOP_CHIP } from "../../layout/touchTarget";
 import { AppTextInput as TextInput } from "../../components/AppTextInput";
 import { rosterStyles as styles } from "./rosterStyles";
 
@@ -59,9 +60,7 @@ export function RosterCreditsPanel({
     <View style={styles.credits} testID="roster-credits">
       <View style={styles.heroCard}>
         <View style={styles.heroTop}>
-          <View style={styles.heroAvatar}>
-            <Text style={styles.heroAvatarLabel}>{avatarLetters(teamName)}</Text>
-          </View>
+          <InitialsAvatar name={teamName} size={44} />
           <View style={{ flex: 1, minWidth: 0 }}>
             <Text style={styles.heroName} numberOfLines={2}>
               {teamName ?? "La tua squadra"}
@@ -104,12 +103,12 @@ export function RosterCreditsPanel({
         {canSwitch || isAdmin ? (
           <HScroll>
             {canSwitch ? (
-              <Pressable style={styles.creditsButton} onPress={() => setTeamsOpen(true)} testID="roster-admin-team">
+              <Pressable style={styles.creditsButton} hitSlop={HIT_SLOP_CHIP} onPress={() => setTeamsOpen(true)} testID="roster-admin-team">
                 <Text style={styles.creditsButtonLabel}>Cambia squadra</Text>
               </Pressable>
             ) : null}
             {isAdmin ? (
-              <Pressable style={styles.creditsButton} onPress={() => setOpen(true)} testID="roster-admin-credits">
+              <Pressable style={styles.creditsButton} hitSlop={HIT_SLOP_CHIP} onPress={() => setOpen(true)} testID="roster-admin-credits">
                 <Text style={styles.creditsButtonLabel}>Aggiusta crediti</Text>
               </Pressable>
             ) : null}
@@ -189,7 +188,7 @@ export function RosterCreditsPanel({
                 {adjustError}
               </Text>
             ) : null}
-            <Pressable style={styles.creditsButton} onPress={() => setOpen(false)}>
+            <Pressable style={styles.creditsCloseButton} onPress={() => setOpen(false)}>
               <Text style={styles.creditsButtonLabel}>Chiudi</Text>
             </Pressable>
           </View>

@@ -1,4 +1,9 @@
 import { lazyStyles } from "../theme/lazyStyles";
+import { disabledButtonStyle, disabledLabelStyle, secondaryButtonStyle, secondaryLabelStyle } from "../theme/buttonStyle";
+import { FORMATION_OTHER_ACTIONS_LABEL, FORMATION_SAVE_LABEL, formationActionBarVisible } from "./formation/actionBar";
+import { cardShape } from "../theme/cardStyle";
+import { GradientFill } from "../components/GradientFill";
+import { selectedChipStyle } from "../theme/brandGradient";
 import type {
   AiLineupRun,
   FantasyModule,
@@ -9,6 +14,8 @@ import type {
 } from "@fantappero/contracts";
 import {
   APPROVED_MODULES,
+  athleteCardFooter,
+  pitchSlotTapAction,
   BENCH_ACTIVE_SIZE,
   MAX_AUTOMATIC_SUBSTITUTIONS,
   MAX_TACTICAL_MOVES,
@@ -42,11 +49,11 @@ import {
   countWithNoun,
   missingStartersLabel,
 } from "@fantappero/contracts";
-import { theme } from "@fantappero/ui/theme";
+import { getActiveColorScheme, theme } from "@fantappero/ui/theme";
 import { useIsFocused } from "@react-navigation/core";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ActivityIndicator, Alert, Image, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
-import { AthleteName } from "../athletes/AthleteCard";
+import { AthleteCardRoundScope, AthleteName, useAthleteCard } from "../athletes/AthleteCard";
 import {
   fetchFantasyTeams,
   fetchFantasyTurns,
@@ -83,10 +90,13 @@ import {
   clearLineupSuccessMessage,
 } from "./formation/clearLineup";
 import { LockCountdown } from "../components/LockCountdown";
+import { MovedFixturesNotice } from "../components/MovedFixturesNotice";
+import { useMovedFixturesStatus } from "../leagues/useMovedFixtures";
 import { FaqHelpButton } from "../components/FaqHelpButton";
 import { EventBadges } from "../components/match/EventBadges";
 import { setMovesDock } from "../layout/movesDock";
 import { OptionPicker } from "../components/OptionPicker";
+import { LeagueBreadcrumb } from "../components/PageBreadcrumb";
 import { UiStatePanel } from "../components/UiStatePanel";
 import { PageContainer } from "../layout/PageContainer";
 import { usePullRefresh } from "../hooks/usePullRefresh";
@@ -95,7 +105,9 @@ import { showsPageLockNote } from "../matchday/pageLockNote";
 import { useLockCountdown } from "../matchday/useLockCountdown";
 import { getApiErrorMessage, useAuthSession } from "../session/DemoSessionContext";
 import { AvatarImage } from "../components/AvatarImage";
-import { doubtNoteText, italianAbsenceText } from "@fantappero/contracts";
+import { MOVED_FIXTURE_UNAVAILABLE_CODE, doubtNoteText, italianAbsenceText } from "@fantappero/contracts";
+import { MovedFixtureInfoButton, MovedFixtureInfoText } from "./formation/MovedFixtureInfo";
+import { movedFixtureAthleteIds } from "./formation/movedFixtureReasons";
 import { isProbableDoubt } from "./formation/pitchHalo";
 import { STARTERS_COUNTER_COLOR_TOKEN, startersCounterTone } from "./formation/startersCounter";
 import { BenchRoleDot } from "./formation/BenchRoleDot";
@@ -143,6 +155,7 @@ function formatDateTime(value: string | null): string {
 /** Formazione: copia precedente, bozza e tre mosse tattiche (EP06-05 / EP06-06). */
 export function FormationScreen() {
   const { accessToken, activeLeagueId, can } = useAuthSession();
+  const athleteCard = useAthleteCard();
   const canView = can(["roster:view"]);
   const canEdit = can(["roster:edit"]);
   const isAdmin = can(["league:admin"]);
@@ -187,6 +200,8 @@ export function FormationScreen() {
   const [benchPickerIndex, setBenchPickerIndex] = useState<number | null>(null);
   const [toolsOpen, setToolsOpen] = useState(false);
   const [showAllBench, setShowAllBench] = useState(false);
+  /** Panchinaro o tribuna della cui «i» (partita spostata, 1.6) è aperto il testo. */
+  const [movedInfoId, setMovedInfoId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     if (!canView) {
@@ -263,7 +278,9 @@ export function FormationScreen() {
   useEffect(() => {
     void load();
   }, [load]);
-  const pull = usePullRefresh(load);
+  // Partite spostate (1.6): una richiesta all'apertura per l'avviso ai membri, nessun polling.
+  const movedFixturesStatus = useMovedFixturesStatus(accessToken, activeLeagueId);
+  const pull = usePullRefresh(load, movedFixturesStatus.reload);
 
   useEffect(() => {
     if (!isOperator || !activeLeagueId || !accessToken) {
@@ -430,7 +447,11 @@ export function FormationScreen() {
       isAthleteKickoffLocked(clock, player.kickoffAt, player.fixtureStatus, player.lockLatched, lockMarginMinutes)
     );
   };
+  // Partite spostate fuori dal turno (1.6): chi ha il club con la partita spostata non si può
+  // schierare e ha accanto la «i». Il motivo lo manda il server; si legge in `movedFixtureReasons.ts`.
+  const movedFixtureIds = movedFixtureAthleteIds(context, MOVED_FIXTURE_UNAVAILABLE_CODE);
   const playerBlocked = (athleteId: string) =>
+    movedFixtureIds.has(athleteId) ||
     roster.some(
       (row) =>
         row.athleteId === athleteId &&
@@ -444,7 +465,7 @@ export function FormationScreen() {
       return null;
     }
     if (player.fantasyScore == null) {
-      // Titolare senza voto a partita finita: S.V. viola fisso.
+      // Titolare senza voto a partita finita: S.V. grigio neutro (`SV_COLORS`).
       return player.fixtureStatusLabel === "Terminata" ? "S.V." : null;
     }
     const base = formatFantasyPoints(player.fantasyScore);
@@ -683,7 +704,7 @@ export function FormationScreen() {
     setActionError(null);
     setActionMessage(clearLineupSuccessMessage(clearedLineup.heldBenchIds.length));
   }
-  /** Conferma sopra la scheda «•••»: «Indietro» torna alla scheda, «Svuota» la chiude e svuota. */
+  /** Conferma sopra la scheda «Altre azioni»: «Indietro» torna alla scheda, «Svuota» la chiude e svuota. */
   function confirmClearLineup() {
     Alert.alert(CLEAR_LINEUP_CONFIRM_TITLE, clearLineupConfirmMessage(), [
       { text: CLEAR_LINEUP_CANCEL_LABEL, style: "cancel" },
@@ -713,6 +734,27 @@ export function FormationScreen() {
   const replacementBanner = !targetTeamId ? replacement.banner : null;
   const maxMoves = context?.maxTacticalMoves ?? MAX_TACTICAL_MOVES;
   const movesUsed = context?.tacticalMovesUsed ?? 0;
+  // La formazione già salvata (NON la bozza) è il punto di partenza delle mosse tattiche. Titolari e
+  // panchina passano dallo stesso percorso di quelli mostrati (come per «modifiche non salvate»):
+  // con la panchina salvata così com'è, un turno bloccato con la rosa incompleta (es. 34/35) o con
+  // calciatori arrivati dopo il salvataggio mostrava «Mossa in bozza → 1/3» senza aver toccato niente.
+  const savedLineupBaseline = (() => {
+    const lineup = context?.lineup;
+    if (!lineup) {
+      return null;
+    }
+    const starters = savedStarterSlotIds(lineup.starters, starterTemplate(lineup.module).length);
+    return {
+      module: lineup.module,
+      starters,
+      bench: baselineLineupBench({
+        rosterAthleteIds: withoutRoleQuotaExcess(roster.map((row) => row.athleteId), roster),
+        starterIds: starters,
+        savedBench: withoutRoleQuotaExcess(savedBench, roster),
+        isBlocked: playerBlocked,
+      }),
+    };
+  })();
   const tacticalEvaluation = evaluateTacticalMove({
     hasSavedLineup: Boolean(context?.lineup),
     anyAthleteLocked: lockedAthleteIds.length > 0,
@@ -720,9 +762,9 @@ export function FormationScreen() {
     proposedModule: moduleCode,
     proposedStarterIds: displayStarters,
     proposedBenchIds: lineupBench,
-    previousModule: context?.lineup?.module,
-    previousStarterIds: context?.lineup?.starters.map((player) => player.athleteId) ?? [],
-    previousBenchIds: withoutRoleQuotaExcess(savedBench, roster),
+    previousModule: savedLineupBaseline?.module,
+    previousStarterIds: savedLineupBaseline?.starters ?? [],
+    previousBenchIds: savedLineupBaseline?.bench ?? [],
     maximum: maxMoves,
   });
   // Mosse *già usate*, non un'anteprima di quante ne resterebbero dopo un
@@ -1068,7 +1110,7 @@ export function FormationScreen() {
 
   if (!canView) {
     return (
-      <PageContainer title="Formazione">
+      <PageContainer title="Formazione" header={<LeagueBreadcrumb trail={[{ label: "Formazione" }]} />}>
         <UiStatePanel
           state="forbidden"
           title="Permessi insufficienti"
@@ -1081,7 +1123,7 @@ export function FormationScreen() {
 
   if (loading) {
     return (
-      <PageContainer title="Formazione">
+      <PageContainer title="Formazione" header={<LeagueBreadcrumb trail={[{ label: "Formazione" }]} />}>
         <UiStatePanel
           state="loading"
           title="Caricamento formazione"
@@ -1094,7 +1136,7 @@ export function FormationScreen() {
 
   if (loadError) {
     return (
-      <PageContainer title="Formazione">
+      <PageContainer title="Formazione" header={<LeagueBreadcrumb trail={[{ label: "Formazione" }]} />}>
         <UiStatePanel
           state="error"
           title="Formazione non caricata"
@@ -1110,7 +1152,7 @@ export function FormationScreen() {
 
   if (!activeLeagueId) {
     return (
-      <PageContainer title="Formazione">
+      <PageContainer title="Formazione" header={<LeagueBreadcrumb trail={[{ label: "Formazione" }]} />}>
         <UiStatePanel
           state="empty"
           title="Nessuna lega attiva"
@@ -1123,7 +1165,7 @@ export function FormationScreen() {
 
   if (turns.length === 0 || !context) {
     return (
-      <PageContainer title="Formazione">
+      <PageContainer title="Formazione" header={<LeagueBreadcrumb trail={[{ label: "Formazione" }]} />}>
         <UiStatePanel
           state="empty"
           title="Formazione non impostata"
@@ -1333,7 +1375,11 @@ export function FormationScreen() {
             } else if (row.exceedsRoleQuota) {
               state = "bloccato";
               stateLabel = "Fuori rosa, in esubero";
-            } else if (row.selectionBlocked || row.probableAbsence === "suspended") {
+            } else if (
+              row.selectionBlocked ||
+              row.probableAbsence === "suspended" ||
+              movedFixtureIds.has(row.athleteId)
+            ) {
               state = "bloccato";
               stateLabel = italianAbsenceText(row.probableNote) ?? "Indisponibile";
             } else if (playerLocked(row.athleteId)) {
@@ -1363,6 +1409,7 @@ export function FormationScreen() {
               scoreLabel: playerScoreLabel(row.athleteId),
               current: isCurrent,
               tone: probableTone(row),
+              movedFixture: movedFixtureIds.has(row.athleteId),
             };
           })
       : [];
@@ -1413,7 +1460,11 @@ export function FormationScreen() {
                 state = "panchina";
                 stateLabel = `Panchina ${benchPos + 1}°`;
               }
-              if (row.selectionBlocked || row.probableAbsence === "suspended") {
+              if (
+                row.selectionBlocked ||
+                row.probableAbsence === "suspended" ||
+                movedFixtureIds.has(row.athleteId)
+              ) {
                 stateLabel = `${stateLabel} · ${italianAbsenceText(row.probableNote) ?? "Indisponibile"}`;
               } else if (isProbableDoubt(row)) {
                 stateLabel = `${stateLabel} · ${doubtNoteText(row.probableNote)}`;
@@ -1434,10 +1485,22 @@ export function FormationScreen() {
               tone: probableTone(row),
               scoreLabel: playerScoreLabel(row.athleteId),
               current: isCurrent,
+              movedFixture: movedFixtureIds.has(row.athleteId),
             };
           })
       : [];
   const toolDisabled = busy || !editable;
+  // «Salva formazione» spento (mancano titolari, salvataggio in corso…): fondo e testo leggibili.
+  const saveDisabledNow = toolDisabled || missing > 0 || tacticalSaveBlocked || Boolean(replacementBanner);
+  const actionBarVisible = formationActionBarVisible({
+    editable,
+    canChangeTurn,
+    turnCount: turns.length,
+    isOperator,
+    teamCount: teams.length,
+    resetAvailable: Boolean(context?.lineup && (context.draft || unsavedChangeCount > 0)),
+    aiAdminTool: isAdmin && Boolean(context?.leagueHasAiManager),
+  });
   // «Cambia turno»: stesso stato mostrato in Turni, non lo stato interno «Programmato» (M3, 22/11).
   const turnDisplayStates = resolveTurnDisplayStates(turns, lockNow);
   // «Giornata 2 · Turno europeo 13» (o «Turno 13» se il server non manda la giornata).
@@ -1471,7 +1534,8 @@ export function FormationScreen() {
   };
 
   return (
-    <PageContainer title="Formazione" refreshing={pull.refreshing} onRefresh={pull.onRefresh}
+    <AthleteCardRoundScope roundId={context.roundId}>
+    <PageContainer title="Formazione" header={<LeagueBreadcrumb trail={[{ label: "Formazione" }]} />} refreshing={pull.refreshing} onRefresh={pull.onRefresh}
       onScroll={(event) => {
         const past = statusBottom != null && event.nativeEvent.contentOffset.y > statusBottom;
         setScrolledPast((current) => (current === past ? current : past));
@@ -1509,6 +1573,8 @@ export function FormationScreen() {
             ) : null}
           </View>
         </View>
+        {/* Partite spostate fuori dal turno (1.6): finché l'admin decide, lo si dice a tutti i membri. */}
+        {movedFixturesStatus.showNotice ? <MovedFixturesNotice testID="formation-moved-fixtures-notice" /> : null}
         {/* «Prossimo blocco»: con il conto alla rovescia in corso c'è una sola riga, la fascia sotto
             l'intestazione (LockCountdownBar), e qui non si ripete (Rosario, 28/11). Senza conto («Turno
             non ancora aperto», «Turno saltato», «Formazione confermata»…) resta il testo di stato. */}
@@ -1576,6 +1642,7 @@ export function FormationScreen() {
               ]}
               testID={`formation-module-${code}`}
             >
+              {moduleCode === code ? <GradientFill /> : null}
               <Text
                 style={[styles.pillText, moduleCode === code ? styles.pillTextActive : null]}
                 numberOfLines={1}
@@ -1666,14 +1733,29 @@ export function FormationScreen() {
           selectedIndex={pickerIndex}
           disabled={!editable && filledCount === 0}
           onSlotPress={(index) => {
-            if (!editable) {
-              const id = displayStarters[index];
-              if (id) {
-                setActionError(null);
-              }
+            // Un solo tocco, una scheda sola (Canvas 2A): slot pieno apre la scheda del giocatore
+            // (col pulsante «Sostituisci in formazione» solo se modificabile e non bloccato);
+            // slot vuoto apre la scelta come prima.
+            const id = displayStarters[index];
+            const action = pitchSlotTapAction({ filled: Boolean(id), editable });
+            if (action === "card" && id && athleteCard) {
+              setActionError(null);
+              const footer = athleteCardFooter({ editable, locked: playerLocked(id) });
+              athleteCard.open(id, {
+                // Questo componente sta fuori da AthleteCardRoundScope: il turno va passato qui.
+                roundId: context.roundId,
+                footer:
+                  footer === "replace"
+                    ? { kind: "replace", onPress: () => setPickerIndex(index) }
+                    : footer === "locked"
+                      ? { kind: "locked" }
+                      : null,
+              });
               return;
             }
-            setPickerIndex(index);
+            if (action === "picker" || (action === "card" && editable && !playerLocked(id ?? ""))) {
+              setPickerIndex(index);
+            }
           }}
         />
 
@@ -1720,11 +1802,21 @@ export function FormationScreen() {
                   )}
                   <View style={styles.benchBody}>
                     <View style={styles.benchNameRow}>
-                      {row ? <BenchRoleDot role={role} testID={`formation-bench-role-${index}`} /> : null}
-                      <AthleteName plain athleteId={id} style={styles.benchName}>
-                        {name}
-                      </AthleteName>
+                      <View style={styles.benchNameGroup}>
+                        {row ? <BenchRoleDot role={role} testID={`formation-bench-role-${index}`} /> : null}
+                        <AthleteName plain athleteId={id} style={styles.benchName} containerStyle={styles.benchNameBox} numberOfLines={1}>
+                          {name}
+                        </AthleteName>
+                      </View>
                       {lockLabel(id) ? <Text style={styles.benchLock}>{lockLabel(id)}</Text> : null}
+                      {movedFixtureIds.has(id) ? (
+                        <MovedFixtureInfoButton
+                          athleteName={name}
+                          open={movedInfoId === id}
+                          onPress={() => setMovedInfoId(movedInfoId === id ? null : id)}
+                          testID={`formation-bench-info-${index}`}
+                        />
+                      ) : null}
                     </View>
                     <View style={styles.benchMetaRow}>
                       <Text style={styles.meta}>
@@ -1733,6 +1825,9 @@ export function FormationScreen() {
                       </Text>
                       <EventBadges badges={fantasyBadgesFromBonusMalus(row?.bonusMalus ?? [])} size={11} />
                     </View>
+                    {movedFixtureIds.has(id) && movedInfoId === id ? (
+                      <MovedFixtureInfoText testID={`formation-bench-info-text-${index}`} />
+                    ) : null}
                   </View>
                   {editable && !locked ? (
                     <Pressable
@@ -1792,11 +1887,21 @@ export function FormationScreen() {
                       )}
                       <View style={styles.benchBody}>
                         <View style={styles.benchNameRow}>
-                          {row ? <BenchRoleDot role={role} testID={`formation-bench-role-${index}`} /> : null}
-                          <AthleteName plain athleteId={id} style={styles.benchName}>
-                            {name}
-                          </AthleteName>
+                          <View style={styles.benchNameGroup}>
+                            {row ? <BenchRoleDot role={role} testID={`formation-bench-role-${index}`} /> : null}
+                            <AthleteName plain athleteId={id} style={styles.benchName} containerStyle={styles.benchNameBox} numberOfLines={1}>
+                              {name}
+                            </AthleteName>
+                          </View>
                           {lockLabel(id) ? <Text style={styles.benchLock}>{lockLabel(id)}</Text> : null}
+                          {movedFixtureIds.has(id) ? (
+                            <MovedFixtureInfoButton
+                              athleteName={name}
+                              open={movedInfoId === id}
+                              onPress={() => setMovedInfoId(movedInfoId === id ? null : id)}
+                              testID={`formation-bench-info-${index}`}
+                            />
+                          ) : null}
                         </View>
                         {/* Solo per conoscenza: chi è in tribuna non entra mai nei cambi automatici. */}
                         <View style={styles.benchMetaRow}>
@@ -1806,6 +1911,9 @@ export function FormationScreen() {
                           </Text>
                           <EventBadges badges={fantasyBadgesFromBonusMalus(row?.bonusMalus ?? [])} size={11} />
                         </View>
+                        {movedFixtureIds.has(id) && movedInfoId === id ? (
+                          <MovedFixtureInfoText testID={`formation-bench-info-text-${index}`} />
+                        ) : null}
                       </View>
                       {editable && !playerLocked(id) && !roleQuotaExcessIds.includes(id) ? (
                         <Pressable
@@ -1895,54 +2003,44 @@ export function FormationScreen() {
           </View>
         ) : null}
 
-        <View style={styles.actionBar}>
+        {/* Scelta di stile 11: in basso solo «Salva formazione»; le altre azioni (bozza, formazione migliore,
+            svuota…) stanno dietro «Altre azioni». A turno concluso, con tutto spento, la barra non si vede. */}
+        {actionBarVisible ? (
+        <View style={styles.actionBar} testID="formation-action-bar">
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Strumenti"
+            accessibilityLabel={FORMATION_OTHER_ACTIONS_LABEL}
+            accessibilityHint="Apre salva bozza, formazione migliore e le altre azioni"
             onPress={() => setToolsOpen(true)}
             style={styles.moreButton}
             testID="formation-tools"
           >
-            <Text style={styles.moreText}>•••</Text>
+            {pendingAction === "draft" ? (
+              <ActivityIndicator size="small" color={colors.foreground} testID="formation-draft-loading" />
+            ) : null}
+            <Text style={styles.moreText}>{FORMATION_OTHER_ACTIONS_LABEL}</Text>
           </Pressable>
-          {/* Con la formazione tutta vuota non c'è nulla da salvare in bozza. */}
-          {filledCount > 0 ? (
-            <Pressable
-              accessibilityRole="button"
-              disabled={toolDisabled}
-              onPress={() => void saveDraft()}
-              style={[styles.draftButton, toolDisabled ? styles.disabled : null]}
-              testID="formation-draft"
-            >
-              {pendingAction === "draft" ? (
-                <ActivityIndicator size="small" color={colors.foreground} testID="formation-draft-loading" />
-              ) : (
-                <Text style={styles.buttonSecondaryLabel}>Bozza</Text>
-              )}
-            </Pressable>
-          ) : null}
           <Pressable
             accessibilityRole="button"
-            disabled={toolDisabled || missing > 0 || tacticalSaveBlocked || Boolean(replacementBanner)}
+            accessibilityState={{ disabled: saveDisabledNow }}
+            disabled={saveDisabledNow}
             onPress={() => void save()}
-            style={[
-              styles.saveButton,
-              toolDisabled || missing > 0 || tacticalSaveBlocked || replacementBanner ? styles.saveDisabled : null,
-            ]}
+            style={[styles.saveButton, saveDisabledNow ? styles.saveDisabled : null]}
             testID="formation-save"
           >
             {pendingAction === "save" ? (
               <View style={styles.savingRow} testID="formation-save-loading">
-                <ActivityIndicator size="small" color={colors.onBrand} />
-                <Text style={styles.buttonLabel}>Salvataggio…</Text>
+                <ActivityIndicator size="small" color={colors.foregroundMuted} />
+                <Text style={styles.saveLabelDisabled}>Salvataggio…</Text>
               </View>
             ) : (
-              <Text style={styles.buttonLabel}>
-                {missing > 0 ? missingStartersLabel(missing) : "Salva formazione"}
+              <Text style={saveDisabledNow ? styles.saveLabelDisabled : styles.buttonLabel}>
+                {missing > 0 ? missingStartersLabel(missing) : FORMATION_SAVE_LABEL}
               </Text>
             )}
           </Pressable>
         </View>
+        ) : null}
         {replacementBanner ? <ReplacementAutoLineupNote /> : null}
       </View>
 
@@ -2028,7 +2126,7 @@ export function FormationScreen() {
 
       <BottomSheet
         visible={toolsOpen}
-        title="Strumenti"
+        title={FORMATION_OTHER_ACTIONS_LABEL}
         onClose={() => setToolsOpen(false)}
         testID="formation-tools-sheet"
       >
@@ -2066,7 +2164,8 @@ export function FormationScreen() {
                   style={[styles.chip, targetTeamId === "" ? styles.chipActive : null]}
                   testID="formation-team-self"
                 >
-                  <Text style={styles.chipLabel}>La mia squadra</Text>
+                  {targetTeamId === "" ? <GradientFill /> : null}
+                  <Text style={[styles.chipLabel, targetTeamId === "" ? styles.chipLabelActive : null]}>La mia squadra</Text>
                 </Pressable>
                 {teams.map((team) => (
                   <Pressable
@@ -2078,7 +2177,8 @@ export function FormationScreen() {
                     style={[styles.chip, targetTeamId === team.id ? styles.chipActive : null]}
                     testID={`formation-team-${team.id}`}
                   >
-                    <Text style={styles.chipLabel}>{team.name}</Text>
+                    {targetTeamId === team.id ? <GradientFill /> : null}
+                    <Text style={[styles.chipLabel, targetTeamId === team.id ? styles.chipLabelActive : null]}>{team.name}</Text>
                   </Pressable>
                 ))}
               </View>
@@ -2119,6 +2219,22 @@ export function FormationScreen() {
                 Elimina bozza e modifiche e rimette la formazione confermata di questo turno (modulo{" "}
                 {context.lineup.module}).
               </Text>
+            </Pressable>
+          ) : null}
+          {/* Con la formazione tutta vuota non c'è nulla da salvare in bozza. */}
+          {filledCount > 0 ? (
+            <Pressable
+              accessibilityRole="button"
+              disabled={toolDisabled}
+              onPress={() => {
+                setToolsOpen(false);
+                void saveDraft();
+              }}
+              style={[styles.tool, toolDisabled ? styles.disabled : null]}
+              testID="formation-draft"
+            >
+              <Text style={styles.toolTitle}>Salva bozza</Text>
+              <Text style={styles.meta}>Tiene da parte la formazione senza confermarla: la riprendi quando vuoi.</Text>
             </Pressable>
           ) : null}
           <Pressable
@@ -2257,6 +2373,7 @@ export function FormationScreen() {
         </ScrollView>
       </BottomSheet>
     </PageContainer>
+    </AthleteCardRoundScope>
   );
 }
 
@@ -2336,7 +2453,7 @@ const styles = lazyStyles(() => StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  pillActive: { backgroundColor: colors.brand, borderColor: colors.brand },
+  pillActive: selectedChipStyle(getActiveColorScheme()),
   pillLocked: { opacity: 0.45 },
   pillText: {
     color: colors.foreground,
@@ -2386,7 +2503,7 @@ const styles = lazyStyles(() => StyleSheet.create({
     gap: spacing.xs,
     borderWidth: 1,
     borderColor: colors.brand,
-    borderRadius: radius.lg,
+    ...cardShape(),
     backgroundColor: colors.backgroundElevated,
     padding: spacing.md,
   },
@@ -2449,8 +2566,13 @@ const styles = lazyStyles(() => StyleSheet.create({
     backgroundColor: "rgba(61, 220, 151, 0.16)",
   },
   benchPhoto: { width: 38, height: 38, borderRadius: 19, borderWidth: 3 },
-  benchNameRow: { flexDirection: "row", alignItems: "center", gap: spacing.xs, flexWrap: "wrap" },
+  // Cerchio del ruolo e nome stanno sempre insieme (6.12) e il nome si restringe (una riga); è il tempo al blocco
+  // («6g 16:08:12») a scendere sotto, senza restringersi (a 360 dp finiva a un carattere per riga, QA 8/12).
+  benchNameRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: spacing.xs, rowGap: 2 },
+  benchNameGroup: { flexDirection: "row", alignItems: "center", gap: spacing.xs, flexShrink: 1, minWidth: 0 },
+  benchNameBox: { flexShrink: 1, minWidth: 0 },
   benchLock: {
+    flexShrink: 0,
     color: colors.foreground,
     fontSize: 11,
     fontWeight: "700",
@@ -2472,7 +2594,7 @@ const styles = lazyStyles(() => StyleSheet.create({
   // (scura nel tema scuro, bianca nel chiaro, dove fondi blu, rosso e ambra sono scuri).
   benchRoleText: { color: colors.accentContrast, fontWeight: "800", fontStyle: "italic" },
   benchBody: { flex: 1, minWidth: 0 },
-  benchName: { color: colors.foreground, fontSize: typography.fontSize.md, fontWeight: "700" },
+  benchName: { color: colors.foreground, fontSize: typography.fontSize.md, fontWeight: "700", flexShrink: 1 },
   benchChange: {
     minHeight: 36,
     paddingHorizontal: spacing.sm,
@@ -2505,9 +2627,12 @@ const styles = lazyStyles(() => StyleSheet.create({
     paddingHorizontal: spacing.sm,
     paddingVertical: spacing.xs,
   },
-  chipActive: { borderColor: colors.brand, borderWidth: 2 },
+  chipActive: selectedChipStyle(getActiveColorScheme()),
   chipLabel: { color: colors.foreground, fontSize: typography.fontSize.sm },
+  chipLabelActive: { color: colors.onBrand, fontWeight: "600" },
   button: {
+    justifyContent: "center",
+    minHeight: 44,
     backgroundColor: colors.brand,
     borderRadius: radius.pill,
     padding: spacing.sm,
@@ -2579,25 +2704,14 @@ const styles = lazyStyles(() => StyleSheet.create({
     backgroundColor: colors.backgroundElevated,
     marginTop: spacing.sm,
   },
+  // «Altre azioni»: pulsante secondario con il suo nome (scelta di stile 3 e 11), alto almeno 44 dp.
   moreButton: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    borderWidth: 1,
-    borderColor: colors.border,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  moreText: { color: colors.foreground, fontWeight: "800", letterSpacing: 1 },
-  draftButton: {
+    ...secondaryButtonStyle(),
     minHeight: 48,
-    paddingHorizontal: spacing.md,
-    borderRadius: radius.pill,
-    borderWidth: 1,
-    borderColor: colors.border,
-    alignItems: "center",
-    justifyContent: "center",
+    flexDirection: "row",
+    gap: spacing.xs,
   },
+  moreText: secondaryLabelStyle(),
   saveButton: {
     flex: 1,
     minHeight: 48,
@@ -2606,7 +2720,9 @@ const styles = lazyStyles(() => StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  saveDisabled: { backgroundColor: colors.border },
+  // Spento: testo scuro su fondo chiaro del tema (≥ 4,5:1 in tutti e due i temi), non più bianco su grigio.
+  saveDisabled: { ...disabledButtonStyle() },
+  saveLabelDisabled: disabledLabelStyle(),
   toolsBody: { gap: spacing.sm, paddingBottom: spacing.md },
   bestButtonLabel: { color: colors.foreground, fontWeight: "700" },
   bestOptionOn: { borderColor: colors.brand, borderWidth: 1.5 },

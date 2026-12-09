@@ -1,4 +1,7 @@
 import { DISPLAY_FONT } from "../../theme/fonts";
+import { SV_COLORS } from "../../theme/svColors";
+import { GradientFill } from "../../components/GradientFill";
+import { selectedChipStyle } from "../../theme/brandGradient";
 import { lazyStyles } from "../../theme/lazyStyles";
 import type { H2HPlayerScore, H2HSideLineup } from "@fantappero/contracts";
 import {
@@ -16,7 +19,7 @@ import {
   movesBadgeValue,
   sideModuleLabel,
 } from "@fantappero/contracts";
-import { theme } from "@fantappero/ui/theme";
+import { getActiveColorScheme, theme } from "@fantappero/ui/theme";
 import { useEffect, useRef, useState, type ReactElement } from "react";
 import { Animated, Easing, Pressable, StyleSheet, Text, View } from "react-native";
 import { AthleteName } from "../../athletes/AthleteCard";
@@ -197,6 +200,7 @@ export function BenchTabs({ side, title, compact }: { side: H2HSideLineup; title
             style={[styles.tab, tab === id ? styles.tabActive : null]}
             testID={`matchup-tab-${id}-${title}`}
           >
+            {tab === id ? <GradientFill /> : null}
             <Text style={[styles.tabText, tab === id ? styles.tabTextActive : null]}>
               {label} {count}
             </Text>
@@ -395,7 +399,7 @@ const styles = lazyStyles(() =>
     rowCompact: { padding: 6, gap: 6, borderRadius: radius.md },
     dim: { opacity: 0.6 },
     rowLive: { borderColor: "#60a5fa", backgroundColor: "rgba(59,130,246,0.14)" },
-    rowSv: { borderColor: "#c084fc", backgroundColor: "rgba(168,85,247,0.14)" },
+    rowSv: { borderColor: colors.borderStrong, backgroundColor: SV_COLORS.rowTint },
     // Riempimento pieno e opaco (eredita quello di "row", già a tema): su Android un fondo
     // trasparente con elevation mostra un'ombra scura dentro la riga.
     rowFinal: {
@@ -437,7 +441,7 @@ const styles = lazyStyles(() =>
     },
     voteLive: { backgroundColor: "#2563eb", color: "#ffffff" },
     voteProvisional: { borderWidth: 1, borderStyle: "dashed", borderColor: colors.borderStrong },
-    voteSv: { backgroundColor: "#7c3aed", color: "#fff" },
+    voteSv: { backgroundColor: SV_COLORS.background, color: SV_COLORS.text },
     voteFinal: { backgroundColor: "#ffffff", color: "#11162B" },
     tabs: { gap: spacing.xs },
     tabBar: {
@@ -449,7 +453,7 @@ const styles = lazyStyles(() =>
       borderColor: colors.border,
     },
     tab: { flex: 1, alignItems: "center", paddingVertical: 8, borderRadius: 999 },
-    tabActive: { backgroundColor: colors.brand },
+    tabActive: { ...selectedChipStyle(getActiveColorScheme()), borderColor: "transparent" },
     tabText: { color: colors.foreground, fontWeight: "600", fontSize: typography.fontSize.sm },
     tabTextActive: { color: colors.onBrand },
     vcell: {

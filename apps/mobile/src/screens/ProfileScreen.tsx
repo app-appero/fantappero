@@ -1,13 +1,16 @@
 import type { RootStackParamList } from "../navigation/types";
+import { dangerButtonStyle, dangerLabelStyle } from "../theme/buttonStyle";
+import { InitialsAvatar } from "../components/InitialsAvatar";
+import { cardShape } from "../theme/cardStyle";
 import { lazyStyles } from "../theme/lazyStyles";
 import {
-  avatarInitials,
   DELETE_ACCOUNT_CONFIRMATION_PHRASE,
   PROFILE_LANGUAGE_OPTIONS,
   PROFILE_TIMEZONE_OPTIONS,
   type UserProfile,
 } from "@fantappero/contracts";
-import { theme } from "@fantappero/ui/theme";
+import { getActiveColorScheme, theme } from "@fantappero/ui/theme";
+import { switchTrackColors } from "../theme/switchColors";
 import * as ImagePicker from "expo-image-picker";
 import { useCallback, useMemo, useRef, useState } from "react";
 import { useNavigation } from "@react-navigation/core";
@@ -35,6 +38,7 @@ import {
   uploadAvatar,
 } from "../api/profile";
 import { NotificationEventSettings } from "../components/NotificationEventSettings";
+import { PageBreadcrumb } from "../components/PageBreadcrumb";
 import { ScreenTabs } from "../components/ScreenTabs";
 import { UiStatePanel } from "../components/UiStatePanel";
 import { useScreenData } from "../hooks/useScreenData";
@@ -86,7 +90,7 @@ function ThemePreferenceSection({ onBeforeChange }: { onBeforeChange?: () => voi
           gap: spacing.sm,
           marginBottom: spacing.lg,
           padding: spacing.lg,
-          borderRadius: radius.xl,
+          ...cardShape(),
           borderWidth: 1,
           borderColor: resolvedColors.border,
           backgroundColor: resolvedColors.backgroundElevated,
@@ -404,6 +408,7 @@ export function ProfileScreen() {
     return (
       <PageContainer
         title="Profilo"
+        header={<PageBreadcrumb items={[{ label: "Profilo" }]} />}
         testID="screen-profile"
         refreshing={refreshing}
         onRefresh={onRefresh}
@@ -423,6 +428,7 @@ export function ProfileScreen() {
     return (
       <PageContainer
         title="Profilo"
+        header={<PageBreadcrumb items={[{ label: "Profilo" }]} />}
         testID="screen-profile"
         refreshing={refreshing}
         onRefresh={onRefresh}
@@ -445,6 +451,7 @@ export function ProfileScreen() {
   return (
     <PageContainer
       title="Profilo"
+      header={<PageBreadcrumb items={[{ label: "Profilo" }]} />}
       testID="screen-profile"
       refreshing={refreshing}
       onRefresh={onRefresh}
@@ -484,11 +491,12 @@ export function ProfileScreen() {
           testID="profile-avatar-image"
           accessibilityLabel="Avatar profilo"
           fallback={
-            <View style={styles.avatarPlaceholder} testID="profile-avatar-placeholder">
-              <Text style={styles.avatarPlaceholderLabel}>
-                {avatarInitials(profile.displayName)}
-              </Text>
-            </View>
+            <InitialsAvatar
+              name={profile.displayName}
+              size={88}
+              style={styles.avatarPlaceholder}
+              testID="profile-avatar-placeholder"
+            />
           }
         />
         <Text style={styles.hint}>JPEG, PNG o WebP — massimo 5 MB.</Text>
@@ -572,15 +580,16 @@ export function ProfileScreen() {
       <ThemePreferenceSection onBeforeChange={rememberScroll} />
 
       <View style={styles.section} testID="profile-directory-availability-section">
-        <Text style={styles.sectionTitle}>Directory fantallenatori</Text>
+        <Text style={styles.sectionTitle}>Fantallenatori</Text>
         <Text style={styles.hint}>
-          Se attivo, gli amministratori di lega possono invitarti dalla directory.
+          Se attivo, gli amministratori di lega possono invitarti dall'elenco dei fantallenatori.
         </Text>
         <View style={styles.switchRow}>
           <Text style={styles.label}>
             {availableForInvites ? "Disponibile per inviti" : "Non disponibile"}
           </Text>
           <Switch
+            trackColor={switchTrackColors(getActiveColorScheme(), colors, colors.brand)}
             value={availableForInvites}
             disabled={saving || profile.userType === "ai"}
             onValueChange={(available) => void handleInviteAvailabilityChange(available)}
@@ -655,6 +664,7 @@ export function ProfileScreen() {
         <View style={styles.switchRow}>
           <Text style={styles.label}>Notifiche email</Text>
           <Switch
+            trackColor={switchTrackColors(getActiveColorScheme(), colors, colors.brand)}
             value={notificationsEmail}
             onValueChange={setNotificationsEmail}
             testID="profile-notifications-email"
@@ -663,6 +673,7 @@ export function ProfileScreen() {
         <View style={styles.switchRow}>
           <Text style={styles.label}>Notifiche push</Text>
           <Switch
+            trackColor={switchTrackColors(getActiveColorScheme(), colors, colors.brand)}
             value={notificationsPush}
             onValueChange={setNotificationsPush}
             testID="profile-notifications-push"
@@ -723,7 +734,7 @@ const styles = lazyStyles(() => StyleSheet.create({
     gap: spacing.sm,
     marginBottom: spacing.lg,
     padding: spacing.lg,
-    borderRadius: radius.xl,
+    ...cardShape(),
     borderWidth: 1,
     borderColor: colors.border,
     backgroundColor: colors.backgroundElevated,
@@ -757,8 +768,10 @@ const styles = lazyStyles(() => StyleSheet.create({
     color: colors.foreground,
     backgroundColor: colors.backgroundElevated,
   },
+  // Campo spento: niente trasparenza (nel tema scuro il testo non si leggeva), testo attenuato dai token.
   readonly: {
-    opacity: 0.7,
+    color: colors.foregroundMuted,
+    backgroundColor: colors.backgroundSubtle,
   },
   avatarImage: {
     width: 88,
@@ -768,20 +781,10 @@ const styles = lazyStyles(() => StyleSheet.create({
     borderWidth: 2,
     borderColor: colors.accent,
   },
+  // Solo il bordo: il colore di fondo e le iniziali vengono dal nome (`InitialsAvatar`).
   avatarPlaceholder: {
-    width: 88,
-    height: 88,
-    borderRadius: 44,
-    backgroundColor: colors.backgroundSubtle,
-    alignItems: "center",
-    justifyContent: "center",
     borderWidth: 2,
     borderColor: colors.accent,
-  },
-  avatarPlaceholderLabel: {
-    fontSize: typography.fontSize.lg,
-    fontWeight: typography.fontWeight.semibold,
-    color: colors.foreground,
   },
   quietHoursRow: {
     flexDirection: "row",
@@ -815,6 +818,8 @@ const styles = lazyStyles(() => StyleSheet.create({
     marginTop: spacing.sm,
   },
   primaryButton: {
+    justifyContent: "center",
+    minHeight: 44,
     marginTop: spacing.md,
     backgroundColor: colors.brand,
     borderRadius: radius.pill,
@@ -826,6 +831,8 @@ const styles = lazyStyles(() => StyleSheet.create({
     fontWeight: typography.fontWeight.semibold,
   },
   secondaryButton: {
+    justifyContent: "center",
+    minHeight: 44,
     marginTop: spacing.sm,
     borderWidth: 1,
     borderColor: colors.accent,
@@ -837,18 +844,9 @@ const styles = lazyStyles(() => StyleSheet.create({
     color: colors.accent,
     fontWeight: typography.fontWeight.semibold,
   },
-  dangerButton: {
-    marginTop: spacing.sm,
-    borderWidth: 1,
-    borderColor: colors.danger,
-    borderRadius: radius.pill,
-    paddingVertical: spacing.md,
-    alignItems: "center",
-  },
-  dangerButtonLabel: {
-    color: colors.danger,
-    fontWeight: typography.fontWeight.semibold,
-  },
+  // Pericolo (scelta di stile 3): «Elimina il mio account» come tutti gli «Elimina».
+  dangerButton: { ...dangerButtonStyle(), marginTop: spacing.sm },
+  dangerButtonLabel: dangerLabelStyle(),
   disabled: {
     opacity: 0.6,
   },

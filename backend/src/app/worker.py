@@ -73,6 +73,8 @@ _beat_schedule.update(
         predicted_lineups_interval_seconds=_worker_settings.predicted_lineups_interval_seconds,
         market_values_enabled=_worker_settings.market_values_refresh_enabled,
         market_values_interval_seconds=_worker_settings.market_values_refresh_interval_seconds,
+        sportapi_lineups_enabled=_worker_settings.sportapi_lineups_enabled,
+        sportapi_lineups_interval_seconds=_worker_settings.sportapi_lineups_interval_seconds,
     )
 )
 

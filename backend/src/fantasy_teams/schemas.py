@@ -361,6 +361,20 @@ class AthleteCardLiveResponse(ApiModel):
     is_fantasy: bool = Field(default=False, alias="isFantasy")
 
 
+class AthleteCardMatchupResponse(ApiModel):
+    """Una partita del turno per il club del calciatore («Contro chi gioca»). Senza orario."""
+
+    fixture_id: str = Field(alias="fixtureId")
+    opponent_name: str = Field(alias="opponentName")
+    #: ``home`` se il club del calciatore gioca in casa, ``away`` in trasferta.
+    home_away: str = Field(alias="homeAway")
+    #: ``scheduled`` (non iniziata o sospesa), ``live`` o ``finished``.
+    status: str
+    own_goals: int | None = Field(default=None, alias="ownGoals")
+    opponent_goals: int | None = Field(default=None, alias="opponentGoals")
+    minute: int | None = None
+
+
 class AthleteCardResponse(ApiModel):
     """Scheda calciatore: anagrafica provider, stagioni, trasferimenti e rosa di lega."""
 
@@ -386,6 +400,10 @@ class AthleteCardResponse(ApiModel):
     transfers: list[AthleteCardTransferResponse] = Field(default_factory=list)
     season_stats: AthleteCardSeasonStatsResponse | None = Field(default=None, alias="seasonStats")
     live: AthleteCardLiveResponse | None = None
+    #: «Contro chi gioca» (1.7): le partite del turno chiesto con ``?roundId=`` per il club del
+    #: calciatore, una per partita. Lista vuota = il club non gioca in quel turno. ``None`` senza
+    #: ``roundId``, con un turno di un'altra lega o se il club non è noto.
+    matchups: list[AthleteCardMatchupResponse] | None = None
     #: Valore di mercato in crediti di questa lega (budget della lega, almeno 1); ``None`` se il
     #: calciatore non è nel listone della stagione. Prezzo consigliato, non un minimo (1.3).
     market_value: int | None = Field(default=None, alias="marketValue")

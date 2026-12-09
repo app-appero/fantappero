@@ -1,4 +1,6 @@
 import { DISPLAY_FONT } from "../../theme/fonts";
+import { closeIconButtonStyle } from "../../theme/buttonStyle";
+import { SV_COLORS } from "../../theme/svColors";
 import { HScroll } from "../../components/HScroll";
 import type { LineupRole } from "@fantappero/contracts";
 import { avatarInitial } from "@fantappero/contracts";
@@ -18,6 +20,7 @@ import {
   type ProbableRow,
 } from "./pitchHalo";
 import { HIT_SLOP_CHIP } from "../../layout/touchTarget";
+import { MovedFixtureInfoButton, MovedFixtureInfoText } from "./MovedFixtureInfo";
 
 const { colors, spacing, typography, radius } = theme;
 
@@ -192,7 +195,7 @@ export function FormationPitch({
         const scorePill =
           !empty && slot.scoreLabel ? (
             <View style={[styles.scorePill, slot.sv ? styles.scorePillSv : null, slot.final ? styles.scorePillFinal : null]} testID={`formation-score-${slot.index}`}>
-              <Text style={[styles.scorePillText, slot.final ? styles.scorePillTextFinal : null]} numberOfLines={1}>
+              <Text style={[styles.scorePillText, slot.sv ? styles.scorePillTextSv : null, slot.final ? styles.scorePillTextFinal : null]} numberOfLines={1}>
                 {slot.scoreLabel}
               </Text>
             </View>
@@ -311,6 +314,8 @@ export type Candidate = {
   scoreLabel: string | null;
   current: boolean;
   tone?: ProbableTone | null;
+  /** Non inseribile perché la partita del suo club è stata spostata fuori dal turno (1.6): ha la «i». */
+  movedFixture?: boolean;
 };
 
 type RoleFilter = "tutti" | LineupRole;
@@ -351,7 +356,7 @@ export function BottomSheet({
               <Text style={styles.sheetTitle}>{title}</Text>
               {subtitle ? <Text style={styles.sheetSubtitle}>{subtitle}</Text> : null}
             </View>
-            <Pressable accessibilityRole="button" accessibilityLabel="Chiudi" onPress={onClose} hitSlop={12}>
+            <Pressable accessibilityRole="button" accessibilityLabel="Chiudi" onPress={onClose} style={closeIconButtonStyle()}>
               <Text style={styles.close}>✕</Text>
             </Pressable>
           </View>
@@ -392,6 +397,8 @@ export function PlayerPickerSheet({
 }) {
   const [query, setQuery] = useState("");
   const [roleFilter, setRoleFilter] = useState<RoleFilter>(showRoleTabs ? role : "tutti");
+  /** Calciatore della cui «i» (partita spostata) è aperto il testo. */
+  const [infoOpenId, setInfoOpenId] = useState<string | null>(null);
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase();
     return candidates.filter((c) => {
@@ -442,35 +449,58 @@ export function PlayerPickerSheet({
       ) : null}
       <ScrollView style={styles.list} contentContainerStyle={styles.listContent}>
         {shown.length === 0 ? <Text style={styles.empty}>Nessun calciatore corrisponde.</Text> : null}
-        {shown.map((c) => (
-          <Pressable
-            key={c.athleteId}
-            accessibilityRole="button"
-            accessibilityLabel={`Schiera ${c.name}`}
-            disabled={c.state === "bloccato" && !c.current}
-            onPress={() => onPick(c.athleteId)}
-            style={[
-              styles.cand,
-              c.current ? styles.candCurrent : null,
-              c.state === "bloccato" && !c.current ? styles.candLocked : null,
-              c.tone && c.tone !== "starter" ? { borderColor: TONE_COLOR[c.tone], borderWidth: 2 } : null,
-            ]}
-            testID={`formation-pick-${c.athleteId}`}
-          >
-            <View style={[styles.roleDotSm, { backgroundColor: roleRingColor(c.role ?? role) }]}>
-              <Text style={styles.roleDotText}>{c.role ?? role}</Text>
+        {shown.map((c) => {
+          const row = (
+            <Pressable
+              key={c.movedFixture ? undefined : c.athleteId}
+              accessibilityRole="button"
+              accessibilityLabel={`Schiera ${c.name}`}
+              disabled={c.state === "bloccato" && !c.current}
+              onPress={() => onPick(c.athleteId)}
+              style={[
+                styles.cand,
+                c.movedFixture ? styles.candBesideInfo : null,
+                c.current ? styles.candCurrent : null,
+                c.state === "bloccato" && !c.current ? styles.candLocked : null,
+                c.tone && c.tone !== "starter" ? { borderColor: TONE_COLOR[c.tone], borderWidth: 2 } : null,
+              ]}
+              testID={`formation-pick-${c.athleteId}`}
+            >
+              <View style={[styles.roleDotSm, { backgroundColor: roleRingColor(c.role ?? role) }]}>
+                <Text style={styles.roleDotText}>{c.role ?? role}</Text>
+              </View>
+              <View style={styles.candBody}>
+                <Text style={styles.candName} numberOfLines={1}>
+                  {c.name}
+                </Text>
+                {c.scoreLabel ? <Text style={styles.candMeta}>Punteggio {c.scoreLabel}</Text> : null}
+              </View>
+              <View style={[styles.stateChip, c.state === "libero" ? styles.stateFree : null, c.state === "bloccato" ? styles.stateLocked : null]}>
+                <Text style={styles.stateText}>{c.stateLabel}</Text>
+              </View>
+            </Pressable>
+          );
+          if (!c.movedFixture) {
+            return row;
+          }
+          // Partita spostata fuori dal turno (1.6): la «i» sta accanto alla riga (fuori dal tocco
+          // della riga spenta, così funziona anche se il calciatore non si può scegliere).
+          const infoOpen = infoOpenId === c.athleteId;
+          return (
+            <View key={c.athleteId} style={styles.candWrap}>
+              <View style={styles.candWrapRow}>
+                {row}
+                <MovedFixtureInfoButton
+                  athleteName={c.name}
+                  open={infoOpen}
+                  onPress={() => setInfoOpenId(infoOpen ? null : c.athleteId)}
+                  testID={`formation-pick-info-${c.athleteId}`}
+                />
+              </View>
+              {infoOpen ? <MovedFixtureInfoText testID={`formation-pick-info-text-${c.athleteId}`} /> : null}
             </View>
-            <View style={styles.candBody}>
-              <Text style={styles.candName} numberOfLines={1}>
-                {c.name}
-              </Text>
-              {c.scoreLabel ? <Text style={styles.candMeta}>Punteggio {c.scoreLabel}</Text> : null}
-            </View>
-            <View style={[styles.stateChip, c.state === "libero" ? styles.stateFree : null, c.state === "bloccato" ? styles.stateLocked : null]}>
-              <Text style={styles.stateText}>{c.stateLabel}</Text>
-            </View>
-          </Pressable>
-        ))}
+          );
+        })}
       </ScrollView>
       {hasCurrent ? (
         <Pressable accessibilityRole="button" onPress={onClear} style={styles.clear} testID="formation-picker-clear">
@@ -586,13 +616,13 @@ const styles = lazyStyles(() =>
       elevation: 6,
     },
     svRing: {
-      shadowColor: "#a855f7",
+      shadowColor: SV_COLORS.ring,
       shadowOffset: { width: 0, height: 0 },
       shadowOpacity: 1,
       shadowRadius: 8,
       elevation: 6,
     },
-    svLabel: { backgroundColor: "#7c3aed" },
+    svLabel: { backgroundColor: SV_COLORS.background },
     finalRing: {
       shadowColor: "#ffffff",
       shadowOffset: { width: 0, height: 0 },
@@ -623,7 +653,8 @@ const styles = lazyStyles(() =>
       borderWidth: 1,
       borderColor: "rgba(255,210,63,0.7)",
     },
-    scorePillSv: { borderColor: "rgba(181,140,255,0.8)" },
+    scorePillSv: { backgroundColor: SV_COLORS.background, borderColor: SV_COLORS.ring },
+    scorePillTextSv: { color: SV_COLORS.text },
     scorePillText: { color: "#FFD23F", fontSize: 10, fontWeight: "800" },
     scorePillTextFinal: { color: "#11162B" },
     lockDot: {
@@ -715,6 +746,10 @@ const styles = lazyStyles(() =>
       borderWidth: 1,
       borderColor: colors.border,
     },
+    // Con la «i» accanto (partita spostata): la riga prende lo spazio che resta, la «i» è 44 dp.
+    candWrap: { gap: spacing.xs },
+    candWrapRow: { flexDirection: "row", alignItems: "center", gap: spacing.xs },
+    candBesideInfo: { flex: 1, minWidth: 0 },
     candCurrent: { borderColor: colors.brand, borderWidth: 2 },
     candLocked: { opacity: 0.5 },
     candBody: { flex: 1, minWidth: 0 },

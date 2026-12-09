@@ -4,7 +4,8 @@ import {
   type AdminOverview,
   type OperatorWatchTarget,
 } from "@fantappero/contracts";
-import { Breadcrumb, PageContainer, UiStatePanel } from "@fantappero/ui";
+import { PageContainer, UiStatePanel } from "@fantappero/ui";
+import { AdminBreadcrumb } from "../components/PageBreadcrumbs";
 import { useCallback, useEffect, useState } from "react";
 import { fetchAdminOverview } from "../api/admin";
 import { ApiError } from "../api/client";
@@ -60,7 +61,7 @@ export function AdminDashboardPage() {
   const watchItems = overview?.watch ? buildOperatorWatchItems(overview.watch, new Date()) : null;
 
   return (
-    <PageContainer title="Riepilogo" header={<Breadcrumb items={[{ label: "Operazioni" }]} />}>
+    <PageContainer title="Riepilogo" header={<AdminBreadcrumb page="Riepilogo" current />}>
       {loading ? (
         <UiStatePanel
           state="loading"

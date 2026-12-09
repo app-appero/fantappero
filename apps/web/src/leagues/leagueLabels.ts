@@ -9,6 +9,16 @@ const STATE_LABELS: Record<LeagueState, string> = {
   archived: "Archiviata",
 };
 
+/**
+ * Classi del bollino di stato della Home lega. Una lega attiva è verde (stato positivo, come «Aperto»
+ * e «Disponibile»); gli altri stati restano col colore di avviso di prima (verifica grafica 1/12).
+ */
+export function leagueStateChipClass(state: LeagueState | null | undefined): string {
+  return state === "active"
+    ? "fa-lhome__chip fa-lhome__chip--state fa-lhome__chip--active"
+    : "fa-lhome__chip fa-lhome__chip--state";
+}
+
 export function leagueStateLabel(state: LeagueState | null | undefined): string {
   return state ? STATE_LABELS[state] : "—";
 }

@@ -1,5 +1,6 @@
 import { useNavigation, useRoute, type NavigationProp, type RouteProp } from "@react-navigation/core";
 import { useEffect, useState } from "react";
+import { LeagueBreadcrumb } from "../components/PageBreadcrumb";
 import { ScreenTabs } from "../components/ScreenTabs";
 import { UiStatePanel } from "../components/UiStatePanel";
 import { PageContainer } from "../layout/PageContainer";
@@ -51,7 +52,13 @@ export function AuctionHubScreen() {
   }
 
   return (
-    <PageContainer title="Asta" testID="screen-auction" refreshing={refreshing} onRefresh={onRefresh}>
+    <PageContainer
+      title="Asta"
+      header={<LeagueBreadcrumb trail={[{ label: "Asta" }]} />}
+      testID="screen-auction"
+      refreshing={refreshing}
+      onRefresh={onRefresh}
+    >
       <ScreenTabs
         items={MARKET_HUB_TABS}
         activeId="Auction"

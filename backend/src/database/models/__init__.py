@@ -69,6 +69,8 @@ from sports_data.predicted.models import (
     FotmobFixtureLink,
     PredictedLineupPlayer,
     PredictedLineupSnapshot,
+    SportapiFixtureLink,
+    SportapiPlayerLink,
 )
 from sports_data.provider.models import ProviderSnapshot
 from sports_data.quality.models import SportsDataQualityIssue, SportsDataSyncRetry
@@ -135,6 +137,8 @@ __all__ = [
     "PlayerAvailability",
     "PredictedLineupPlayer",
     "PredictedLineupSnapshot",
+    "SportapiFixtureLink",
+    "SportapiPlayerLink",
     "PlayerMatchRating",
     "RatingVariant",
     "PlayerMatchStat",

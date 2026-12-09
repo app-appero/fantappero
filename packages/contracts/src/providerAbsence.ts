@@ -66,6 +66,7 @@ const PHRASES: Record<string, string> = {
   uncertain: "Dubbio",
   doubt: "Dubbio",
   "in doubt": "Dubbio",
+  "in dubbio": "Dubbio",
   "50 50": "Dubbio",
   out: "Fuori",
   "ruled out": "Fuori",
@@ -132,7 +133,64 @@ const PHRASES: Record<string, string> = {
   "next season": "prossima stagione",
   "after the international break": "dopo la sosta",
   "after international break": "dopo la sosta",
+  "broken leg": "Frattura alla gamba",
 };
+
+/**
+ * «<parte> Injury» del fornitore (QA 7/12: «Shoulder Injury», «Cruciate Ligament Injury»…):
+ * parte del corpo → complemento italiano. Una parte non in tabella lascia il testo com'è.
+ */
+const INJURY_PARTS: Record<string, string> = {
+  shoulder: "alla spalla",
+  thigh: "alla coscia",
+  knee: "al ginocchio",
+  "cruciate ligament": "al legamento crociato",
+  "anterior cruciate ligament": "al legamento crociato anteriore",
+  acl: "al legamento crociato",
+  ligament: "al legamento",
+  "knee ligament": "ai legamenti del ginocchio",
+  "ankle ligament": "ai legamenti della caviglia",
+  muscle: "muscolare",
+  muscular: "muscolare",
+  hamstring: "al bicipite femorale",
+  ankle: "alla caviglia",
+  tendon: "al tendine",
+  achilles: "al tendine d'Achille",
+  "achilles tendon": "al tendine d'Achille",
+  head: "alla testa",
+  back: "alla schiena",
+  groin: "all'inguine",
+  adductor: "all'adduttore",
+  calf: "al polpaccio",
+  foot: "al piede",
+  heel: "al tallone",
+  toe: "al dito del piede",
+  hip: "all'anca",
+  hand: "alla mano",
+  wrist: "al polso",
+  finger: "al dito",
+  arm: "al braccio",
+  elbow: "al gomito",
+  leg: "alla gamba",
+  rib: "alla costola",
+  chest: "al torace",
+  neck: "al collo",
+  face: "al volto",
+  nose: "al naso",
+  eye: "all'occhio",
+  abdominal: "addominale",
+  "lower back": "alla zona lombare",
+  pelvis: "al bacino",
+  quadriceps: "al quadricipite",
+  meniscus: "al menisco",
+  metatarsal: "al metatarso",
+};
+
+function translateInjury(text: string): string | null {
+  const match = /^(.+) injury$/.exec(text);
+  const part = match ? INJURY_PARTS[match[1] ?? ""] : undefined;
+  return part === undefined ? null : `Infortunio ${part}`;
+}
 
 /** «internationalDuty» → «international Duty» (il fornitore scrive i tipi in camelCase). */
 function splitCamelCase(text: string): string {
@@ -266,6 +324,13 @@ function translateOutPhrase(raw: string): string | null {
 }
 
 function translateWhole(raw: string): string | null {
+  // «In dubbio (Muscle Injury)»: forma salvata dal server per gli «in dubbio» di SportAPI7 (sportapi_parse.py);
+  // vale il motivo tradotto, il tipo «Dubbio» lo mette già chi chiama.
+  const doubtWithReason = /^in dubbio\s*\((.+)\)$/i.exec(raw.trim());
+  if (doubtWithReason) {
+    const reason = (doubtWithReason[1] ?? "").trim();
+    return translateWhole(reason) ?? reason;
+  }
   const date = translateDate(raw);
   if (date !== null) {
     return date;
@@ -274,6 +339,10 @@ function translateWhole(raw: string): string | null {
   const phrase = PHRASES[text];
   if (phrase !== undefined) {
     return phrase;
+  }
+  const injury = translateInjury(text);
+  if (injury !== null) {
+    return injury;
   }
   return translatePeriod(text) ?? translateDuration(text) ?? translateOutPhrase(raw);
 }
@@ -371,7 +440,8 @@ export function absenceChipLabel(kind: string | null | undefined): string {
 /**
  * Riga «Infortunio · metà dicembre 2026» dell'elenco «Infortunati e squalificati»: il tipo
  * dell'assenza e, dopo il punto, stato o rientro tradotti. Se i due dicono la stessa cosa
- * («Dubbio» e «Doubtful») si scrive una volta sola.
+ * («Dubbio» e «Doubtful») si scrive una volta sola; se il testo comincia già col tipo
+ * («Infortunio alla spalla») resta solo il testo.
  */
 export function absenceLine(
   kind: string | null | undefined,
@@ -380,6 +450,13 @@ export function absenceLine(
   const kindLabel = absenceKindLabel(kind);
   const text = italianAbsenceText(label);
   if (text === null || text.toLowerCase() === kindLabel.toLowerCase()) {
+    return kindLabel;
+  }
+  if (text.toLowerCase().startsWith(`${kindLabel.toLowerCase()} `)) {
+    return text;
+  }
+  // «Impegno con la nazionale» + «Con la nazionale» (SportAPI7) dicono la stessa cosa.
+  if (kindLabel === "Impegno con la nazionale" && text.toLowerCase() === "con la nazionale") {
     return kindLabel;
   }
   return `${kindLabel} · ${text}`;

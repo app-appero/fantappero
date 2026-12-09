@@ -1,5 +1,8 @@
 import { lazyStyles } from "../theme/lazyStyles";
-import { theme } from "@fantappero/ui/theme";
+import { dangerButtonStyle, dangerLabelStyle } from "../theme/buttonStyle";
+import { cardShape } from "../theme/cardStyle";
+import { selectedChipStyle } from "../theme/brandGradient";
+import { getActiveColorScheme, theme } from "@fantappero/ui/theme";
 import { StyleSheet } from "react-native";
 
 const { colors, spacing, typography, radius } = theme;
@@ -8,7 +11,7 @@ const { colors, spacing, typography, radius } = theme;
 export const adminUiStyles = lazyStyles(() => StyleSheet.create({
   section: {
     padding: spacing.md,
-    borderRadius: radius.xl,
+    ...cardShape(),
     backgroundColor: colors.backgroundElevated,
     gap: spacing.sm,
   },
@@ -59,8 +62,23 @@ export const adminUiStyles = lazyStyles(() => StyleSheet.create({
     color: colors.foreground,
     fontWeight: typography.fontWeight.semibold,
   },
+  // Pericolo (scelta di stile 3): «Elimina» è sempre rosso, uguale ovunque.
+  dangerButton: dangerButtonStyle(),
+  dangerButtonLabel: dangerLabelStyle(),
   disabled: {
     opacity: 0.5,
+  },
+  // Pulsante spento (1.6, verifica grafica del 2/12): colori espliciti al posto della trasparenza.
+  // Con `opacity: 0.5` testo e fondo si fondevano («grigio su grigio», 3:1 nel tema chiaro);
+  // qui il testo `foregroundMuted` sul fondo `backgroundSubtle` resta sopra 4,5:1 in entrambi i temi.
+  // Si usa insieme a `buttonLabelDisabled` sull'etichetta, sia per `button` sia per `secondaryButton`.
+  buttonDisabled: {
+    backgroundColor: colors.backgroundSubtle,
+    borderWidth: 1,
+    borderColor: colors.borderStrong,
+  },
+  buttonLabelDisabled: {
+    color: colors.foregroundMuted,
   },
   rowActions: {
     flexDirection: "row",
@@ -70,7 +88,7 @@ export const adminUiStyles = lazyStyles(() => StyleSheet.create({
   linkCard: {
     borderWidth: 1,
     borderColor: colors.border,
-    borderRadius: radius.xl,
+    ...cardShape(),
     padding: spacing.md,
     backgroundColor: colors.background,
     gap: 2,
@@ -86,7 +104,7 @@ export const adminUiStyles = lazyStyles(() => StyleSheet.create({
   },
   listRow: {
     padding: spacing.md,
-    borderRadius: radius.xl,
+    ...cardShape(),
     backgroundColor: colors.background,
     borderWidth: 1,
     borderColor: colors.border,
@@ -118,16 +136,13 @@ export const adminUiStyles = lazyStyles(() => StyleSheet.create({
     borderColor: colors.border,
     justifyContent: "center",
   },
-  chipActive: {
-    borderColor: colors.accent,
-    backgroundColor: colors.backgroundElevated,
-  },
+  chipActive: selectedChipStyle(getActiveColorScheme()),
   chipLabel: {
     color: colors.foregroundMuted,
     fontSize: typography.fontSize.sm,
   },
   chipLabelActive: {
-    color: colors.foreground,
+    color: colors.onBrand,
     fontWeight: typography.fontWeight.semibold,
   },
   tableRow: {
@@ -153,7 +168,7 @@ export const adminUiStyles = lazyStyles(() => StyleSheet.create({
   confirmBox: {
     borderWidth: 1,
     borderColor: colors.warning,
-    borderRadius: radius.xl,
+    ...cardShape(),
     padding: spacing.md,
     gap: spacing.sm,
     backgroundColor: colors.backgroundElevated,

@@ -40,6 +40,27 @@
   opacity: 0.55;
 }
 
+/* Pulsante spento leggibile (2/12, Rosario): con la sola opacità il testo bianco sul fondo indaco
+   faceva circa 2,3:1 nel tema chiaro e 3,2:1 nello scuro. I tre tipi di pulsante, da spenti,
+   non hanno più il colore pieno: testo attenuato su fondo tenue con bordo netto (come «Salva
+   formazione» spento dell'app, almeno 4,5:1 nei due temi), sempre non tappabili. */
+.fa-btn.fa-btn--primary:disabled,
+.fa-btn.fa-btn--primary[aria-disabled="true"],
+.fa-btn.fa-btn--danger:disabled,
+.fa-btn.fa-btn--danger[aria-disabled="true"],
+.fa-btn.fa-btn--secondary:disabled,
+.fa-btn.fa-btn--secondary[aria-disabled="true"],
+.fa-btn.fa-btn--ghost:disabled,
+.fa-btn.fa-btn--ghost[aria-disabled="true"] {
+  opacity: 1;
+  background-color: var(--fa-color-background-subtle);
+  background-image: none;
+  border-color: var(--fa-color-border-strong);
+  color: var(--fa-color-foreground-muted);
+  box-shadow: none;
+  filter: none;
+}
+
 .fa-btn--primary {
   background-color: var(--fa-color-accent);
   background-image: var(--fa-gradient-accent);
@@ -52,24 +73,19 @@
   filter: brightness(1.07);
 }
 
-.fa-btn--secondary {
+/* Tre soli tipi di pulsante (Stile n. 3): principale, secondario, pericolo. «ghost» resta come
+   nome per compatibilità ma ha l'aspetto del secondario: nessun quarto stile. */
+.fa-btn--secondary,
+.fa-btn--ghost {
   background-color: var(--fa-color-background-elevated);
   border-color: var(--fa-color-border);
   color: var(--fa-color-foreground);
 }
 
-.fa-btn--secondary:hover:not(:disabled):not([aria-disabled="true"]) {
+.fa-btn--secondary:hover:not(:disabled):not([aria-disabled="true"]),
+.fa-btn--ghost:hover:not(:disabled):not([aria-disabled="true"]) {
   border-color: var(--fa-color-border-strong);
   background-color: var(--fa-pitch-600);
-}
-
-.fa-btn--ghost {
-  background-color: transparent;
-  color: var(--fa-color-accent);
-}
-
-.fa-btn--ghost:hover:not(:disabled):not([aria-disabled="true"]) {
-  background-color: var(--fa-pitch-700);
 }
 
 /* Colori fissi (non dipendono dal tema): testo bianco su rosso scuro, contrasto >= 4.5 */
@@ -82,10 +98,20 @@
   background-color: #a61f1f;
 }
 
+/* Pulsante «piccolo» (Stile n. 3): alto 44 px come gli altri fino a 1279 px; compatto (32 px) solo da
+   1280 px in su e mai come azione principale (il principale resta sempre da 44 px). */
 .fa-btn--sm {
-  min-height: 2rem;
-  padding: 0 var(--fa-space-sm);
-  font-size: var(--fa-text-xs);
+  min-height: 2.75rem;
+  padding: 0 var(--fa-space-md);
+  font-size: var(--fa-text-sm);
+}
+
+@media (min-width: 80rem) {
+  .fa-btn--sm:not(.fa-btn--primary) {
+    min-height: 2rem;
+    padding: 0 var(--fa-space-sm);
+    font-size: var(--fa-text-xs);
+  }
 }
 
 .fa-btn--lg {
@@ -152,7 +178,7 @@
 .fa-field__error {
   margin: 0;
   font-size: var(--fa-text-xs);
-  color: var(--fa-color-danger);
+  color: var(--fa-color-danger-text);
 }
 
 .fa-input,
@@ -229,9 +255,9 @@ textarea::placeholder,
 
 .fa-card {
   border: 1px solid var(--fa-color-border);
-  border-radius: var(--fa-radius-xl);
+  border-radius: var(--fa-card-radius);
   background-color: var(--fa-color-background-elevated);
-  box-shadow: var(--fa-shadow-sm);
+  box-shadow: var(--fa-card-shadow);
 }
 
 .fa-card__header,
@@ -253,6 +279,24 @@ textarea::placeholder,
   font-size: var(--fa-text-lg);
   font-weight: 600;
   line-height: var(--fa-leading-snug);
+}
+
+/* ── Avatar senza immagine (Stile n. 8) ─────────────────────────────── */
+
+/* Due iniziali su un cerchio: il colore lo mette il componente dal nome (avatarColorForName),
+   la misura la dà la classe della schermata. Lo stesso nome ha lo stesso colore ovunque. */
+.fa-avatar-initials {
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  font-weight: 800;
+  font-style: normal;
+  line-height: 1;
+  letter-spacing: 0;
+  text-transform: uppercase;
+  overflow: hidden;
+  user-select: none;
 }
 
 /* ── Badge ──────────────────────────────────────────────────────────── */
@@ -549,6 +593,46 @@ button.fa-pitch-player {
 
 .fa-athlete-card__muted {
   margin: 0;
+  color: var(--fa-color-foreground-muted);
+}
+
+.fa-athlete-card__matchups {
+  display: grid;
+  gap: var(--fa-space-xs);
+  margin: var(--fa-space-sm) 0;
+}
+
+.fa-athlete-card__matchup {
+  display: flex;
+  align-items: center;
+  gap: var(--fa-space-xs);
+  margin: 0;
+}
+
+.fa-athlete-card__chip {
+  padding: 0.1rem var(--fa-space-xs);
+  border: 1px solid var(--fa-color-border);
+  border-radius: var(--fa-radius-pill);
+  font-size: var(--fa-text-sm);
+  font-weight: 700;
+}
+
+.fa-athlete-card__footer {
+  display: grid;
+  margin-top: var(--fa-space-md);
+}
+
+.fa-athlete-card__footer .fa-btn {
+  min-height: 44px;
+  border-radius: var(--fa-radius-pill);
+}
+
+.fa-athlete-card__locked {
+  margin: 0;
+  min-height: 44px;
+  display: grid;
+  place-items: center;
+  font-weight: 700;
   color: var(--fa-color-foreground-muted);
 }
 
@@ -1035,11 +1119,8 @@ button.fa-pitch-player {
 }
 
 .fa-standings-row__avatar--initials {
-  display: grid;
-  place-items: center;
-  background: var(--fa-gradient-accent);
-  color: var(--fa-color-on-brand);
-  font-weight: 800;
+  /* Due iniziali: colore e testo li mette AvatarInitials dal nome. */
+  font-size: 0.7rem;
 }
 
 .fa-standings-row__manager-name {
@@ -1221,7 +1302,7 @@ button.fa-pitch-player {
   flex: 1 0 100%;
   margin: 0;
   font-size: var(--fa-text-sm);
-  color: var(--fa-color-danger, var(--fa-danger-600));
+  color: var(--fa-color-danger-text, var(--fa-danger-600));
 }
 
 @media (max-width: 767px) {
@@ -1288,13 +1369,15 @@ button.fa-pitch-player {
   background-color: var(--fa-color-background-elevated);
 }
 
-.fa-btn--secondary {
+.fa-btn--secondary,
+.fa-btn--ghost {
   background-color: transparent;
   border-color: color-mix(in srgb, var(--fa-color-foreground) 22%, transparent);
   color: var(--fa-color-foreground);
 }
 
-.fa-btn--secondary:hover:not(:disabled):not([aria-disabled="true"]) {
+.fa-btn--secondary:hover:not(:disabled):not([aria-disabled="true"]),
+.fa-btn--ghost:hover:not(:disabled):not([aria-disabled="true"]) {
   background-color: color-mix(in srgb, var(--fa-color-foreground) 8%, transparent);
   border-color: color-mix(in srgb, var(--fa-color-foreground) 40%, transparent);
 }
@@ -1336,7 +1419,7 @@ button.fa-pitch-player {
 }
 
 .fa-tab {
-  min-height: 2.5rem;
+  min-height: var(--fa-pill-height, 2.75rem);
   padding: 0 var(--fa-space-lg);
   border: none;
   border-radius: var(--fa-radius-pill);
@@ -1348,16 +1431,62 @@ button.fa-pitch-player {
 }
 
 .fa-tab[aria-selected="true"] {
-  background-color: var(--fa-color-accent);
-  background-image: var(--fa-gradient-accent);
-  color: var(--fa-color-on-brand);
+  background: var(--fa-selected-bg);
+  color: var(--fa-selected-fg);
   border-bottom-color: transparent;
   box-shadow: var(--fa-glow-accent);
 }
 
 /* «.fa-tab:hover:not(:disabled)» è più specifica e, nel tema chiaro, metteva il testo scuro sul gradiente. */
 .fa-tab[aria-selected="true"]:hover:not(:disabled) {
-  color: var(--fa-color-on-brand);
+  color: var(--fa-selected-fg);
+}
+
+/* Sfumatura sul bordo delle file di filtri che scorrono di lato (Stile n. 9). La classe va sulla fila;
+   `data-fade` lo imposta useScrollFade solo quando il contenuto è più largo e la fila scorre: «end» =
+   altro contenuto a destra, «start» = si è scorsi e c'è altro a sinistra. Niente barra di scorrimento. */
+.fa-scroll-fade {
+  --fa-fade-size: 2rem;
+  scrollbar-width: none;
+}
+
+.fa-scroll-fade::-webkit-scrollbar {
+  display: none;
+}
+
+.fa-scroll-fade[data-fade="end"] {
+  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - var(--fa-fade-size)), transparent);
+  mask-image: linear-gradient(to right, #000 calc(100% - var(--fa-fade-size)), transparent);
+}
+
+.fa-scroll-fade[data-fade="start"] {
+  -webkit-mask-image: linear-gradient(to left, #000 calc(100% - var(--fa-fade-size)), transparent);
+  mask-image: linear-gradient(to left, #000 calc(100% - var(--fa-fade-size)), transparent);
+}
+
+.fa-scroll-fade[data-fade="start end"] {
+  -webkit-mask-image: linear-gradient(
+    to right,
+    transparent,
+    #000 var(--fa-fade-size),
+    #000 calc(100% - var(--fa-fade-size)),
+    transparent
+  );
+  mask-image: linear-gradient(
+    to right,
+    transparent,
+    #000 var(--fa-fade-size),
+    #000 calc(100% - var(--fa-fade-size)),
+    transparent
+  );
+}
+
+/* Classe condivisa per ogni altra pillola o filtro «selezionato» (Stile n. 4): stesso fondo e
+   stesso testo della scheda sopra e della voce attiva del menù. */
+.fa-is-selected {
+  background: var(--fa-selected-bg);
+  border-color: transparent;
+  color: var(--fa-selected-fg);
 }
 
 /* Tabelle */
@@ -1510,7 +1639,8 @@ select option,
   gap: var(--fa-space-sm);
   padding: var(--fa-space-lg);
   text-align: center;
-  border-radius: var(--fa-radius-xl);
+  border-radius: var(--fa-card-radius);
+  box-shadow: var(--fa-card-shadow);
   background: var(--fa-color-background-elevated);
   border: 1px solid var(--fa-color-border);
 }
@@ -1562,11 +1692,8 @@ select option,
   color: #e0a06a;
 }
 
-/* Tema chiaro: argento, bronzo e oro scuri (i colori chiari sparivano su sfondo chiaro). */
-[data-color-scheme="light"] .fa-podium__card--1 .fa-podium__rank {
-  color: #8a6508;
-}
-
+/* Tema chiaro: argento e bronzo scuri (i colori chiari sparivano su sfondo chiaro). L'oro del 1° è
+   `--fa-warning-700` più sopra: qui non va ripetuto (una regola doppia con #8a6508 vinceva, QA 4/12). */
 [data-color-scheme="light"] .fa-podium__card--2 .fa-podium__rank {
   color: #5b6578;
 }
@@ -1578,13 +1705,7 @@ select option,
 .fa-podium__avatar {
   width: 3rem;
   height: 3rem;
-  border-radius: 50%;
-  display: grid;
-  place-items: center;
-  background: var(--fa-gradient-accent);
-  color: var(--fa-color-on-brand);
-  font-style: italic;
-  font-weight: 800;
+  font-size: var(--fa-text-md);
 }
 
 .fa-podium__card--1 .fa-podium__avatar {
@@ -1724,7 +1845,8 @@ select option,
 
 .fa-standings-card {
   padding: 10px 12px;
-  border-radius: 20px;
+  border-radius: var(--fa-card-radius);
+  box-shadow: var(--fa-card-shadow);
   border: 1px solid rgba(255, 255, 255, 0.1);
   background: rgba(20, 26, 52, 0.7);
 }

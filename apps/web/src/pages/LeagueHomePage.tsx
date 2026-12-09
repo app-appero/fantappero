@@ -5,13 +5,15 @@ import {
   type LeagueMember,
   type LeagueNextStepTarget,
 } from "@fantappero/contracts";
-import { avatarInitials, pendingInvitesLabel } from "@fantappero/contracts";
+import { countWithNoun, pendingInvitesLabel } from "@fantappero/contracts";
 import {
-  Breadcrumb,
+  AvatarInitials,
   Button,
-    PageContainer,
+  PageContainer,
+  ScrollFade,
   UiStatePanel,
 } from "@fantappero/ui";
+import { LeagueBreadcrumb } from "../components/PageBreadcrumbs";
 import { useCallback, useEffect, useState } from "react";
 import {
   fetchLeague,
@@ -19,9 +21,10 @@ import {
   fetchLeagueMembersPublic,
 } from "../api/leagues";
 import { getApiErrorMessage, useAuth } from "../auth/AuthContext";
-import { leagueStateLabel } from "../leagues/leagueLabels";
+import { leagueStateChipClass, leagueStateLabel } from "../leagues/leagueLabels";
 import { loadStoredSession } from "../auth/sessionStorage";
 import { NoLeagueSelectedPanel } from "../components/NoLeagueSelectedPanel";
+import { useIsPhone } from "../layout/useIsPhone";
 import { Link, useLocation } from "../router/simpleRouter";
 import { parseWireframeStateFromSearch } from "../wireframes/useWireframeState";
 
@@ -115,6 +118,10 @@ export function LeagueHomePage() {
   const demoState = isDemoMode ? parseWireframeStateFromSearch(search) : null;
   const params = new URLSearchParams(search);
   const calendarDemo = params.get("calendario");
+  // A telefono (Stile n. 12a) il regolamento è chiuso di serie, «Regolamento ▸»; da 768 px è sempre aperto.
+  const isPhone = useIsPhone();
+  const [rulesChoice, setRulesChoice] = useState<boolean | null>(null);
+  const rulesOpen = rulesChoice ?? !isPhone;
 
   const [league, setLeague] = useState<LeagueDetail | null>(() =>
     isDemoMode && demoState !== "empty" && demoState !== "error" ? DEMO_LEAGUE : null,
@@ -221,12 +228,7 @@ export function LeagueHomePage() {
     <PageContainer
       title="Home lega"
       header={
-        <Breadcrumb
-          items={[
-            { label: "Leghe", href: "/leghe" },
-            { label: league?.name ?? "Home" },
-          ]}
-        />
+        <LeagueBreadcrumb leagueName={league?.name} />
       }
     >
       {loading ? (
@@ -264,7 +266,7 @@ export function LeagueHomePage() {
           <section className="fa-lhome__hero" aria-labelledby="league-home-context-title">
             <div className="fa-lhome__hero-main">
               <div className="fa-lhome__chips">
-                <span className="fa-lhome__chip fa-lhome__chip--state">
+                <span className={leagueStateChipClass(league.state)} data-testid="league-home-state-chip">
                   {leagueStateLabel(league.state)}
                 </span>
                 <span className="fa-lhome__chip">Stagione {league.seasonYear}</span>
@@ -347,28 +349,46 @@ export function LeagueHomePage() {
                   testId="league-home-members-empty"
                 />
               ) : (
-                <ul className="fa-lhome__members" data-testid="league-home-members-list">
-                  {members.map((member) => (
-                    <li key={member.userId}>
-                      <span className="fa-lhome__avatar" aria-hidden="true">
-                        {avatarInitials(member.displayName)}
-                      </span>
-                      <span>
-                        <strong>{member.displayName}</strong>
-                        <small>{member.role === "league_admin" ? "Amministratore" : "Partecipante"}</small>
-                      </span>
-                    </li>
-                  ))}
-                </ul>
+                // A telefono i partecipanti sono una fila di avatar che scorre di lato, con la sfumatura sul bordo.
+                <ScrollFade className="fa-lhome__members-scroll">
+                  <ul className="fa-lhome__members" data-testid="league-home-members-list">
+                    {members.map((member) => (
+                      <li key={member.userId}>
+                        <AvatarInitials name={member.displayName} className="fa-lhome__avatar" />
+                        <span>
+                          <strong>{member.displayName}</strong>
+                          <small>{member.role === "league_admin" ? "Amministratore" : "Partecipante"}</small>
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </ScrollFade>
               )}
             </section>
 
             <section aria-labelledby="league-home-rules-title" className="fa-lhome__card">
-              <h2 id="league-home-rules-title">Regolamento</h2>
+              <h2 id="league-home-rules-title">
+                {isPhone ? (
+                  <button
+                    type="button"
+                    className="fa-lhome__rules-toggle"
+                    aria-expanded={rulesOpen}
+                    aria-controls="league-home-rules-body"
+                    onClick={() => setRulesChoice(!rulesOpen)}
+                    data-testid="league-home-rules-toggle"
+                  >
+                    <span>Regolamento</span>
+                    <span aria-hidden="true">{rulesOpen ? "▾" : "▸"}</span>
+                  </button>
+                ) : (
+                  "Regolamento"
+                )}
+              </h2>
+              <div id="league-home-rules-body" hidden={!rulesOpen} data-testid="league-home-rules-body">
               {league.rules ? (
                 <dl className="fa-lhome__rules">
                   <div>
-                    <dt>Preset</dt>
+                    <dt>Regole</dt>
                     <dd>{league.rules.presetName}</dd>
                   </div>
                   <div>
@@ -380,7 +400,7 @@ export function LeagueHomePage() {
                     <dd>{league.rules.minutesThreshold} min</dd>
                   </div>
                   <div>
-                    <dt>Lock formazione</dt>
+                    <dt>Blocco formazione</dt>
                     <dd>{league.rules.lineupLockMarginMinutes} min</dd>
                   </div>
                   {/* Le «Domande frequenti» (1.4) rimandano qui per il minimo di partite del turno. */}
@@ -432,6 +452,7 @@ export function LeagueHomePage() {
                   testId="league-home-rules-empty"
                 />
               )}
+              </div>
             </section>
           </div>
 
@@ -441,7 +462,7 @@ export function LeagueHomePage() {
               <UiStatePanel
                 state="success"
                 title="Calendario confermato"
-                message={`${calendar.roundCount} giornate · ${calendar.matchupCount} scontri · formato a girone unico.`}
+                message={`${countWithNoun(calendar.roundCount, "turno", "turni")} · ${calendar.matchupCount} scontri · formato a girone unico.`}
                 testId="league-home-calendar"
               />
             ) : (

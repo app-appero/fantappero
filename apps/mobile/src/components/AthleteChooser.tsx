@@ -1,4 +1,5 @@
 import { playerAvatarUrl } from "@fantappero/contracts";
+import { GradientFill } from "./GradientFill";
 import { foldSearchText } from "../screens/roster/listoneFilter";
 import type { FantasyRole, LeagueListoneEntry } from "@fantappero/contracts";
 import { useEffect, useMemo, useState } from "react";
@@ -91,6 +92,7 @@ export function AthleteChooser({
             onPress={() => setRole(pill.value)}
             accessibilityState={{ selected: role === pill.value }}
           >
+            {role === pill.value ? <GradientFill /> : null}
             <Text style={[styles.pillLabel, role === pill.value && styles.pillLabelActive]}>
               {`${pill.label} ${countFor(pill.value)}`}
             </Text>

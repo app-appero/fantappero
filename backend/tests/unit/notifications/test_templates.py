@@ -811,3 +811,90 @@ def test_infortunio_v2_text_is_unchanged_for_the_provider_availability() -> None
     )
     assert content.title == "Infortunio per Lookman"
     assert content.body == "controlla la formazione · nel tuo T"
+
+
+# Giornata della lega con il turno europeo accanto (Rosario, 5/12): uguale a sito e app.
+
+
+def test_turn_text_with_and_without_league_round() -> None:
+    from notifications.templates import _turn_text
+
+    plain = {"round_number": 13}
+    assert _turn_text(plain) == "turno 13"
+    assert _turn_text(plain, capital=True) == "Turno 13"
+    assert _turn_text(plain, capital=True, article=True) == "Il turno 13"
+
+    with_round = {"round_number": 13, "league_round_number": 2}
+    assert _turn_text(with_round) == "giornata 2 (turno europeo 13)"
+    assert _turn_text(with_round, capital=True) == "Giornata 2 (turno europeo 13)"
+    assert _turn_text(with_round, capital=True, article=True) == "La giornata 2 (turno europeo 13)"
+
+    # Turno prima della lega o non calcolabile: `league_round_number` è None, testo di prima.
+    assert _turn_text({"round_number": 13, "league_round_number": None}) == "turno 13"
+    # Le notifiche di turno aperto/saltato/partite spostate usano `number`.
+    assert _turn_text({"number": 13, "league_round_number": 2}, capital=True) == (
+        "Giornata 2 (turno europeo 13)"
+    )
+
+
+def test_reminders_say_the_league_round_with_the_european_turn() -> None:
+    v2 = render_notification(
+        "formazione.scadenza_turno",
+        2,
+        {
+            "round_number": 13,
+            "league_round_number": 2,
+            "lock_local": "20/11/2026 20:45",
+            "league_name": "Lega Demo",
+        },
+    )
+    assert v2.body == (
+        "«Lega Demo» · Giornata 2 (turno europeo 13): la formazione si blocca alle "
+        "20/11/2026 20:45. Salvala prima del blocco."
+    )
+    v1 = render_notification(
+        "formazione.scadenza_turno",
+        1,
+        {"round_number": 13, "league_round_number": 2, "cutoff_local": "20:45"},
+    )
+    assert v1.body.startswith("La giornata 2 (turno europeo 13) chiude alle 20:45.")
+
+
+def test_results_say_the_league_round_with_the_european_turn() -> None:
+    params = {"round_number": 13, "league_round_number": 2}
+    homologated = render_notification("risultati.omologazione", 2, params)
+    assert homologated.body == (
+        "La giornata 2 (turno europeo 13) è stata omologata: il risultato è definitivo."
+    )
+    corrected = render_notification("risultati.correzione", 1, params)
+    assert corrected.body == (
+        "La giornata 2 (turno europeo 13) è stata riaperta per una correzione: "
+        "il punteggio sarà ricalcolato."
+    )
+    concluded = render_notification(
+        "risultati.omologazione", 2, {**params, "before_league_creation": True}
+    )
+    assert concluded.body.startswith("La giornata 2 (turno europeo 13) è conclusa. ")
+    # Senza giornata: il testo di sempre.
+    assert render_notification("risultati.omologazione", 2, {"round_number": 13}).body == (
+        "Il turno 13 è stato omologato: il risultato è definitivo."
+    )
+
+
+def test_turn_notifications_say_the_league_round_with_the_european_turn() -> None:
+    params = {"number": 13, "league_round_number": 2}
+    opened = render_notification("turni.aperto", 1, params)
+    assert opened.title == "Giornata 2 (turno europeo 13) aperta"
+    skipped = render_notification("turni.saltato_admin", 1, params)
+    assert skipped.title == "Giornata 2 (turno europeo 13) saltata"
+    moved = render_notification("lega.partite_spostate", 1, {**params, "hours_left": 3})
+    assert moved.body.startswith("Giornata 2 (turno europeo 13), partite spostate")
+    decided = render_notification(
+        "lega.partite_spostate_deciso", 1, {**params, "by_system": True, "policy_label": "x"}
+    )
+    assert decided.body.startswith("Giornata 2 (turno europeo 13): nessuno ha scelto")
+    # Senza giornata: titoli di sempre.
+    assert render_notification("turni.aperto", 1, {"number": 13}).title == "Turno 13 aperto"
+    assert render_notification("turni.saltato_admin", 1, {"number": 13}).title == (
+        "Turno 13 saltato"
+    )

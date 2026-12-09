@@ -1,6 +1,7 @@
 import type { FantasyTeamSummary, LiveLot, LiveTurnOrderEntry, MarketLiveNominationMode } from "@fantappero/contracts";
+import { InitialsAvatar } from "../../components/InitialsAvatar";
 import {
-  avatarInitial,
+  creditsLabel,
   LIVE_SEAT_LEGEND,
   LIVE_SEAT_ME_COLOR,
   liveSeatCueColor,
@@ -62,7 +63,7 @@ export function LiveAuctionTable({
               <AthleteName athleteId={currentLot.athleteId} style={styles.athlete} numberOfLines={2}>
                 {currentLot.athleteName}
               </AthleteName>
-              <Text style={styles.amount}>{currentLot.currentAmountCredits} crediti</Text>
+              <Text style={styles.amount}>{creditsLabel(currentLot.currentAmountCredits)}</Text>
               {secondsRemaining !== null ? (
                 <Text style={styles.countdown} testID="auction-live-table-countdown">
                   {secondsRemaining}s
@@ -92,17 +93,15 @@ export function LiveAuctionTable({
               style={[styles.seat, { left: position.left, top: position.top }]}
               testID={`auction-live-seat-${team.id}`}
             >
-              <View
-                style={[
-                  styles.avatar,
-                  {
-                    borderColor: cueColor ?? (isMe ? LIVE_SEAT_ME_COLOR : "rgba(255,255,255,0.35)"),
-                    boxShadow: liveSeatGlow(cue, isMe),
-                  },
-                ]}
-              >
-                <Text style={styles.avatarLabel}>{avatarInitial(team.name)}</Text>
-              </View>
+              <InitialsAvatar
+                name={team.name}
+                size={40}
+                style={{
+                  borderWidth: 3,
+                  borderColor: cueColor ?? (isMe ? LIVE_SEAT_ME_COLOR : "rgba(255,255,255,0.35)"),
+                  boxShadow: liveSeatGlow(cue, isMe),
+                }}
+              />
               <Text style={[styles.seatName, { color: nameColor }]} numberOfLines={1}>
                 {team.name}
               </Text>
@@ -189,21 +188,6 @@ const styles = lazyStyles(() => StyleSheet.create({
     width: 84,
     marginLeft: -42,
     marginTop: -34,
-  },
-  avatar: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: "#ffffff",
-    borderWidth: 3,
-    borderColor: "rgba(255,255,255,0.35)",
-  },
-  avatarLabel: {
-    color: "#0a0f22",
-    fontWeight: "800",
-    fontStyle: "italic",
   },
   seatName: {
     marginTop: 2,

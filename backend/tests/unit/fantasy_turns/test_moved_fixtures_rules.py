@@ -87,6 +87,7 @@ def test_cutoff_inside_window() -> None:
 
 def test_policies_follow_the_data_contract() -> None:
     # packages/contracts/src/movedFixtures.ts: stesso ordine e stessa scelta di sicurezza.
-    assert POLICIES == ("play_now", "skip_turn", "exclude_players")
+    # «Schiera subito» (play_now) non si usa: non si elenca.
+    assert POLICIES == ("skip_turn", "exclude_players")
     assert DEFAULT_POLICY == "exclude_players"
     assert DEFAULT_POLICY in IMPLEMENTED_POLICIES

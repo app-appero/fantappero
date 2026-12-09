@@ -16,6 +16,11 @@ from tests.integration.leagues.test_create_league import (
 from database.enums import LeagueAuditAction
 from database.session import create_session_factory
 from fantasy_ratings.models import RatingVariant
+from fantasy_turns.round_formula_recalc_progress import (
+    RoundFormulaRecalcProgress,
+    new_job_id,
+    save_progress,
+)
 from leagues.models.competition import Competition
 from leagues.models.league import League
 from leagues.models.league_audit_event import LeagueAuditEvent
@@ -233,3 +238,125 @@ def test_only_league_admin_can_change_variant(
     db_session.expire_all()
     league = db_session.get(League, UUID(league_id))
     assert league is not None and league.rating_variant_code == "variante_c"
+
+
+def _progress_url(league_id: str, job_id: str) -> str:
+    return f"/leagues/{league_id}/amministrazione/variante-voti/ricalcolo/{job_id}"
+
+
+def test_league_admin_follows_the_recalc_of_his_league(
+    client: TestClient, competition_ids: list[str]
+) -> None:
+    token, _ = _register_and_login(client, "variants.progress@example.com")
+    league_id = _create(client, token, competition_ids).json()["id"]
+    job_id = new_job_id()
+    save_progress(
+        RoundFormulaRecalcProgress(
+            job_id=job_id,
+            status="running",
+            percent=36,
+            stage="running",
+            message="Elaborati 3 turni su 8…",
+            league_ids=[league_id],
+            rounds_done=3,
+            rounds_total=8,
+        )
+    )
+
+    running = client.get(_progress_url(league_id, job_id), headers=_auth(token))
+    assert running.status_code == 200
+    assert running.json() == {
+        "jobId": job_id,
+        "status": "running",
+        "percent": 36,
+        "message": "Elaborati 3 turni su 8…",
+        "roundsDone": 3,
+        "roundsTotal": 8,
+        "roundsFailed": 0,
+        "errorCode": None,
+    }
+
+    save_progress(
+        RoundFormulaRecalcProgress(
+            job_id=job_id,
+            status="completed",
+            percent=100,
+            stage="completed",
+            message="8 turni considerati: 7 ricalcolati, 1 fallito.",
+            result={
+                "leagues": 1,
+                "rounds_considered": 8,
+                "rounds_recalculated": 7,
+                "rounds_failed": 1,
+                "errors": [],
+            },
+            league_ids=[league_id],
+            rounds_done=8,
+            rounds_total=8,
+        )
+    )
+    done = client.get(_progress_url(league_id, job_id), headers=_auth(token)).json()
+    assert done["status"] == "completed" and done["percent"] == 100
+    assert done["roundsDone"] == 8 and done["roundsFailed"] == 1
+
+
+def test_the_recalc_progress_is_hidden_from_other_leagues_and_from_the_operator_jobs(
+    client: TestClient, competition_ids: list[str]
+) -> None:
+    token, _ = _register_and_login(client, "variants.progress.a@example.com")
+    other_token, _ = _register_and_login(client, "variants.progress.b@example.com")
+    league_id = _create(client, token, competition_ids).json()["id"]
+    other_league_id = _create(client, other_token, competition_ids).json()["id"]
+
+    mine = new_job_id()
+    save_progress(
+        RoundFormulaRecalcProgress(
+            job_id=mine,
+            status="running",
+            percent=10,
+            stage="running",
+            message="x",
+            league_ids=[league_id],
+            rounds_total=2,
+        )
+    )
+    # Un'altra lega non vede il lavoro (nemmeno sa che esiste): 404 come se non ci fosse.
+    cross = client.get(_progress_url(other_league_id, mine), headers=_auth(other_token))
+    assert cross.status_code == 404 and cross.json()["code"] == "round_recalc_job_not_found"
+
+    # Un lavoro dell'operatore («Ricalcola turno»), senza leghe, non si legge da qui.
+    operator_job = new_job_id()
+    save_progress(
+        RoundFormulaRecalcProgress(
+            job_id=operator_job, status="running", percent=10, stage="running", message="x"
+        )
+    )
+    assert (
+        client.get(_progress_url(league_id, operator_job), headers=_auth(token)).status_code == 404
+    )
+    # Lavoro inesistente o scaduto.
+    assert (
+        client.get(_progress_url(league_id, new_job_id()), headers=_auth(token)).status_code == 404
+    )
+
+
+def test_only_league_admin_can_read_the_recalc_progress(
+    client: TestClient, competition_ids: list[str]
+) -> None:
+    owner_token, _ = _register_and_login(client, "variants.progress.owner@example.com")
+    other_token, _ = _register_and_login(client, "variants.progress.out@example.com")
+    league_id = _create(client, owner_token, competition_ids).json()["id"]
+    job_id = new_job_id()
+    save_progress(
+        RoundFormulaRecalcProgress(
+            job_id=job_id,
+            status="running",
+            percent=10,
+            stage="running",
+            message="x",
+            league_ids=[league_id],
+        )
+    )
+    assert client.get(_progress_url(league_id, job_id)).status_code == 401
+    forbidden = client.get(_progress_url(league_id, job_id), headers=_auth(other_token))
+    assert forbidden.status_code in (403, 404)

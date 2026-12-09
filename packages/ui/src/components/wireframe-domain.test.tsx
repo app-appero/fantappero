@@ -15,6 +15,18 @@ describe("EPUI-04 domain wireframe components", () => {
       createElement(WireframeSection, { label: "Regione demo" }, "Contenuto"),
     );
     expect(html).toContain('data-wireframe-region="Regione demo"');
+    expect(html).toContain('<header class="fa-wireframe-section__label">Regione demo</header>');
+  });
+
+  it("con hideLabel non scrive il titoletto ma tiene la regione e il contenuto", () => {
+    const html = renderToStaticMarkup(
+      createElement(WireframeSection, { label: "Classifica", hideLabel: true, testId: "regione" }, "Contenuto"),
+    );
+    expect(html).toContain('data-wireframe-region="Classifica"');
+    expect(html).toContain('data-testid="regione"');
+    expect(html).toContain("Contenuto");
+    expect(html).not.toContain("fa-wireframe-section__label");
+    expect(html).not.toContain("<header");
   });
 
   it("renders standings table with current user row", () => {

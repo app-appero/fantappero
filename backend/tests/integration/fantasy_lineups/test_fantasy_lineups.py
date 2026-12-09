@@ -17,6 +17,7 @@ from tests.integration.database.helpers import create_engine_for_url
 import auth.dependencies as auth_dependencies
 from database.enums import (
     FantasyRole,
+    FantasyRoundHomologationStatus,
     FantasyTurnKind,
     FantasyTurnStatus,
     LeagueAuditAction,
@@ -373,7 +374,8 @@ def test_full_roster_and_lineup_query_counts_are_bounded(
     # fantasy_lineups.departures): una query costante, solo a turno programmato o aperto.
     # +1: lettura della variante del calcolo voti della lega (5/12/2026,
     # `fantasy_ratings.variant_catalog.league_formula_version`): una query costante.
-    assert lineup_queries <= 53
+    # 55: +2 query fisse (stima dall'ultima partita, infortuni ufficiali), mai per calciatore.
+    assert lineup_queries <= 55
 
 
 def test_roster_exposes_athlete_photo_url_when_available(
@@ -1909,6 +1911,56 @@ def test_discarding_the_draft_restores_the_confirmed_lineup(
     assert client.get(base, headers=headers).json()["draft"] is None
 
 
+def test_discarding_the_draft_on_a_closed_turn_is_refused(
+    client: TestClient,
+    db_session: Session,
+    competition_ids: list[str],
+) -> None:
+    """QA 5->6/12: su un turno chiuso il DELETE rispondeva 200 senza fare niente."""
+    token, _ = _register_and_login(client, "lineup.draft.closed@example.com")
+    league_id = _create_league(client, token, competition_ids, "Lega Turno Chiuso")
+    client.get(f"/leagues/{league_id}/rosa", headers={"Authorization": f"Bearer {token}"})
+    grouped = _seed_roster_athletes(db_session, id_offset=7_930_000)
+    _fill_validated_roster(db_session, league_id, grouped)
+    existing_rounds = db_session.scalar(
+        select(func.max(FantasyRound.number)).where(FantasyRound.league_id == UUID(league_id))
+    )
+    headers = {"Authorization": f"Bearer {token}"}
+
+    # Turno iniziato per tutti (calcio d'inizio passato, stato chiuso).
+    finished, _clubs = _create_open_round(
+        db_session,
+        league_id,
+        cutoff=datetime.now(UTC) - timedelta(hours=5),
+        status=FantasyTurnStatus.LOCKED,
+        id_offset=7_940_000,
+        competition_ids=competition_ids,
+        number=(existing_rounds or 0) + 1,
+    )
+    url = f"/leagues/{league_id}/turni/{finished.id}/formazione/bozza"
+    refused = client.delete(url, headers=headers)
+    assert refused.status_code == 409, refused.json()
+    assert refused.json()["code"] == "turn_closed"
+    assert refused.json()["message"] == "Il turno è chiuso: la bozza non si può eliminare."
+
+    # Turno omologato: chiuso anche se lo stato memorizzato è ancora aperto.
+    homologated, _clubs = _create_open_round(
+        db_session,
+        league_id,
+        cutoff=datetime.now(UTC) + timedelta(hours=5),
+        id_offset=7_950_000,
+        competition_ids=competition_ids,
+        number=(existing_rounds or 0) + 2,
+    )
+    homologated.homologation_status = FantasyRoundHomologationStatus.HOMOLOGATED
+    db_session.commit()
+    again = client.delete(
+        f"/leagues/{league_id}/turni/{homologated.id}/formazione/bozza", headers=headers
+    )
+    assert again.status_code == 409
+    assert again.json()["code"] == "turn_closed"
+
+
 def test_module_change_after_kickoff_keeps_locked_players_in_place(
     client: TestClient,
     db_session: Session,
@@ -2402,9 +2454,10 @@ def test_role_override_without_current_round_starts_after_the_latest_open_or_loc
     turno 1, e la formazione dei turni già bloccati o aperti mostrava subito il ruolo nuovo.
 
     Il turno corrente lo calcola il server: l'override vale dal turno dopo il più alto già
-    aperto, bloccato o in corso. Con due turni aperti insieme vale dopo il secondo, così non
-    cambia una formazione che si può già schierare. Il `currentRound` del client conta solo se
-    è più avanti."""
+    aperto, bloccato o in corso. Dal 6/12 i turni si aprono uno alla volta, ma due turni aperti
+    insieme restano possibili (apertura forzata dell'operatore, correzione di un turno omologato):
+    allora vale dopo il secondo, così non cambia una formazione che si può già schierare.
+    Il `currentRound` del client conta solo se è più avanti."""
     token, _ = _register_and_login(client, "lineup.override.server.round@example.com")
     league_id = _create_league(client, token, competition_ids, "Lega Override Turno Server")
     headers = {"Authorization": f"Bearer {token}"}

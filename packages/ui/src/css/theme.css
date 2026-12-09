@@ -129,9 +129,9 @@ body[data-surface="auth"] {
   margin-top: var(--fa-space-xl);
   padding: var(--fa-density-padding, var(--fa-space-md));
   border: 1px solid var(--fa-color-border);
-  border-radius: var(--fa-radius-lg);
+  border-radius: var(--fa-card-radius);
   background-color: var(--fa-color-background-elevated);
-  box-shadow: var(--fa-shadow-sm);
+  box-shadow: var(--fa-card-shadow);
 }
 
 .fa-state-panel__title {
@@ -159,7 +159,7 @@ body[data-surface="auth"] {
 }
 
 .fa-state-panel--error .fa-state-panel__title {
-  color: var(--fa-color-danger);
+  color: var(--fa-color-danger-text);
 }
 
 /* Nel tema chiaro --fa-color-warning è già l'ambra scuro leggibile (tokens.css). */

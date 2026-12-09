@@ -6,7 +6,7 @@ from datetime import datetime
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import Boolean, ForeignKey, Integer, String, UniqueConstraint, text
+from sqlalchemy import Boolean, Float, ForeignKey, Integer, String, UniqueConstraint, text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -30,6 +30,58 @@ class FotmobFixtureLink(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     fotmob_match_id: Mapped[int] = mapped_column(Integer, nullable=False)
     home_name: Mapped[str] = mapped_column(String(160), nullable=False)
     away_name: Mapped[str] = mapped_column(String(160), nullable=False)
+
+
+class SportapiFixtureLink(Base, UUIDPrimaryKeyMixin, TimestampMixin):
+    """Partita nostra ↔ evento SportAPI7 (id Sofascore).
+
+    ``sportapi_event_id`` nullo = abbinamento tentato e non riuscito: si riprova dopo un po'
+    (``last_link_attempt_at``) senza rifare la chiamata a ogni giro. Qui si segnano anche i
+    controlli già fatti (``last_checked_at``) e la conferma, per non sprecare quota.
+    """
+
+    __tablename__ = "sportapi_fixture_links"
+    __table_args__ = (
+        UniqueConstraint("fixture_id", name="uq_sportapi_fixture_links_fixture_id"),
+        UniqueConstraint("sportapi_event_id", name="uq_sportapi_fixture_links_event_id"),
+    )
+
+    fixture_id: Mapped[UUID] = mapped_column(
+        ForeignKey("fixtures.id", ondelete="CASCADE"), nullable=False
+    )
+    sportapi_event_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    tournament_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    sportapi_season_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    event_start_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    #: «names+time», «names+time_shift», «manual» (corretto a mano) o nulla se non trovato.
+    matched_by: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    home_name: Mapped[str | None] = mapped_column(String(160), nullable=True)
+    away_name: Mapped[str | None] = mapped_column(String(160), nullable=True)
+    last_link_attempt_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    last_checked_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    checks_count: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("0"))
+    #: «ok», «not_available» (404/senza dati) o «error».
+    last_status: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    confirmed_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+
+
+class SportapiPlayerLink(Base, UUIDPrimaryKeyMixin, TimestampMixin):
+    """Giocatore nostro ↔ id giocatore SportAPI7/Sofascore. Un legame «manual» non si tocca."""
+
+    __tablename__ = "sportapi_player_links"
+    __table_args__ = (
+        UniqueConstraint("athlete_id", name="uq_sportapi_player_links_athlete_id"),
+        UniqueConstraint("sportapi_player_id", name="uq_sportapi_player_links_player_id"),
+    )
+
+    athlete_id: Mapped[UUID] = mapped_column(
+        ForeignKey("athletes.id", ondelete="CASCADE"), nullable=False
+    )
+    sportapi_player_id: Mapped[int] = mapped_column(Integer, nullable=False)
+    #: Origine: birth_surname, name, name+shirt, name_legacy, shirt_surname, manual.
+    source: Mapped[str] = mapped_column(String(32), nullable=False)
+    confidence: Mapped[float] = mapped_column(Float, nullable=False)
+    name: Mapped[str | None] = mapped_column(String(160), nullable=True)
 
 
 class PredictedLineupSnapshot(Base, UUIDPrimaryKeyMixin, TimestampMixin):

@@ -1,4 +1,8 @@
 import { lazyStyles } from "../theme/lazyStyles";
+import { cardShape } from "../theme/cardStyle";
+import { AppButton } from "../components/AppButton";
+import { GradientFill } from "../components/GradientFill";
+import { selectedChipStyle } from "../theme/brandGradient";
 import type { H2HMatchupDetail, H2HPlayerScore, H2HSideLineup } from "@fantappero/contracts";
 import {
   H2H_GOALS_LABEL,
@@ -19,16 +23,17 @@ import {
   h2hMatchupRoundName,
   playerAvatarUrl,
 } from "@fantappero/contracts";
-import { theme } from "@fantappero/ui/theme";
+import { getActiveColorScheme, theme } from "@fantappero/ui/theme";
 import { useNavigation, useRoute, type RouteProp } from "@react-navigation/core";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { useCallback, useEffect, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
-import { useAthleteCard } from "../athletes/AthleteCard";
+import { AthleteCardRoundScope, useAthleteCard } from "../athletes/AthleteCard";
 import { BenchTabs, MatchupPlayerRow, RosterVersus, SideMovesBadge, kickoffCountdown, useNow } from "../components/match/MatchupLists";
 import { fetchH2HMatchup } from "../api/leagues";
 import { PitchView } from "../components/match/PitchView";
 import { probableTone } from "./formation/FormationParts";
+import { LeagueBreadcrumb } from "../components/PageBreadcrumb";
 import { StatusBadge } from "../components/StatusBadge";
 import { UiStatePanel } from "../components/UiStatePanel";
 import { PageContainer } from "../layout/PageContainer";
@@ -214,9 +219,12 @@ export function MatchupDetailScreen() {
     true,
   );
 
+  // Percorso del sito: «Leghe › lega › Turni › Scontro» («Turni» riporta ai turni).
+  const matchupBreadcrumb = <LeagueBreadcrumb trail={[{ label: "Turni", target: "matchday" }, { label: "Scontro" }]} />;
+
   if (!canView) {
     return (
-      <PageContainer title="Scontro diretto" testID="screen-matchup-detail">
+      <PageContainer title="Scontro diretto" header={matchupBreadcrumb} testID="screen-matchup-detail">
         <UiStatePanel
           state="forbidden"
           title="Permessi insufficienti"
@@ -228,10 +236,22 @@ export function MatchupDetailScreen() {
   }
 
   return (
-    <PageContainer title="Scontro diretto" testID="screen-matchup-detail" refreshing={pull.refreshing} onRefresh={pull.onRefresh}>
-      <Pressable onPress={() => navigation.goBack()} testID="matchup-back">
-        <Text style={styles.link}>← Torna al calendario fantallenatori</Text>
-      </Pressable>
+    <AthleteCardRoundScope roundId={detail?.fantasyRoundId ?? null}>
+    <PageContainer
+      title="Scontro diretto"
+      header={matchupBreadcrumb}
+      testID="screen-matchup-detail"
+      refreshing={pull.refreshing}
+      onRefresh={pull.onRefresh}
+    >
+      {/* Pulsante secondario vero (scelta di stile 3), alto almeno 44 dp: non più un piccolo link blu. */}
+      <AppButton
+        label="← Torna al calendario fantallenatori"
+        variant="secondary"
+        onPress={() => navigation.goBack()}
+        style={styles.backSelf}
+        testID="matchup-back"
+      />
 
       {loading ? (
         <UiStatePanel
@@ -344,6 +364,7 @@ export function MatchupDetailScreen() {
                     style={[styles.viewButton, view === id ? styles.viewButtonActive : null]}
                     testID={`matchup-view-${id}`}
                   >
+                    {view === id ? <GradientFill /> : null}
                     <Text style={[styles.viewLabel, view === id ? styles.viewLabelActive : null]}>{label}</Text>
                   </Pressable>
                 ))}
@@ -363,6 +384,7 @@ export function MatchupDetailScreen() {
         </View>
       ) : null}
     </PageContainer>
+    </AthleteCardRoundScope>
   );
 }
 
@@ -409,13 +431,13 @@ const styles = lazyStyles(() => StyleSheet.create({
     borderColor: colors.border,
   },
   viewButton: { paddingHorizontal: spacing.md, paddingVertical: 8, borderRadius: 999 },
-  viewButtonActive: { backgroundColor: colors.brand },
+  viewButtonActive: { ...selectedChipStyle(getActiveColorScheme()), borderColor: "transparent" },
   viewLabel: { color: colors.foreground, fontWeight: "600" },
   viewLabelActive: { color: colors.onBrand },
   side: {
     borderWidth: 1,
     borderColor: colors.border,
-    borderRadius: radius.xl,
+    ...cardShape(),
     padding: spacing.md,
     gap: spacing.xs,
     backgroundColor: colors.backgroundElevated,
@@ -458,9 +480,9 @@ const styles = lazyStyles(() => StyleSheet.create({
     color: colors.foreground,
     fontSize: typography.fontSize.sm,
   },
-  link: {
-    color: colors.accent,
-    fontSize: typography.fontSize.sm,
+  // «Torna al calendario fantallenatori»: pulsante secondario a larghezza del testo, a sinistra.
+  backSelf: {
+    alignSelf: "flex-start",
   },
   badgeRow: {
     flexDirection: "row",
@@ -473,6 +495,8 @@ const styles = lazyStyles(() => StyleSheet.create({
     fontSize: typography.fontSize.sm,
   },
   secondaryButton: {
+    justifyContent: "center",
+    minHeight: 44,
     borderWidth: 1,
     borderColor: colors.border,
     borderRadius: radius.pill,

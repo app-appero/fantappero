@@ -1188,3 +1188,7 @@ def test_turn_list_exposes_the_first_lock_before_kickoff(
     )
     assert detail.status_code == 200
     assert detail.json()["firstLockAt"] == turn["firstLockAt"]
+    # Il dettaglio porta la «Giornata» come l'elenco (QA 8/12: il titolo restava «Turno europeo N»).
+    assert turn["leagueRoundNumber"] is not None
+    assert detail.json()["leagueRoundNumber"] == turn["leagueRoundNumber"]
+    assert detail.json()["beforeLeagueCreation"] == turn["beforeLeagueCreation"]

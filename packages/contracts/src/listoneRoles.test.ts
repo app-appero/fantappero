@@ -17,7 +17,7 @@ import {
   romeLocalToIso,
 } from "./listoneRoles.ts";
 
-describe("«Aggiorna listone dal provider»: scelta e anteprima dei ruoli (sito dal 22/11, app 1.5)", () => {
+describe("«Aggiorna listone dal fornitore»: scelta e anteprima dei ruoli (sito dal 22/11, app 1.5)", () => {
   it("la scelta ha due opzioni: ruoli congelati (predefinita) o aggiornati dal fornitore", () => {
     assert.deepEqual(
       LISTONE_REFRESH_OPTIONS.map((option) => option.mode),

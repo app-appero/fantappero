@@ -121,6 +121,7 @@ vi.mock("../market/useLiveAuctionPolling", async () => {
   };
 });
 
+import { fetchLiveAuctionLots } from "../api/marketLive";
 import { AuctionLivePage } from "./AuctionLivePage";
 
 describe("asta live con Valore e media (1.3)", () => {
@@ -161,5 +162,110 @@ describe("asta live con Valore e media (1.3)", () => {
     const raise = container.querySelector('[data-testid="auction-live-raise-min"]');
     expect(raise?.textContent).toBe("Rilancia a 13");
     expect(container.querySelector('[data-testid="auction-live-current-lot"] .fa-market-hint')).toBeNull();
+  });
+});
+
+describe("asta live: «1 credito» e «7 crediti» (verifica 2/12)", () => {
+  let root: Root | null = null;
+  let container: HTMLDivElement | null = null;
+  const original = { amount: STATE.currentLot?.currentAmountCredits ?? 12, swap: STATE.pendingSwap };
+
+  afterEach(() => {
+    act(() => root?.unmount());
+    container?.remove();
+    root = null;
+    container = null;
+    if (STATE.currentLot) {
+      STATE.currentLot.currentAmountCredits = original.amount;
+    }
+    STATE.pendingSwap = original.swap;
+    vi.mocked(fetchLiveAuctionLots).mockResolvedValue({ sessionId: "session-1", lots: [] });
+  });
+
+  async function renderPage(): Promise<HTMLDivElement> {
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    root = createRoot(container);
+    await act(async () => {
+      root?.render(createElement(AuctionLivePage));
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+    return container;
+  }
+
+  const textOf = (page: HTMLElement, testId: string) =>
+    page.querySelector(`[data-testid="${testId}"]`)?.textContent?.replace(/\s+/g, " ") ?? "";
+
+  it("«Prezzo attuale» e il prezzo al centro del tavolo: «1 credito» al singolare, «12 crediti» al plurale", async () => {
+    STATE.currentLot!.currentAmountCredits = 1;
+    const page = await renderPage();
+
+    expect(textOf(page, "auction-live-current-lot")).toContain("Prezzo attuale: 1 credito");
+    expect(textOf(page, "auction-live-current-lot")).not.toContain("1 crediti");
+    expect(page.querySelector(".fa-live-auction-table__amount")?.textContent).toBe("1 credito");
+
+    act(() => root?.unmount());
+    container?.remove();
+    STATE.currentLot!.currentAmountCredits = 12;
+    const plural = await renderPage();
+    expect(textOf(plural, "auction-live-current-lot")).toContain("Prezzo attuale: 12 crediti");
+    expect(plural.querySelector(".fa-live-auction-table__amount")?.textContent).toBe("12 crediti");
+  });
+
+  it("rosa al completo: «per 1 credito», «(1 credito)» e «(7 crediti)»", async () => {
+    STATE.pendingSwap = {
+      lotId: "lot-9",
+      athleteId: "rossi",
+      athleteName: "M. Rossi",
+      photoUrl: null,
+      amountCredits: 1,
+      role: "C",
+      roleLabel: "centrocampisti",
+      candidates: [
+        { slotIndex: 4, athleteId: "bianchi", athleteName: "L. Bianchi", photoUrl: null, purchaseCredits: 1 },
+        { slotIndex: 5, athleteId: "verdi", athleteName: "P. Verdi", photoUrl: null, purchaseCredits: 7 },
+      ],
+    };
+    const page = await renderPage();
+
+    const modal = textOf(page, "auction-live-swap-modal");
+    expect(modal).toContain("per 1 credito, ma la tua rosa di centrocampisti è al completo");
+    expect(modal).toContain("L. Bianchi (1 credito)");
+    expect(modal).toContain("P. Verdi (7 crediti)");
+    expect(modal).not.toContain("1 crediti");
+  });
+
+  it("storico lotti: «(Bomber FC · 1 credito)» per un lotto venduto a 1", async () => {
+    vi.mocked(fetchLiveAuctionLots).mockResolvedValue({
+      sessionId: "session-1",
+      lots: [
+        {
+          ...STATE.currentLot!,
+          id: "lot-sold",
+          athleteId: "neri",
+          athleteName: "G. Neri",
+          status: "sold",
+          currentLeaderTeamName: "Bomber FC",
+          currentAmountCredits: 1,
+        },
+        {
+          ...STATE.currentLot!,
+          id: "lot-sold-2",
+          athleteId: "gialli",
+          athleteName: "F. Gialli",
+          status: "sold",
+          currentLeaderTeamName: "Io",
+          currentAmountCredits: 7,
+        },
+      ],
+    });
+    const page = await renderPage();
+
+    const history = textOf(page, "auction-live-history");
+    expect(history).toContain("(Bomber FC · 1 credito)");
+    expect(history).toContain("(Io · 7 crediti)");
+    expect(history).not.toContain("1 crediti");
   });
 });

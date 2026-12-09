@@ -545,13 +545,13 @@ export function AdminTurniScreen() {
       <View style={styles.section} testID="admin-turni-massive">
         <Text style={styles.sectionTitle}>Azioni massive — tutte le leghe attive</Text>
         <Pressable
-          style={[styles.button, batchRunning && styles.disabled]}
+          style={[styles.button, batchRunning && styles.buttonDisabled]}
           disabled={batchRunning}
           accessibilityRole="button"
           onPress={() => setBatchConfirmOpen(true)}
           testID="admin-turni-run-all"
         >
-          <Text style={styles.buttonLabel}>{RUN_ALL_LABEL}</Text>
+          <Text style={[styles.buttonLabel, batchRunning && styles.buttonLabelDisabled]}>{RUN_ALL_LABEL}</Text>
         </Pressable>
         <Text style={styles.meta}>
           Lancia una dopo l'altra le operazioni che si possono rilanciare senza danni. Non omologa
@@ -577,52 +577,52 @@ export function AdminTurniScreen() {
         ) : null}
         <View style={styles.rowActions}>
           <Pressable
-            style={[styles.secondaryButton, syncingTurns && styles.disabled]}
+            style={[styles.secondaryButton, syncingTurns && styles.buttonDisabled]}
             disabled={syncingTurns}
             onPress={() => void onSyncTurns()}
             testID="admin-turni-sync-all"
           >
-            <Text style={styles.buttonLabel}>Sincronizza turni</Text>
+            <Text style={[styles.secondaryButtonLabel, syncingTurns && styles.buttonLabelDisabled]}>Sincronizza turni</Text>
           </Pressable>
           <Pressable
-            style={[styles.secondaryButton, syncingCalendar && styles.disabled]}
+            style={[styles.secondaryButton, syncingCalendar && styles.buttonDisabled]}
             disabled={syncingCalendar}
             onPress={() => void onSyncCalendar()}
             testID="admin-turni-calendar-sync-all"
           >
-            <Text style={styles.secondaryButtonLabel}>Genera calendario</Text>
+            <Text style={[styles.secondaryButtonLabel, syncingCalendar && styles.buttonLabelDisabled]}>Genera calendario</Text>
           </Pressable>
           <Pressable
-            style={[styles.secondaryButton, importingSeason && styles.disabled]}
+            style={[styles.secondaryButton, importingSeason && styles.buttonDisabled]}
             disabled={importingSeason}
             onPress={() => void onImportSeason()}
             testID="admin-turni-season-import"
           >
-            <Text style={styles.secondaryButtonLabel}>Importa calendario stagione</Text>
+            <Text style={[styles.secondaryButtonLabel, importingSeason && styles.buttonLabelDisabled]}>Importa calendario stagione</Text>
           </Pressable>
           <Pressable
-            style={[styles.secondaryButton, generatingLineups && styles.disabled]}
+            style={[styles.secondaryButton, generatingLineups && styles.buttonDisabled]}
             disabled={generatingLineups}
             onPress={() => void onGenerateLineups()}
             testID="admin-turni-lineups-all"
           >
-            <Text style={styles.secondaryButtonLabel}>Genera formazioni IA</Text>
+            <Text style={[styles.secondaryButtonLabel, generatingLineups && styles.buttonLabelDisabled]}>Genera formazioni IA</Text>
           </Pressable>
           <Pressable
-            style={[styles.secondaryButton, calculatingRounds && styles.disabled]}
+            style={[styles.secondaryButton, calculatingRounds && styles.buttonDisabled]}
             disabled={calculatingRounds}
             onPress={() => void onCalculateRounds()}
             testID="admin-turni-calculate-all"
           >
-            <Text style={styles.secondaryButtonLabel}>Calcola giornata corrente</Text>
+            <Text style={[styles.secondaryButtonLabel, calculatingRounds && styles.buttonLabelDisabled]}>Calcola giornata corrente</Text>
           </Pressable>
           <Pressable
-            style={[styles.secondaryButton, recoveringResults && styles.disabled]}
+            style={[styles.secondaryButton, recoveringResults && styles.buttonDisabled]}
             disabled={recoveringResults}
             onPress={() => void onRecoverResults()}
             testID="admin-turni-recover-results"
           >
-            <Text style={styles.secondaryButtonLabel}>Recupera risultati</Text>
+            <Text style={[styles.secondaryButtonLabel, recoveringResults && styles.buttonLabelDisabled]}>Recupera risultati</Text>
           </Pressable>
           <Pressable
             style={styles.secondaryButton}
@@ -634,12 +634,12 @@ export function AdminTurniScreen() {
             <Text style={styles.secondaryButtonLabel}>{ROUND_RECALC_TEXTS.windowTitle}</Text>
           </Pressable>
           <Pressable
-            style={[styles.secondaryButton, refreshingPredicted && styles.disabled]}
+            style={[styles.secondaryButton, refreshingPredicted && styles.buttonDisabled]}
             disabled={refreshingPredicted}
             onPress={() => void onRefreshPredicted()}
             testID="admin-turni-refresh-predicted"
           >
-            <Text style={styles.secondaryButtonLabel}>Aggiorna probabili</Text>
+            <Text style={[styles.secondaryButtonLabel, refreshingPredicted && styles.buttonLabelDisabled]}>Aggiorna probabili</Text>
           </Pressable>
         </View>
 
@@ -755,12 +755,12 @@ export function AdminTurniScreen() {
           testID="admin-turni-repair-reason"
         />
         <Pressable
-          style={[styles.secondaryButton, (repairingHistory || !repairReason.trim()) && styles.disabled]}
+          style={[styles.secondaryButton, (repairingHistory || !repairReason.trim()) && styles.buttonDisabled]}
           disabled={repairingHistory || !repairReason.trim()}
           onPress={() => void onRepairHistory()}
           testID="admin-turni-repair-all"
         >
-          <Text style={styles.secondaryButtonLabel}>Ricalcola storico</Text>
+          <Text style={[styles.secondaryButtonLabel, (repairingHistory || !repairReason.trim()) && styles.buttonLabelDisabled]}>Ricalcola storico</Text>
         </Pressable>
 
         {repairingHistory ? (
@@ -846,42 +846,36 @@ export function AdminTurniScreen() {
             {league.currentRoundId ? (
               <View style={styles.rowActions}>
                 <Pressable
-                  style={[
-                    styles.secondaryButton,
-                    (rowBusy !== null || league.currentRoundStatus !== "scheduled") && styles.disabled,
-                  ]}
+                  style={[styles.secondaryButton, (rowBusy !== null || league.currentRoundStatus !== "scheduled") && styles.buttonDisabled]}
                   disabled={rowBusy !== null || league.currentRoundStatus !== "scheduled"}
                   onPress={() => void onOpenRound(league.leagueId, league.currentRoundId as string)}
                   testID={`admin-turni-open-${league.leagueId}`}
                 >
-                  <Text style={styles.secondaryButtonLabel}>Apri turno</Text>
+                  <Text style={[styles.secondaryButtonLabel, (rowBusy !== null || league.currentRoundStatus !== "scheduled") && styles.buttonLabelDisabled]}>Apri turno</Text>
                 </Pressable>
                 <Pressable
-                  style={[
-                    styles.secondaryButton,
-                    (rowBusy !== null || league.currentRoundStatus === "skipped") && styles.disabled,
-                  ]}
+                  style={[styles.secondaryButton, (rowBusy !== null || league.currentRoundStatus === "skipped") && styles.buttonDisabled]}
                   disabled={rowBusy !== null || league.currentRoundStatus === "skipped"}
                   onPress={() => void onRecalculateCutoff(league.leagueId, league.currentRoundId as string)}
                   testID={`admin-turni-recalc-${league.leagueId}`}
                 >
-                  <Text style={styles.secondaryButtonLabel}>Ricalcola cutoff</Text>
+                  <Text style={[styles.secondaryButtonLabel, (rowBusy !== null || league.currentRoundStatus === "skipped") && styles.buttonLabelDisabled]}>Ricalcola cutoff</Text>
                 </Pressable>
                 <Pressable
-                  style={[styles.secondaryButton, rowBusy !== null && styles.disabled]}
+                  style={[styles.secondaryButton, rowBusy !== null && styles.buttonDisabled]}
                   disabled={rowBusy !== null}
                   onPress={() => void onGenerateRoundLineups(league.leagueId, league.currentRoundId as string)}
                   testID={`admin-turni-lineups-${league.leagueId}`}
                 >
-                  <Text style={styles.secondaryButtonLabel}>Formazioni IA</Text>
+                  <Text style={[styles.secondaryButtonLabel, rowBusy !== null && styles.buttonLabelDisabled]}>Formazioni IA</Text>
                 </Pressable>
                 <Pressable
-                  style={[styles.secondaryButton, rowBusy !== null && styles.disabled]}
+                  style={[styles.secondaryButton, rowBusy !== null && styles.buttonDisabled]}
                   disabled={rowBusy !== null}
                   onPress={() => void onCalculateRound(league.leagueId, league.currentRoundId as string)}
                   testID={`admin-turni-calculate-${league.leagueId}`}
                 >
-                  <Text style={styles.secondaryButtonLabel}>Calcola giornata corrente</Text>
+                  <Text style={[styles.secondaryButtonLabel, rowBusy !== null && styles.buttonLabelDisabled]}>Calcola giornata corrente</Text>
                 </Pressable>
               </View>
             ) : null}

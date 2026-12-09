@@ -157,11 +157,19 @@ describe("testi che non si toccano", () => {
     assert.equal(italianAbsenceText("   "), null);
   });
 
+  it("«In dubbio (motivo)» di SportAPI7: resta il motivo tradotto (QA 8/12)", () => {
+    assert.equal(italianAbsenceText("In dubbio (Muscle Injury)"), "Infortunio muscolare");
+    assert.equal(italianAbsenceText("In dubbio"), "Dubbio");
+    assert.equal(italianAbsenceText("In dubbio (Motivo mai visto)"), "Motivo mai visto");
+    assert.equal(doubtNoteText("In dubbio (Muscle Injury)"), "Dubbio · infortunio muscolare");
+    assert.equal(absenceLine("doubtful", "In dubbio (Muscle Injury)"), "Dubbio · Infortunio muscolare");
+  });
+
   it("il testo già in italiano o sconosciuto resta com'è", () => {
     assert.equal(italianAbsenceText("Dubbio"), "Dubbio");
     assert.equal(italianAbsenceText("Squalificato"), "Squalificato");
     assert.equal(italianAbsenceText("metà dicembre 2026"), "metà dicembre 2026");
-    assert.equal(italianAbsenceText("Hamstring injury"), "Hamstring injury");
+    assert.equal(italianAbsenceText("Metatarsal stress fracture"), "Metatarsal stress fracture");
   });
 
   it("tradurre due volte dà lo stesso testo", () => {
@@ -235,6 +243,33 @@ describe("riga «Infortunati e squalificati»", () => {
     assert.equal(absenceLine("injury", "Doubtful"), "Infortunio · Dubbio");
     assert.equal(absenceLine("suspension", "Late February 2027"), "Squalifica · fine febbraio 2027");
     assert.equal(absenceLine("injury", "Unknown"), "Infortunio · rientro non noto");
+  });
+
+  it("traduce «<parte> Injury» e «Broken Leg» del fornitore (QA 7/12, scheda Partita)", () => {
+    assert.equal(italianAbsenceText("Shoulder Injury"), "Infortunio alla spalla");
+    assert.equal(italianAbsenceText("Thigh Injury"), "Infortunio alla coscia");
+    assert.equal(italianAbsenceText("Knee Injury"), "Infortunio al ginocchio");
+    assert.equal(italianAbsenceText("Cruciate Ligament Injury"), "Infortunio al legamento crociato");
+    assert.equal(italianAbsenceText("Muscle Injury"), "Infortunio muscolare");
+    assert.equal(italianAbsenceText("Hamstring Injury"), "Infortunio al bicipite femorale");
+    assert.equal(italianAbsenceText("Ankle Injury"), "Infortunio alla caviglia");
+    assert.equal(italianAbsenceText("Tendon Injury"), "Infortunio al tendine");
+    assert.equal(italianAbsenceText("Ligament Injury"), "Infortunio al legamento");
+    assert.equal(italianAbsenceText("Head Injury"), "Infortunio alla testa");
+    assert.equal(italianAbsenceText("Broken Leg"), "Frattura alla gamba");
+    assert.equal(italianAbsenceText("Spleen Injury"), "Spleen Injury", "parte sconosciuta: com'è");
+    assert.equal(italianAbsenceText("Season ending injury"), "Fuori per tutta la stagione");
+  });
+
+  it("la nazionale di SportAPI7 non si ripete («Impegno con la nazionale · Con la nazionale»)", () => {
+    assert.equal(absenceLine("internationalDuty", "Con la nazionale"), "Impegno con la nazionale");
+    assert.equal(absenceChipLabel("internationalDuty"), "Nazionale");
+  });
+
+  it("non ripete il tipo quando il testo lo dice già", () => {
+    assert.equal(absenceLine("injury", "Shoulder Injury"), "Infortunio alla spalla");
+    assert.equal(absenceLine("injury", "Broken Leg"), "Infortunio · Frattura alla gamba");
+    assert.equal(absenceLine(null, "Thigh Injury"), "Indisponibile · Infortunio alla coscia");
   });
 
   it("senza testo resta il solo tipo", () => {

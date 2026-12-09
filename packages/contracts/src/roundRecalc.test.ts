@@ -11,7 +11,9 @@ import {
   recalcRoundLine,
   recalcRoundStatusLabel,
   roundRecalcConfirmation,
+  recalcBlockedToggleLabel,
   roundRecalcErrorLine,
+  visibleRecalcRounds,
   roundRecalcProgressPath,
   roundRecalcSubmitLabel,
   type RatingFormulaInfo,
@@ -98,5 +100,13 @@ describe("Ricalcola turno: testi e regole condivise (sito e app)", () => {
       "Lega QA · turno 13 · Turno non finito",
     );
     assert.equal(roundRecalcErrorLine({ leagueName: "", roundNumber: "", message: "" }), "Errore sconosciuto.");
+  });
+
+  it("elenco turni: di serie solo i ricalcolabili; i grigi solo a richiesta", () => {
+    const rows = [{ canRecalc: true, k: 1 }, { canRecalc: false, k: 2 }, { canRecalc: true, k: 3 }];
+    assert.deepEqual(visibleRecalcRounds(rows, false).map((r) => r.k), [1, 3]);
+    assert.deepEqual(visibleRecalcRounds(rows, true).map((r) => r.k), [1, 2, 3]);
+    assert.equal(recalcBlockedToggleLabel(73, false), "Mostra anche i turni non ricalcolabili (73)");
+    assert.equal(recalcBlockedToggleLabel(73, true), "Nascondi i turni non ricalcolabili");
   });
 });

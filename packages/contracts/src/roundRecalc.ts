@@ -228,7 +228,24 @@ export const ROUND_RECALC_TEXTS = {
   statusOk: "Riuscito",
   statusFailed: "Non riuscito",
   revertLabel: "Torna alla formula precedente",
+  showBlockedLabel: "Mostra anche i turni non ricalcolabili",
+  hideBlockedLabel: "Nascondi i turni non ricalcolabili",
+  loadErrorTitle: "Non riesco a caricare i dati",
+  loadErrorMessage: "Controlla la connessione e riprova.",
+  retryLabel: "Riprova",
 } as const;
+
+/** Elenco dei turni da mostrare: di serie solo i ricalcolabili; i grigi (in corso, futuri, saltati) solo a richiesta. */
+export function visibleRecalcRounds<T extends { canRecalc: boolean }>(rows: readonly T[], showBlocked: boolean): T[] {
+  return showBlocked ? [...rows] : rows.filter((row) => row.canRecalc);
+}
+
+/** Testo del pulsante che mostra o nasconde i turni non ricalcolabili: «Mostra anche i turni non ricalcolabili (73)». */
+export function recalcBlockedToggleLabel(blockedCount: number, showBlocked: boolean): string {
+  return showBlocked
+    ? ROUND_RECALC_TEXTS.hideBlockedLabel
+    : `${ROUND_RECALC_TEXTS.showBlockedLabel} (${blockedCount})`;
+}
 
 /** Pulsante dell'azione: «Ricalcola con <nome formula>»; senza formula scelta «Ricalcola turno». */
 export function roundRecalcSubmitLabel(formula: { label: string } | null | undefined): string {

@@ -1,11 +1,21 @@
 import type { AthleteCard } from "@fantappero/contracts";
-import { athleteAverageView, avatarInitials, formatFantasyPoints, playerAvatarUrl } from "@fantappero/contracts";
-import { Modal, UiStatePanel } from "@fantappero/ui";
+import {
+  athleteAverageView,
+  avatarInitials,
+  formatFantasyPoints,
+  LOCKED_CARD_LABEL,
+  matchupSummary,
+  playerAvatarUrl,
+  providerPositionLabel,
+  REPLACE_IN_LINEUP_LABEL,
+} from "@fantappero/contracts";
+import { Button, Modal, UiStatePanel } from "@fantappero/ui";
 import {
   createContext,
   useCallback,
   useContext,
   useEffect,
+  useMemo,
   useState,
   type MouseEvent,
   type ReactNode,
@@ -17,6 +27,7 @@ import { loadStoredSession } from "../auth/sessionStorage";
 import { MarketValueBadge } from "../market/AthleteValueTags";
 import { formatAverageValue } from "../market/athleteValue";
 import { AthleteCareer } from "./AthleteCareer";
+import { AthleteMatchRatings } from "./AthleteMatchRatings";
 
 const ROLE_LABEL: Record<string, string> = {
   P: "Portiere",
@@ -25,14 +36,46 @@ const ROLE_LABEL: Record<string, string> = {
   A: "Attaccante",
 };
 
+/** In fondo alla scheda: «Sostituisci in formazione» o la dicitura «Bloccato» (1.7). */
+export type AthleteCardFooterSpec = { kind: "replace"; onPress: () => void } | { kind: "locked" };
+
+export type AthleteCardOpenOptions = {
+  /** Turno di riferimento per «Contro chi gioca»; senza, la riga non c'è. */
+  roundId?: string | null;
+  footer?: AthleteCardFooterSpec | null;
+};
+
 type AthleteCardContextValue = {
-  open: (athleteId: string) => void;
+  open: (athleteId: string, options?: AthleteCardOpenOptions) => void;
 };
 
 const AthleteCardContext = createContext<AthleteCardContextValue | null>(null);
+const AthleteCardRoundContext = createContext<string | null>(null);
+
+/** Le schede aperte qui dentro (Turni fantallenatori) usano questo turno. */
+export function AthleteCardRoundScope({
+  roundId,
+  children,
+}: {
+  roundId: string | null | undefined;
+  children: ReactNode;
+}) {
+  return <AthleteCardRoundContext.Provider value={roundId ?? null}>{children}</AthleteCardRoundContext.Provider>;
+}
 
 export function useAthleteCard(): AthleteCardContextValue | null {
-  return useContext(AthleteCardContext);
+  const card = useContext(AthleteCardContext);
+  const scopeRoundId = useContext(AthleteCardRoundContext);
+  return useMemo(
+    () =>
+      card
+        ? {
+            open: (athleteId: string, options?: AthleteCardOpenOptions) =>
+              card.open(athleteId, { ...options, roundId: options?.roundId ?? scopeRoundId }),
+          }
+        : null,
+    [card, scopeRoundId],
+  );
 }
 
 /** Nome cliccabile. Senza provider resta testo, così i test di pagina non cambiano. */
@@ -86,6 +129,31 @@ function initials(name: string): string {
   return avatarInitials(name, { words: "first-last", singleWordLength: 2 });
 }
 
+function MatchupRows({ card }: { card: AthleteCard }) {
+  const summary = matchupSummary(card.matchups);
+  if (summary.kind === "hidden") {
+    return null;
+  }
+  return (
+    <div className="fa-athlete-card__matchups" data-testid="athlete-card-matchups">
+      {summary.kind === "rest" ? (
+        <p className="fa-athlete-card__muted">{summary.text}</p>
+      ) : (
+        summary.lines.map((line) => (
+          <p key={line.key} className="fa-athlete-card__matchup" aria-label={line.text}>
+            <span className="fa-athlete-card__chip">{line.venue}</span>
+            <span>
+              {line.opponent}
+              {line.score ? ` · ${line.score}` : ""}
+              {line.minute ? ` · ${line.minute}` : ""}
+            </span>
+          </p>
+        ))
+      )}
+    </div>
+  );
+}
+
 export function AthleteCardView({ card }: { card: AthleteCard }) {
   const facts: Array<{ label: string; value: string; note?: string | null; title?: string }> = [];
   const birth = formatIsoDate(card.birthDate);
@@ -111,7 +179,7 @@ export function AthleteCardView({ card }: { card: AthleteCard }) {
     });
   }
   if (card.providerPositionRaw) {
-    facts.push({ label: "Posizione provider", value: card.providerPositionRaw });
+    facts.push({ label: "Posizione del fornitore", value: providerPositionLabel(card.providerPositionRaw) });
   }
   if (card.shirtNumber != null) {
     facts.push({ label: "Maglia", value: String(card.shirtNumber) });
@@ -122,7 +190,7 @@ export function AthleteCardView({ card }: { card: AthleteCard }) {
   if (card.live) {
     facts.unshift({
       label: "Voto live",
-      value: card.live.score != null ? `${formatFantasyPoints(card.live.score)}${card.live.isFantasy ? "" : " (voto provider)"}` : "In corso",
+      value: card.live.score != null ? `${formatFantasyPoints(card.live.score)}${card.live.isFantasy ? "" : " (voto del fornitore)"}` : "In corso",
     });
   }
   // «Media voto»: quella di quest'anno; senza voti di quest'anno la media dell'ultima stagione con
@@ -173,6 +241,7 @@ export function AthleteCardView({ card }: { card: AthleteCard }) {
           <MarketValueBadge value={card.marketValue} />
         </div>
       </div>
+      <MatchupRows card={card} />
       <dl className="fa-athlete-card__facts">
         {facts.map((fact) => (
           <div key={fact.label} className="fa-athlete-card__fact">
@@ -182,6 +251,8 @@ export function AthleteCardView({ card }: { card: AthleteCard }) {
           </div>
         ))}
       </dl>
+      {/* 1.6: voto e fantavoto di ogni partita, nella formula del turno della lega (prima della carriera). */}
+      <AthleteMatchRatings ratings={card.seasonStats?.matchRatings} />
       {card.career ? (
         // 1.3: l'elenco «Stagioni» diventa la carriera stagione per stagione.
         <AthleteCareer rows={card.career} role={card.role ?? card.effectiveRole} />
@@ -190,7 +261,7 @@ export function AthleteCardView({ card }: { card: AthleteCard }) {
         <section className="fa-athlete-card__section">
           <h3>Stagioni</h3>
           {card.seasons.length === 0 ? (
-            <p className="fa-athlete-card__muted">Nessuna stagione salvata dal provider.</p>
+            <p className="fa-athlete-card__muted">Nessuna stagione salvata dal fornitore.</p>
           ) : (
             <ul className="fa-athlete-card__list">
               {card.seasons.map((season) => (
@@ -212,13 +283,16 @@ export function AthleteCardView({ card }: { card: AthleteCard }) {
 export function AthleteCardProvider({ children }: { children: ReactNode }) {
   const { activeLeagueId, isDemoMode } = useAuth();
   const [athleteId, setAthleteId] = useState<string | null>(null);
+  const [options, setOptions] = useState<AthleteCardOpenOptions>({});
   const [card, setCard] = useState<AthleteCard | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const open = useCallback((nextId: string) => {
+  const open = useCallback((nextId: string, nextOptions?: AthleteCardOpenOptions) => {
+    setOptions(nextOptions ?? {});
     setAthleteId(nextId);
   }, []);
+  const roundId = options.roundId ?? null;
 
   const close = useCallback(() => {
     setAthleteId(null);
@@ -254,7 +328,7 @@ export function AthleteCardProvider({ children }: { children: ReactNode }) {
     setLoading(true);
     setError(null);
     setCard(null);
-    fetchAthleteCard(stored.accessToken, activeLeagueId, athleteId)
+    fetchAthleteCard(stored.accessToken, activeLeagueId, athleteId, roundId)
       .then((result) => {
         if (!cancelled) {
           setCard(result);
@@ -273,7 +347,7 @@ export function AthleteCardProvider({ children }: { children: ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, [activeLeagueId, athleteId, isDemoMode]);
+  }, [activeLeagueId, athleteId, isDemoMode, roundId]);
 
   return (
     <AthleteCardContext.Provider value={{ open }}>
@@ -301,6 +375,27 @@ export function AthleteCardProvider({ children }: { children: ReactNode }) {
           />
         ) : null}
         {!loading && !error && card ? <AthleteCardView card={card} /> : null}
+        {options.footer ? (
+          <div className="fa-athlete-card__footer" data-testid="athlete-card-footer">
+            {options.footer.kind === "replace" ? (
+              <Button
+                type="button"
+                data-testid="athlete-card-replace"
+                onClick={() => {
+                  const run = options.footer?.kind === "replace" ? options.footer.onPress : null;
+                  close();
+                  run?.();
+                }}
+              >
+                {REPLACE_IN_LINEUP_LABEL}
+              </Button>
+            ) : (
+              <p className="fa-athlete-card__locked" data-testid="athlete-card-locked">
+                {LOCKED_CARD_LABEL}
+              </p>
+            )}
+          </div>
+        ) : null}
       </Modal>
     </AthleteCardContext.Provider>
   );

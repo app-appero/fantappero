@@ -14,13 +14,13 @@ describe("OptionPicker: parte piccola sulla stessa riga", () => {
     assert.equal(optionPickerText({ label: "Giornata 2" }), "Giornata 2");
   });
 
-  it("la voce ha il campo secondary, in carattere piccolo e su una sola riga", () => {
+  it("la voce ha il campo secondary, in carattere piccolo e al più su due righe", () => {
     const source = read("./OptionPicker.tsx");
     assert.match(source, /secondary\?: string/);
     assert.match(source, /secondaryText: \{\s*fontSize: typography\.fontSize\.xs/);
-    // Trigger e voci: una riga sola, con «…» solo se proprio non ci sta.
-    assert.match(source, /styles\.triggerPlaceholder\} numberOfLines=\{1\}/);
-    assert.match(source, /numberOfLines=\{option\.secondary \? 1 : undefined\}/);
+    // Trigger e voci: al più due righe, così il motivo del turno saltato si legge.
+    assert.match(source, /styles\.triggerPlaceholder\} numberOfLines=\{2\}/);
+    assert.match(source, /numberOfLines=\{option\.secondary \? 2 : undefined\}/);
   });
 
   it("Formazione, Turni europei e Calendario fantallenatori usano secondary", () => {

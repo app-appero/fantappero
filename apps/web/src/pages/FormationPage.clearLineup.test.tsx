@@ -160,6 +160,13 @@ describe("FormationPage — «Svuota formazione» (Rosario, 20/11)", () => {
   }
 
   async function click(testId: string) {
+    // Le azioni meno usate stanno nel menù «Altre azioni» (Stile n. 11): come un utente, prima lo si apre.
+    const target = byTestId<HTMLButtonElement>(testId);
+    if (target?.closest('[data-testid="formation-more-menu"]')?.hasAttribute("hidden")) {
+      await act(async () => {
+        byTestId<HTMLButtonElement>("formation-more")!.click();
+      });
+    }
     const button = byTestId<HTMLButtonElement>(testId);
     expect(button).not.toBeNull();
     expect(button?.disabled).toBe(false);
@@ -286,8 +293,10 @@ describe("FormationPage — «Svuota formazione» (Rosario, 20/11)", () => {
     expectNoServerCalls();
   });
 
-  it("con il turno non più modificabile il tasto è spento", async () => {
+  it("con il turno non più modificabile la barra delle azioni non si vede (tutti i pulsanti sarebbero spenti)", async () => {
     await render(lineupContext([], { modificationAllowed: false }));
-    expect(byTestId<HTMLButtonElement>("formation-clear")?.disabled).toBe(true);
+    expect(byTestId("formation-actions")).toBeNull();
+    expect(byTestId("formation-clear")).toBeNull();
+    expect(byTestId("formation-save")).toBeNull();
   });
 });

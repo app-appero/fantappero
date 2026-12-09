@@ -1,5 +1,6 @@
 import type { AcceptedLeagueInvite } from "@fantappero/contracts";
-import { Breadcrumb, Button, Input, PageContainer, UiStatePanel } from "@fantappero/ui";
+import { Button, Input, PageContainer, UiStatePanel } from "@fantappero/ui";
+import { LeaguesBreadcrumb } from "../components/PageBreadcrumbs";
 import { type FormEvent, useState } from "react";
 import { acceptLeagueInvite } from "../api/leagues";
 import { getApiErrorMessage, useAuth } from "../auth/AuthContext";
@@ -76,7 +77,7 @@ export function JoinLeaguePage() {
   return (
     <PageContainer
       title="Entra in una lega"
-      header={<Breadcrumb items={[{ label: "Leghe", href: "/leghe" }, { label: "Invito" }]} />}
+      header={<LeaguesBreadcrumb page="Invito" />}
     >
       {loading ? (
         <UiStatePanel

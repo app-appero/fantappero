@@ -10,7 +10,9 @@ import {
   type FeedbackCategory,
   type FeedbackReportSummary,
 } from "@fantappero/contracts";
-import { theme } from "@fantappero/ui/theme";
+import { getActiveColorScheme, theme } from "@fantappero/ui/theme";
+import { GradientFill } from "../components/GradientFill";
+import { selectedChipStyle } from "../theme/brandGradient";
 import { useNavigation } from "@react-navigation/core";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import * as ImagePicker from "expo-image-picker";
@@ -19,6 +21,7 @@ import { Image, Pressable, StyleSheet, Text, View } from "react-native";
 import { fetchMyFeedback, sendFeedback } from "../api/feedback";
 import { installedAppVersionLabel } from "../appVersion/installedVersion";
 import { AppTextInput as TextInput } from "../components/AppTextInput";
+import { PageBreadcrumb } from "../components/PageBreadcrumb";
 import { UiStatePanel } from "../components/UiStatePanel";
 import { readLastScreen } from "../feedback/lastScreen";
 import { toPickedAttachment, type PickedAttachment } from "../feedback/pickedAsset";
@@ -159,6 +162,7 @@ export function FeedbackScreen() {
   return (
     <PageContainer
       title="Segnala un problema"
+      header={<PageBreadcrumb items={[{ label: "Profilo", target: "profile" }, { label: "Segnala un problema" }]} />}
       testID="screen-feedback"
       refreshing={refreshing}
       onRefresh={onRefresh}
@@ -180,6 +184,7 @@ export function FeedbackScreen() {
             style={[styles.chip, styles.categoryChip, category === value && styles.chipSelected]}
             testID={`feedback-category-${value}`}
           >
+            {category === value ? <GradientFill /> : null}
             <Text
               style={[styles.chipLabel, styles.categoryLabel, category === value && styles.chipLabelSelected]}
             >
@@ -357,7 +362,7 @@ const styles = lazyStyles(() =>
       borderWidth: 1,
       borderColor: colors.border,
     },
-    chipSelected: { backgroundColor: colors.brand, borderColor: colors.brand },
+    chipSelected: selectedChipStyle(getActiveColorScheme()),
     chipLabel: { color: colors.foreground },
     chipLabelSelected: { color: colors.onBrand, fontWeight: typography.fontWeight.semibold },
     input: {

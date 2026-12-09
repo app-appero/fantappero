@@ -176,7 +176,7 @@ def test_turn_opened_still_reaches_a_team_resting_in_another_turn(
     _open(db_session, league_id, fantasy_round)
 
     (note,) = _notes(db_session, user_id, TURN_OPENED)
-    assert note.title == "Turno 1 aperto"
+    assert note.title == "Giornata 1 (turno europeo 1) aperta"
 
 
 def test_turn_opened_reaches_everyone_in_a_league_without_a_calendar(

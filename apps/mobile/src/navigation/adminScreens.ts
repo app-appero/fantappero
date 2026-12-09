@@ -26,6 +26,18 @@ export const ADMIN_NAV_ID_BY_ROUTE: Record<string, string> = Object.fromEntries(
 /** Etichetta del tasto che sta in cima a ogni schermata del pannello operatore (1.5). */
 export const ADMIN_BACK_LABEL = "Indietro";
 
+/** Radice del percorso nel pannello: sul sito è «Operazioni / pagina» (scelta di stile 2, 2/12/2026). */
+export const ADMIN_BREADCRUMB_ROOT = "Operazioni";
+
+/**
+ * «Dove sono» nel pannello operatore, con gli stessi nomi del sito: «Operazioni › Segnalazioni».
+ * `pageLabel` è il nome della voce di menù della sezione (`NAV_LABELS`).
+ */
+export function adminBreadcrumb(pageLabel: string | null | undefined): string {
+  const page = (pageLabel ?? "").trim();
+  return page ? `${ADMIN_BREADCRUMB_ROOT} › ${page}` : ADMIN_BREADCRUMB_ROOT;
+}
+
 /**
  * Dove porta «Indietro» nel pannello operatore (1.5): indietro nella pila se c'è una schermata
  * prima, altrimenti al Riepilogo; dal Riepilogo si esce dal pannello e si torna all'app.

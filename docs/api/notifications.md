@@ -35,6 +35,8 @@ copy non riscrive le notifiche già inviate.
 | `formazione.blocco_imminente` | 1 | Reminder blocco progressivo per-calciatore (EP-turni-automazione) |
 | `mercato.esito_busta` | 2 | Esito asta a buste e svincolati (EP09-03). La v2 (24/11) aggiunge a «Svincolato aggiudicato» il rimborso di chi esce dalla rosa, solo se maggiore di 0: «+12 crediti di rimborso per Rossi.» (`release_refund_credits`, `released_athlete_name`) |
 
+**Giornata della lega nei testi (5/12).** Ogni notifica che cita un turno scrive «Giornata N (turno europeo M)», come sito e app, quando la lega ha una giornata per quel turno; altrimenti resta «turno M» (turno precedente alla lega o dato non calcolabile). Vale per push, in-app ed email, nel titolo e nel corpo: `formazione.scadenza_turno`, `risultati.omologazione`, `risultati.correzione`, `turni.aperto`, `turni.saltato_admin`, `lega.partite_spostate`, `lega.partite_spostate_deciso`. Nei parametri si aggiunge `league_round_number` (intero, oppure `null`); `round_number` e `number` restano il numero del turno europeo e i link non cambiano. Il valore è calcolato alla creazione con `notifications.league_context.league_round_number_for(session, league_id, round_number)` (stessa regola di `fantasy_turns.rules.league_round_number`: turno meno il primo turno disputato dalla lega, più 1). Il testo è scritto da un solo punto, `_turn_text` in `notifications/templates.py`. Le notifiche già create senza il parametro si leggono come prima («turno M»); le versioni dei template non cambiano.
+
 ## Email (EP09-05) — spenta di default per le notifiche di routine (Task 6b)
 
 Oltre all'in-app (sempre), ogni notifica creata prova anche a mandare

@@ -1,7 +1,68 @@
 import { describe, expect, it } from "vitest";
 import type { CreditLedgerEntry, LeagueListoneEntry } from "@fantappero/contracts";
 import { foldSearchText, matchesSearch } from "../../utils/searchText";
-import { filterListone, ownershipSourceLabel, reasonLabel, sortLedgerNewestFirst } from "./rosterHelpers";
+import {
+  filterListone,
+  formatLedgerEntry,
+  ledgerNoteDetail,
+  ownershipSourceLabel,
+  reasonLabel,
+  sortLedgerNewestFirst,
+} from "./rosterHelpers";
+
+function ledgerEntry(overrides: Partial<CreditLedgerEntry>): CreditLedgerEntry {
+  return {
+    id: "e1",
+    amount: 20,
+    reason: "market_trade_credits_received",
+    transactionId: "t1",
+    balanceAfter: 120,
+    note: null,
+    actorId: null,
+    createdAt: "2026-11-29T20:00:00.000Z",
+    ...overrides,
+  };
+}
+
+describe("movimenti crediti: la frase non si ripete (verifica 2/12, N13)", () => {
+  it("la nota uguale alla causale non si scrive due volte", () => {
+    const line = formatLedgerEntry(ledgerEntry({ note: "Crediti ricevuti da scambio" }));
+    expect(line).toContain("Crediti ricevuti da scambio: +20 → saldo 120");
+    expect(line.match(/Crediti ricevuti da scambio/g)).toHaveLength(1);
+    expect(line).not.toContain("—");
+  });
+
+  it("vale per ogni causale e senza badare a maiuscole, spazi e punto finale", () => {
+    expect(ledgerNoteDetail("crediti inviati per  scambio.", "Crediti inviati per scambio")).toBe("");
+    expect(ledgerNoteDetail("Asta vinta", "Asta vinta")).toBe("");
+    const sent = formatLedgerEntry(ledgerEntry({ reason: "market_trade_credits_sent", amount: -20, note: "Crediti inviati per scambio" }));
+    expect(sent.match(/Crediti inviati per scambio/g)).toHaveLength(1);
+    expect(sent).toContain(": -20 → saldo 120");
+  });
+
+  it("una nota che aggiunge qualcosa dopo la causale resta, ma solo con il di più", () => {
+    expect(ledgerNoteDetail("Crediti ricevuti da scambio — da Rosa Nord", "Crediti ricevuti da scambio")).toBe("da Rosa Nord");
+    expect(ledgerNoteDetail("Asta vinta: lotto 4", "Asta vinta")).toBe("lotto 4");
+    expect(formatLedgerEntry(ledgerEntry({ note: "Crediti ricevuti da scambio: da Rosa Nord" }))).toContain(
+      "Crediti ricevuti da scambio — da Rosa Nord: +20",
+    );
+  });
+
+  it("una nota diversa resta com'è; senza nota non c'è il trattino", () => {
+    expect(ledgerNoteDetail("Correzione manuale", "Aggiustamento admin")).toBe("Correzione manuale");
+    expect(formatLedgerEntry(ledgerEntry({ reason: "admin_adjustment", note: "Correzione manuale" }))).toContain(
+      "Aggiustamento admin — Correzione manuale: +20",
+    );
+    expect(formatLedgerEntry(ledgerEntry({ note: null }))).not.toContain("—");
+    expect(formatLedgerEntry(ledgerEntry({ note: "   " }))).not.toContain("—");
+  });
+
+  it("una nota che comincia come la causale ma poi continua con un'altra parola attaccata resta intera", () => {
+    expect(ledgerNoteDetail("Asta vintaggio", "Asta vinta")).toBe("Asta vintaggio");
+    // Dopo la causale con uno spazio il seguito è un di più: resta solo quello.
+    expect(ledgerNoteDetail("Crediti ricevuti da scambio da Rosa Nord", "Crediti ricevuti da scambio")).toBe("da Rosa Nord");
+  });
+});
 
 describe("reasonLabel", () => {
   it("traduce le causali della rosa", () => {

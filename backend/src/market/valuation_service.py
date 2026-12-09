@@ -18,7 +18,7 @@ from __future__ import annotations
 import hashlib
 import json
 from collections import defaultdict
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
@@ -30,6 +30,7 @@ from sqlalchemy.orm import Session
 from database.enums import FlagScope
 from database.models.infrastructure import SystemFlag
 from fantasy_ratings.config import DEFAULT_FORMULA_VERSION
+from fantasy_ratings.league_votes import league_season_samples
 from fantasy_ratings.models import PlayerMatchRating
 from fantasy_teams.ledger import resolve_initial_credits
 from fantasy_turns.readiness import FINISHED_FIXTURE_STATUSES
@@ -56,6 +57,7 @@ from sports_data.season_stats.competition_types import (
     COMPETITION_TYPE_LEAGUE,
     COMPETITION_TYPE_YOUTH,
     competition_kind,
+    is_championship,
     load_competition_types,
 )
 from sports_data.season_stats.current_season import materialize_current_season
@@ -559,6 +561,53 @@ def season_average_response(
     )
 
 
+def _league_reference_values(
+    session: Session,
+    *,
+    season_year: int,
+    overrides: Mapping[UUID, tuple[float, int]],
+) -> dict[UUID, float]:
+    """Valore di riferimento di TUTTO il listone con la media della stagione in corso rifatta dai
+    voti della lega (``overrides``: calciatore → (media, partite)). Parte dalle medie delle tre
+    stagioni già materializzate (``components_json``), cambia solo la corrente dei calciatori in
+    ``overrides`` e rifà percentili e curva con ``compute_valuations``: una sola lettura, nessuna
+    per calciatore. Le stagioni passate (senza lega) restano quelle del fornitore."""
+    seasons = AthleteMarketValue.components_json["seasons"]
+    columns: list[Any] = [AthleteMarketValue.athlete_id, AthleteMarketValue.role]
+    for slot in valuation.SEASON_SLOTS:
+        columns.append(seasons[slot]["average"].as_float())
+        columns.append(seasons[slot]["appearances"].as_integer())
+    inputs: list[ValuationInput] = []
+    for athlete_id, role, *cells in session.execute(
+        select(*columns).where(AthleteMarketValue.season_year == season_year)
+    ):
+        samples: list[SeasonSample | None] = []
+        for average, appearances in zip(cells[0::2], cells[1::2], strict=True):
+            samples.append(
+                SeasonSample(rating=float(average), appearances=int(appearances or 0))
+                if average is not None
+                else None
+            )
+        # Solo chi ha già una media della stagione in corso (lo stesso criterio di «Media voto»
+        # verde nel listone): così il Valore non dipende da quali calciatori chiede la richiesta.
+        current_sample = samples[0]
+        if athlete_id in overrides and current_sample is not None and current_sample.usable:
+            average, votes = overrides[athlete_id]
+            samples[0] = SeasonSample(rating=average, appearances=votes)
+        inputs.append(
+            ValuationInput(
+                key=athlete_id,
+                role=role.value,
+                current=samples[0],
+                previous=samples[1],
+                two_seasons_ago=samples[2],
+            )
+        )
+    return {
+        key: result.reference_value for key, result in compute_valuations(inputs).items()
+    }  # chiavi = id calciatore
+
+
 def load_market_info(
     session: Session,
     *,
@@ -599,6 +648,38 @@ def load_market_info(
                 value=average, season_year=average_year, is_current=bool(is_current)
             ),
         )
+    # «Media voto» della stagione in corso con la formula della LEGA (come la scheda): per le leghe
+    # su una variante, o con turni omologati con un'altra formula, la media materializzata
+    # (formula predefinita) si rifà con i voti di quella formula.
+    # Le medie della lega si calcolano per TUTTI i suoi calciatori: il Valore confronta ognuno con
+    # tutto il ruolo, quindi deve vedere le stesse medie sia per un calciatore (scheda) sia per il
+    # listone intero. «Media voto» cambia solo per i calciatori chiesti.
+    league_samples = league_season_samples(
+        session, league_id=league_id, season_year=season_year, athlete_ids=None
+    )
+    for athlete_id, info in list(result.items()):
+        sample = league_samples.get(athlete_id)
+        base = info.season_average
+        if sample is None or base is None or not base.is_current:
+            continue
+        result[athlete_id] = AthleteMarketInfo(
+            market_value=info.market_value,
+            season_average=season_average_response(
+                value=sample[0], season_year=base.season_year, is_current=True
+            ),
+        )
+    if league_samples:
+        # Anche il Valore segue la formula della lega: stessa media, stessa funzione di calcolo.
+        league_values = _league_reference_values(
+            session, season_year=season_year, overrides=league_samples
+        )
+        for athlete_id, info in list(result.items()):
+            reference = league_values.get(athlete_id)
+            if reference is not None:
+                result[athlete_id] = AthleteMarketInfo(
+                    market_value=credits_for_budget(reference, budget),
+                    season_average=info.season_average,
+                )
     missing = [athlete_id for athlete_id in ids if athlete_id not in result]
     if missing:
         for athlete_id, role in session.execute(
@@ -640,18 +721,20 @@ def _round(value: float | None) -> float | None:
     return round(float(value), valuation.SEASON_AVERAGE_DECIMALS) if value is not None else None
 
 
-def _is_youth_or_reserve_row(row: AthleteSeasonStat) -> bool:
-    """Stessa regola del listone («valore» e media): giovanili, riserve, femminili e seconde
-    squadre non sono campionato senior. I nostri dati (partite del catalogo) mai."""
+def _is_youth_or_reserve_row(row: AthleteSeasonStat, types: Mapping[int, str]) -> bool:
+    """La riga NON conta nella media di ripiego «Media 25/26» (campo ``isYouthOrReserve``): vale per
+    giovanili, riserve, femminili, seconde squadre e, da QA 4/12, anche per coppe, amichevoli e
+    competizioni sconosciute (prima la tabella dei tipi era vuota e passavano come campionato).
+    Stessa regola del listone («valore» e media): conta solo un campionato senior. I nostri dati
+    (partite del catalogo) mai esclusi."""
     if row.source == SOURCE_FANTAPPERO:
         return False
-    kind = competition_kind(
+    return not is_championship(
         int(row.competition_provider_id or 0),
-        {},
+        types,
         competition_name=row.competition_name,
         club_name=row.club_name,
     )
-    return kind == COMPETITION_TYPE_YOUTH
 
 
 def build_career(
@@ -667,6 +750,7 @@ def build_career(
     della sua stagione.
     """
     seasons = career_seasons(current_season_year)
+    career_types = load_competition_types(session)
     rows = session.scalars(
         select(AthleteSeasonStat).where(
             AthleteSeasonStat.athlete_provider_id == athlete_provider_id,
@@ -716,7 +800,7 @@ def build_career(
                     yellowCards=row.yellow_cards,
                     redCards=row.red_cards,
                     cleanSheets=row.clean_sheets,
-                    isYouthOrReserve=_is_youth_or_reserve_row(row),
+                    isYouthOrReserve=_is_youth_or_reserve_row(row, career_types),
                 )
             )
     return career

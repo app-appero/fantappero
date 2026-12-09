@@ -23,7 +23,7 @@ export type PitchPlayer = {
   probableStarter?: boolean;
   /** Partita del giocatore in corso: alone blu lampeggiante. */
   live?: boolean;
-  /** `sv` = titolare senza voto (viola); `provisional` = 6 LIVE provvisorio (bollino tratteggiato). */
+  /** `sv` = titolare senza voto (grigio neutro); `provisional` = 6 LIVE provvisorio (bollino tratteggiato). */
   voteKind?: "sv" | "provisional" | "final" | null;
   /**
    * Altri stati dalle formazioni probabili: possibile panchina (giallo), espulso (rosso),

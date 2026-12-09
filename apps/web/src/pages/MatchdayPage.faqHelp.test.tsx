@@ -172,7 +172,7 @@ describe("Turni › Turni europei: il «?» accanto a «Turno saltato» (FAQ 1.4
       select.value = "turn-12";
       select.dispatchEvent(new Event("change", { bubbles: true }));
     });
-    expect(q("matchday-turn-detail")?.querySelector("h2")?.textContent).toBe("Turno 12");
+    expect(q("matchday-turn-detail")?.querySelector("h2")?.textContent).toBe("Turno europeo 12");
     expect(q("matchday-turn-skipped-help")).toBeNull();
     expect(container.querySelector(".fa-faq-help")).toBeNull();
   });

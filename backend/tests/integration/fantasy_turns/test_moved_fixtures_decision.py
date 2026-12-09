@@ -29,6 +29,7 @@ from fantasy_turns.models import FantasyRound, MovedFixtureCase
 from fantasy_turns.service import FantasyTurnService
 from leagues.models.league_audit_event import LeagueAuditEvent
 from leagues.models.league_membership import LeagueMembership
+from notifications.league_context import league_round_number_for
 from notifications.models import Notification
 from sports_data.fixtures.models import Fixture
 
@@ -230,7 +231,7 @@ def test_a_fixture_moved_back_inside_the_window_closes_the_pending_case(
 # --- percorsi --------------------------------------------------------------------------------
 
 
-def test_the_admin_reads_the_case_with_all_three_options(
+def test_the_admin_reads_the_case_with_the_two_options(
     client: TestClient, db_session: Session
 ) -> None:
     world = _detect(client, db_session)
@@ -244,6 +245,10 @@ def test_the_admin_reads_the_case_with_all_three_options(
     assert body["roundId"] == str(world.round_id)
     assert body["leagueId"] == str(world.league_id)
     assert body["roundNumber"] == 1
+    # «Giornata» della lega, con la regola di sempre (`league_round_number_for`).
+    assert body["leagueRoundNumber"] == league_round_number_for(
+        db_session, world.league_id, body["roundNumber"]
+    )
     assert body["status"] == "pending"
     assert body["policy"] is None
     assert body["decidedAt"] is None
@@ -259,21 +264,22 @@ def test_the_admin_reads_the_case_with_all_three_options(
     assert first["homeName"].startswith("Club ")
     assert first["awayName"].startswith("Club ")
     assert datetime.fromisoformat(first["kickoffAt"]) == world.moved_kickoff
-    # Le tre scelte ci sono sempre, nell'ordine del patto: solo «Escludi» è disponibile.
+    # Le scelte sono due, nell'ordine del patto, entrambe disponibili. «Schiera subito» (play_now)
+    # non si usa per ora: l'elenco non lo contiene e nessun testo «Disponibile a breve».
     options = {item["policy"]: item for item in body["options"]}
-    assert [item["policy"] for item in body["options"]] == [
-        "play_now",
-        "skip_turn",
-        "exclude_players",
-    ]
+    assert [item["policy"] for item in body["options"]] == ["skip_turn", "exclude_players"]
     assert options["exclude_players"] == {
         "policy": "exclude_players",
         "available": True,
         "unavailableReason": None,
     }
-    for policy in ("play_now", "skip_turn"):
-        assert options[policy]["available"] is False
-        assert options[policy]["unavailableReason"] == "Disponibile a breve."
+    assert options["skip_turn"] == {
+        "policy": "skip_turn",
+        "available": True,
+        "unavailableReason": None,
+    }
+    assert "play_now" not in options
+    assert "Disponibile a breve" not in str(body)
 
 
 def test_a_simple_member_cannot_read_or_decide(client: TestClient, db_session: Session) -> None:
@@ -309,6 +315,7 @@ def test_a_member_reads_the_light_status(client: TestClient, db_session: Session
             {
                 "roundId": str(world.round_id),
                 "roundNumber": 1,
+                "leagueRoundNumber": league_round_number_for(db_session, world.league_id, 1),
                 "status": "pending",
                 "policy": None,
                 "fixturesCount": 2,
@@ -377,8 +384,8 @@ def test_a_decision_already_taken_cannot_be_changed(
     assert _case(db_session, world).policy == "exclude_players"
 
 
-@pytest.mark.parametrize("policy", ["play_now", "skip_turn"])
-def test_a_choice_not_available_yet_answers_409_with_the_same_text(
+@pytest.mark.parametrize("policy", ["play_now"])
+def test_a_choice_not_in_use_answers_409(
     client: TestClient, db_session: Session, policy: str
 ) -> None:
     world = _detect(client, db_session)
@@ -386,7 +393,7 @@ def test_a_choice_not_available_yet_answers_409_with_the_same_text(
     response = _decide(client, world, policy)
 
     assert response.status_code == 409
-    assert response.json()["message"] == "Disponibile a breve."
+    assert response.json()["message"] == "Questa scelta non è disponibile per questo turno."
     assert response.json()["code"] == "moved_fixtures_policy_unavailable"
     # Il caso resta in attesa e si può ancora scegliere.
     assert _case(db_session, world).status == "pending"
@@ -442,9 +449,11 @@ def test_the_admins_get_one_notice_per_case_with_the_fixtures_and_the_hours(
         note = notes[0]
         assert note.title == "Partite spostate: scegli cosa fare"
         assert note.category.value == "formazione"
-        assert note.deep_link == f"/lega/amministrazione?vai=partite-spostate&lega={world.league_id}"
+        assert (
+            note.deep_link == f"/lega/amministrazione?vai=partite-spostate&lega={world.league_id}"
+        )
         assert note.dedup_key == f"moved_fixtures:{world.round_id}:{admin_id}"
-        assert "Turno 1" in note.body
+        assert "Giornata 1 (turno europeo 1)" in note.body
         assert "entro 8 ore" in note.body or "entro 7 ore" in note.body
         assert "–" in note.body  # i nomi delle partite: «Casa–Ospite»
         assert note.template_version == 1

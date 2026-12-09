@@ -20,15 +20,15 @@ import {
 } from "@fantappero/contracts";
 import {
   Badge,
-  Breadcrumb,
   Button,
   FootballPitch,
   PageContainer,
   UiStatePanel,
   type PitchPlayer,
 } from "@fantappero/ui";
+import { LeagueBreadcrumb } from "../components/PageBreadcrumbs";
 import { useCallback, useEffect, useState } from "react";
-import { useAthleteCard } from "../athletes/AthleteCard";
+import { AthleteCardRoundScope, useAthleteCard } from "../athletes/AthleteCard";
 import { fetchH2HMatchup } from "../api/leagues";
 import { getApiErrorMessage, useAuth } from "../auth/AuthContext";
 import { loadStoredSession } from "../auth/sessionStorage";
@@ -353,13 +353,7 @@ export function MatchupDetailPage() {
     <PageContainer
       title="Scontro diretto"
       header={
-        <Breadcrumb
-          items={[
-            { label: "Leghe", href: "/leghe" },
-            { label: "Turni", href: "/turni?tab=calendario" },
-            { label: "Scontro" },
-          ]}
-        />
+        <LeagueBreadcrumb trail={[{ label: "Turni", href: "/turni?tab=calendario" }, { label: "Scontro" }]} />
       }
     >
       <p>
@@ -496,16 +490,18 @@ export function MatchupDetailPage() {
                   </button>
                 ))}
               </div>
-              {view === "affiancata" && detail.away ? (
-                <RosterVersus home={detail.home} away={detail.away} />
-              ) : (
-                <div className="fa-pitch-row">
-                  <SideBlock side={detail.home} title="home" roundConcluded={isMatchupRoundConcluded(detail)} />
-                  {detail.away ? (
-                    <SideBlock side={detail.away} title="away" roundConcluded={isMatchupRoundConcluded(detail)} />
-                  ) : null}
-                </div>
-              )}
+              <AthleteCardRoundScope roundId={detail.fantasyRoundId}>
+                {view === "affiancata" && detail.away ? (
+                  <RosterVersus home={detail.home} away={detail.away} />
+                ) : (
+                  <div className="fa-pitch-row">
+                    <SideBlock side={detail.home} title="home" roundConcluded={isMatchupRoundConcluded(detail)} />
+                    {detail.away ? (
+                      <SideBlock side={detail.away} title="away" roundConcluded={isMatchupRoundConcluded(detail)} />
+                    ) : null}
+                  </div>
+                )}
+              </AthleteCardRoundScope>
             </>
           )}
         </div>

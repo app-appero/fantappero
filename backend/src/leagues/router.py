@@ -11,7 +11,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
 from auth.dependencies import get_db_session, get_rate_limiter
-from auth.exceptions import AuthError
+from auth.exceptions import AuthError, error_headers
 from auth.models.user import User
 from auth.rate_limit import AuthRateLimiter
 from authorization.context import LeagueAccess, PermissionContext
@@ -43,6 +43,7 @@ from leagues.rating_variant_service import (
     RatingVariantHttpError,
     change_rating_variant,
     list_variants_response,
+    recalc_progress_response,
 )
 from leagues.schemas import (
     AcceptLeagueInviteRequest,
@@ -76,6 +77,7 @@ from leagues.schemas import (
     PendingInviteCountResponse,
     RatingVariantChangeResponse,
     RatingVariantListResponse,
+    RatingVariantRecalcProgressResponse,
     ReplaceLeagueMemberRequest,
     RespondNamedLeagueInviteResponse,
     SetLeagueRoleOverrideRequest,
@@ -102,6 +104,7 @@ def _error_response(exc: AuthError) -> JSONResponse:
     return JSONResponse(
         status_code=status_code,
         content={**exc.extra, "message": exc.message, "code": exc.code},
+        headers=error_headers(exc),
     )
 
 
@@ -440,6 +443,27 @@ def update_league_rating_variant(
         )
     except AuthError as exc:
         return _error_response(exc)
+
+
+@router.get(
+    "/{league_id}/amministrazione/variante-voti/ricalcolo/{job_id}",
+    response_model=RatingVariantRecalcProgressResponse,
+)
+def get_league_rating_variant_recalc_progress(
+    job_id: str,
+    league_access: LeagueAccess = Depends(require_league_permissions(Permission.LEAGUE_ADMIN)),
+) -> RatingVariantRecalcProgressResponse | JSONResponse:
+    """Avanzamento del ricalcolo avviato dal cambio variante (solo se riguarda questa lega)."""
+    progress = recalc_progress_response(league_access.league.id, job_id)
+    if progress is None:
+        return JSONResponse(
+            status_code=404,
+            content={
+                "message": "Ricalcolo non trovato (o scaduto).",
+                "code": "round_recalc_job_not_found",
+            },
+        )
+    return progress
 
 
 @router.get(

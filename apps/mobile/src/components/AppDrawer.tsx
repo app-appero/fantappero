@@ -1,4 +1,5 @@
 import { lazyStyles } from "../theme/lazyStyles";
+import { closeButtonStyle, secondaryLabelStyle } from "../theme/buttonStyle";
 import { pendingInvitesA11yLabel } from "@fantappero/contracts";
 import { theme } from "@fantappero/ui/theme";
 import { useEffect, useMemo, useRef } from "react";
@@ -214,7 +215,7 @@ export function AppDrawer({
                 style={styles.row}
                 testID="app-drawer-item-notifications"
               >
-                <NavIcon id="admin-home" color={colors.foregroundMuted} size={20} />
+                <NavIcon id="notifications" color={colors.foregroundMuted} size={20} />
                 <Text style={styles.rowLabel}>Notifiche</Text>
               </Pressable>
             ) : null}
@@ -238,7 +239,7 @@ export function AppDrawer({
                 style={styles.row}
                 testID="app-drawer-item-back-to-app"
               >
-                <NavIcon id="league-hub" color={colors.accent} size={20} />
+                <NavIcon id="back-to-app" color={colors.accent} size={20} />
                 <Text style={styles.rowLabel}>Torna all'app</Text>
               </Pressable>
             ) : null}
@@ -287,16 +288,9 @@ const styles = lazyStyles(() => StyleSheet.create({
     justifyContent: "space-between",
     gap: spacing.sm,
   },
-  closeBtn: {
-    minHeight: 44,
-    justifyContent: "center",
-    paddingHorizontal: spacing.sm,
-  },
-  closeLabel: {
-    color: colors.accent,
-    fontWeight: typography.fontWeight.semibold,
-    fontSize: typography.fontSize.sm,
-  },
+  // «Chiudi» è un pulsante secondario vero (scelta di stile 3), non più testo semplice.
+  closeBtn: closeButtonStyle(),
+  closeLabel: { ...secondaryLabelStyle(), fontSize: typography.fontSize.sm },
   user: {
     color: colors.foregroundMuted,
     fontSize: typography.fontSize.sm,
@@ -378,18 +372,7 @@ const styles = lazyStyles(() => StyleSheet.create({
     marginLeft: spacing.md,
     paddingLeft: spacing.xs,
   },
-  logoutBtn: {
-    minHeight: 48,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radius.pill,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: colors.background,
-  },
-  logoutLabel: {
-    color: colors.foreground,
-    fontWeight: typography.fontWeight.semibold,
-    fontSize: typography.fontSize.md,
-  },
+  // «Esci» è un pulsante secondario vero (scelta di stile 3).
+  logoutBtn: closeButtonStyle(),
+  logoutLabel: { ...secondaryLabelStyle(), fontSize: typography.fontSize.md },
 }));

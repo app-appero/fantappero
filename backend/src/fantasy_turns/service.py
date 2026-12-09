@@ -41,6 +41,7 @@ from fantasy_turns.live_view import (
 )
 from fantasy_turns.models import FantasyRound, FantasyRoundFixture, MovedFixtureCase
 from fantasy_turns.moved_fixtures import MovedFixturesService
+from fantasy_turns.moved_fixtures_skip import is_admin_skipped
 from fantasy_turns.round_calculation_service import calculate_league_round
 from fantasy_turns.rules import (
     DEFAULT_LEAGUE_TZ,
@@ -89,6 +90,7 @@ from leagues.models.league_calendar import LeagueCalendar, LeagueCalendarRoundWi
 from leagues.models.league_competition import LeagueCompetition
 from leagues.models.league_membership import LeagueMembership
 from leagues.models.league_rules import LeagueRules
+from notifications.league_context import league_start_number
 from notifications.league_events import notify_turn_opened
 from observability.context import get_correlation_id
 from observability.logging import get_logger
@@ -1412,6 +1414,11 @@ class FantasyTurnService:
                         code="turn_window_exists",
                     )
                 return EnsureWindowResult(outcome="duplicate", round_id=existing.id)
+            if is_admin_skipped(self._session, existing.id):
+                # Saltato dall'admin («Partite spostate»): non torna in programma nemmeno se le
+                # partite bastano. Le partite reali già note si agganciano comunque.
+                self._link_new_fixtures(existing.id, league.id, selected, already_linked)
+                return EnsureWindowResult(outcome="waiting", round_id=existing.id)
             if not threshold.ok:
                 # Sotto soglia per il fantasy, ma le partite reali già note
                 # devono comunque comparire nel calendario (§ "il calendario
@@ -1652,7 +1659,7 @@ class FantasyTurnService:
                 )
                 skipped += 1
                 continue
-            if not threshold.ok:
+            if not threshold.ok or is_admin_skipped(self._session, fantasy_round.id):
                 continue
             result = self._materialize_window(
                 league,
@@ -1712,6 +1719,15 @@ class FantasyTurnService:
             fantasy_round, now=now
         ):
             return False
+        # Un turno alla volta (decisione di Rosario, 6/12/2026, 1.6): se in lega c'è già un turno
+        # aperto e non ancora omologato, il successivo non si apre, anche se le partite del primo
+        # sono finite: si apre quando il precedente è omologato (`try_open_next_round`) o quando
+        # il giro orario lo trova libero. Come per le partite spostate, i turni già aperti restano.
+        # La sessione può non fare autoflush: si scrivono prima gli stati appena cambiati (un turno
+        # aperto poco fa nello stesso giro conta come aperto).
+        self._session.flush()
+        if self._other_unhomologated_open_round_numbers(fantasy_round):
+            return False
         if trigger == "schedule" and fantasy_round.cutoff_at is not None:
             # Il batch e "sincronizza" aprono solo i turni vicini: quelli lontani restano
             # modificabili (esclusione di partite rinviate) e si apriranno a loro tempo.
@@ -1743,6 +1759,29 @@ class FantasyTurnService:
         )
         get_metrics().incr("fantasy_turn_opened_total", labels={"result": "auto"})
         return True
+
+    def _other_unhomologated_open_round_numbers(self, fantasy_round: FantasyRound) -> list[int]:
+        """Numeri degli altri turni della lega aperti (o chiusi dal blocco) e non omologati.
+
+        «Aperto» è lo stato memorizzato ``open``/``locked``: anche dopo il blocco, o a partite
+        finite, il turno resta in corso finché non è omologato. Non contano i turni saltati
+        (``skipped``: non si giocano), quelli in programma, quelli omologati (anche un turno
+        omologato mai aperto) e i turni di altre leghe. Un turno omologato che viene riaperto
+        da una correzione torna non omologato: finché non si omologa di nuovo blocca i turni
+        ancora chiusi, ma non chiude quelli già aperti.
+        """
+        return list(
+            self._session.scalars(
+                select(FantasyRound.number)
+                .where(
+                    FantasyRound.league_id == fantasy_round.league_id,
+                    FantasyRound.id != fantasy_round.id,
+                    FantasyRound.status.in_((FantasyTurnStatus.OPEN, FantasyTurnStatus.LOCKED)),
+                    FantasyRound.homologation_status == FantasyRoundHomologationStatus.PROVISIONAL,
+                )
+                .order_by(FantasyRound.number.asc())
+            ).all()
+        )
 
     def _has_moved_fixtures_case(self, round_id: UUID) -> bool:
         return self._session.get(MovedFixtureCase, round_id) is not None
@@ -1831,18 +1870,23 @@ class FantasyTurnService:
         league = self._session.get(League, league_id)
         if league is None or league.state != LeagueState.ACTIVE:
             return False
-        next_round = self._session.scalars(
+        # Il «successivo» è il primo turno con numero maggiore che non sia saltato: un turno
+        # «Soglia non raggiunta» non si gioca e non deve tenere chiuso quello dopo.
+        later_rounds = self._session.scalars(
             select(FantasyRound)
             .where(
                 FantasyRound.league_id == league_id,
-                FantasyRound.number == current_number + 1,
+                FantasyRound.number > current_number,
+                FantasyRound.status != FantasyTurnStatus.SKIPPED,
             )
+            .order_by(FantasyRound.number.asc())
+            .limit(1)
             .with_for_update()
-        ).first()
-        if next_round is None:
+        ).all()
+        if not later_rounds:
             return False
         return self._try_auto_open(
-            next_round,
+            later_rounds[0],
             now=datetime.now(UTC),
             actor_id=actor_id,
             trigger="homologation",
@@ -1874,6 +1918,10 @@ class FantasyTurnService:
                 code="invalid_turn_status",
             )
         self._reconcile_cutoff(fantasy_round, now=now, actor_id=actor_id, commit=False)
+        # Apertura manuale (solo operatore di piattaforma): può forzare anche con un altro turno
+        # aperto e non omologato (per esempio un turno bloccato che non si omologa mai); l'audit
+        # annota quali turni erano ancora aperti.
+        still_open_numbers = self._other_unhomologated_open_round_numbers(fantasy_round)
         effective = derive_effective_status(
             FantasyTurnStatus.OPEN,
             now=now,
@@ -1890,7 +1938,11 @@ class FantasyTurnService:
             league_id=fantasy_round.league_id,
             actor_id=actor_id,
             action=LeagueAuditAction.FANTASY_TURN_OPENED,
-            details={"roundId": str(fantasy_round.id), "number": fantasy_round.number},
+            details={
+                "roundId": str(fantasy_round.id),
+                "number": fantasy_round.number,
+                **({"forcedWithOpenRounds": still_open_numbers} if still_open_numbers else {}),
+            },
         )
         notify_turn_opened(
             self._session,
@@ -2760,17 +2812,9 @@ class FantasyTurnService:
         )
 
     def _league_start_number(self, league_id: UUID) -> int | None:
-        """Numero del primo turno europeo che la lega ha disputato: il primo la cui finestra non è
-        finita prima della creazione della lega. ``None`` se la lega non esiste o non ha turni."""
-        league = self._session.get(League, league_id)
-        if league is None:
-            return None
-        return self._session.scalar(
-            select(func.min(FantasyRound.number)).where(
-                FantasyRound.league_id == league_id,
-                FantasyRound.window_end_at >= ensure_utc(league.created_at),
-            )
-        )
+        """Numero del primo turno europeo che la lega ha disputato (regola unica in
+        ``notifications.league_context.league_start_number``)."""
+        return league_start_number(self._session, league_id)
 
     def _to_detail(
         self, fantasy_round: FantasyRound, *, now: datetime
@@ -2800,6 +2844,8 @@ class FantasyTurnService:
             modificationAllowed=summary.modification_allowed,
             matchStatus=summary.match_status,
             homologationStatus=summary.homologation_status,
+            beforeLeagueCreation=summary.before_league_creation,
+            leagueRoundNumber=summary.league_round_number,
             fixtures=fixtures,
             excludedFixtures=excluded,
         )

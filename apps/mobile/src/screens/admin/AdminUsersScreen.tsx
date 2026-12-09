@@ -4,12 +4,13 @@ import type {
   AdminUser,
   PaginatedAdminUsers,
 } from "@fantappero/contracts";
-import { avatarInitials } from "@fantappero/contracts";
+import { InitialsAvatar } from "../../components/InitialsAvatar";
 import { useNavigation } from "@react-navigation/core";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { useCallback, useEffect, useState } from "react";
 import { Modal, Pressable, StyleSheet, Text, View } from "react-native";
 import { theme } from "@fantappero/ui/theme";
+import { closeButtonExtraStyle } from "../../theme/buttonStyle";
 import { lazyStyles } from "../../theme/lazyStyles";
 import { AppTextInput as TextInput } from "../../components/AppTextInput";
 import {
@@ -357,8 +358,8 @@ export function AdminUsersScreen() {
           blocklist.items.map((entry) => (
             <View key={entry.id} style={local.blockCard} testID={`admin-blocked-${entry.id}`}>
               <View style={local.userHead}>
-                <View style={[local.avatar, local.avatarBlock]}>
-                  <Text style={local.avatarLabel}>⛔</Text>
+                <View style={local.blockMark}>
+                  <Text style={local.blockMarkGlyph}>⛔</Text>
                 </View>
                 <View style={{ flex: 1, minWidth: 0 }}>
                   <Text style={styles.name}>{entry.email}</Text>
@@ -482,9 +483,7 @@ export function AdminUsersScreen() {
           {result.items.map((row) => (
             <View key={row.id} style={styles.listRow} testID={`admin-user-${row.id}`}>
               <View style={local.userHead}>
-                <View style={local.avatar}>
-                  <Text style={local.avatarLabel}>{avatarInitials(row.displayName)}</Text>
-                </View>
+                <InitialsAvatar name={row.displayName} size={42} />
                 <View style={{ flex: 1, minWidth: 0 }}>
                   <Text style={styles.name}>{row.displayName}</Text>
                   <Text style={styles.meta}>{row.email}</Text>
@@ -581,12 +580,12 @@ export function AdminUsersScreen() {
                         <Text style={styles.buttonLabel}>Promuovi a operator</Text>
                       </Pressable>
                       <Pressable
-                        style={[styles.secondaryButton, local.flex, workingId === row.id && styles.disabled]}
+                        style={[styles.dangerButton, local.flex, workingId === row.id && styles.disabled]}
                         disabled={workingId === row.id}
                         onPress={() => setPending({ user: row, kind: "delete" })}
                         testID={`admin-user-delete-${row.id}`}
                       >
-                        <Text style={styles.secondaryButtonLabel}>Elimina</Text>
+                        <Text style={styles.dangerButtonLabel}>Elimina</Text>
                       </Pressable>
                     </>
                   )}
@@ -724,7 +723,7 @@ export function AdminUsersScreen() {
               </View>
             ) : null}
             <Pressable
-              style={styles.secondaryButton}
+              style={[styles.secondaryButton, local.closeExtra]}
               onPress={() => setTestersOpen(false)}
               testID="admin-testers-close"
             >
@@ -772,18 +771,18 @@ export function AdminUsersScreen() {
                 {pending.kind === "delete" ? (
                   <>
                     <Pressable
-                      style={styles.secondaryButton}
+                      style={styles.dangerButton}
                       onPress={() => void confirmAction(false)}
                       testID="admin-user-delete-only"
                     >
-                      <Text style={styles.secondaryButtonLabel}>Elimina</Text>
+                      <Text style={styles.dangerButtonLabel}>Elimina</Text>
                     </Pressable>
                     <Pressable
-                      style={styles.button}
+                      style={styles.dangerButton}
                       onPress={() => void confirmAction(true)}
                       testID="admin-user-delete-and-block"
                     >
-                      <Text style={styles.buttonLabel}>Elimina e lista nera</Text>
+                      <Text style={styles.dangerButtonLabel}>Elimina e lista nera</Text>
                     </Pressable>
                   </>
                 ) : (
@@ -805,6 +804,8 @@ export function AdminUsersScreen() {
 }
 
 const local = lazyStyles(() => StyleSheet.create({
+  // «Chiudi» della finestra dei tester: alto 48 dp, spazio occupato 44 (vedi `closeButtonExtraStyle`).
+  closeExtra: closeButtonExtraStyle(),
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   chip: {
     flexDirection: "row",
@@ -828,9 +829,9 @@ const local = lazyStyles(() => StyleSheet.create({
   pillLabel: { color: theme.colors.foregroundMuted, fontSize: 12, fontWeight: "800", letterSpacing: 1 },
   pillLabelOn: { color: "#34D399" },
   userHead: { flexDirection: "row", alignItems: "center", gap: 12 },
-  avatar: { width: 42, height: 42, borderRadius: 21, alignItems: "center", justifyContent: "center", backgroundColor: "#5B4DE8" },
-  avatarBlock: { backgroundColor: "rgba(255,107,138,0.22)" },
-  avatarLabel: { color: "#ffffff", fontWeight: "800", fontStyle: "italic" },
+  // Segno ⛔ di una email in lista nera: non è l'avatar di una persona (nessun nome), quindi niente iniziali.
+  blockMark: { width: 42, height: 42, borderRadius: 21, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(255,107,138,0.22)" },
+  blockMarkGlyph: { color: "#ffffff", fontWeight: "800" },
   badge: { paddingHorizontal: 12, paddingVertical: 4, borderRadius: 999, backgroundColor: theme.colors.backgroundSubtle },
   badgeLabel: { color: theme.colors.foregroundMuted, fontSize: 13, fontWeight: "600" },
   badgeOp: { backgroundColor: "rgba(255,210,63,0.2)" },

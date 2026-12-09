@@ -31,6 +31,7 @@ export type { TabListProps, TabPanelProps, TabProps, TabsProps } from "./compone
 
 export { Modal } from "./components/Modal.js";
 export type { ModalProps } from "./components/Modal.js";
+export { getTabbableElements, nextFocusMove } from "./components/focusTrap.js";
 export { ProgressBar } from "./components/ProgressBar.js";
 export type { ProgressBarProps } from "./components/ProgressBar.js";
 
@@ -113,6 +114,11 @@ export { PlayerPhotoBadge } from "./components/domain/PlayerPhotoBadge.js";
 export type { PlayerPhotoBadgeProps } from "./components/domain/PlayerPhotoBadge.js";
 export { AvatarWithFallback } from "./components/domain/AvatarWithFallback.js";
 export type { AvatarWithFallbackProps } from "./components/domain/AvatarWithFallback.js";
+export { scrollFadeEdges, useScrollFade } from "./components/useScrollFade.js";
+export { ScrollFade } from "./components/ScrollFade.js";
+export type { ScrollFadeProps } from "./components/ScrollFade.js";
+export { AvatarInitials, avatarColorStyle, avatarInitialsText } from "./components/domain/AvatarInitials.js";
+export type { AvatarInitialsProps } from "./components/domain/AvatarInitials.js";
 
 export { EventBadges } from "./components/domain/EventBadges.js";
 export type { EventBadgesProps } from "./components/domain/EventBadges.js";

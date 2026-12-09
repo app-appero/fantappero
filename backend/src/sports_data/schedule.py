@@ -18,6 +18,8 @@ def sports_data_beat_schedule(
     predicted_lineups_interval_seconds: int = 3600,
     market_values_enabled: bool = False,
     market_values_interval_seconds: int = 3600,
+    sportapi_lineups_enabled: bool = False,
+    sportapi_lineups_interval_seconds: int = 600,
 ) -> dict[str, dict]:
     schedule: dict[str, dict] = {}
     if catalog_enabled:
@@ -49,6 +51,15 @@ def sports_data_beat_schedule(
             "task": "sports_data.sync_predicted_lineups",
             "schedule": float(predicted_lineups_interval_seconds),
             "options": {"expires": float(predicted_lineups_interval_seconds)},
+        }
+    if sportapi_lineups_enabled:
+        # Controlli di SportAPI7 ai punti prima del calcio d'inizio (T-30 minuti compreso):
+        # serve un giro più fitto di quello orario. Quasi sempre non chiama nulla (guardie
+        # nel db); senza chiave SPORTAPI7_API_KEY il task non fa niente.
+        schedule["sports-sportapi-lineups"] = {
+            "task": "sports_data.sync_sportapi_lineups",
+            "schedule": float(sportapi_lineups_interval_seconds),
+            "options": {"expires": float(sportapi_lineups_interval_seconds)},
         }
     if market_values_enabled:
         # Medie stagionali e Valore (1.3): nessuna chiamata al fornitore, salta se nulla cambia.

@@ -1,10 +1,10 @@
 import {
   broadcastConfirmation,
   type ConfirmCopy,
-  avatarInitial,
   BROADCAST_CATEGORY_OPTIONS,
   BROADCAST_DESTINATIONS,
   BROADCAST_KIND_OPTIONS,
+  countWithNoun,
   type BroadcastItem,
   type BroadcastKind,
   type NotificationCategory,
@@ -14,6 +14,10 @@ import {
   usersLabel,
 } from "@fantappero/contracts";
 import { getActiveColorScheme, theme } from "@fantappero/ui/theme";
+import { InitialsAvatar } from "../../components/InitialsAvatar";
+import { cardShape } from "../../theme/cardStyle";
+import { GradientFill } from "../../components/GradientFill";
+import { selectedChipStyle } from "../../theme/brandGradient";
 import { switchTrackColors } from "../../theme/switchColors";
 import { useCallback, useEffect, useState } from "react";
 import { Pressable, StyleSheet, Switch, Text, View } from "react-native";
@@ -51,6 +55,7 @@ export function Pill({ label, on, onPress, testID }: { label: string; on: boolea
       accessibilityState={{ selected: on }}
       testID={testID}
     >
+      {on ? <GradientFill /> : null}
       <Text style={[styles.pillLabel, on && styles.pillLabelOn]}>{label}</Text>
     </Pressable>
   );
@@ -211,9 +216,7 @@ export function RecipientPicker({
                 testID={`admin-notifications-user-${user.userId}`}
               >
                 <Check on={on} />
-                <View style={styles.avatar}>
-                  <Text style={styles.avatarLabel}>{avatarInitial(user.displayName)}</Text>
-                </View>
+                <InitialsAvatar name={user.displayName} size={36} />
                 <View style={styles.flex}>
                   <Text style={styles.strong} numberOfLines={1}>{user.displayName}</Text>
                   <Text style={styles.hint} numberOfLines={1}>
@@ -241,7 +244,7 @@ export function RecipientPicker({
         </View>
       </View>
       <View style={styles.footer}>
-        <Text style={styles.strong}>{`${selected.size} selezionati`}</Text>
+        <Text style={styles.strong}>{countWithNoun(selected.size, "selezionato", "selezionati")}</Text>
         <View style={styles.inline}>
           <Pressable style={base.secondaryButton} onPress={() => onChange(new Map())}>
             <Text style={base.secondaryButtonLabel}>Svuota</Text>
@@ -631,7 +634,7 @@ export function AdminNotificationsScreen() {
 const styles = lazyStyles(() => StyleSheet.create({
   stack: { gap: spacing.md },
   flex: { flex: 1, minWidth: 0 },
-  card: { gap: spacing.sm, padding: spacing.md, borderRadius: radius.xl, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.backgroundElevated },
+  card: { gap: spacing.sm, padding: spacing.md, ...cardShape(), borderWidth: 1, borderColor: colors.border, backgroundColor: colors.backgroundElevated },
   cardTitle: { color: colors.foreground, fontSize: 20, fontWeight: "800", fontStyle: "italic", textTransform: "uppercase" },
   label: { color: colors.foregroundMuted, fontSize: 11, letterSpacing: 1.4, textTransform: "uppercase" },
   hint: { color: colors.foregroundMuted, fontSize: 13 },
@@ -646,7 +649,7 @@ const styles = lazyStyles(() => StyleSheet.create({
   radioDotOn: { borderColor: colors.brand },
   radioDotInner: { width: 10, height: 10, borderRadius: 5, backgroundColor: colors.brand },
   pill: { paddingHorizontal: spacing.md, paddingVertical: spacing.sm, borderRadius: radius.pill, borderWidth: 1, borderColor: colors.border },
-  pillOn: { backgroundColor: colors.brand, borderColor: colors.brand },
+  pillOn: selectedChipStyle(getActiveColorScheme()),
   pillLabel: { color: colors.foreground, fontWeight: "600" },
   pillLabelOn: { color: colors.onBrand },
   pillSel: { backgroundColor: colors.backgroundElevated },
@@ -659,8 +662,6 @@ const styles = lazyStyles(() => StyleSheet.create({
   checkMark: { color: colors.onBrand, fontWeight: "800", fontSize: 13 },
   userRow: { flexDirection: "row", alignItems: "center", gap: spacing.sm, padding: spacing.sm, borderRadius: radius.xl, borderWidth: 1, borderColor: colors.border },
   userRowOn: { borderColor: colors.brand },
-  avatar: { width: 36, height: 36, borderRadius: 18, backgroundColor: colors.brand, alignItems: "center", justifyContent: "center" },
-  avatarLabel: { color: colors.onBrand, fontWeight: "800" },
   footer: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: spacing.sm, padding: spacing.md, borderRadius: radius.xl, borderWidth: 1, borderColor: colors.brand },
   push: { flexDirection: "row", gap: spacing.sm, alignItems: "flex-start" },
   glyph: { width: 40, height: 40, borderRadius: 13, alignItems: "center", justifyContent: "center", backgroundColor: colors.backgroundElevated },

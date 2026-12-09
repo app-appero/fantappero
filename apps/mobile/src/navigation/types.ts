@@ -75,6 +75,8 @@ export type RootStackParamList = {
   AuthResetPassword: { token?: string } | undefined;
   AuthVerifyEmail: { token?: string } | undefined;
   CreateLeague: CreateLeagueParams | undefined;
+  /** «Le mie leghe» (scelta di stile 2): l'elenco delle leghe dell'utente, dove porta «Leghe» nel percorso in alto. */
+  MyLeagues: undefined;
   LeagueHome: LeagueHomeParams | undefined;
   LeagueAdmin: LeagueAdminParams | undefined;
   JoinLeague: JoinLeagueParams | undefined;
@@ -85,7 +87,8 @@ export type RootStackParamList = {
   Faq: { domanda?: string } | undefined;
   Privacy: undefined;
   ManagerDirectory: undefined;
-  CoachProfile: { userId: string; leagueId?: string };
+  /** `from: "classifica"`: arriva dalla Classifica, il percorso in alto dice «Classifica» e non «Fantallenatori». */
+  CoachProfile: { userId: string; leagueId?: string; from?: "classifica" };
   AdminPanel: undefined;
   MatchupDetail: MatchupDetailParams;
   FixtureDetail: FixtureDetailParams;

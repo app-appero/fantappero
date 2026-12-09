@@ -6,7 +6,6 @@ import type {
 } from "@fantappero/contracts";
 import {
   Badge,
-  Breadcrumb,
   Button,
   Input,
   Modal,
@@ -17,6 +16,7 @@ import {
   Tabs,
   UiStatePanel,
 } from "@fantappero/ui";
+import { AdminBreadcrumb } from "../components/PageBreadcrumbs";
 import { useCallback, useEffect, useState } from "react";
 import {
   addBlocked,
@@ -268,7 +268,7 @@ export function AdminUsersPage() {
     <PageContainer
       title="Utenti"
       header={
-        <Breadcrumb items={[{ label: "Operazioni", href: "/admin" }, { label: "Utenti" }]} />
+        <AdminBreadcrumb page="Utenti" />
       }
     >
       <Tabs defaultValue="utenti" aria-label="Utenti e lista nera">
@@ -328,6 +328,7 @@ export function AdminUsersPage() {
       <Input
         label="Cerca per email o nome"
         name="admin-users-query"
+        placeholder="Scrivi un nome o un'email"
         value={query}
         onChange={(event) => setQuery(event.target.value)}
       />
@@ -649,6 +650,7 @@ export function AdminUsersPage() {
           <Input
             label="Cerca tester"
             name="admin-tester-query"
+            placeholder="Scrivi un nome o un'email"
             value={testerQuery}
             onChange={(event) => {
               setTesterQuery(event.target.value);

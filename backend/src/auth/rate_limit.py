@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import logging
+import math
 import time
 
 import redis
@@ -72,7 +73,12 @@ class AuthRateLimiter:
             if count == 1:
                 self._client.expire(redis_key, window_seconds)
             if count > limit:
-                raise RateLimitExceededError()
+                ttl = self._client.ttl(redis_key)
+                if ttl is not None and ttl < 0:
+                    # Senza scadenza (expire fallita): la rimettiamo, o resterebbe per sempre.
+                    self._client.expire(redis_key, window_seconds)
+                    ttl = window_seconds
+                raise RateLimitExceededError(max(1, int(ttl or window_seconds)))
         except redis.RedisError:
             logger.warning(
                 "auth_rate_limit_unavailable",
@@ -114,7 +120,7 @@ class AuthRateLimiter:
             logger.warning("auth_rate_limit_unavailable", extra={"endpoint": "login_backoff"})
             return
         if float(remaining) > 0:
-            raise RateLimitExceededError()
+            raise RateLimitExceededError(max(1, math.ceil(float(remaining))))
 
     def record_login_success(self, email: str) -> None:
         redis_key = f"auth:login_backoff:{self.email_key(email)}"

@@ -1,4 +1,5 @@
-import { initialRatingVariantCode, leagueBadgeUrl } from "@fantappero/contracts";
+import { countryNameIt, leagueBadgeUrl } from "@fantappero/contracts";
+import { initialRatingVariantCode } from "@fantappero/contracts";
 import type {
   CompetitionSummary,
   LeagueDetail,
@@ -6,12 +7,12 @@ import type {
   RatingVariantList,
 } from "@fantappero/contracts";
 import {
-  Breadcrumb,
   Button,
   Input,
   PageContainer,
   UiStatePanel,
 } from "@fantappero/ui";
+import { LeaguesBreadcrumb } from "../components/PageBreadcrumbs";
 import { type FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { createLeague, fetchAvailableCompetitions, fetchCompetitions } from "../api/leagues";
 import { fetchRatingVariants } from "../api/ratingVariants";
@@ -97,12 +98,7 @@ export function CreateLeagueSuccess({ league, isDemoMode, search }: CreateLeague
       density="compact"
       title="Lega creata"
       header={
-        <Breadcrumb
-          items={[
-            { label: "Leghe", href: "/leghe" },
-            { label: "Crea lega" },
-          ]}
-        />
+        <LeaguesBreadcrumb page="Crea lega" />
       }
     >
       <UiStatePanel
@@ -346,12 +342,7 @@ export function CreateLeaguePage() {
       density="compact"
       title="Crea lega"
       header={
-        <Breadcrumb
-          items={[
-            { label: "Leghe", href: "/leghe" },
-            { label: "Crea lega" },
-          ]}
-        />
+        <LeaguesBreadcrumb page="Crea lega" />
       }
     >
       {loadingCatalog ? (
@@ -440,8 +431,8 @@ export function CreateLeaguePage() {
                         <span className="fa-competition-picker__name">{competition.name}</span>
                         <span className="fa-competition-picker__country">
                           {competition.selectable === false
-                            ? `${competition.country} · girone di ritorno già iniziato`
-                            : competition.country}
+                            ? `${countryNameIt(competition.country)} · girone di ritorno già iniziato`
+                            : countryNameIt(competition.country)}
                         </span>
                       </span>
                     </label>

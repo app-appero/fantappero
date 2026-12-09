@@ -124,7 +124,7 @@ describe("LeagueCalendarPanel — «Genera calendario» con rose non in regola (
     await click("league-calendar-modal-proceed");
     expect(generateMock).toHaveBeenCalledWith("access-token", "league-1", { force: false });
     expect(byTestId("league-calendar-modal-proceed")).toBeNull();
-    expect(byTestId("league-calendar-success")?.textContent).toContain("6 incontri su 3 giornate");
+    expect(byTestId("league-calendar-success")?.textContent).toContain("6 incontri su 3 turni");
   });
 
   it("con le rose non in regola mostra squadre e problemi e «Genera comunque» forza", async () => {

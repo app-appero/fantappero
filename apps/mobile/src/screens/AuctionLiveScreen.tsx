@@ -11,6 +11,7 @@ import type {
 import {
   CUSTOM_RAISE_LABEL,
   computeMinimumNextBid,
+  creditsLabel,
   customRaiseAmount,
   customRaisePlaceholder,
   raiseButtonLabel,
@@ -559,7 +560,7 @@ export function AuctionLiveScreen() {
               {/* Valore e media solo mostrati: i rilanci partono dal prezzo del lotto (21/11). */}
               <AthleteMarketTags fields={currentLot} testID="auction-live-current-lot-tags" />
               <Text style={styles.meta}>
-                Prezzo attuale: {currentLot.currentAmountCredits} crediti
+                Prezzo attuale: {creditsLabel(currentLot.currentAmountCredits)}
                 {currentLot.currentLeaderTeamName ? ` · in testa: ${currentLot.currentLeaderTeamName}` : " · nessun rilancio"}
               </Text>
               {secondsRemaining !== null ? <Text style={styles.meta} testID="auction-live-countdown">Tempo residuo: {secondsRemaining}s</Text> : null}
@@ -638,7 +639,7 @@ export function AuctionLiveScreen() {
                 <View testID="auction-live-recent-raises">
                   {recentRaises.map((raise) => (
                     <Text key={raise.id} style={styles.meta}>
-                      {raise.fantasyTeamName}: {raise.amountCredits} crediti
+                      {raise.fantasyTeamName}: {creditsLabel(raise.amountCredits)}
                     </Text>
                   ))}
                 </View>
@@ -656,7 +657,7 @@ export function AuctionLiveScreen() {
                   </AthleteName>
                   <Text style={styles.meta}>
                     : {LIVE_LOT_STATUS_LABEL[lot.status]}
-                    {lot.status === "sold" ? ` (${lot.currentLeaderTeamName} · ${lot.currentAmountCredits} crediti)` : ""}
+                    {lot.status === "sold" ? ` (${lot.currentLeaderTeamName} · ${creditsLabel(lot.currentAmountCredits)})` : ""}
                   </Text>
                   <AthleteMarketTags fields={lot} style={{ flexBasis: "100%" }} testID={`auction-live-history-tags-${lot.id}`} />
                 </View>
@@ -685,7 +686,7 @@ export function AuctionLiveScreen() {
                   </AthleteName>
                   <Text style={styles.meta}>
                     {" "}
-                    per {pendingSwap.amountCredits} crediti, ma la tua rosa di {pendingSwap.roleLabel} è al
+                    per {creditsLabel(pendingSwap.amountCredits)}, ma la tua rosa di {pendingSwap.roleLabel} è al
                     completo. Scegli chi scambiare, oppure rinuncia al giocatore.
                   </Text>
                 </View>
@@ -696,7 +697,7 @@ export function AuctionLiveScreen() {
                       <AthleteName athleteId={candidate.athleteId} style={styles.optionLabel} numberOfLines={1} plain>
                         {candidate.athleteName}
                       </AthleteName>
-                      <Text style={styles.meta}>{candidate.purchaseCredits} crediti</Text>
+                      <Text style={styles.meta}>{creditsLabel(candidate.purchaseCredits)}</Text>
                     </View>
                     <Pressable
                       style={[styles.button, { paddingHorizontal: 20 }, swapBusy && styles.disabled]}

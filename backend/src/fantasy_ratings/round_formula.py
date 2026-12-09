@@ -6,8 +6,10 @@ sostituzioni (`fantasy_lineups.substitution_service`), omologazione
 (`fantasy_turns.homologation_service`) e la scheda calciatore (`fantasy_teams.athlete_card`: il voto
 di ogni partita segue la formula del turno di quella lega che la contiene, vedi
 `formula_versions_for_fixtures`).
-Restano sulla formula predefinita le letture globali, senza lega: listone, storico della carriera,
-valori di mercato, statistiche della stagione e formazioni IA.
+La «Media voto» della stagione in corso nel listone, nel mercato e nelle valutazioni passa da
+`fantasy_ratings.league_votes.league_season_averages` (stessa regola, stessi voti della scheda).
+Restano sulla formula predefinita le letture globali, senza lega: storico della carriera, valori di
+mercato (il Valore), statistiche della stagione e formazioni IA.
 """
 
 from __future__ import annotations

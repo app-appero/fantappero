@@ -6,7 +6,6 @@ import type {
   UpdateLeagueRulesRequest,
 } from "@fantappero/contracts";
 import {
-  Breadcrumb,
   Button,
   Input,
   PageContainer,
@@ -17,6 +16,7 @@ import {
   Tabs,
   UiStatePanel,
 } from "@fantappero/ui";
+import { LeagueBreadcrumb } from "../components/PageBreadcrumbs";
 import {
   type ComponentProps,
   type FormEvent,
@@ -419,12 +419,7 @@ export function LeagueAdminPage() {
     <PageContainer
       title="Amministrazione lega"
       header={
-        <Breadcrumb
-          items={[
-            { label: "Leghe", href: "/leghe" },
-            { label: "Amministrazione" },
-          ]}
-        />
+        <LeagueBreadcrumb trail={[{ label: "Amministrazione" }]} />
       }
     >
       {/* «Partite spostate»: in cima alla pagina, solo se ci sono casi da decidere o già decisi.
@@ -529,7 +524,7 @@ export function LeagueAdminPage() {
                   onSubmit={(event) => void onSubmit(event)}
                 >
                   <Select
-                    label="Preset regolamento"
+                    label="Regole"
                     name="preset"
                     value={rules.presetName}
                     onChange={() => undefined}
@@ -574,7 +569,7 @@ export function LeagueAdminPage() {
                   />
 
                   <Input
-                    label="Margine di preavviso lock formazione (minuti)"
+                    label="Margine di preavviso blocco formazione (minuti)"
                     name="lineupLockMarginMinutes"
                     type="number"
                     min={0}

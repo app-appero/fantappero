@@ -17,6 +17,7 @@ from __future__ import annotations
 
 from uuid import UUID
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from auth.exceptions import AuthError, ValidationAuthError
@@ -29,10 +30,12 @@ from fantasy_ratings.variant_catalog import (
     get_variant,
     list_active_variants,
 )
+from fantasy_turns.models import FantasyRound
 from fantasy_turns.round_formula_recalc_progress import (
     RecalcUnavailableError,
     RoundFormulaRecalcProgress,
     acquire_lock,
+    load_progress,
     new_job_id,
     release_lock,
     save_progress,
@@ -43,9 +46,11 @@ from leagues.models.league_audit_event import LeagueAuditEvent
 from leagues.schemas import (
     RatingVariantChangeResponse,
     RatingVariantListResponse,
+    RatingVariantRecalcProgressResponse,
     RatingVariantResponse,
     UpdateRatingVariantRequest,
 )
+from notifications.league_context import league_start_number
 from observability.context import get_correlation_id
 from observability.logging import get_logger
 
@@ -99,13 +104,29 @@ def variant_of_league(session: Session, league: League) -> RatingVariant | None:
 
 
 def _rounds_to_recalc(session: Session, league_id: UUID, formula_version: str) -> list[UUID]:
-    """I turni finiti della lega che non hanno già la formula di arrivo."""
-    return [
+    """I turni finiti della lega che non hanno già la formula di arrivo.
+
+    Sono esclusi i turni finiti prima della creazione della lega: la lega non li ha mai disputati e
+    non vanno né ricalcolati né contati (QA 5/12: «11 turni» su una lega nuova).
+    """
+    candidate_ids = [
         round_id
         for row in list_recalc_rounds(session, league_id=league_id)
         if row.can_recalc and row.formula_version != formula_version
         for round_id in row.round_ids
     ]
+    start_number = league_start_number(session, league_id)
+    if not candidate_ids or start_number is None:
+        return [] if start_number is None else candidate_ids
+    played = set(
+        session.scalars(
+            select(FantasyRound.id).where(
+                FantasyRound.id.in_(candidate_ids),
+                FantasyRound.number >= start_number,
+            )
+        ).all()
+    )
+    return [round_id for round_id in candidate_ids if round_id in played]
 
 
 def change_rating_variant(
@@ -181,6 +202,8 @@ def change_rating_variant(
                 percent=0,
                 stage="queued",
                 message="Ricalcolo turno in coda…",
+                league_ids=[str(league.id)],
+                rounds_total=len(round_ids),
             )
         )
         from fantasy_turns.tasks import recalc_rounds_formula_task
@@ -213,6 +236,32 @@ def change_rating_variant(
         roundsToRecalc=len(round_ids),
         jobId=job_id,
         message=_change_message(variant, payload.recalc_mode, len(round_ids)),
+    )
+
+
+def recalc_progress_response(
+    league_id: UUID, job_id: str
+) -> RatingVariantRecalcProgressResponse | None:
+    """L'avanzamento del ricalcolo, solo se il lavoro riguarda i turni di questa lega.
+
+    `None` se il lavoro non esiste (o è scaduto) o se è di un'altra lega o dell'operatore: chi
+    chiama non deve poter capire la differenza (404 in tutti e due i casi).
+    """
+    progress = load_progress(job_id)
+    if progress is None or str(league_id) not in progress.league_ids:
+        return None
+    failed = 0
+    if progress.result is not None:
+        failed = int(progress.result.get("rounds_failed") or 0)
+    return RatingVariantRecalcProgressResponse(
+        jobId=progress.job_id,
+        status=progress.status,
+        percent=progress.percent,
+        message=progress.message,
+        roundsDone=progress.rounds_done,
+        roundsTotal=progress.rounds_total,
+        roundsFailed=failed,
+        errorCode=progress.error_code,
     )
 
 

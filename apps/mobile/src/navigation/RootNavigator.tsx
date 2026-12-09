@@ -14,6 +14,7 @@ import { PrivacyScreen } from "../screens/PrivacyScreen";
 import { JoinLeagueScreen } from "../screens/JoinLeagueScreen";
 import { LeagueAdminScreen } from "../screens/LeagueAdminScreen";
 import { LeagueHomeScreen } from "../screens/LeagueHomeScreen";
+import { MyLeaguesScreen } from "../screens/MyLeaguesScreen";
 import { CoachProfileScreen } from "../screens/CoachProfileScreen";
 import { ManagerDirectoryScreen } from "../screens/ManagerDirectoryScreen";
 import { FixtureDetailScreen } from "../screens/FixtureDetailScreen";
@@ -33,6 +34,7 @@ const { colors, spacing, typography, radius } = theme;
 
 const CreateLeagueWithCountdown = withLockCountdown(CreateLeagueScreen);
 const LeagueHomeWithCountdown = withLockCountdown(LeagueHomeScreen);
+const MyLeaguesWithCountdown = withLockCountdown(MyLeaguesScreen);
 const LeagueAdminWithCountdown = withLockCountdown(LeagueAdminScreen);
 const JoinLeagueWithCountdown = withLockCountdown(JoinLeagueScreen);
 const ReceivedInvitesWithCountdown = withLockCountdown(ReceivedInvitesScreen);
@@ -145,12 +147,19 @@ export function RootNavigator() {
           <Stack.Screen
             name="MainTabs"
             component={AppTabNavigator}
-            options={{ headerShown: false }}
+            // Il titolo è il nome letto dalla freccia indietro delle schermate sopra (sul web
+            // «MainTabs, back»): meglio un nome vero (QA 5/12).
+            options={{ headerShown: false, title: "Home" }}
           />
           <Stack.Screen
             name="CreateLeague"
             component={CreateLeagueWithCountdown}
             options={{ title: "Crea lega" }}
+          />
+          <Stack.Screen
+            name="MyLeagues"
+            component={MyLeaguesWithCountdown}
+            options={{ title: "Le mie leghe" }}
           />
           <Stack.Screen
             name="LeagueHome"

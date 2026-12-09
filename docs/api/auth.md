@@ -19,6 +19,18 @@ Endpoint sotto `/auth` per registrazione, login, verifica email e reset password
 | Password dimenticata | `POST /auth/forgot-password` | Risposta generica anti-enumeration |
 | Reset password | `POST /auth/reset-password` | Invalida refresh esistenti |
 
+## Troppi tentativi (429)
+
+Registrazione, login, reinvio verifica e password dimenticata hanno limiti di frequenza. Quando scattano
+la risposta è `429` con `code: "rate_limit_exceeded"` e, dalla 1.6, dice dopo quanto riprovare:
+
+- header `Retry-After` con i **secondi** di attesa;
+- corpo `retryAfterSeconds` (gli stessi secondi) e `message` in italiano semplice, per esempio
+  «Troppi tentativi. Riprova tra 30 secondi.» (oltre 59 secondi in minuti, oltre un'ora in ore;
+  l'attesa è arrotondata per eccesso). Se il server non conosce l'attesa resta «Riprova tra qualche minuto.»
+
+App e sito mostrano il `message` del server così com'è.
+
 ## Token
 
 - **Access token**: JWT HS256, scadenza configurabile (`JWT_ACCESS_TOKEN_EXPIRE_MINUTES`, default 720 minuti / 12 ore).

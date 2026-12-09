@@ -20,6 +20,7 @@ def test_every_sports_data_beat_job_is_in_the_catalog() -> None:
         fixtures_enabled=True,
         predicted_lineups_enabled=True,
         market_values_enabled=True,
+        sportapi_lineups_enabled=True,
     )
     missing = [key for key in schedule if key not in SYSTEM_JOBS_BY_KEY]
     assert missing == []

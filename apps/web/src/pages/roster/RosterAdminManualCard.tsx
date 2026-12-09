@@ -26,6 +26,7 @@ import {
   CardHeader,
   Input,
   PlayerPhotoBadge,
+  Skeleton,
   Tab,
   Table,
   TableBody,
@@ -329,6 +330,7 @@ function ListoneTable({
 export function RosterAdminManualCard({
   isAdmin,
   adminLoadError,
+  adminLoading = false,
   leagueTeams,
   targetTeam,
   ownTeamId = null,
@@ -346,9 +348,18 @@ export function RosterAdminManualCard({
   remainingCredits = null,
   onReleaseAthlete,
   onAssignAthlete,
+  onRetryLoad,
 }: {
   isAdmin: boolean;
   adminLoadError: string | null;
+  /**
+   * Listone e squadre stanno arrivando dal server. Finché mancano, la scheda è «in caricamento»
+   * (spinner e righe fantasma) e NON dice «Nessuna squadra» né «Listone vuoto»: non sono vuoti,
+   * non sono ancora arrivati (verifica grafica 2/12, voce 48).
+   */
+  adminLoading?: boolean;
+  /** «Riprova» dopo un errore di caricamento: rilancia il caricamento di listone e squadre. */
+  onRetryLoad?: () => void;
   leagueTeams: FantasyTeamSummary[];
   targetTeam: FantasyTeam | null;
   /** Squadra di chi guarda: se l'admin assegna a un'altra, gli avvisi di quota la nominano. */
@@ -421,15 +432,38 @@ export function RosterAdminManualCard({
       </CardHeader>
       <CardBody>
         {adminLoadError ? (
-          <UiStatePanel
-            state="error"
-            title="Caricamento non riuscito"
-            message={adminLoadError}
-            testId="roster-admin-manual-error"
-          />
-        ) : null}
-
-        {isAdmin && leagueTeams.length === 0 ? (
+          // Con l'errore solo il messaggio e «Riprova»: «Listone vuoto» e «Nessuna squadra» dicevano il
+          // contrario (verifica grafica 1/12), perché i dati non sono arrivati, non mancano.
+          <>
+            <UiStatePanel
+              state="error"
+              title="Caricamento non riuscito"
+              message={adminLoadError}
+              testId="roster-admin-manual-error"
+            />
+            {onRetryLoad ? (
+              <Button type="button" variant="secondary" onClick={onRetryLoad} data-testid="roster-admin-manual-retry">
+                Riprova
+              </Button>
+            ) : null}
+          </>
+        ) : adminLoading && (listone.length === 0 || (isAdmin && leagueTeams.length === 0)) ? (
+          // Prima arrivo dei dati: un riquadro «in caricamento» con righe fantasma. Se i dati ci sono già
+          // (si sta solo rileggendo dopo un'operazione) la scheda resta com'è, senza lampeggiare.
+          <div data-testid="roster-admin-manual-loading-wrap">
+            <UiStatePanel
+              state="loading"
+              title="Caricamento listone"
+              message="Recupero le squadre e i calciatori…"
+              testId="roster-admin-manual-loading"
+            />
+            <div className="fa-roster-listone__skeleton" aria-hidden="true" data-testid="roster-admin-manual-skeleton">
+              {[0, 1, 2].map((row) => (
+                <Skeleton key={row} variant="text" height={44} />
+              ))}
+            </div>
+          </div>
+        ) : isAdmin && leagueTeams.length === 0 ? (
           <UiStatePanel
             state="empty"
             title="Nessuna squadra"

@@ -1,4 +1,5 @@
 import { lazyStyles } from "../../theme/lazyStyles";
+import { SV_COLORS } from "../../theme/svColors";
 import { firstGrapheme, resolvePitchRole, type MatchBadge, type PitchPosition } from "@fantappero/contracts";
 import { theme } from "@fantappero/ui/theme";
 import { useEffect, useRef } from "react";
@@ -25,7 +26,7 @@ export type PitchPlayer = {
   athleteId?: string | null;
   /** Partita in corso: alone blu lampeggiante. */
   live?: boolean;
-  /** `sv` = titolare senza voto (viola vivo); `provisional` = 6 LIVE provvisorio (bollino tratteggiato). */
+  /** `sv` = titolare senza voto (grigio neutro, `SV_COLORS`); `provisional` = 6 LIVE provvisorio (bollino tratteggiato). */
   voteKind?: "sv" | "provisional" | "final" | null;
   /** Stato dalla formazione probabile: titolare/possibile panchina/espulso/indisponibile. */
   probable?: ProbableTone | null;
@@ -395,10 +396,10 @@ const styles = lazyStyles(() => StyleSheet.create({
     bottom: -4,
     borderRadius: 19,
     borderWidth: 3,
-    borderColor: "#a855f7",
-    backgroundColor: "rgba(168,85,247,0.25)",
+    borderColor: SV_COLORS.ring,
+    backgroundColor: SV_COLORS.glow,
   },
-  cardSv: { borderColor: "#c084fc", borderWidth: 2 },
+  cardSv: { borderColor: SV_COLORS.ring, borderWidth: 2 },
   cardFinal: {
     borderColor: "#ffffff",
     borderWidth: 3,
@@ -410,12 +411,12 @@ const styles = lazyStyles(() => StyleSheet.create({
   },
   scoreFinal: { backgroundColor: "#ffffff", color: "#11162B" },
   nameSv: {
-    backgroundColor: "#7c3aed",
+    backgroundColor: SV_COLORS.background,
     borderRadius: 999,
     paddingHorizontal: 5,
     overflow: "hidden",
   },
-  scoreSv: { backgroundColor: "#7c3aed", color: "#fff" },
+  scoreSv: { backgroundColor: SV_COLORS.background, color: SV_COLORS.text },
   scoreProvisional: {
     backgroundColor: "#2563eb",
     color: "#fff",

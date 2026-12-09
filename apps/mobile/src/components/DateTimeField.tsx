@@ -1,11 +1,19 @@
 import Feather from "@expo/vector-icons/Feather";
-import { theme } from "@fantappero/ui/theme";
+import { GradientFill } from "./GradientFill";
+import { selectedChipStyle } from "../theme/brandGradient";
+import { getActiveColorScheme, theme } from "@fantappero/ui/theme";
 import { useMemo, useState } from "react";
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { lazyStyles } from "../theme/lazyStyles";
+import { monthWeeks } from "./calendarWeeks";
 import { DISPLAY_FONT } from "../theme/fonts";
+import { scrollRowChipHitSlop, scrollRowTouchStyles } from "../layout/touchTarget";
 
 const { colors, spacing, radius } = theme;
+
+/** Ore e minuti: chip alti circa 35 dp in righe che scorrono di lato; padding e margine negativo portano il tocco a 44 dp. */
+const timeRowTouch = scrollRowTouchStyles(34);
+const timeChipSlop = scrollRowChipHitSlop(34);
 
 const MONTHS = ["gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno", "luglio", "agosto", "settembre", "ottobre", "novembre", "dicembre"];
 const MONTHS_SHORT = ["gen", "feb", "mar", "apr", "mag", "giu", "lug", "ago", "set", "ott", "nov", "dic"];
@@ -78,6 +86,7 @@ export function DateTimeField({
     const count = new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate();
     return [...Array.from({ length: offset }, () => 0), ...Array.from({ length: count }, (_, i) => i + 1)];
   }, [month]);
+  const weeks = useMemo(() => monthWeeks(days), [days]);
 
   const today = new Date();
   const isToday = (day: number) =>
@@ -139,50 +148,60 @@ export function DateTimeField({
               </Pressable>
             </View>
 
-            <View style={styles.grid}>
-              {WEEKDAYS.map((weekday, index) => (
-                <Text key={`w${index}`} style={styles.weekday}>
-                  {weekday}
-                </Text>
+            <View>
+              <View style={styles.weekRow}>
+                {WEEKDAYS.map((weekday, index) => (
+                  <Text key={`w${index}`} style={styles.weekday}>
+                    {weekday}
+                  </Text>
+                ))}
+              </View>
+              {weeks.map((week, weekIndex) => (
+                <View key={`wk${weekIndex}`} style={styles.weekRow}>
+                  {week.map((day, index) =>
+                    day === 0 ? (
+                      <View key={`e${index}`} style={styles.cell} />
+                    ) : (
+                      <Pressable
+                        key={`d${day}`}
+                        style={[styles.cell, isToday(day) && styles.cellToday, isSelected(day) && styles.cellSelected, isBeforeMin(day) && styles.cellDisabled]}
+                        disabled={isBeforeMin(day)}
+                        onPress={() => pickDay(day)}
+                        accessibilityLabel={`${day} ${MONTHS[month.getMonth()]}`}
+                        accessibilityState={{ selected: isSelected(day) }}
+                      >
+                        <Text style={[styles.cellLabel, isSelected(day) && styles.cellLabelSelected]}>{day}</Text>
+                      </Pressable>
+                    ),
+                  )}
+                </View>
               ))}
-              {days.map((day, index) =>
-                day === 0 ? (
-                  <View key={`e${index}`} style={styles.cell} />
-                ) : (
-                  <Pressable
-                    key={`d${day}`}
-                    style={[styles.cell, isToday(day) && styles.cellToday, isSelected(day) && styles.cellSelected, isBeforeMin(day) && styles.cellDisabled]}
-                    disabled={isBeforeMin(day)}
-                    onPress={() => pickDay(day)}
-                    accessibilityLabel={`${day} ${MONTHS[month.getMonth()]}`}
-                    accessibilityState={{ selected: isSelected(day) }}
-                  >
-                    <Text style={[styles.cellLabel, isSelected(day) && styles.cellLabelSelected]}>{day}</Text>
-                  </Pressable>
-                ),
-              )}
             </View>
 
             <Text style={styles.timeTitle}>Ora</Text>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.timeRow}>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={timeRowTouch.scroll} contentContainerStyle={[styles.timeRow, timeRowTouch.content]}>
               {HOURS.map((hour) => (
                 <Pressable
                   key={hour}
+                  hitSlop={timeChipSlop}
                   style={[styles.timeChip, draft.getHours() === hour && styles.timeChipActive]}
                   onPress={() => pickTime(hour, draft.getMinutes())}
                 >
+                  {draft.getHours() === hour ? <GradientFill /> : null}
                   <Text style={[styles.timeLabel, draft.getHours() === hour && styles.timeLabelActive]}>{pad(hour)}</Text>
                 </Pressable>
               ))}
             </ScrollView>
             <Text style={styles.timeTitle}>Minuti</Text>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.timeRow}>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={timeRowTouch.scroll} contentContainerStyle={[styles.timeRow, timeRowTouch.content]}>
               {MINUTES.map((minute) => (
                 <Pressable
                   key={minute}
+                  hitSlop={timeChipSlop}
                   style={[styles.timeChip, draft.getMinutes() === minute && styles.timeChipActive]}
                   onPress={() => pickTime(draft.getHours(), minute)}
                 >
+                  {draft.getMinutes() === minute ? <GradientFill /> : null}
                   <Text style={[styles.timeLabel, draft.getMinutes() === minute && styles.timeLabelActive]}>{pad(minute)}</Text>
                 </Pressable>
               ))}
@@ -252,9 +271,9 @@ const styles = lazyStyles(() =>
     monthRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
     arrow: { width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center", backgroundColor: colors.background },
     monthLabel: { color: colors.foreground, fontSize: 18, fontWeight: "700", textTransform: "capitalize" },
-    grid: { flexDirection: "row", flexWrap: "wrap" },
-    weekday: { width: `${100 / 7}%`, textAlign: "center", color: colors.foregroundMuted, fontSize: 12, paddingVertical: 4 },
-    cell: { width: `${100 / 7}%`, aspectRatio: 1, alignItems: "center", justifyContent: "center", borderRadius: 999 },
+    weekRow: { flexDirection: "row" },
+    weekday: { flex: 1, textAlign: "center", color: colors.foregroundMuted, fontSize: 12, paddingVertical: 4 },
+    cell: { flex: 1, aspectRatio: 1, alignItems: "center", justifyContent: "center", borderRadius: 999 },
     cellToday: { borderWidth: 1, borderColor: colors.accent },
     cellDisabled: { opacity: 0.25 },
     invalid: { color: colors.danger, textAlign: "center" },
@@ -271,7 +290,7 @@ const styles = lazyStyles(() =>
       borderWidth: 1,
       borderColor: colors.border,
     },
-    timeChipActive: { backgroundColor: colors.brand, borderColor: colors.brand },
+    timeChipActive: selectedChipStyle(getActiveColorScheme()),
     timeLabel: { color: colors.foreground, fontWeight: "600" },
     timeLabelActive: { color: colors.onBrand },
     summary: { color: colors.foreground, fontSize: 20, fontFamily: DISPLAY_FONT, textAlign: "center", marginTop: spacing.xs },

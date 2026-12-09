@@ -19,6 +19,7 @@ from auth.exceptions import ValidationAuthError
 from auth.models.user import User
 from database.enums import (
     FantasyRoundHomologationStatus,
+    FantasyTurnStatus,
     LeagueCalendarStatus,
     LineupSlotKind,
 )
@@ -273,23 +274,30 @@ def get_h2h_matchup_detail(
         relevant_team_ids = {team.id for team in (home_team, away_team) if team is not None}
         live = bool(_live_team_ids_for_round(session, fantasy_round) & relevant_team_ids)
 
+    # Un turno saltato non si gioca (per soglia o per scelta dell'admin sulle «Partite spostate»):
+    # nessun voto e nessun punto per questa giornata, nemmeno dalle formazioni già salvate.
+    played_round = (
+        None
+        if fantasy_round is not None and fantasy_round.status == FantasyTurnStatus.SKIPPED
+        else fantasy_round
+    )
     scores_by_athlete: dict[UUID, RoundAthleteScore] = {}
     probable_by_athlete: dict[UUID, AthleteProbable] = {}
     # Stessa regola del conteggio di squadra (scoring_service): i panchinari
     # subentrati entrano solo quando tutte le fixture del turno sono finite.
     substitutions_applied = False
-    if fantasy_round is not None:
+    if played_round is not None:
         substitutions_applied = evaluate_round_readiness(
-            session, round_id=fantasy_round.id
+            session, round_id=played_round.id
         ).all_fixtures_finished
         scores_by_athlete = compute_round_athlete_scores(
             session,
-            fantasy_round.id,
+            played_round.id,
             league_id=league_id,
         )
         probable_by_athlete = _probable_hints_for_round(
             session,
-            round_id=fantasy_round.id,
+            round_id=played_round.id,
             team_ids=[team.id for team in (home_team, away_team) if team is not None],
         )
 
@@ -297,7 +305,7 @@ def get_h2h_matchup_detail(
         session,
         membership=slot.home_membership,
         team=home_team,
-        fantasy_round=fantasy_round,
+        fantasy_round=played_round,
         scores_by_athlete=scores_by_athlete,
         probable_by_athlete=probable_by_athlete,
         persisted_total=slot.home_score,
@@ -310,7 +318,7 @@ def get_h2h_matchup_detail(
             session,
             membership=slot.away_membership,
             team=away_team,
-            fantasy_round=fantasy_round,
+            fantasy_round=played_round,
             scores_by_athlete=scores_by_athlete,
             probable_by_athlete=probable_by_athlete,
             persisted_total=slot.away_score,
@@ -470,6 +478,9 @@ def _live_team_ids_for_round(session: Session, fantasy_round: FantasyRound) -> s
     i primi minuti in cui il provider non ha ancora pubblicato i giocatori.
     """
     if fantasy_round.homologation_status == FantasyRoundHomologationStatus.HOMOLOGATED:
+        return set()
+    if fantasy_round.status == FantasyTurnStatus.SKIPPED:
+        # Un turno saltato non si gioca: nessuno scontro «LIVE» per le sue partite.
         return set()
 
     fixture_rows = list(

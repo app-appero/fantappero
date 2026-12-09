@@ -1,6 +1,9 @@
 import { DISPLAY_FONT } from "../theme/fonts";
+import { dangerButtonStyle, dangerLabelStyle } from "../theme/buttonStyle";
+import { cardShape } from "../theme/cardStyle";
+import { selectedChipStyle } from "../theme/brandGradient";
 import { lazyStyles } from "../theme/lazyStyles";
-import { theme } from "@fantappero/ui/theme";
+import { getActiveColorScheme, theme } from "@fantappero/ui/theme";
 import { StyleSheet } from "react-native";
 
 const { colors, spacing, typography, radius } = theme;
@@ -8,7 +11,7 @@ const { colors, spacing, typography, radius } = theme;
 export const marketUiStyles = lazyStyles(() => StyleSheet.create({
   section: {
     padding: spacing.md,
-    borderRadius: radius.xl,
+    ...cardShape(),
     borderWidth: 1,
     borderColor: colors.border,
     backgroundColor: colors.backgroundElevated,
@@ -40,7 +43,7 @@ export const marketUiStyles = lazyStyles(() => StyleSheet.create({
   lotCard: {
     gap: spacing.sm,
     padding: spacing.lg,
-    borderRadius: radius.xl,
+    ...cardShape(),
     borderWidth: 1,
     borderColor: colors.border,
     backgroundColor: colors.backgroundElevated,
@@ -134,6 +137,9 @@ export const marketUiStyles = lazyStyles(() => StyleSheet.create({
     color: colors.foreground,
     fontWeight: typography.fontWeight.semibold,
   },
+  // Pericolo (scelta di stile 3): «Ritira proposta» è sempre rosso.
+  dangerButton: dangerButtonStyle(),
+  dangerButtonLabel: dangerLabelStyle(),
   disabled: {
     opacity: 0.5,
   },
@@ -218,7 +224,7 @@ export const marketUiStyles = lazyStyles(() => StyleSheet.create({
   },
   listRow: {
     padding: spacing.lg,
-    borderRadius: radius.xl,
+    ...cardShape(),
     borderWidth: 1,
     borderColor: colors.border,
     backgroundColor: colors.backgroundElevated,
@@ -336,7 +342,7 @@ export const marketUiStyles = lazyStyles(() => StyleSheet.create({
   heroCard: {
     gap: spacing.sm,
     padding: spacing.md,
-    borderRadius: radius.xl,
+    ...cardShape(),
     borderWidth: 1,
     borderColor: colors.brand,
     backgroundColor: colors.backgroundElevated,
@@ -361,10 +367,12 @@ export const marketUiStyles = lazyStyles(() => StyleSheet.create({
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.sm,
   },
-  pillActive: { backgroundColor: colors.brand, borderColor: colors.brand },
+  pillActive: selectedChipStyle(getActiveColorScheme()),
   pillLabel: { color: colors.foreground, fontWeight: "600" },
   pillLabelActive: { color: colors.onBrand },
   bigButton: {
+    justifyContent: "center",
+    minHeight: 44,
     alignItems: "center",
     paddingVertical: spacing.md,
     borderRadius: radius.pill,
@@ -437,7 +445,7 @@ export const marketUiStyles = lazyStyles(() => StyleSheet.create({
   proposalCard: {
     gap: spacing.sm,
     padding: spacing.md,
-    borderRadius: radius.xl,
+    ...cardShape(),
     borderWidth: 1,
     borderColor: colors.border,
     backgroundColor: colors.backgroundElevated,

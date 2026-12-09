@@ -788,7 +788,9 @@ def test_replacement_waits_for_the_round_in_progress(
 
     status = _status(client, setup, 0)
     assert status["blockedReason"] == "round_in_progress"
-    assert "turno 1" in status["blockedMessage"]
+    # Come sito e app: «Giornata N (turno europeo M)» (Rosario, 7/12).
+    assert status["blockedMessage"].startswith("La giornata 1 (turno europeo 1) è in corso")
+    assert "appena la giornata 1 sarà calcolata" in status["blockedMessage"]
     refused = _buy(client, setup, 0, free_d[0])
     assert refused.status_code == 400
     assert refused.json()["code"] == "market_round_in_progress"

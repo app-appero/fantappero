@@ -19,8 +19,10 @@ function ruleFor(css: string, selector: string): CssRule {
 }
 
 describe("campo: colori della pillola del voto (QA 22→23/11)", () => {
-  it("layout.css dà a «s.v.» e «provvisorio» un gradiente e al voto definitivo il bianco", () => {
-    expect(ruleFor(layoutCss, ".fa-pitch-player__score--sv").body).toContain("linear-gradient(135deg, #6d28d9, #9333ea)");
+  it("layout.css dà a «s.v.» il grigio neutro dei token, a «provvisorio» un gradiente e al voto definitivo il bianco", () => {
+    const sv = ruleFor(layoutCss, ".fa-pitch-player__score--sv").body;
+    expect(sv).toContain("background: var(--fa-sv-bg);");
+    expect(sv).toContain("color: var(--fa-sv-fg);");
     expect(ruleFor(layoutCss, ".fa-pitch-player__score--provisional").body).toContain(
       "linear-gradient(135deg, #2563eb, #3b82f6)",
     );
@@ -29,7 +31,9 @@ describe("campo: colori della pillola del voto (QA 22→23/11)", () => {
     expect(final).toContain("color: #11162b;");
   });
 
-  it("il sito non azzera i gradienti con «background:» (s.v. grigio scuro invece che viola)", () => {
+  it("il sito non azzera i gradienti con «background:» e lascia stare «s.v.» (grigio neutro)", () => {
+    const baseSelector = scorePillRules(stylesCss).find((rule) => rule.selector.startsWith(".fa-pitch-player__score:not("));
+    expect(baseSelector?.selector).toContain(":not(.fa-pitch-player__score--sv)");
     const rules = scorePillRules(stylesCss);
     expect(rules.length).toBeGreaterThan(0);
     for (const rule of rules) {

@@ -2,7 +2,7 @@ import type { H2HCalendar, H2HMatchupScore } from "@fantappero/contracts";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { MatchdayH2HPanel, computedAtLabel } from "./MatchdayH2HPanel";
+import { MatchdayH2HPanel, computedAtLabel, resolveDefaultH2HRound } from "./MatchdayH2HPanel";
 import { MemoryRouter } from "../router/simpleRouter";
 
 const SLOT = "slot-1";
@@ -187,6 +187,114 @@ describe("MatchdayH2HPanel — badge delle mosse usate", () => {
     const html = render(result(), false, { home: 3, away: 0, max: 3 });
     expect(html).toContain("fa-badge--danger");
     expect(html).toContain("3/3");
+  });
+});
+
+describe("MatchdayH2HPanel — giornata di un turno saltato («Partite spostate», 3/12)", () => {
+  /** Tre giornate: la 2 è ospitata da un turno saltato (per esempio dall'admin) e non si gioca. */
+  function threeRounds(): H2HCalendar {
+    const base = calendar(null);
+    const template = base.rounds[0]!;
+    const round = (
+      number: number,
+      status: "locked" | "skipped" | "scheduled",
+      matchResult: H2HMatchupScore | null,
+      homologated = false,
+    ) => ({
+      ...template,
+      roundNumber: number,
+      fantasyRoundId: `turn-${number}`,
+      homologationStatus: (homologated ? "homologated" : "provisional") as
+        | "homologated"
+        | "provisional",
+      europeanTurnStatus: status,
+      matchups: [{ ...template.matchups[0]!, slotId: `slot-${number}`, result: matchResult }],
+    });
+    return {
+      ...base,
+      roundCount: 3,
+      rounds: [
+        round(1, "locked", result(), true),
+        round(2, "skipped", null),
+        round(3, "scheduled", null),
+      ],
+    };
+  }
+
+  it("la giornata da giocare è la prima dopo quella del turno saltato", () => {
+    expect(resolveDefaultH2HRound(threeRounds())).toBe(3);
+  });
+
+  it("se tutte le altre sono concluse resta l'ultima", () => {
+    const cal = threeRounds();
+    cal.rounds[2] = {
+      ...cal.rounds[2]!,
+      homologationStatus: "homologated",
+      matchups: [{ ...cal.rounds[2]!.matchups[0]!, result: result() }],
+    };
+    expect(resolveDefaultH2HRound(cal)).toBe(3);
+  });
+
+  it("il menù parte dalla Giornata 1, senza giornate «lega creata dopo»", () => {
+    const base = threeRounds();
+    const template = base.rounds[2]!;
+    const before = {
+      ...template,
+      roundNumber: 5,
+      fantasyRoundId: null,
+      homologationStatus: null,
+      europeanTurnStatus: null,
+      beforeLeagueCreation: true,
+      matchups: [],
+    };
+    const shifted = base.rounds.map((round, index) => ({
+      ...round,
+      roundNumber: 12 + index,
+      europeanTurnNumber: 12 + index,
+    }));
+    const cal = { ...base, rounds: [before, ...shifted] };
+    const html = renderToStaticMarkup(
+      createElement(MemoryRouter, {
+        initialEntries: ["/turni"],
+        children: createElement(MatchdayH2HPanel, {
+          calendar: cal,
+          loading: false,
+          error: null,
+          liveDegraded: false,
+          canAdmin: false,
+          onRetry: () => {},
+        }),
+      }),
+    );
+    expect(html).not.toContain("lega creata dopo");
+    expect(html).toContain("Giornata 1 · storico");
+    expect(html).toContain("Giornata 3");
+    expect(html).not.toContain("Turno europeo 5");
+    // Preselezionata la 3 (la 2 è saltata, la 1 omologata): titolo con lo stesso testo.
+    expect(html).toContain('id="h2h-round-title">Giornata 3 · Turno europeo 14<');
+    expect(resolveDefaultH2HRound(cal)).toBe(14);
+  });
+
+  it("la giornata saltata si legge «Turno saltato» e non ha risultati", () => {
+    const cal = threeRounds();
+    const html = renderToStaticMarkup(
+      createElement(MemoryRouter, {
+        initialEntries: ["/turni"],
+        children: createElement(MatchdayH2HPanel, {
+          calendar: { ...cal, rounds: [cal.rounds[1]!] },
+          loading: false,
+          error: null,
+          liveDegraded: false,
+          canAdmin: false,
+          onRetry: () => {},
+        }),
+      }),
+    );
+    expect(html).toContain('data-testid="h2h-round-status">Turno saltato<');
+    // Nessun risultato e nessun punto per nessuno.
+    expect(html).toContain('data-testid="h2h-score-goals-slot-2">— – —<');
+    expect(html).toContain('data-testid="h2h-score-points-slot-2">— – —<');
+    expect(html).not.toContain("LIVE");
   });
 });
 

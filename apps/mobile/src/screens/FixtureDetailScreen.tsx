@@ -1,4 +1,8 @@
 import { lazyStyles } from "../theme/lazyStyles";
+import { cardShape } from "../theme/cardStyle";
+import { getActiveColorScheme } from "@fantappero/ui/theme";
+import { GradientFill } from "../components/GradientFill";
+import { selectedChipStyle } from "../theme/brandGradient";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import type {
   FixtureLineup,
@@ -9,7 +13,7 @@ import type {
   MatchBadge,
   ProviderFeedState,
 } from "@fantappero/contracts";
-import { layoutFromGrid, layoutFromRoles, mapFixtureMatchStatus, pitchRoleCodeFromGrid, realMatchBadgesByAthlete,
+import { layoutFromGrid, layoutFromRoles, mapFixtureMatchStatus, pitchRoleCodeFromGrid, realMatchBadgesByAthlete, timelineGoalSide,
   playerAvatarUrl,
   clubCrestUrl,
   absenceChipLabel,
@@ -26,6 +30,7 @@ import { AthleteName, useAthleteCard } from "../athletes/AthleteCard";
 import { MatchTimeline, type TimelineEntry } from "../components/match/MatchTimeline";
 import { PitchView } from "../components/match/PitchView";
 import { RoleBadge } from "../components/match/RoleBadge";
+import { LeagueBreadcrumb } from "../components/PageBreadcrumb";
 import { StatusBadge } from "../components/StatusBadge";
 import { UiStatePanel } from "../components/UiStatePanel";
 import { useScreenData } from "../hooks/useScreenData";
@@ -179,6 +184,7 @@ function SquadTabs({
             style={[styles.tab, tab === id ? styles.tabActive : null]}
             testID={`fixture-tab-${id}-${side}`}
           >
+            {tab === id ? <GradientFill /> : null}
             <Text style={[styles.tabText, tab === id ? styles.tabTextActive : null]}>
               {label} {count}
             </Text>
@@ -260,16 +266,20 @@ function LineupBlock({
   events,
   side,
   unavailable,
+  embedded = false,
 }: {
   lineup: FixtureLineup | null;
   events: readonly FixtureTimelineEvent[];
   side: string;
   unavailable: readonly FixtureUnavailablePlayer[];
+  /** Dentro la scheda unica «Squadra A | Squadra B» (scelta di stile 12b): niente scheda propria. */
+  embedded?: boolean;
 }) {
   const athleteCard = useAthleteCard();
+  const container = embedded ? styles.embedded : styles.section;
   if (lineup === null) {
     return (
-      <View style={styles.section} testID={`fixture-lineup-${side}`}>
+      <View style={container} testID={`fixture-lineup-${side}`}>
         <UiStatePanel
           state="empty"
           title="Formazione non disponibile"
@@ -307,7 +317,7 @@ function LineupBlock({
   const unplaced = lineup.starters.filter((player) => !placed.has(pitchPlayerId(player)));
 
   return (
-    <View style={styles.section} testID={`fixture-lineup-${side}`}>
+    <View style={container} testID={`fixture-lineup-${side}`}>
       {predicted ? (
         <StatusBadge
           label="Formazione probabile"
@@ -489,17 +499,17 @@ function buildTimelineEntries(detail: FixtureLiveDetail): TimelineEntry[] {
     }
 
     const side = eventSide(event, detail);
-    const detailText = (event.eventDetail ?? "").toLowerCase();
-    const isOwnGoal = event.scoringKind === "own_goal" || detailText.includes("own");
-    const isMissed = event.scoringKind === "penalty_missed" || detailText.includes("missed");
-    const isGoal = event.eventType.toLowerCase() === "goal" && !isMissed;
-    if (isGoal && side) {
-      const scoringSide = isOwnGoal ? (side === "home" ? "away" : "home") : side;
-      if (scoringSide === "home") {
-        homeScore += 1;
-      } else {
-        awayScore += 1;
-      }
+    // L'autogol arriva già dal lato di chi ne beneficia: niente seconda inversione.
+    const scoringSide = timelineGoalSide({
+      side,
+      eventType: event.eventType,
+      scoringKind: event.scoringKind,
+      eventDetail: event.eventDetail,
+    });
+    if (scoringSide === "home") {
+      homeScore += 1;
+    } else if (scoringSide === "away") {
+      awayScore += 1;
     }
 
     if (!side) {
@@ -543,6 +553,8 @@ export function FixtureDetailScreen() {
     pageScrollRef.current?.scrollTo({ y: lineupsScrollY(stackY, lineupsYInStack.current), animated: true });
   }, [vai]);
 
+  // Scelta di stile 12b: quale squadra mostra la scheda unica delle formazioni (di serie la prima).
+  const [lineupSide, setLineupSide] = useState<"home" | "away">("home");
   const [detail, setDetail] = useState<FixtureLiveDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -578,9 +590,12 @@ export function FixtureDetailScreen() {
     !loading && !loadError,
   );
 
+  // Percorso del sito: «Leghe › lega › Turni › Partita» («Turni» riporta ai turni).
+  const fixtureBreadcrumb = <LeagueBreadcrumb trail={[{ label: "Turni", target: "matchday" }, { label: "Partita" }]} />;
+
   if (!can(["matchday:view"])) {
     return (
-      <PageContainer title="Partita" testID="screen-fixture-detail">
+      <PageContainer title="Partita" header={fixtureBreadcrumb} testID="screen-fixture-detail">
         <UiStatePanel
           state="forbidden"
           title="Permessi insufficienti"
@@ -597,6 +612,7 @@ export function FixtureDetailScreen() {
   return (
     <PageContainer
       title={detail ? `${detail.homeClubName} – ${detail.awayClubName}` : "Partita"}
+      header={fixtureBreadcrumb}
       testID="screen-fixture-detail"
       refreshing={refreshing}
       onRefresh={onRefresh}
@@ -665,24 +681,43 @@ export function FixtureDetailScreen() {
             </Text>
           ) : null}
 
+          {/* Scelta di stile 12b: una sola scheda «Squadra A | Squadra B» al posto di due blocchi in fila.
+              Le formazioni e la cronologia restano a un tocco; l'altra squadra è un tocco più in alto. */}
           <View
-            style={styles.stack}
+            style={[styles.section, styles.lineupsCard]}
             onLayout={(event) => {
               lineupsYInStack.current = event.nativeEvent.layout.y;
             }}
             testID="fixture-lineups"
           >
+            <View style={styles.tabBar} accessibilityRole="tablist">
+              {(
+                [
+                  ["home", detail.homeClubName],
+                  ["away", detail.awayClubName],
+                ] as const
+              ).map(([id, name]) => (
+                <Pressable
+                  hitSlop={HIT_SLOP_CHIP}
+                  key={id}
+                  accessibilityRole="tab"
+                  accessibilityState={{ selected: lineupSide === id }}
+                  onPress={() => setLineupSide(id)}
+                  style={[styles.tab, lineupSide === id ? styles.tabActive : null]}
+                  testID={`fixture-lineups-tab-${id}`}
+                >
+                  {lineupSide === id ? <GradientFill /> : null}
+                  <Text style={[styles.tabText, lineupSide === id ? styles.tabTextActive : null]}>{name}</Text>
+                </Pressable>
+              ))}
+            </View>
             <LineupBlock
-              lineup={detail.homeLineup}
+              key={lineupSide}
+              embedded
+              lineup={lineupSide === "home" ? detail.homeLineup : detail.awayLineup}
               events={detail.events}
-              side="home"
-              unavailable={(detail.unavailablePlayers ?? []).filter((player) => player.side === "home")}
-            />
-            <LineupBlock
-              lineup={detail.awayLineup}
-              events={detail.events}
-              side="away"
-              unavailable={(detail.unavailablePlayers ?? []).filter((player) => player.side === "away")}
+              side={lineupSide}
+              unavailable={(detail.unavailablePlayers ?? []).filter((player) => player.side === lineupSide)}
             />
           </View>
 
@@ -713,11 +748,14 @@ const styles = lazyStyles(() => StyleSheet.create({
   stack: {
     gap: spacing.md,
   },
+  // Dentro la scheda unica delle formazioni: nessun bordo né margine propri.
+  embedded: { gap: spacing.xs },
+  lineupsCard: { gap: spacing.sm },
   section: {
     gap: spacing.xs,
     borderWidth: 1,
     borderColor: colors.border,
-    borderRadius: radius.md,
+    ...cardShape(),
     padding: spacing.sm,
     backgroundColor: colors.backgroundElevated,
   },
@@ -764,8 +802,8 @@ const styles = lazyStyles(() => StyleSheet.create({
   squad: { gap: spacing.xs },
   tabBar: { flexDirection: "row", gap: 4, padding: 4, borderRadius: 999, borderWidth: 1, borderColor: colors.border },
   tab: { flex: 1, alignItems: "center", paddingVertical: 8, borderRadius: 999 },
-  tabActive: { backgroundColor: colors.brand },
-  tabText: { color: colors.foreground, fontWeight: "600", fontSize: typography.fontSize.sm },
+  tabActive: { ...selectedChipStyle(getActiveColorScheme()), borderColor: "transparent" },
+  tabText: { color: colors.foreground, fontWeight: "600", fontSize: typography.fontSize.sm, textAlign: "center" },
   tabTextActive: { color: colors.onBrand },
   squadList: { gap: spacing.xs },
   squadRow: {

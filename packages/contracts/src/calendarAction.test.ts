@@ -78,7 +78,7 @@ describe("«Genera/Conferma calendario» con controllo delle rose (Rosario 22/11
   it("esiti e «Vai a Partecipanti»", () => {
     assert.equal(
       calendarGeneratedMessage({ matchupCount: 6, roundCount: 3 }),
-      "Calendario generato: 6 incontri su 3 giornate.",
+      "Calendario generato: 6 incontri su 3 turni.",
     );
     assert.equal(calendarErrorNeedsParticipants("Completa le rose di tutti i partecipanti."), true);
     assert.equal(calendarErrorNeedsParticipants("Servono più Partecipanti."), true);

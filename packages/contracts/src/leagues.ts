@@ -1,5 +1,6 @@
 /** League configuration contracts (EP03-02). */
 
+import type { AthleteCardMatchup } from "./athleteMatchups.js";
 import type { AthleteCareerRow, AthleteMarketFields } from "./athleteValue.js";
 import type { RatingVariant } from "./ratingVariants.js";
 
@@ -875,6 +876,11 @@ export interface AthleteCard extends AthleteMarketFields {
   seasonStats?: AthleteCardSeasonStats | null;
   /** Voto attuale, solo se la partita del calciatore è in corso. */
   live?: AthleteCardLive | null;
+  /**
+   * «Contro chi gioca» (1.7): le partite del turno chiesto con `?roundId=` per il club del
+   * calciatore. `[]` = squadra a riposo; `null`/assente = turno non chiesto o non noto.
+   */
+  matchups?: AthleteCardMatchup[] | null;
   /**
    * Storico (1.3): le due stagioni passate e quella in corso, dalla più recente; una riga per
    * club + competizione (un trasferimento a metà stagione dà due righe). Assente da un backend

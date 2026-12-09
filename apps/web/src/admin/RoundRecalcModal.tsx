@@ -6,12 +6,15 @@ import {
   formatRecalcDate,
   formulaByVersion,
   formulaChoiceTitle,
+  recalcBlockedToggleLabel,
   recalcRoundFormulaText,
   recalcRoundLine,
   recalcRoundStatusLabel,
   roundRecalcConfirmation,
   roundRecalcErrorLine,
   roundRecalcSubmitLabel,
+  visibleRecalcRounds,
+  type ConfirmCopy,
   type RatingFormulaInfo,
   type RecalcRoundRow,
   type RecalcRoundStatus,
@@ -55,6 +58,14 @@ const LOG_LIMIT = 10;
 const T = ROUND_RECALC_TEXTS;
 const ALL_LEAGUES_LABEL = T.scopeAll;
 const NO_SESSION_MESSAGE = "Sessione non disponibile. Accedi di nuovo.";
+
+/** «Chiudi» con un motivo già scritto: il motivo andrebbe perso (verifica 2/12, N18). */
+const CLOSE_WITH_REASON_COPY: ConfirmCopy = {
+  title: "Chiudere senza ricalcolare?",
+  message: "Hai scritto un motivo: se chiudi la finestra va perso e non parte nessun ricalcolo.",
+  confirmLabel: T.closeLabel,
+  cancelLabel: "Resta qui",
+};
 
 function statusBadgeVariant(status: RecalcRoundStatus): BadgeVariant {
   switch (status) {
@@ -123,10 +134,13 @@ export function RoundRecalcModal({ scope, onClose, onChanged }: RoundRecalcModal
   const [roundsLoading, setRoundsLoading] = useState(true);
   const [roundsError, setRoundsError] = useState<string | null>(null);
   const [selectedKeys, setSelectedKeys] = useState<string[]>([]);
+  /** Di serie solo i turni ricalcolabili; i grigi (in corso, futuri, saltati) si aprono a richiesta. */
+  const [showBlocked, setShowBlocked] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
 
   const [reason, setReason] = useState("");
   const [confirmOpen, setConfirmOpen] = useState(false);
+  const [closeConfirmOpen, setCloseConfirmOpen] = useState(false);
   const [running, setRunning] = useState(false);
   const [progress, setProgress] = useState<{ percent: number; message: string } | null>(null);
   const [result, setResult] = useState<RoundRecalcResult | null>(null);
@@ -235,7 +249,11 @@ export function RoundRecalcModal({ scope, onClose, onChanged }: RoundRecalcModal
   }, [running]);
 
   const chosenFormula = formulaByVersion(formulas ?? [], formulaVersion);
-  const recalcable = (rounds ?? []).filter((row) => row.canRecalc);
+  const allRounds = rounds ?? [];
+  const visibleRounds = visibleRecalcRounds(allRounds, showBlocked);
+  const blockedCount = allRounds.filter((row) => !row.canRecalc).length;
+  /** «Scegli tutti» agisce solo sui turni che si vedono e si possono ricalcolare. */
+  const recalcable = visibleRounds.filter((row) => row.canRecalc);
   const selectedRows = (rounds ?? []).filter((row) => row.canRecalc && selectedKeys.includes(row.key));
   const roundIds = selectedRows.flatMap((row) => row.roundIds);
   const canSubmit =
@@ -247,6 +265,11 @@ export function RoundRecalcModal({ scope, onClose, onChanged }: RoundRecalcModal
 
   function requestClose() {
     if (running) {
+      return;
+    }
+    // Con un motivo già scritto chiudere (Esc, ✕, «Chiudi», clic fuori) lo perderebbe senza avviso: si chiede prima.
+    if (reason.trim().length > 0) {
+      setCloseConfirmOpen(true);
       return;
     }
     onClose();
@@ -267,9 +290,17 @@ export function RoundRecalcModal({ scope, onClose, onChanged }: RoundRecalcModal
     setRunError(null);
   }
 
+  /** Rilegge solo quello che non era arrivato. */
   function retryLoad() {
-    void loadFormulas();
-    void loadRounds(workScope.leagueId, { reset: true });
+    if (formulasError) {
+      void loadFormulas();
+    }
+    if (roundsError) {
+      void loadRounds(workScope.leagueId, { reset: true });
+    }
+    if (logError) {
+      void loadLog();
+    }
   }
 
   function backToAllLeagues() {
@@ -377,23 +408,89 @@ export function RoundRecalcModal({ scope, onClose, onChanged }: RoundRecalcModal
   const missingId = `${ids}-missing`;
   const logTitleId = `${ids}-log-title`;
 
+  // Se formule, turni e registro non arrivano, un solo riquadro con un solo «Riprova» (non tre).
+  const loadErrors = [formulasError, roundsError, logError].filter((error): error is string => !!error);
+  const mergedLoadError = loadErrors.length >= 2;
+
+  /** Riquadro dell'errore di caricamento: testi uguali sul sito e nell'app; il server non parla qui. */
+  const loadErrorPanel = (testId: string, errors: readonly string[]) => (
+    <div className="fa-recalc__load-error">
+      <UiStatePanel
+        state="error"
+        title={T.loadErrorTitle}
+        message={errors.every((error) => error === NO_SESSION_MESSAGE) ? NO_SESSION_MESSAGE : T.loadErrorMessage}
+        testId={testId}
+      />
+      <div>
+        <Button type="button" variant="secondary" size="sm" onClick={retryLoad} data-testid={`${testId}-retry`}>
+          {T.retryLabel}
+        </Button>
+      </div>
+    </div>
+  );
+
   return (
     <>
+      {/* Intestazione (titolo e ✕) e piede (motivo, «Ricalcola con…», «Chiudi») restano sempre in vista:
+          scorre solo il corpo, con le formule, i turni e il registro. */}
       <Modal
         open
         onClose={requestClose}
         title={title}
         className="fa-recalc-dialog"
         footer={
-          <Button
-            type="button"
-            variant="ghost"
-            onClick={requestClose}
-            disabled={running}
-            data-testid="recalc-close"
-          >
-            {T.closeLabel}
-          </Button>
+          <div className="fa-recalc-footer" data-testid="recalc-footer">
+            <Textarea
+              ref={reasonRef}
+              label={T.reasonLabel}
+              name="recalc-reason"
+              rows={2}
+              value={reason}
+              onChange={(event) => setReason(event.target.value)}
+              disabled={running}
+              required
+              placeholder={T.reasonPlaceholder}
+              hint={
+                reason.trim().length === 0
+                  ? ROUND_RECALC_REASON_REQUIRED
+                  : T.reasonHint
+              }
+              data-testid="recalc-reason"
+            />
+            {notice ? (
+              <p className="fa-recalc__notice" role="status" data-testid="recalc-notice">
+                {notice}
+              </p>
+            ) : null}
+            <div className="fa-recalc-footer__actions">
+              <div className="fa-recalc__submit">
+                <Button
+                  type="button"
+                  disabled={!canSubmit}
+                  loading={running}
+                  onClick={() => setConfirmOpen(true)}
+                  aria-describedby={canSubmit ? undefined : missingId}
+                  data-testid="recalc-submit"
+                >
+                  {submitLabel}
+                </Button>
+                {canSubmit ? null : (
+                  <p className="fa-recalc__hint" id={missingId} data-testid="recalc-missing">
+                    {missingText}
+                  </p>
+                )}
+              </div>
+              <Button
+                type="button"
+                variant="ghost"
+                onClick={requestClose}
+                disabled={running}
+                data-testid="recalc-close"
+              >
+                {T.closeLabel}
+              </Button>
+            </div>
+          </div>
         }
       >
         <div className="fa-recalc" data-testid="recalc-modal">
@@ -416,20 +513,10 @@ export function RoundRecalcModal({ scope, onClose, onChanged }: RoundRecalcModal
             </div>
           ) : null}
 
+          {mergedLoadError ? loadErrorPanel("recalc-load-error", loadErrors) : null}
+
           {formulasError ? (
-            <>
-              <UiStatePanel
-                state="error"
-                title="Formule non disponibili"
-                message={formulasError}
-                testId="recalc-formulas-error"
-              />
-              <div>
-                <Button type="button" variant="secondary" size="sm" onClick={retryLoad}>
-                  Riprova
-                </Button>
-              </div>
-            </>
+            mergedLoadError ? null : loadErrorPanel("recalc-formulas-error", [formulasError])
           ) : (
             <fieldset className="fa-recalc__fieldset" disabled={running} data-testid="recalc-formulas">
               <legend>{T.formulaHeading}</legend>
@@ -490,6 +577,7 @@ export function RoundRecalcModal({ scope, onClose, onChanged }: RoundRecalcModal
             </fieldset>
           )}
 
+          {mergedLoadError && roundsError ? null : (
           <fieldset className="fa-recalc__fieldset" disabled={running} data-testid="recalc-rounds">
             <legend>{T.roundsHeading}</legend>
             <div className="fa-recalc__toolbar">
@@ -521,6 +609,19 @@ export function RoundRecalcModal({ scope, onClose, onChanged }: RoundRecalcModal
                     ? "1 turno scelto"
                     : `${selectedRows.length} turni scelti`}
               </span>
+              {blockedCount > 0 ? (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="fa-recalc__toggle-blocked"
+                  aria-expanded={showBlocked}
+                  onClick={() => setShowBlocked((current) => !current)}
+                  data-testid="recalc-toggle-blocked"
+                >
+                  {recalcBlockedToggleLabel(blockedCount, showBlocked)}
+                </Button>
+              ) : null}
             </div>
 
             {rounds === null && roundsLoading ? (
@@ -531,22 +632,8 @@ export function RoundRecalcModal({ scope, onClose, onChanged }: RoundRecalcModal
                 testId="recalc-rounds-loading"
               />
             ) : null}
-            {roundsError ? (
-              <>
-                <UiStatePanel
-                  state="error"
-                  title="Turni non disponibili"
-                  message={roundsError}
-                  testId="recalc-rounds-error"
-                />
-                <div>
-                  <Button type="button" variant="secondary" size="sm" onClick={retryLoad}>
-                    Riprova
-                  </Button>
-                </div>
-              </>
-            ) : null}
-            {rounds !== null && !roundsError && rounds.length === 0 ? (
+            {roundsError ? loadErrorPanel("recalc-rounds-error", [roundsError]) : null}
+            {rounds !== null && !roundsError && visibleRounds.length === 0 ? (
               <UiStatePanel
                 state="empty"
                 title={T.roundsEmptyTitle}
@@ -554,9 +641,9 @@ export function RoundRecalcModal({ scope, onClose, onChanged }: RoundRecalcModal
                 testId="recalc-rounds-empty"
               />
             ) : null}
-            {rounds !== null && rounds.length > 0 ? (
+            {rounds !== null && visibleRounds.length > 0 ? (
               <ul className="fa-recalc__rounds" data-testid="recalc-rounds-list" aria-busy={roundsLoading || undefined}>
-                {rounds.map((row) => {
+                {visibleRounds.map((row) => {
                   const blocked = !row.canRecalc;
                   const blockedId = `${ids}-blocked-${row.key.replace(/\s+/g, "_")}`;
                   return (
@@ -602,47 +689,7 @@ export function RoundRecalcModal({ scope, onClose, onChanged }: RoundRecalcModal
               </ul>
             ) : null}
           </fieldset>
-
-          <Textarea
-            ref={reasonRef}
-            label={T.reasonLabel}
-            name="recalc-reason"
-            rows={3}
-            value={reason}
-            onChange={(event) => setReason(event.target.value)}
-            disabled={running}
-            required
-            placeholder={T.reasonPlaceholder}
-            hint={
-              reason.trim().length === 0
-                ? ROUND_RECALC_REASON_REQUIRED
-                : T.reasonHint
-            }
-            data-testid="recalc-reason"
-          />
-          {notice ? (
-            <p className="fa-recalc__notice" role="status" data-testid="recalc-notice">
-              {notice}
-            </p>
-          ) : null}
-
-          <div className="fa-recalc__submit">
-            <Button
-              type="button"
-              disabled={!canSubmit}
-              loading={running}
-              onClick={() => setConfirmOpen(true)}
-              aria-describedby={canSubmit ? undefined : missingId}
-              data-testid="recalc-submit"
-            >
-              {submitLabel}
-            </Button>
-            {canSubmit ? null : (
-              <p className="fa-recalc__hint" id={missingId} data-testid="recalc-missing">
-                {missingText}
-              </p>
-            )}
-          </div>
+          )}
 
           <div
             className="fa-recalc__outcome"
@@ -694,6 +741,7 @@ export function RoundRecalcModal({ scope, onClose, onChanged }: RoundRecalcModal
             ) : null}
           </div>
 
+          {mergedLoadError && logError ? null : (
           <section className="fa-recalc__log" aria-labelledby={logTitleId} data-testid="recalc-log">
             <h3 className="fa-recalc__log-title" id={logTitleId}>
               {T.logHeading}
@@ -709,14 +757,7 @@ export function RoundRecalcModal({ scope, onClose, onChanged }: RoundRecalcModal
                 testId="recalc-log-loading"
               />
             ) : null}
-            {logError ? (
-              <UiStatePanel
-                state="error"
-                title="Registro non disponibile"
-                message={logError}
-                testId="recalc-log-error"
-              />
-            ) : null}
+            {logError ? loadErrorPanel("recalc-log-error", [logError]) : null}
             {log !== null && !logError && log.length === 0 ? (
               <UiStatePanel
                 state="empty"
@@ -772,6 +813,7 @@ export function RoundRecalcModal({ scope, onClose, onChanged }: RoundRecalcModal
               </ol>
             ) : null}
           </section>
+          )}
         </div>
       </Modal>
       <RunConfirmModal
@@ -779,6 +821,15 @@ export function RoundRecalcModal({ scope, onClose, onChanged }: RoundRecalcModal
         onConfirm={() => void onConfirmRun()}
         onCancel={() => setConfirmOpen(false)}
         testId="recalc-confirm"
+      />
+      <RunConfirmModal
+        copy={closeConfirmOpen ? CLOSE_WITH_REASON_COPY : null}
+        onConfirm={() => {
+          setCloseConfirmOpen(false);
+          onClose();
+        }}
+        onCancel={() => setCloseConfirmOpen(false)}
+        testId="recalc-close-confirm"
       />
     </>
   );

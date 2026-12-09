@@ -1,4 +1,5 @@
-import { Breadcrumb, PageContainer } from "@fantappero/ui";
+import { PageContainer } from "@fantappero/ui";
+import { LeagueBreadcrumb } from "../components/PageBreadcrumbs";
 import { useAuth } from "../auth/AuthContext";
 import { ManagerDirectory } from "../components/ManagerDirectory";
 import { useLocation } from "../router/simpleRouter";
@@ -9,8 +10,8 @@ export function ManagerDirectoryPage() {
 
   return (
     <PageContainer
-      title="Directory fantallenatori"
-      header={<Breadcrumb items={[{ label: "Leghe", href: "/leghe" }, { label: "Directory" }]} />}
+      title="Fantallenatori"
+      header={<LeagueBreadcrumb trail={[{ label: "Fantallenatori" }]} />}
     >
       <ManagerDirectory
         leagueId={activeLeagueId}

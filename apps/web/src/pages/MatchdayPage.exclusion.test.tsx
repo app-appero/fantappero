@@ -146,7 +146,7 @@ describe("MatchdayPage — esclusione e reinclusione di una partita", () => {
       select.dispatchEvent(new Event("change", { bubbles: true }));
     });
     expect(q<HTMLSelectElement>("matchday-turn-select")?.value).toBe("turn-2");
-    expect(q("matchday-turn-detail")?.querySelector("h2")?.textContent).toBe("Turno 2");
+    expect(q("matchday-turn-detail")?.querySelector("h2")?.textContent).toBe("Turno europeo 2");
   }
 
   async function click(testId: string) {
@@ -197,7 +197,7 @@ describe("MatchdayPage — esclusione e reinclusione di una partita", () => {
       "Partita esclusa. Giornata ricalcolata.",
     );
     expect(q<HTMLSelectElement>("matchday-turn-select")?.value).toBe("turn-2");
-    expect(q("matchday-turn-detail")?.querySelector("h2")?.textContent).toBe("Turno 2");
+    expect(q("matchday-turn-detail")?.querySelector("h2")?.textContent).toBe("Turno europeo 2");
     expect(q("matchday-reinclude-fx-20")).not.toBeNull();
     expect(q("matchday-success")?.textContent).toBe("Partita esclusa. Giornata ricalcolata.");
     // L'elenco dei turni si aggiorna (conteggi), ma nessun turno viene riselezionato.

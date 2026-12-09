@@ -203,7 +203,7 @@ describe("Admin panel identity gate (EP11-04a)", () => {
     fetchAdminListoneMock.mockResolvedValue([]);
     const operator = await renderAppAt("/admin/listone", OPERATOR);
     expect(operator.html).toContain('data-testid="admin-listone-refresh"');
-    expect(operator.html).toContain("Aggiorna listone dal provider");
+    expect(operator.html).toContain("Aggiorna listone dal fornitore");
     operator.unmount();
   });
 

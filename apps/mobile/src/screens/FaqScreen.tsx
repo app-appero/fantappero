@@ -1,4 +1,5 @@
 import { useRoute, type RouteProp } from "@react-navigation/core";
+import { cardShape } from "../theme/cardStyle";
 import {
   FAQ_GROUPS,
   FAQ_INTRO,
@@ -9,6 +10,7 @@ import {
 import { theme } from "@fantappero/ui/theme";
 import { useEffect, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
+import { PageBreadcrumb } from "../components/PageBreadcrumb";
 import { PageContainer } from "../layout/PageContainer";
 import type { RootStackParamList } from "../navigation/types";
 import { lazyStyles } from "../theme/lazyStyles";
@@ -33,7 +35,7 @@ export function FaqScreen() {
   }, [linkedId]);
 
   return (
-    <PageContainer title={FAQ_TITLE} testID="screen-faq">
+    <PageContainer title={FAQ_TITLE} header={<PageBreadcrumb items={[{ label: "Aiuto" }]} />} testID="screen-faq">
       <Text style={styles.intro}>{FAQ_INTRO}</Text>
       {FAQ_GROUPS.map((group) => (
         <View key={group.id} style={styles.group} testID={`faq-group-${group.id}`}>
@@ -95,7 +97,7 @@ const styles = lazyStyles(() =>
       textTransform: "uppercase",
     },
     card: {
-      borderRadius: radius.lg,
+      ...cardShape(),
       borderWidth: 1,
       borderColor: colors.border,
       backgroundColor: colors.backgroundElevated,

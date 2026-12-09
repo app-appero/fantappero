@@ -18,9 +18,11 @@ import type {
   ListonePlaceFilters,
 } from "@fantappero/contracts";
 import { HScroll } from "../../components/HScroll";
+import { FadedScroll } from "../../components/FadedScroll";
+import { GradientFill } from "../../components/GradientFill";
 import { PlayerPhotoRing } from "../../components/PlayerPhotoRing";
 import { useEffect, useMemo, useState } from "react";
-import { AccessibilityInfo, Pressable, ScrollView, Text, View } from "react-native";
+import { AccessibilityInfo, Pressable, Text, View } from "react-native";
 import { AppTextInput as TextInput } from "../../components/AppTextInput";
 import { AthleteName } from "../../athletes/AthleteCard";
 import { UiStatePanel } from "../../components/UiStatePanel";
@@ -47,7 +49,11 @@ import {
 } from "../../market/athleteValue";
 import { manualAddMinimum, priceCaption, pricePrefill, suggestedDraft } from "../../market/pricePrefill";
 import { useSuggestedDraft } from "../../market/useSuggestedDraft";
-import { HIT_SLOP_CHIP } from "../../layout/touchTarget";
+import { HIT_SLOP_CHIP, scrollRowChipHitSlop, scrollRowTouchStyles } from "../../layout/touchTarget";
+
+/** Chip delle squadre (riga che scorre di lato), alti circa 35 dp: padding e margine negativo per arrivare a 44 dp di tocco. */
+const teamPillsTouch = scrollRowTouchStyles(34);
+const teamPillsSlop = scrollRowChipHitSlop(34);
 
 /** Prezzo dell'aggiunta manuale senza Valore: come oggi, 1 credito. */
 const DEFAULT_MANUAL_PRICE = "1";
@@ -392,23 +398,28 @@ export function RosterAdminManualCard({
           Inserimento manuale · assegna a
         </Text>
         {isAdmin && leagueTeams.length > 0 ? (
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+          <FadedScroll
+            style={teamPillsTouch.scroll}
+            contentContainerStyle={[{ gap: 8 }, teamPillsTouch.content]}
+          >
             {leagueTeams.map((row) => {
               const selected = row.id === targetTeam?.id;
               return (
                 <Pressable
                   key={row.id}
+                  hitSlop={teamPillsSlop}
                   style={[styles.teamPill, selected && styles.pillActive]}
                   disabled={adminBusy}
                   onPress={() => onSelectTargetTeam?.(row.id)}
                 >
+                  {selected ? <GradientFill /> : null}
                   <Text style={[styles.pillLabel, selected && styles.pillLabelActive]} numberOfLines={1}>
                     {row.name}
                   </Text>
                 </Pressable>
               );
             })}
-          </ScrollView>
+          </FadedScroll>
         ) : (
           <Text style={styles.subtitle}>
             {isAdmin ? "" : "Assegna o rimuovi calciatori dal listone sulla tua rosa."}
@@ -521,6 +532,7 @@ export function RosterAdminManualCard({
                       testID={`roster-admin-listone-tab-${tab.value}`}
                       onPress={() => setRoleTab(tab.value)}
                     >
+                      {selected ? <GradientFill /> : null}
                       <Text style={[styles.pillLabel, selected && styles.pillLabelActive]}>
                         {tab.value === "all" ? tab.label : roleTabLabel(tab.label, quota?.roles[tab.value])}
                       </Text>

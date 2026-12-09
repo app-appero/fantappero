@@ -14,7 +14,6 @@ export {
   filterListone,
   LISTONE_PAGE_SIZE,
   ROLE_TABS,
-  ROSTER_PAGE_SIZE,
   type RoleTab,
 } from "./listoneFilter";
 export { reasonLabel };

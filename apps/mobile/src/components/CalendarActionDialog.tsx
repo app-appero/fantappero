@@ -11,6 +11,7 @@ import {
 } from "@fantappero/contracts";
 import { theme } from "@fantappero/ui/theme";
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { groupCalendarIssueTeams } from "../utils/calendarIssueGroups";
 
 const { colors, spacing, typography, radius } = theme;
 
@@ -55,9 +56,14 @@ export function CalendarActionDialog({
               <View style={styles.bodyContent} testID="league-calendar-modal-warning">
                 <Text style={[styles.text, styles.strong]}>{CALENDAR_ISSUES_HEADING}</Text>
                 <View style={styles.issues} testID="league-calendar-modal-issues">
-                  {state.teams.map((team) => (
-                    <Text key={team.teamId ?? team.teamName} style={styles.text}>
-                      <Text style={styles.strong}>{team.teamName}</Text>: {team.issues.join(", ")}
+                  {groupCalendarIssueTeams(state.teams).map((group) => (
+                    <Text key={group.teamNames.join("|")} style={styles.text}>
+                      <Text style={styles.strong}>
+                        {group.teamNames.length === 1
+                          ? group.teamNames[0]
+                          : `${group.teamNames.length} squadre (${group.teamNames.join(", ")})`}
+                      </Text>
+                      : {group.issues.join(", ")}
                     </Text>
                   ))}
                 </View>

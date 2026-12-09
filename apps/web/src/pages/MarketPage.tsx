@@ -24,7 +24,6 @@ import {
 } from "@fantappero/contracts";
 import {
   Badge,
-  Breadcrumb,
   Button,
   Input,
   Modal,
@@ -33,7 +32,9 @@ import {
   UiStatePanel,
   WireframeSection,
 } from "@fantappero/ui";
+import { LeagueBreadcrumb } from "../components/PageBreadcrumbs";
 import { type FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import { useIsSingleColumn } from "../layout/useIsPhone";
 import { applyVoluntaryRelease, previewTradeProposal, previewVoluntaryRelease } from "../api/market";
 import {
   fetchFantasyTeams,
@@ -128,6 +129,9 @@ const DEMO_TEAM: FantasyTeam = {
 // scambi tra squadre. Una squadra non può restare con uno slot vuoto — uno svincolo va
 // sempre seguito da un acquisto, e questo flusso vive già in Rosa (rimborso pieno,
 // tracciato nello storico rosa). Codice/test tenuti per un eventuale ripristino. ADR-0006.
+/** Al posto di un numero che non si conosce (proposte non arrivate): mai uno zero, che sembrerebbe un dato vero. */
+const NO_DATA = "—";
+
 const SHOW_VOLUNTARY_RELEASE = false;
 const SHOW_MARKET_HISTORY = false;
 
@@ -548,6 +552,14 @@ export function MarketPage() {
     );
   }
 
+  // Con una sola colonna (telefono e 768px, fino a 1024px) la proposta da gestire (Accetta/Rifiuta) sta prima del
+  // modulo «Nuova proposta», che si apre con un pulsante (verifica grafica 1/12: il modulo veniva prima e le
+  // proposte comparivano dopo ~1100px; il 2/12, N5: lo stesso a 768px, con Accetta a 2040px su 3055). Sopra i
+  // 1024px ci sono due colonne e l'ordine resta com'è.
+  const isSingleColumn = useIsSingleColumn();
+  // Proposte non arrivate: i numeri sono sconosciuti, non zero, e i filtri (Ricevute · Inviate · …) non servono.
+  const tradeDataMissing = Boolean(trade.loadError);
+  const [tradeFormOpen, setTradeFormOpen] = useState(false);
   const [tradeTab, setTradeTab] = useState<"received" | "sent" | "open" | "all">("open");
   const [counteringProposalId, setCounteringProposalId] = useState<string | null>(null);
   const [counterOfferedAthleteIds, setCounterOfferedAthleteIds] = useState<string[]>([]);
@@ -667,7 +679,7 @@ export function MarketPage() {
     return (
       <PageContainer
         title="Scambi"
-        header={<Breadcrumb items={[{ label: "Leghe", href: "/leghe" }, { label: "Scambi" }]} />}
+        header={<LeagueBreadcrumb trail={[{ label: "Scambi" }]} />}
       >
         <UiStatePanel
           state="forbidden"
@@ -717,10 +729,468 @@ export function MarketPage() {
     (row) => row.status === "proposed" && row.awaitingCredits === true,
   ).length;
 
+  const tradeFormSection = !loading && !loadError && !isDemoMode && activeLeagueId ? (
+    <WireframeSection label="Nuova proposta di scambio" testId="market-trade-form-section">
+      {ownedSlots.length === 0 ? (
+        <UiStatePanel
+          state="empty"
+          title="Nessun calciatore in rosa"
+          message="Assegna almeno un calciatore alla rosa per proporre uno scambio."
+          testId="market-trade-empty-roster"
+        />
+      ) : null}
+      <form data-testid="market-trade-create-form" onSubmit={handleCreateProposal}>
+        <div className="fa-trade-columns">
+          <div className="fa-trade-columns__left">
+            <fieldset data-testid="market-trade-offered-athletes">
+              <legend>Giocatori offerti (dalla tua rosa)</legend>
+              {ownedSlots.length === 0 ? (
+                <p>Nessun giocatore in rosa da offrire.</p>
+              ) : (
+                <RoleGroupedAthletes
+                  rows={ownedSlots.map((slot) => ({ athleteId: slot.athleteId as string, name: slot.athleteName ?? "Giocatore", role: slot.role ?? roleByAthleteId.get(slot.athleteId as string) ?? null, price: slot.purchaseCredits ?? null, ...marketFieldsById.get(slot.athleteId as string) }))}
+                  checked={offeredAthleteIds}
+                  onToggle={(id) => setOfferedAthleteIds((prev) => toggleAthleteId(prev, id))}
+                />
+              )}
+            </fieldset>
+          </div>
+
+          <div className="fa-trade-columns__right">
+            <Select
+              label="Squadra destinataria"
+              name="trade-recipient"
+              options={recipientOptions}
+              placeholder="Scegli una squadra…"
+              value={recipientTeamId}
+              onChange={(event) => {
+                const nextId = event.target.value;
+                setRecipientTeamId(nextId);
+                setRequestedAthleteIds([]);
+                void loadRecipientRoster(nextId);
+              }}
+              disabled={ownedSlots.length === 0}
+              required
+            />
+
+            <fieldset data-testid="market-trade-requested-athletes">
+              <legend>Giocatori richiesti</legend>
+              {!recipientTeamId ? (
+                <p>Scegli prima una squadra destinataria.</p>
+              ) : null}
+              {recipientTeamId && recipientRosterLoading ? (
+                <UiStatePanel
+                  state="loading"
+                  title="Caricamento rosa"
+                  message="Recupero i giocatori della squadra selezionata…"
+                  testId="market-trade-recipient-loading"
+                />
+              ) : null}
+              {recipientTeamId && !recipientRosterLoading && recipientRosterError ? (
+                <div>
+                  <UiStatePanel
+                    state="error"
+                    title="Rosa non disponibile"
+                    message={recipientRosterError}
+                    testId="market-trade-recipient-error"
+                  />
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    onClick={() => void loadRecipientRoster(recipientTeamId)}
+                  >
+                    Riprova
+                  </Button>
+                </div>
+              ) : null}
+              {recipientTeamId &&
+              !recipientRosterLoading &&
+              !recipientRosterError &&
+              recipientPlayers.length === 0 ? (
+                <p data-testid="market-trade-recipient-empty">
+                  Questa squadra non ha ancora giocatori in rosa.
+                </p>
+              ) : null}
+              {recipientTeamId &&
+              !recipientRosterLoading &&
+              !recipientRosterError &&
+              recipientPlayers.length > 0 ? (
+                <RoleGroupedAthletes
+                  rows={recipientPlayers.map((athlete) => ({ athleteId: athlete.athleteId, name: athlete.athleteName, role: roleByAthleteId.get(athlete.athleteId) ?? null, price: athlete.purchaseCredits ?? null, ...marketFieldsById.get(athlete.athleteId) }))}
+                  checked={requestedAthleteIds}
+                  disabled={ownedSlots.length === 0}
+                  onToggle={(id) => setRequestedAthleteIds((prev) => toggleAthleteId(prev, id))}
+                />
+              ) : null}
+            </fieldset>
+          </div>
+        </div>
+
+        <CreditsDirectionField
+          idPrefix="trade"
+          direction={creditsDirection}
+          amount={creditsAmount}
+          disabled={ownedSlots.length === 0}
+          onDirectionChange={setCreditsDirection}
+          onAmountChange={setCreditsAmount}
+        />
+        <label>
+          <input
+            type="checkbox"
+            name="trade-has-expires-at"
+            checked={hasExpiry}
+            disabled={ownedSlots.length === 0}
+            onChange={(event) => {
+              setHasExpiry(event.target.checked);
+              if (!event.target.checked) {
+                setExpiresAt("");
+              }
+            }}
+          />
+          <span> Imposta una scadenza</span>
+        </label>
+        {hasExpiry ? (
+          <Input
+            label="Scadenza"
+            name="trade-expires-at"
+            type="datetime-local"
+            value={expiresAt}
+            disabled={ownedSlots.length === 0}
+            onChange={(event) => setExpiresAt(event.target.value)}
+            required
+          />
+        ) : (
+          <p>Nessuna scadenza: la proposta resta valida finché non viene decisa o annullata.</p>
+        )}
+
+        {trade.createError ? (
+          <UiStatePanel
+            state="error"
+            title="Proposta non inviata"
+            message={trade.createError}
+            testId="market-trade-create-error"
+          />
+        ) : null}
+
+        <Button
+          type="submit"
+          variant="primary"
+          disabled={trade.creating || ownedSlots.length === 0 || tradesLocked}
+        >
+          {trade.creating ? "Invio…" : "Proponi scambio"}
+        </Button>
+      </form>
+    </WireframeSection>
+  ) : null;
+
+  const tradeProposalsSection = !isDemoMode && activeLeagueId ? (
+    <WireframeSection label="Proposte di scambio" testId="wireframe-region-market-trade">
+      {trade.loading ? (
+        <UiStatePanel
+          state="loading"
+          title="Caricamento proposte"
+          message="Recupero le proposte di scambio…"
+          testId="market-trade-loading"
+        />
+      ) : null}
+
+      {!trade.loading && trade.loadError ? (
+        // Messaggio fisso in italiano (non il testo grezzo del server) e «Riprova» (verifica grafica 1/12).
+        <>
+          <UiStatePanel
+            state="error"
+            title="Proposte non disponibili"
+            message="Non riesco a caricare le proposte."
+            testId="market-trade-load-error"
+          />
+          <Button
+            type="button"
+            variant="secondary"
+            onClick={() => void trade.reload()}
+            data-testid="market-trade-load-retry"
+          >
+            Riprova
+          </Button>
+        </>
+      ) : null}
+
+      {tradeDataMissing ? null : (
+        <div className="fa-trade-tabs" role="tablist" data-testid="market-trade-tabs">
+          {(
+            [
+              ["received", "Ricevute", receivedTrades.length],
+              ["sent", "Inviate", sentTrades.length],
+              ["open", "In corso", openTrades.length],
+              ["all", "Tutte", trade.proposals.length],
+            ] as const
+          ).map(([id, label, count]) => (
+            <button
+              key={id}
+              type="button"
+              role="tab"
+              aria-selected={tradeTab === id}
+              className={tradeTab === id ? "fa-trade-tabs__tab fa-trade-tabs__tab--active" : "fa-trade-tabs__tab"}
+              onClick={() => setTradeTab(id)}
+              data-testid={`market-trade-tab-${id}`}
+            >
+              {count > 0 ? `${label} ${count}` : label}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {!trade.loading && !trade.loadError && visibleTrades.length === 0 ? (
+        <UiStatePanel
+          state="empty"
+          title="Nessuna proposta"
+          message={
+            trade.proposals.length === 0
+              ? "Non ci sono proposte di scambio inviate o ricevute."
+              : "Nessuna proposta in questa sezione."
+          }
+          testId="market-trade-empty"
+        />
+      ) : null}
+
+      {trade.actionError ? (
+        <UiStatePanel
+          state="error"
+          title="Operazione non riuscita"
+          message={trade.actionError}
+          testId="market-trade-action-error"
+        />
+      ) : null}
+
+      {!trade.loading && !trade.loadError && visibleTrades.length > 0 ? (
+        <ul data-testid="market-trade-list" className="fa-trade-list">
+          {visibleTrades.map((proposal) => {
+            const isProposer = proposal.proposerTeamId === team?.id;
+            const isRecipient = proposal.recipientTeamId === team?.id;
+            const pending = trade.actionPendingId === proposal.id;
+            return (
+              <li
+                key={proposal.id}
+                data-testid={`market-trade-proposal-${proposal.id}`}
+                className={
+                  proposal.id === highlightedProposalId
+                    ? "fa-trade-card fa-trade-card--highlighted"
+                    : "fa-trade-card"
+                }
+              >
+                <p className="fa-trade-card__head">
+                  {teamNameFor(proposal.proposerTeamId)} → {teamNameFor(proposal.recipientTeamId)}{" "}
+                  <Badge variant={TRADE_STATUS_VARIANT[proposal.status] ?? "neutral"}>
+                    {proposal.noLongerValid
+                      ? "Non più valida"
+                      : (TRADE_STATUS_LABEL[proposal.status] ?? proposal.status)}
+                  </Badge>
+                </p>
+                <p className="fa-trade-card__side">
+                  <span className="fa-trade-card__label">Offerti</span>{" "}
+                  {proposal.offeredAthletes.length === 0
+                    ? "—"
+                    : proposal.offeredAthletes.map((athlete, index) => (
+                        <span key={athlete.id}>
+                          {index > 0 ? ", " : null}
+                          <AthleteName athleteId={athlete.id}>{athlete.name}</AthleteName>
+                          <AthleteMarketTags
+                            className="fa-market-tags--inline"
+                            marketValue={athlete.marketValue ?? marketFieldsById.get(athlete.id)?.marketValue}
+                            seasonAverage={athlete.seasonAverage ?? marketFieldsById.get(athlete.id)?.seasonAverage}
+                          />
+                        </span>
+                      ))}
+                  {proposal.offeredCredits > 0 ? ` + ${proposal.offeredCredits} crediti` : ""}
+                </p>
+                <p className="fa-trade-card__side">
+                  <span className="fa-trade-card__label">Richiesti</span>{" "}
+                  {proposal.requestedAthletes.length === 0
+                    ? "—"
+                    : proposal.requestedAthletes.map((athlete, index) => (
+                        <span key={athlete.id}>
+                          {index > 0 ? ", " : null}
+                          <AthleteName athleteId={athlete.id}>{athlete.name}</AthleteName>
+                          <AthleteMarketTags
+                            className="fa-market-tags--inline"
+                            marketValue={athlete.marketValue ?? marketFieldsById.get(athlete.id)?.marketValue}
+                            seasonAverage={athlete.seasonAverage ?? marketFieldsById.get(athlete.id)?.seasonAverage}
+                          />
+                        </span>
+                      ))}
+                  {proposal.requestedCredits > 0 ? ` + ${proposal.requestedCredits} crediti` : ""}
+                </p>
+                <p className="fa-trade-card__expires">
+                  {proposal.expiresAt
+                    ? `Scade il ${new Date(proposal.expiresAt).toLocaleString("it-IT")}`
+                    : "Nessuna scadenza"}
+                </p>
+
+                {proposal.status === "proposed" && isProposer ? (
+                  <Button
+                    variant="danger"
+                    size="sm"
+                    disabled={pending}
+                    onClick={() => void trade.cancelProposal(proposal.id)}
+                    data-testid={`market-trade-cancel-${proposal.id}`}
+                  >
+                    Ritira proposta
+                  </Button>
+                ) : null}
+
+                {proposal.status === "proposed" && isRecipient ? (
+                  <div className="fa-ds-showcase__row">
+                    <Button
+                      variant="primary"
+                      size="sm"
+                      disabled={pending || proposal.awaitingCredits === true || tradesLocked}
+                      onClick={() => setAcceptTarget(proposal)}
+                      data-testid={`market-trade-accept-${proposal.id}`}
+                    >
+                      {proposal.awaitingCredits ? "In attesa di crediti" : "Accetta"}
+                    </Button>
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      disabled={pending}
+                      onClick={() => {
+                        void trade.rejectProposal(proposal.id).then((ok) => {
+                          if (ok) {
+                            setCounteringProposalId((current) =>
+                              current === proposal.id ? null : current,
+                            );
+                          }
+                        });
+                      }}
+                    >
+                      Rifiuta
+                    </Button>
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      disabled={pending || ownedSlots.length === 0 || tradesLocked}
+                      onClick={() => startCounter(proposal.id)}
+                    >
+                      Controproponi
+                    </Button>
+                  </div>
+                ) : null}
+
+                {proposal.status === "pending_approval" && canManageMarket ? (
+                  <div className="fa-ds-showcase__row" data-testid={`market-trade-admin-actions-${proposal.id}`}>
+                    <Button
+                      variant="primary"
+                      size="sm"
+                      disabled={pending || tradesLocked}
+                      onClick={() => {
+                        if (approveTradeNotices(proposal).length > 0) {
+                          setApproveTarget(proposal);
+                        } else {
+                          void onApprove(proposal);
+                        }
+                      }}
+                      data-testid={`market-trade-approve-${proposal.id}`}
+                    >
+                      Approva
+                    </Button>
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      disabled={pending}
+                      onClick={() => void trade.rejectProposalAsAdmin(proposal.id)}
+                    >
+                      Rifiuta (admin)
+                    </Button>
+                  </div>
+                ) : null}
+
+                {counteringProposalId === proposal.id ? (
+                  <form
+                    data-testid={`market-trade-counter-form-${proposal.id}`}
+                    onSubmit={(event) => handleCounterSubmit(event, proposal.id)}
+                  >
+                    <div className="fa-trade-columns">
+                      <div className="fa-trade-columns__left">
+                        <fieldset>
+                          <legend>Giocatori offerti nella controproposta</legend>
+                          <RoleGroupedAthletes
+                            rows={ownedSlots.map((slot) => ({ athleteId: slot.athleteId as string, name: slot.athleteName ?? "Giocatore", role: slot.role ?? roleByAthleteId.get(slot.athleteId as string) ?? null, price: slot.purchaseCredits ?? null, ...marketFieldsById.get(slot.athleteId as string) }))}
+                            checked={counterOfferedAthleteIds}
+                            onToggle={(id) => setCounterOfferedAthleteIds((prev) => toggleAthleteId(prev, id))}
+                          />
+                        </fieldset>
+                      </div>
+                      <div className="fa-trade-columns__right">
+                        <fieldset>
+                          <legend>Giocatori richiesti nella controproposta</legend>
+                          <RoleGroupedAthletes
+                            rows={occupancy
+                              .filter((entry) => entry.fantasyTeamId === proposal.proposerTeamId)
+                              .map((entry) => ({ athleteId: entry.athleteId, name: entry.athleteName ?? athleteNameById.get(entry.athleteId) ?? "Giocatore", role: roleByAthleteId.get(entry.athleteId) ?? null, price: entry.purchaseCredits ?? null, ...marketFieldsById.get(entry.athleteId) }))}
+                            checked={counterRequestedAthleteIds}
+                            onToggle={(id) => setCounterRequestedAthleteIds((prev) => toggleAthleteId(prev, id))}
+                          />
+                        </fieldset>
+                      </div>
+                    </div>
+                    <CreditsDirectionField
+                      idPrefix="counter"
+                      direction={counterCreditsDirection}
+                      amount={counterCreditsAmount}
+                      onDirectionChange={setCounterCreditsDirection}
+                      onAmountChange={setCounterCreditsAmount}
+                    />
+                    <label>
+                      <input
+                        type="checkbox"
+                        name="counter-has-expires-at"
+                        checked={counterHasExpiry}
+                        onChange={(event) => {
+                          setCounterHasExpiry(event.target.checked);
+                          if (!event.target.checked) {
+                            setCounterExpiresAt("");
+                          }
+                        }}
+                      />
+                      <span> Imposta una scadenza</span>
+                    </label>
+                    {counterHasExpiry ? (
+                      <Input
+                        label="Scadenza"
+                        name="counter-expires-at"
+                        type="datetime-local"
+                        value={counterExpiresAt}
+                        onChange={(event) => setCounterExpiresAt(event.target.value)}
+                        required
+                      />
+                    ) : (
+                      <p>Nessuna scadenza: la controproposta resta valida finché non viene decisa o annullata.</p>
+                    )}
+                    <div className="fa-ds-showcase__row">
+                      <Button type="submit" variant="primary" disabled={pending || tradesLocked}>
+                        Invia controproposta
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        onClick={() => setCounteringProposalId(null)}
+                      >
+                        Annulla
+                      </Button>
+                    </div>
+                  </form>
+                ) : null}
+              </li>
+            );
+          })}
+        </ul>
+      ) : null}
+    </WireframeSection>
+  ) : null;
+
   return (
     <PageContainer
       title="Scambi"
-      header={<Breadcrumb items={[{ label: "Leghe", href: "/leghe" }, { label: "Scambi" }]} />}
+      header={<LeagueBreadcrumb trail={[{ label: "Scambi" }]} />}
     >
       <div className="fa-market-page">
         {loading ? (
@@ -863,8 +1333,8 @@ export function MarketPage() {
             </div>
             <div className="fa-trade-stat">
               <span>Da gestire</span>
-              <strong>{pendingForMe}</strong>
-              {awaitingCreditsForMe > 0 ? (
+              <strong>{tradeDataMissing ? NO_DATA : pendingForMe}</strong>
+              {!tradeDataMissing && awaitingCreditsForMe > 0 ? (
                 <small data-testid="market-trade-stat-awaiting">
                   + {awaitingCreditsForMe} in attesa di crediti
                 </small>
@@ -872,466 +1342,46 @@ export function MarketPage() {
             </div>
             <div className="fa-trade-stat">
               <span>Inviate in corso</span>
-              <strong>{sentTrades.length}</strong>
+              <strong>{tradeDataMissing ? NO_DATA : sentTrades.length}</strong>
             </div>
             {canManageMarket ? (
               <div className="fa-trade-stat" data-testid="market-trade-stat-to-approve">
                 <span>Da approvare</span>
-                <strong>{toApproveCount}</strong>
+                <strong>{tradeDataMissing ? NO_DATA : toApproveCount}</strong>
               </div>
             ) : null}
             <div className="fa-trade-stat">
               <span>Scambi conclusi</span>
-              <strong>{doneTrades.length}</strong>
+              <strong>{tradeDataMissing ? NO_DATA : doneTrades.length}</strong>
             </div>
           </div>
         ) : null}
 
-        <div className="fa-market-cols">
-        {!loading && !loadError && !isDemoMode && activeLeagueId ? (
-          <WireframeSection label="Nuova proposta di scambio" testId="market-trade-form-section">
-            {ownedSlots.length === 0 ? (
-              <UiStatePanel
-                state="empty"
-                title="Nessun calciatore in rosa"
-                message="Assegna almeno un calciatore alla rosa per proporre uno scambio."
-                testId="market-trade-empty-roster"
-              />
-            ) : null}
-            <form data-testid="market-trade-create-form" onSubmit={handleCreateProposal}>
-              <div className="fa-trade-columns">
-                <div className="fa-trade-columns__left">
-                  <fieldset data-testid="market-trade-offered-athletes">
-                    <legend>Giocatori offerti (dalla tua rosa)</legend>
-                    {ownedSlots.length === 0 ? (
-                      <p>Nessun giocatore in rosa da offrire.</p>
-                    ) : (
-                      <RoleGroupedAthletes
-                        rows={ownedSlots.map((slot) => ({ athleteId: slot.athleteId as string, name: slot.athleteName ?? "Giocatore", role: slot.role ?? roleByAthleteId.get(slot.athleteId as string) ?? null, price: slot.purchaseCredits ?? null, ...marketFieldsById.get(slot.athleteId as string) }))}
-                        checked={offeredAthleteIds}
-                        onToggle={(id) => setOfferedAthleteIds((prev) => toggleAthleteId(prev, id))}
-                      />
-                    )}
-                  </fieldset>
+        <div className="fa-market-cols" data-testid="market-trade-cols">
+          {isSingleColumn ? (
+            <>
+              {tradeProposalsSection}
+              {tradeFormSection ? (
+                <div className="fa-trade-new" data-testid="market-trade-new">
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    aria-expanded={tradeFormOpen}
+                    onClick={() => setTradeFormOpen((open) => !open)}
+                    data-testid="market-trade-new-toggle"
+                  >
+                    {tradeFormOpen ? "Chiudi" : "Nuova proposta"}
+                  </Button>
                 </div>
-
-                <div className="fa-trade-columns__right">
-                  <Select
-                    label="Squadra destinataria"
-                    name="trade-recipient"
-                    options={recipientOptions}
-                    placeholder="Scegli una squadra…"
-                    value={recipientTeamId}
-                    onChange={(event) => {
-                      const nextId = event.target.value;
-                      setRecipientTeamId(nextId);
-                      setRequestedAthleteIds([]);
-                      void loadRecipientRoster(nextId);
-                    }}
-                    disabled={ownedSlots.length === 0}
-                    required
-                  />
-
-                  <fieldset data-testid="market-trade-requested-athletes">
-                    <legend>Giocatori richiesti</legend>
-                    {!recipientTeamId ? (
-                      <p>Scegli prima una squadra destinataria.</p>
-                    ) : null}
-                    {recipientTeamId && recipientRosterLoading ? (
-                      <UiStatePanel
-                        state="loading"
-                        title="Caricamento rosa"
-                        message="Recupero i giocatori della squadra selezionata…"
-                        testId="market-trade-recipient-loading"
-                      />
-                    ) : null}
-                    {recipientTeamId && !recipientRosterLoading && recipientRosterError ? (
-                      <div>
-                        <UiStatePanel
-                          state="error"
-                          title="Rosa non disponibile"
-                          message={recipientRosterError}
-                          testId="market-trade-recipient-error"
-                        />
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          onClick={() => void loadRecipientRoster(recipientTeamId)}
-                        >
-                          Riprova
-                        </Button>
-                      </div>
-                    ) : null}
-                    {recipientTeamId &&
-                    !recipientRosterLoading &&
-                    !recipientRosterError &&
-                    recipientPlayers.length === 0 ? (
-                      <p data-testid="market-trade-recipient-empty">
-                        Questa squadra non ha ancora giocatori in rosa.
-                      </p>
-                    ) : null}
-                    {recipientTeamId &&
-                    !recipientRosterLoading &&
-                    !recipientRosterError &&
-                    recipientPlayers.length > 0 ? (
-                      <RoleGroupedAthletes
-                        rows={recipientPlayers.map((athlete) => ({ athleteId: athlete.athleteId, name: athlete.athleteName, role: roleByAthleteId.get(athlete.athleteId) ?? null, price: athlete.purchaseCredits ?? null, ...marketFieldsById.get(athlete.athleteId) }))}
-                        checked={requestedAthleteIds}
-                        disabled={ownedSlots.length === 0}
-                        onToggle={(id) => setRequestedAthleteIds((prev) => toggleAthleteId(prev, id))}
-                      />
-                    ) : null}
-                  </fieldset>
-                </div>
-              </div>
-
-              <CreditsDirectionField
-                idPrefix="trade"
-                direction={creditsDirection}
-                amount={creditsAmount}
-                disabled={ownedSlots.length === 0}
-                onDirectionChange={setCreditsDirection}
-                onAmountChange={setCreditsAmount}
-              />
-              <label>
-                <input
-                  type="checkbox"
-                  name="trade-has-expires-at"
-                  checked={hasExpiry}
-                  disabled={ownedSlots.length === 0}
-                  onChange={(event) => {
-                    setHasExpiry(event.target.checked);
-                    if (!event.target.checked) {
-                      setExpiresAt("");
-                    }
-                  }}
-                />
-                <span> Imposta una scadenza</span>
-              </label>
-              {hasExpiry ? (
-                <Input
-                  label="Scadenza"
-                  name="trade-expires-at"
-                  type="datetime-local"
-                  value={expiresAt}
-                  disabled={ownedSlots.length === 0}
-                  onChange={(event) => setExpiresAt(event.target.value)}
-                  required
-                />
-              ) : (
-                <p>Nessuna scadenza: la proposta resta valida finché non viene decisa o annullata.</p>
-              )}
-
-              {trade.createError ? (
-                <UiStatePanel
-                  state="error"
-                  title="Proposta non inviata"
-                  message={trade.createError}
-                  testId="market-trade-create-error"
-                />
               ) : null}
-
-              <Button
-                type="submit"
-                variant="primary"
-                disabled={trade.creating || ownedSlots.length === 0 || tradesLocked}
-              >
-                {trade.creating ? "Invio…" : "Proponi scambio"}
-              </Button>
-            </form>
-          </WireframeSection>
-        ) : null}
-
-        {!isDemoMode && activeLeagueId ? (
-          <WireframeSection label="Proposte di scambio" testId="wireframe-region-market-trade">
-            {trade.loading ? (
-              <UiStatePanel
-                state="loading"
-                title="Caricamento proposte"
-                message="Recupero le proposte di scambio…"
-                testId="market-trade-loading"
-              />
-            ) : null}
-
-            {!trade.loading && trade.loadError ? (
-              <UiStatePanel
-                state="error"
-                title="Proposte non disponibili"
-                message={trade.loadError}
-                testId="market-trade-load-error"
-              />
-            ) : null}
-
-            <div className="fa-trade-tabs" role="tablist" data-testid="market-trade-tabs">
-              {(
-                [
-                  ["received", "Ricevute", receivedTrades.length],
-                  ["sent", "Inviate", sentTrades.length],
-                  ["open", "In corso", openTrades.length],
-                  ["all", "Tutte", trade.proposals.length],
-                ] as const
-              ).map(([id, label, count]) => (
-                <button
-                  key={id}
-                  type="button"
-                  role="tab"
-                  aria-selected={tradeTab === id}
-                  className={tradeTab === id ? "fa-trade-tabs__tab fa-trade-tabs__tab--active" : "fa-trade-tabs__tab"}
-                  onClick={() => setTradeTab(id)}
-                  data-testid={`market-trade-tab-${id}`}
-                >
-                  {count > 0 ? `${label} ${count}` : label}
-                </button>
-              ))}
-            </div>
-
-            {!trade.loading && !trade.loadError && visibleTrades.length === 0 ? (
-              <UiStatePanel
-                state="empty"
-                title="Nessuna proposta"
-                message={
-                  trade.proposals.length === 0
-                    ? "Non ci sono proposte di scambio inviate o ricevute."
-                    : "Nessuna proposta in questa sezione."
-                }
-                testId="market-trade-empty"
-              />
-            ) : null}
-
-            {trade.actionError ? (
-              <UiStatePanel
-                state="error"
-                title="Operazione non riuscita"
-                message={trade.actionError}
-                testId="market-trade-action-error"
-              />
-            ) : null}
-
-            {!trade.loading && !trade.loadError && visibleTrades.length > 0 ? (
-              <ul data-testid="market-trade-list" className="fa-trade-list">
-                {visibleTrades.map((proposal) => {
-                  const isProposer = proposal.proposerTeamId === team?.id;
-                  const isRecipient = proposal.recipientTeamId === team?.id;
-                  const pending = trade.actionPendingId === proposal.id;
-                  return (
-                    <li
-                      key={proposal.id}
-                      data-testid={`market-trade-proposal-${proposal.id}`}
-                      className={
-                        proposal.id === highlightedProposalId
-                          ? "fa-trade-card fa-trade-card--highlighted"
-                          : "fa-trade-card"
-                      }
-                    >
-                      <p className="fa-trade-card__head">
-                        {teamNameFor(proposal.proposerTeamId)} → {teamNameFor(proposal.recipientTeamId)}{" "}
-                        <Badge variant={TRADE_STATUS_VARIANT[proposal.status] ?? "neutral"}>
-                          {proposal.noLongerValid
-                            ? "Non più valida"
-                            : (TRADE_STATUS_LABEL[proposal.status] ?? proposal.status)}
-                        </Badge>
-                      </p>
-                      <p className="fa-trade-card__side">
-                        <span className="fa-trade-card__label">Offerti</span>{" "}
-                        {proposal.offeredAthletes.length === 0
-                          ? "—"
-                          : proposal.offeredAthletes.map((athlete, index) => (
-                              <span key={athlete.id}>
-                                {index > 0 ? ", " : null}
-                                <AthleteName athleteId={athlete.id}>{athlete.name}</AthleteName>
-                                <AthleteMarketTags
-                                  className="fa-market-tags--inline"
-                                  marketValue={athlete.marketValue ?? marketFieldsById.get(athlete.id)?.marketValue}
-                                  seasonAverage={athlete.seasonAverage ?? marketFieldsById.get(athlete.id)?.seasonAverage}
-                                />
-                              </span>
-                            ))}
-                        {proposal.offeredCredits > 0 ? ` + ${proposal.offeredCredits} crediti` : ""}
-                      </p>
-                      <p className="fa-trade-card__side">
-                        <span className="fa-trade-card__label">Richiesti</span>{" "}
-                        {proposal.requestedAthletes.length === 0
-                          ? "—"
-                          : proposal.requestedAthletes.map((athlete, index) => (
-                              <span key={athlete.id}>
-                                {index > 0 ? ", " : null}
-                                <AthleteName athleteId={athlete.id}>{athlete.name}</AthleteName>
-                                <AthleteMarketTags
-                                  className="fa-market-tags--inline"
-                                  marketValue={athlete.marketValue ?? marketFieldsById.get(athlete.id)?.marketValue}
-                                  seasonAverage={athlete.seasonAverage ?? marketFieldsById.get(athlete.id)?.seasonAverage}
-                                />
-                              </span>
-                            ))}
-                        {proposal.requestedCredits > 0 ? ` + ${proposal.requestedCredits} crediti` : ""}
-                      </p>
-                      <p className="fa-trade-card__expires">
-                        {proposal.expiresAt
-                          ? `Scade il ${new Date(proposal.expiresAt).toLocaleString("it-IT")}`
-                          : "Nessuna scadenza"}
-                      </p>
-
-                      {proposal.status === "proposed" && isProposer ? (
-                        <Button
-                          variant="secondary"
-                          size="sm"
-                          disabled={pending}
-                          onClick={() => void trade.cancelProposal(proposal.id)}
-                        >
-                          Annulla
-                        </Button>
-                      ) : null}
-
-                      {proposal.status === "proposed" && isRecipient ? (
-                        <div className="fa-ds-showcase__row">
-                          <Button
-                            variant="primary"
-                            size="sm"
-                            disabled={pending || proposal.awaitingCredits === true || tradesLocked}
-                            onClick={() => setAcceptTarget(proposal)}
-                            data-testid={`market-trade-accept-${proposal.id}`}
-                          >
-                            {proposal.awaitingCredits ? "In attesa di crediti" : "Accetta"}
-                          </Button>
-                          <Button
-                            variant="secondary"
-                            size="sm"
-                            disabled={pending}
-                            onClick={() => {
-                              void trade.rejectProposal(proposal.id).then((ok) => {
-                                if (ok) {
-                                  setCounteringProposalId((current) =>
-                                    current === proposal.id ? null : current,
-                                  );
-                                }
-                              });
-                            }}
-                          >
-                            Rifiuta
-                          </Button>
-                          <Button
-                            variant="secondary"
-                            size="sm"
-                            disabled={pending || ownedSlots.length === 0 || tradesLocked}
-                            onClick={() => startCounter(proposal.id)}
-                          >
-                            Controproponi
-                          </Button>
-                        </div>
-                      ) : null}
-
-                      {proposal.status === "pending_approval" && canManageMarket ? (
-                        <div className="fa-ds-showcase__row" data-testid={`market-trade-admin-actions-${proposal.id}`}>
-                          <Button
-                            variant="primary"
-                            size="sm"
-                            disabled={pending || tradesLocked}
-                            onClick={() => {
-                              if (approveTradeNotices(proposal).length > 0) {
-                                setApproveTarget(proposal);
-                              } else {
-                                void onApprove(proposal);
-                              }
-                            }}
-                            data-testid={`market-trade-approve-${proposal.id}`}
-                          >
-                            Approva
-                          </Button>
-                          <Button
-                            variant="secondary"
-                            size="sm"
-                            disabled={pending}
-                            onClick={() => void trade.rejectProposalAsAdmin(proposal.id)}
-                          >
-                            Rifiuta (admin)
-                          </Button>
-                        </div>
-                      ) : null}
-
-                      {counteringProposalId === proposal.id ? (
-                        <form
-                          data-testid={`market-trade-counter-form-${proposal.id}`}
-                          onSubmit={(event) => handleCounterSubmit(event, proposal.id)}
-                        >
-                          <div className="fa-trade-columns">
-                            <div className="fa-trade-columns__left">
-                              <fieldset>
-                                <legend>Giocatori offerti nella controproposta</legend>
-                                <RoleGroupedAthletes
-                                  rows={ownedSlots.map((slot) => ({ athleteId: slot.athleteId as string, name: slot.athleteName ?? "Giocatore", role: slot.role ?? roleByAthleteId.get(slot.athleteId as string) ?? null, price: slot.purchaseCredits ?? null, ...marketFieldsById.get(slot.athleteId as string) }))}
-                                  checked={counterOfferedAthleteIds}
-                                  onToggle={(id) => setCounterOfferedAthleteIds((prev) => toggleAthleteId(prev, id))}
-                                />
-                              </fieldset>
-                            </div>
-                            <div className="fa-trade-columns__right">
-                              <fieldset>
-                                <legend>Giocatori richiesti nella controproposta</legend>
-                                <RoleGroupedAthletes
-                                  rows={occupancy
-                                    .filter((entry) => entry.fantasyTeamId === proposal.proposerTeamId)
-                                    .map((entry) => ({ athleteId: entry.athleteId, name: entry.athleteName ?? athleteNameById.get(entry.athleteId) ?? "Giocatore", role: roleByAthleteId.get(entry.athleteId) ?? null, price: entry.purchaseCredits ?? null, ...marketFieldsById.get(entry.athleteId) }))}
-                                  checked={counterRequestedAthleteIds}
-                                  onToggle={(id) => setCounterRequestedAthleteIds((prev) => toggleAthleteId(prev, id))}
-                                />
-                              </fieldset>
-                            </div>
-                          </div>
-                          <CreditsDirectionField
-                            idPrefix="counter"
-                            direction={counterCreditsDirection}
-                            amount={counterCreditsAmount}
-                            onDirectionChange={setCounterCreditsDirection}
-                            onAmountChange={setCounterCreditsAmount}
-                          />
-                          <label>
-                            <input
-                              type="checkbox"
-                              name="counter-has-expires-at"
-                              checked={counterHasExpiry}
-                              onChange={(event) => {
-                                setCounterHasExpiry(event.target.checked);
-                                if (!event.target.checked) {
-                                  setCounterExpiresAt("");
-                                }
-                              }}
-                            />
-                            <span> Imposta una scadenza</span>
-                          </label>
-                          {counterHasExpiry ? (
-                            <Input
-                              label="Scadenza"
-                              name="counter-expires-at"
-                              type="datetime-local"
-                              value={counterExpiresAt}
-                              onChange={(event) => setCounterExpiresAt(event.target.value)}
-                              required
-                            />
-                          ) : (
-                            <p>Nessuna scadenza: la controproposta resta valida finché non viene decisa o annullata.</p>
-                          )}
-                          <div className="fa-ds-showcase__row">
-                            <Button type="submit" variant="primary" disabled={pending || tradesLocked}>
-                              Invia controproposta
-                            </Button>
-                            <Button
-                              type="button"
-                              variant="secondary"
-                              onClick={() => setCounteringProposalId(null)}
-                            >
-                              Annulla
-                            </Button>
-                          </div>
-                        </form>
-                      ) : null}
-                    </li>
-                  );
-                })}
-              </ul>
-            ) : null}
-          </WireframeSection>
-        ) : null}
-
+              {tradeFormOpen ? tradeFormSection : null}
+            </>
+          ) : (
+            <>
+              {tradeFormSection}
+              {tradeProposalsSection}
+            </>
+          )}
         </div>
 
         {SHOW_MARKET_HISTORY && !isDemoMode && activeLeagueId ? (

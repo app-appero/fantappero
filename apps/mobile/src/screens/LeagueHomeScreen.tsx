@@ -1,4 +1,6 @@
 import { lazyStyles } from "../theme/lazyStyles";
+import { FadedScroll } from "../components/FadedScroll";
+import { cardShape } from "../theme/cardStyle";
 import {
   leagueHomeNextStep,
   type LeagueCalendar,
@@ -16,6 +18,7 @@ import {
   fetchLeagueCalendar,
   fetchLeagueMembersPublic,
 } from "../api/leagues";
+import { LeagueBreadcrumb } from "../components/PageBreadcrumb";
 import { ScreenTabs } from "../components/ScreenTabs";
 import { TeamAvatar } from "../components/TeamAvatar";
 import { UiStatePanel } from "../components/UiStatePanel";
@@ -49,6 +52,8 @@ export function LeagueHomeScreen() {
   const [calendar, setCalendar] = useState<LeagueCalendar | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
+  // Scelta di stile 12a: il regolamento è chiuso di serie («Regolamento ▸»), si apre con un tocco.
+  const [rulesOpen, setRulesOpen] = useState(false);
 
   const loadHome = useCallback(
     async (options?: { silent?: boolean }) => {
@@ -121,6 +126,8 @@ export function LeagueHomeScreen() {
   return (
     <PageContainer
       title={league?.name ?? "Home lega"}
+      titleFit
+      header={<LeagueBreadcrumb leagueName={league?.name} />}
       testID="screen-league-home"
       refreshing={refreshing}
       onRefresh={onRefresh}
@@ -252,24 +259,40 @@ export function LeagueHomeScreen() {
               testID="league-home-members-empty"
             />
           ) : (
-            <View style={styles.card} testID="league-home-members-list">
+            // Scelta di stile 12a: i partecipanti in una fila di avatar che scorre di lato, non più una colonna lunga.
+            <FadedScroll
+              contentContainerStyle={styles.memberStrip}
+              fadeColor={colors.background}
+              testID="league-home-members-list"
+            >
               {members.map((member) => (
-                <View key={member.userId} style={styles.memberRow}>
-                  <TeamAvatar name={member.displayName} size={40} avatarUrl={member.avatarUrl} />
-                  <View style={styles.memberText}>
-                    <Text style={styles.memberName}>{member.displayName}</Text>
-                    <Text style={styles.body}>
-                      {member.role === "league_admin" ? "Amministratore" : "Partecipante"}
-                    </Text>
-                  </View>
+                <View key={member.userId} style={styles.memberItem} testID={`league-home-member-${member.userId}`}>
+                  <TeamAvatar name={member.displayName} size={56} avatarUrl={member.avatarUrl} />
+                  <Text style={styles.memberItemName}>{member.displayName}</Text>
+                  <Text style={styles.memberItemRole}>
+                    {member.role === "league_admin" ? "Amministratore" : "Partecipante"}
+                  </Text>
                 </View>
               ))}
-            </View>
+            </FadedScroll>
           )}
 
-          <Text style={styles.heading}>Regolamento</Text>
           {league.rules ? (
-            <View style={styles.card}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityState={{ expanded: rulesOpen }}
+              accessibilityLabel={rulesOpen ? "Regolamento, aperto" : "Regolamento, chiuso"}
+              onPress={() => setRulesOpen((open) => !open)}
+              style={styles.rulesToggle}
+              testID="league-home-rules-toggle"
+            >
+              <Text style={styles.rulesToggleLabel}>{rulesOpen ? "Regolamento ▾" : "Regolamento ▸"}</Text>
+            </Pressable>
+          ) : (
+            <Text style={styles.heading}>Regolamento</Text>
+          )}
+          {league.rules ? rulesOpen ? (
+            <View style={styles.card} testID="league-home-rules">
               {[
                 ["Preset", league.rules.presetName],
                 ["Crediti iniziali", `${league.rules.totalCredits}`],
@@ -295,7 +318,7 @@ export function LeagueHomeScreen() {
                 </View>
               ))}
             </View>
-          ) : (
+          ) : null : (
             <UiStatePanel
               state="empty"
               title="Regolamento non impostato"
@@ -365,7 +388,7 @@ const styles = lazyStyles(() => StyleSheet.create({
   hero: {
     gap: spacing.md,
     padding: spacing.lg,
-    borderRadius: radius.xl,
+    ...cardShape(),
     borderWidth: 1,
     borderColor: colors.accentSecondary,
     backgroundColor: colors.backgroundElevated,
@@ -452,17 +475,38 @@ const styles = lazyStyles(() => StyleSheet.create({
     color: colors.foregroundMuted,
     fontSize: typography.fontSize.xs,
   },
-  memberRow: {
+  // Scelta di stile 12a: fila di avatar che scorre di lato; il nome va a capo, mai tagliato.
+  memberStrip: {
     flexDirection: "row",
-    alignItems: "center",
+    alignItems: "flex-start",
     gap: spacing.md,
+    paddingRight: spacing.md,
     paddingVertical: spacing.xs,
   },
-  memberText: {
-    flex: 1,
+  memberItem: {
+    width: 88,
+    alignItems: "center",
+    gap: spacing.xs,
   },
-  memberName: {
+  memberItemName: {
     color: colors.foreground,
+    fontWeight: typography.fontWeight.semibold,
+    fontSize: typography.fontSize.sm,
+    textAlign: "center",
+  },
+  memberItemRole: {
+    color: colors.foregroundMuted,
+    fontSize: typography.fontSize.xs,
+    textAlign: "center",
+  },
+  rulesToggle: {
+    marginTop: spacing.md,
+    minHeight: 44,
+    justifyContent: "center",
+  },
+  rulesToggleLabel: {
+    color: colors.foreground,
+    fontSize: typography.fontSize.xl,
     fontWeight: typography.fontWeight.semibold,
   },
   ruleRow: {
@@ -479,7 +523,7 @@ const styles = lazyStyles(() => StyleSheet.create({
     padding: spacing.md,
     borderWidth: 1,
     borderColor: colors.border,
-    borderRadius: radius.xl,
+    ...cardShape(),
     backgroundColor: colors.backgroundElevated,
   },
   cardTitle: {

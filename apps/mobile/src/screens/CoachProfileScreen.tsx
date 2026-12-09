@@ -1,5 +1,7 @@
 import { lazyStyles } from "../theme/lazyStyles";
-import { avatarInitials, formatFantasyPoints } from "@fantappero/contracts";
+import { InitialsAvatar } from "../components/InitialsAvatar";
+import { cardShape } from "../theme/cardStyle";
+import { formatFantasyPoints } from "@fantappero/contracts";
 import type { FantasyCoachProfile } from "@fantappero/contracts";
 import { theme } from "@fantappero/ui/theme";
 import { useNavigation, useRoute, type RouteProp } from "@react-navigation/core";
@@ -8,6 +10,7 @@ import { useCallback, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { fetchCoachProfile } from "../api/managerInvites";
 import { AvatarWithFallback } from "../components/AvatarWithFallback";
+import { LeagueBreadcrumb } from "../components/PageBreadcrumb";
 import { UiStatePanel } from "../components/UiStatePanel";
 import { useScreenData } from "../hooks/useScreenData";
 import { PageContainer } from "../layout/PageContainer";
@@ -62,6 +65,16 @@ export function CoachProfileScreen() {
   return (
     <PageContainer
       title={profile?.nickname?.trim() || profile?.displayName || "Profilo fantallenatore"}
+      header={
+        <LeagueBreadcrumb
+          trail={[
+            route.params.from === "classifica"
+              ? { label: "Classifica", target: "standings" }
+              : { label: "Fantallenatori", target: "manager-directory" },
+            { label: profile?.displayName ?? "Profilo" },
+          ]}
+        />
+      }
       testID="screen-coach-profile"
       refreshing={refreshing}
       onRefresh={onRefresh}
@@ -92,9 +105,7 @@ export function CoachProfileScreen() {
               src={avatarSrc}
               style={styles.avatarImage}
               fallback={
-                <View style={styles.avatarPlaceholder}>
-                  <Text style={styles.avatarInitial}>{avatarInitials(profile.displayName)}</Text>
-                </View>
+                <InitialsAvatar name={profile.displayName} size={56} />
               }
             />
             <View style={styles.headerText}>
@@ -175,7 +186,7 @@ const styles = lazyStyles(() => StyleSheet.create({
     alignItems: "center",
     gap: spacing.md,
     padding: spacing.lg,
-    borderRadius: radius.xl,
+    ...cardShape(),
     borderWidth: 2,
     borderColor: colors.accentSecondary,
     backgroundColor: colors.backgroundElevated,
@@ -184,22 +195,6 @@ const styles = lazyStyles(() => StyleSheet.create({
     width: 56,
     height: 56,
     borderRadius: 28,
-  },
-  avatarPlaceholder: {
-    width: 56,
-    height: 56,
-    borderRadius: 28,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: colors.brand,
-    borderWidth: 2,
-    borderColor: colors.accentSecondary,
-  },
-  avatarInitial: {
-    fontSize: typography.fontSize.lg,
-    fontWeight: "800",
-    fontStyle: "italic",
-    color: colors.onBrand,
   },
   headerText: {
     flex: 1,
@@ -254,6 +249,8 @@ const styles = lazyStyles(() => StyleSheet.create({
     fontSize: typography.fontSize.xs,
   },
   button: {
+    justifyContent: "center",
+    minHeight: 44,
     marginTop: spacing.sm,
     alignSelf: "flex-start",
     paddingHorizontal: spacing.md,

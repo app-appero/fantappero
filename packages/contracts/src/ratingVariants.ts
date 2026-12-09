@@ -16,7 +16,12 @@
  * - `GET /leagues/{id}` e `GET /leagues/{id}/amministrazione`   → `ratingVariant` (la scelta attuale)
  * - `PUT /leagues/{id}/amministrazione/variante-voti` `UpdateRatingVariantRequest` → `RatingVariantChange`
  *   (amministratore di lega). Il ricalcolo usa lo stesso lavoro di «Ricalcola turno»
- *   (`roundRecalcProgressPath(jobId)`, un solo ricalcolo alla volta: 409 `round_recalc_already_running`).
+ *   (un solo ricalcolo alla volta: 409 `round_recalc_already_running`).
+ * - `GET /leagues/{id}/amministrazione/variante-voti/ricalcolo/{jobId}` → `RatingVariantRecalcProgress`
+ *   (amministratore di lega, `league:admin`): l'avanzamento del ricalcolo avviato dal cambio. 404
+ *   `round_recalc_job_not_found` se il lavoro non c'è, è scaduto o non è di questa lega. Il sito e l'app
+ *   lo leggono ogni `RATING_VARIANT_RECALC_POLL_MS` finché non è finito (`ratingVariantRecalcView`).
+ *   Il percorso `/admin/turni/ricalcolo/{jobId}` resta dell'operatore (`global:operate`).
  */
 
 export const RATING_VARIANT_PATHS = {
@@ -26,6 +31,14 @@ export const RATING_VARIANT_PATHS = {
 export function leagueRatingVariantPath(leagueId: string): string {
   return `/leagues/${leagueId}/amministrazione/variante-voti`;
 }
+
+/** Percorso per seguire il ricalcolo (`jobId` arriva da `RatingVariantChange`), amministratore di lega. */
+export function leagueRatingVariantRecalcPath(leagueId: string, jobId: string): string {
+  return `/leagues/${leagueId}/amministrazione/variante-voti/ricalcolo/${jobId}`;
+}
+
+/** Ogni quanti millisecondi si rilegge l'avanzamento del ricalcolo (un controllo ogni pochi secondi). */
+export const RATING_VARIANT_RECALC_POLL_MS = 3000;
 
 /** Una variante del calcolo voti, letta dalla tabella. */
 export interface RatingVariant {
@@ -160,4 +173,83 @@ export function ratingVariantChangeConfirmCopy(input: {
 /** La riga che dice come va il ricalcolo dopo il cambio (per il messaggio sotto il pulsante). */
 export function ratingVariantChangeResult(change: RatingVariantChange): string {
   return change.message;
+}
+
+export type RatingVariantRecalcStatus = "queued" | "running" | "completed" | "failed";
+
+/** L'avanzamento del ricalcolo dopo il cambio variante. */
+export interface RatingVariantRecalcProgress {
+  jobId: string;
+  status: RatingVariantRecalcStatus | string;
+  percent: number;
+  message: string;
+  /** Turni già elaborati e turni totali del lavoro («3 di 8»). */
+  roundsDone: number;
+  roundsTotal: number;
+  /** Turni che non si sono potuti ricalcolare (solo a lavoro finito). */
+  roundsFailed: number;
+  errorCode: string | null;
+}
+
+/** Il lavoro è finito (bene o male): non serve più controllarlo. */
+export function isRatingVariantRecalcFinished(
+  progress: Pick<RatingVariantRecalcProgress, "status"> | null | undefined,
+): boolean {
+  return progress?.status === "completed" || progress?.status === "failed";
+}
+
+export interface RatingVariantRecalcView {
+  tone: "running" | "done" | "error";
+  /** La riga da mostrare: «3 di 8 turni ricalcolati», «Ricalcolo finito», «Ricalcolo non riuscito…». */
+  text: string;
+  /** Percentuale 0-100 per la barra. */
+  percent: number;
+  finished: boolean;
+}
+
+export const RATING_VARIANT_RECALC_TEXTS = {
+  queued: "Ricalcolo in coda…",
+  finished: "Ricalcolo finito",
+  failed: "Ricalcolo non riuscito. Riprova tra poco o scrivi al supporto.",
+  lost: "Non riesco a leggere l'avanzamento del ricalcolo.",
+} as const;
+
+function roundsWord(count: number): string {
+  return count === 1 ? "turno" : "turni";
+}
+
+/**
+ * Cosa mostrare nella scheda «Calcolo dei voti» per l'avanzamento. Senza risposta ancora (`null`)
+ * è «in coda»; a lavoro finito «Ricalcolo finito» (con i turni non ricalcolati, se ci sono) oppure
+ * l'errore.
+ */
+export function ratingVariantRecalcView(
+  progress: RatingVariantRecalcProgress | null | undefined,
+): RatingVariantRecalcView {
+  if (!progress || progress.status === "queued") {
+    return { tone: "running", text: RATING_VARIANT_RECALC_TEXTS.queued, percent: 0, finished: false };
+  }
+  if (progress.status === "failed") {
+    return { tone: "error", text: RATING_VARIANT_RECALC_TEXTS.failed, percent: 0, finished: true };
+  }
+  if (progress.status === "completed") {
+    const failed = progress.roundsFailed;
+    const text =
+      failed > 0
+        ? `${RATING_VARIANT_RECALC_TEXTS.finished}: ${failed} ${roundsWord(failed)} non ${failed === 1 ? "ricalcolato" : "ricalcolati"}`
+        : RATING_VARIANT_RECALC_TEXTS.finished;
+    return { tone: failed > 0 ? "error" : "done", text, percent: 100, finished: true };
+  }
+  const total = Math.max(progress.roundsTotal, 0);
+  const done = Math.min(Math.max(progress.roundsDone, 0), total || progress.roundsDone);
+  const text =
+    total > 0
+      ? `${done} di ${total} ${roundsWord(total)} ${total === 1 ? "ricalcolato" : "ricalcolati"}`
+      : RATING_VARIANT_RECALC_TEXTS.queued;
+  return {
+    tone: "running",
+    text,
+    percent: Math.min(Math.max(progress.percent, 0), 99),
+    finished: false,
+  };
 }

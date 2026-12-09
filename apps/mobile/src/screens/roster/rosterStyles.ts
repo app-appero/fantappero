@@ -1,6 +1,9 @@
 import { DISPLAY_FONT } from "../../theme/fonts";
+import { closeButtonStyle, secondaryButtonStyle } from "../../theme/buttonStyle";
+import { cardShape } from "../../theme/cardStyle";
+import { selectedChipStyle } from "../../theme/brandGradient";
 import { lazyStyles } from "../../theme/lazyStyles";
-import { theme } from "@fantappero/ui/theme";
+import { getActiveColorScheme, theme } from "@fantappero/ui/theme";
 import { StyleSheet } from "react-native";
 import { PENDING_BADGE_COLORS } from "./pendingBadge";
 
@@ -81,14 +84,9 @@ export const rosterStyles = lazyStyles(() => StyleSheet.create({
     fontStyle: "italic",
     color: colors.foreground,
   },
-  creditsButton: {
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radius.pill,
-    paddingHorizontal: spacing.sm,
-    paddingVertical: spacing.xs,
-    backgroundColor: colors.background,
-  },
+  creditsButton: secondaryButtonStyle(),
+  // «Chiudi» della finestra dei crediti: alto 48 dp, spazio occupato 44 (vedi `closeButtonStyle`).
+  creditsCloseButton: closeButtonStyle(),
   creditsButtonLabel: {
     fontSize: typography.fontSize.sm,
     fontWeight: typography.fontWeight.semibold,
@@ -222,10 +220,7 @@ export const rosterStyles = lazyStyles(() => StyleSheet.create({
     paddingVertical: spacing.xs,
     backgroundColor: colors.background,
   },
-  chipSelected: {
-    borderColor: colors.brand,
-    backgroundColor: colors.brand,
-  },
+  chipSelected: selectedChipStyle(getActiveColorScheme()),
   chipLabel: {
     fontSize: typography.fontSize.sm,
     color: colors.foreground,
@@ -252,7 +247,7 @@ export const rosterStyles = lazyStyles(() => StyleSheet.create({
   excelCard: {
     borderWidth: 1,
     borderColor: colors.border,
-    borderRadius: radius.xl,
+    ...cardShape(),
     padding: spacing.md,
     marginBottom: spacing.sm,
     backgroundColor: colors.backgroundElevated,
@@ -454,7 +449,7 @@ export const rosterStyles = lazyStyles(() => StyleSheet.create({
     paddingHorizontal: spacing.md,
     alignItems: "center",
     justifyContent: "center",
-    minHeight: 40,
+    minHeight: 44,
   },
   ghostButton: {
     borderWidth: 1,
@@ -464,7 +459,7 @@ export const rosterStyles = lazyStyles(() => StyleSheet.create({
     paddingHorizontal: spacing.md,
     alignItems: "center",
     justifyContent: "center",
-    minHeight: 40,
+    minHeight: 44,
     backgroundColor: colors.background,
   },
   ghostButtonLabel: {
@@ -535,7 +530,7 @@ export const rosterStyles = lazyStyles(() => StyleSheet.create({
   heroCard: {
     gap: spacing.sm,
     padding: spacing.md,
-    borderRadius: radius.xl,
+    ...cardShape(),
     borderWidth: 1,
     borderColor: colors.brand,
     backgroundColor: colors.backgroundElevated,
@@ -572,7 +567,7 @@ export const rosterStyles = lazyStyles(() => StyleSheet.create({
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.sm,
   },
-  pillActive: { backgroundColor: colors.brand, borderColor: colors.brand },
+  pillActive: selectedChipStyle(getActiveColorScheme()),
   pillLabel: { color: colors.foreground, fontWeight: "600" },
   pillLabelActive: { color: colors.onBrand },
   searchBox: {
@@ -624,7 +619,7 @@ export const rosterStyles = lazyStyles(() => StyleSheet.create({
     backgroundColor: colors.backgroundElevated,
   },
   segmentItem: { flex: 1, alignItems: "center", paddingVertical: spacing.sm, borderRadius: radius.pill },
-  segmentItemActive: { backgroundColor: colors.brand },
+  segmentItemActive: { ...selectedChipStyle(getActiveColorScheme()), borderColor: "transparent" },
   segmentLabel: { color: colors.foregroundMuted, fontWeight: "600" },
   segmentLabelActive: { color: colors.onBrand },
   emptyCard: {
@@ -661,7 +656,7 @@ export const rosterStyles = lazyStyles(() => StyleSheet.create({
   toolsCard: {
     gap: spacing.xs,
     padding: spacing.md,
-    borderRadius: radius.xl,
+    ...cardShape(),
     borderWidth: 1,
     borderColor: colors.border,
     backgroundColor: colors.backgroundElevated,
@@ -674,8 +669,6 @@ export const rosterStyles = lazyStyles(() => StyleSheet.create({
     backgroundColor: colors.brand,
   },
   assignPillLabel: { color: colors.onBrand, fontWeight: "700", fontSize: 13 },
-  heroAvatar: { width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center", backgroundColor: colors.brand },
-  heroAvatarLabel: { color: colors.onBrand, fontSize: 19, fontFamily: DISPLAY_FONT },
   heroSub: { color: colors.foregroundMuted, fontSize: 13 },
   heroActions: { flexDirection: "row", flexWrap: "wrap", gap: spacing.xs },
   heroFoot: { flexDirection: "row", justifyContent: "space-between" },

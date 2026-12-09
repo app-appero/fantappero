@@ -57,7 +57,10 @@ describe("EP03-02 league admin page", () => {
     const html = renderRoute("/lega/amministrazione?persona=admin");
     expect(html).toContain('data-testid="league-admin-setup"');
     expect(html).toContain('data-testid="league-admin-form"');
-    expect(html).toContain("Preset regolamento");
+    expect(html).toContain("Regole");
+    expect(html).not.toContain("Preset");
+    expect(html).toContain("blocco formazione");
+    expect(html).not.toMatch(/lock formazione/i);
     expect(html).toContain("Partecipanti");
     expect(html).toContain("Crediti iniziali");
     expect(html).toContain("Salva configurazione");
@@ -120,7 +123,7 @@ describe("EP03-02 league admin page", () => {
     expect(html).toContain('data-testid="manager-directory-capacity"');
     expect(html).toContain("Lega al completo");
     expect(html).toContain('data-testid="manager-directory-list"');
-    expect(html).not.toContain("Directory non disponibile");
+    expect(html).not.toContain("Fantallenatori non disponibili");
   });
 
   it("renders empty participant state", () => {

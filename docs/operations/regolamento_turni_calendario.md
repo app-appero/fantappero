@@ -9,6 +9,13 @@ Le regole qui sotto descrivono il comportamento del codice; dove il codice cambi
 - Il sistema conosce le date di tutte le partite dei campionati scelti dalla lega, fino a fine stagione.
 - Da quelle date crea le **finestre dei turni**, per esempio «venerdì-lunedì». Ogni finestra è un **turno**.
 - Un turno si **apre** in automatico (si può mettere la formazione) quando mancano al massimo 14 giorni al suo primo blocco, e solo nelle **leghe attive**.
+- **Un turno alla volta** (decisione di Rosario, 6/12/2026, vale per i turni europei e per le giornate, che sono gli stessi turni): se in lega c'è un turno aperto e **non ancora omologato**, il successivo **non si apre**, neanche se è a meno di 14 giorni dal blocco e neanche se le partite del primo sono finite. Il successivo si apre quando il precedente è **omologato** (subito all'omologazione, senza aspettare il giro orario, anche se mancano più di 14 giorni al suo primo blocco: Rosario 7/12, «restiamo così»). Un turno resta «in corso» dall'apertura all'omologazione, anche dopo il blocco e a partite finite.
+  - **Turno saltato** («Soglia non raggiunta»): non si gioca e non blocca nessuno; alla omologazione del turno prima, si apre il primo turno non saltato che segue.
+  - **Primo turno della lega** (o nessun altro turno aperto): si apre normalmente, entro i 14 giorni.
+  - **Turno omologato e poi riaperto da una correzione** («Ricalcola turno», correzione con motivo): torna non omologato, quindi finché non è omologato di nuovo i turni ancora chiusi aspettano. Un turno già aperto nel frattempo resta aperto (non si richiude nulla).
+  - **Partite spostate**: vale anche la regola già in uso (un turno con partite spostate non si apre prima di un turno precedente ancora da giocare); le due guardie si sommano.
+  - **Apertura manuale** (`POST …/turni/{id}/apri`, solo operatore di piattaforma): l'operatore **può forzare**, anche con un altro turno aperto e non omologato, per i casi eccezionali (per esempio un turno che non si omologa mai). Il registro attività annota i turni ancora aperti (`forcedWithOpenRounds`). Gli admin di lega non possono aprire turni.
+  - Altre leghe: contano solo i turni della stessa lega.
 - Ogni calciatore si **blocca** poco prima della sua partita: calcio d'inizio meno il margine della lega, di solito 15 minuti. Dopo il blocco non si può più spostare.
 
 ## 2. La regola del 75% (copertura)
@@ -89,10 +96,11 @@ Dalla 1.4 queste risposte sono sul sito e nell'app, nella voce di menù «Domand
 - accanto al badge «In esubero» del giocatore in Rosa (sito e app; prima «In attesa», Rosario 23/11) → «Ho un giocatore «in esubero»: cosa faccio?»;
 - accanto all'orario del blocco in Formazione → «Quando si blocca la formazione?».
 
-**Perché un turno è «saltato»?** (due motivi, testo approvato da Rosario il 23/11)
-Per uno di questi due motivi:
+**Perché un turno è «saltato»?** (due motivi, testo approvato da Rosario il 23/11; il terzo, del 3/12, è da approvare)
+Per uno di questi tre motivi:
 1) in quella finestra si giocano troppo poche partite dei campionati della lega: sotto il minimo della lega, 25 con la regola standard (la tua lega può averne scelto un altro, lo trovi in «Regolamento» alla voce «Partite minime per turno»). Nel turno vedi il numero, per esempio «20 partite eleggibili su 25»;
-2) almeno una squadra della lega non avrebbe potuto schierare, con giocatori che giocano davvero, almeno 9 titolari (è la regola standard: la tua lega può averne scelta un'altra, la trovi in «Regolamento»). Succede per esempio durante una sosta di uno dei campionati.
+2) almeno una squadra della lega non avrebbe potuto schierare, con giocatori che giocano davvero, almeno 9 titolari (è la regola standard: la tua lega può averne scelta un'altra, la trovi in «Regolamento»). Succede per esempio durante una sosta di uno dei campionati;
+3) l'admin della lega ha deciso di saltarlo perché alcune sue partite sono state spostate fuori dalle date del turno. Nel turno vedi «Partite spostate: turno saltato dall'admin». Gli altri turni restano com'erano.
 Per non svantaggiare nessuno, il turno non conta per nessuno.
 
 **Se un mio titolare non gioca, prendo 0?**

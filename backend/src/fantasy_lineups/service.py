@@ -18,6 +18,7 @@ from authorization.permissions import has_permissions
 from database.enums import (
     FantasyModule,
     FantasyRole,
+    FantasyRoundHomologationStatus,
     FantasyTurnStatus,
     LeagueAuditAction,
     LineupSlotKind,
@@ -1315,6 +1316,8 @@ class FantasyLineupService:
         if not self._bypasses_locks_for(league_access, target_team_id):
             assert_lineup_modification_allowed(stored=fantasy_round.status)
         team = self._resolve_lineup_team(league_access, target_team_id, for_update=True)
+        if not self._bypasses_locks_for(league_access, target_team_id):
+            self._assert_turn_not_closed_for_draft_discard(fantasy_round, team, league_access)
         self._session.execute(
             delete(LineupDraft).where(
                 LineupDraft.round_id == fantasy_round.id,
@@ -1324,6 +1327,42 @@ class FantasyLineupService:
         self._session.commit()
         logger.info("fantasy_lineup_draft_discarded")
         return self.get_my_lineup(league_access, round_id, target_team_id)
+
+    def _assert_turn_not_closed_for_draft_discard(
+        self,
+        fantasy_round: FantasyRound,
+        team: FantasyTeam,
+        league_access: LeagueAccess,
+    ) -> None:
+        """Turno chiuso (omologato, o già iniziato per tutti i calciatori): niente da eliminare.
+
+        Prima il DELETE rispondeva 200 senza fare nulla (QA 5->6/12). Con il turno aperto, o
+        iniziato solo in parte, la bozza si elimina come sempre.
+        """
+        closed = fantasy_round.homologation_status == FantasyRoundHomologationStatus.HOMOLOGATED
+        now = datetime.now(UTC)
+        effective = derive_effective_status(
+            fantasy_round.status, now=now, cutoff_at=fantasy_round.cutoff_at
+        )
+        if not closed and effective == FantasyTurnStatus.LOCKED:
+            roster = self._roster_rows(
+                league_access.league.season_year, team, round_number=fantasy_round.number
+            )
+            if roster:
+                kickoffs = self._athlete_kickoffs(
+                    round_id=fantasy_round.id,
+                    season_year=league_access.league.season_year,
+                    athlete_ids=[row.athlete_id for row in roster],
+                )
+                margin = self._lineup_lock_margin_for_league(league_access.league.id)
+                closed = all(
+                    self._is_row_locked(row.athlete_id, kickoffs, now, margin) for row in roster
+                )
+        if closed:
+            raise ValidationAuthError(
+                "Il turno è chiuso: la bozza non si può eliminare.",
+                code="turn_closed",
+            )
 
     def _insert_players(
         self,

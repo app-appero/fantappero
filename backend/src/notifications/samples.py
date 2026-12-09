@@ -158,7 +158,7 @@ SAMPLES: tuple[SampleNotification, ...] = (
         NotificationCategory.FORMAZIONE,
         "formazione.scadenza_turno",
         2,
-        {"round_number": 8, "lock_local": "20/11/2026 20:45"},
+        {"round_number": 8, "league_round_number": 2, "lock_local": "20/11/2026 20:45"},
     ),
     SampleNotification(
         "formazione-blocco",
@@ -167,6 +167,7 @@ SAMPLES: tuple[SampleNotification, ...] = (
         2,
         {
             "round_number": 8,
+            "league_round_number": 2,
             "lock_local": "20/11/2026 20:45",
             "kickoff_time": "21:00",
             "player_count": 3,
@@ -177,6 +178,6 @@ SAMPLES: tuple[SampleNotification, ...] = (
         NotificationCategory.RISULTATI,
         "risultati.omologazione",
         1,
-        {"round_number": 7},
+        {"round_number": 7, "league_round_number": 1},
     ),
 )

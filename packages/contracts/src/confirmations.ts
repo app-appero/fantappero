@@ -106,6 +106,53 @@ export function removeMemberConfirmation(
   };
 }
 
+/** «1 credito» / «N crediti» (senza import: questo file si carica anche dai test sul sorgente). */
+function creditsText(count: number): string {
+  return `${count} ${count === 1 ? "credito" : "crediti"}`;
+}
+
+export interface ReleaseSlotConfirmInput {
+  athleteName: string;
+  /** Squadra da cui esce il calciatore: serve solo all'amministratore («dalla rosa di …»). */
+  teamName?: string | null;
+  /** Prezzo d'acquisto pagato; `null`/assente/0 = non torna nulla. */
+  purchaseCredits?: number | null;
+  /** L'amministratore che corregge una rosa restituisce l'intero prezzo (regola del server). */
+  asAdmin: boolean;
+  /** «Rimborso svincolo volontario» del regolamento; `null`/assente = non noto al client. */
+  refundPercent?: number | null;
+}
+
+/**
+ * «Rimuovi» su un calciatore della rosa (trascinamento a sinistra nell'app): chiede conferma e
+ * dice quanti crediti tornano. L'amministratore riprende l'intero prezzo; l'allenatore la
+ * percentuale di svincolo volontario, arrotondata per difetto (`compute_release_refund`).
+ */
+export function releaseSlotConfirmation(input: ReleaseSlotConfirmInput): ConfirmCopy {
+  const paid = Math.max(input.purchaseCredits ?? 0, 0);
+  const from = input.asAdmin && input.teamName ? `dalla rosa di ${input.teamName}` : "dalla tua rosa";
+  let refund: string;
+  if (paid <= 0) {
+    refund = "Non torna nessun credito.";
+  } else if (input.asAdmin) {
+    refund = `Alla squadra tornano ${creditsText(paid)} (prezzo pagato, per intero).`;
+  } else if (input.refundPercent === null || input.refundPercent === undefined) {
+    refund = "Ti torna la percentuale di rimborso prevista dal regolamento della lega.";
+  } else {
+    const back = Math.floor((paid * input.refundPercent) / 100);
+    refund =
+      back <= 0
+        ? "Non torna nessun credito."
+        : `Ti tornano ${creditsText(back)} (${input.refundPercent}% di ${paid}).`;
+  }
+  return {
+    title: CONFIRM_TITLE,
+    message: `Vuoi togliere ${input.athleteName} ${from}? ${refund}`,
+    confirmLabel: "Rimuovi",
+    cancelLabel: CONFIRM_CANCEL_LABEL,
+  };
+}
+
 /** Esito dopo «Rimuovi» e conferma: i previsti sono «allineati» solo se sono cambiati davvero. */
 export function memberRemovedMessage(displayName: string, counts?: RemovalCounts | null): string {
   const outcome = removalOutcome(counts);

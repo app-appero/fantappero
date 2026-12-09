@@ -201,3 +201,61 @@ def test_fixture_unavailable_list_carries_the_doubt() -> None:
     ]
     assert rows[0]["kind"] == "injury"
     assert rows[0]["label"] == "Doubtful"
+
+
+def _snapshot_with(fetched_at, *rows):
+    from sports_data.predicted.models import PredictedLineupSnapshot
+
+    return PredictedLineupSnapshot(
+        fixture_id=uuid4(),
+        lineup_type="predicted",
+        source="sportapi7",
+        reliability="rejected",
+        warning_codes=["sportapi_absences_only"],
+        fetched_at=fetched_at,
+        players=list(rows),
+    )
+
+
+def test_sportapi_absence_hints_use_the_same_colours_and_skip_stale_or_unmapped() -> None:
+    from datetime import UTC, datetime, timedelta
+
+    from sports_data.predicted.read import _sportapi_absence_hints
+
+    injured, nation, doubtful, unmapped = uuid4(), uuid4(), uuid4(), uuid4()
+    now = datetime(2026, 12, 6, tzinfo=UTC)
+
+    def row(athlete_id, kind, label, blocked):
+        return PredictedLineupPlayer(
+            athlete_id=athlete_id,
+            side="home",
+            display_name="x",
+            is_starter=False,
+            is_unavailable=True,
+            unavailability_type=kind,
+            unavailability_label=label,
+            blocks_selection=blocked,
+            sort_order=1,
+        )
+
+    snap = _snapshot_with(
+        now,
+        row(injured, "injury", "Thigh Injury", True),
+        row(nation, "absent", "Con la nazionale", True),
+        row(doubtful, "doubtful", "In dubbio", False),
+        row(unmapped, "injury", "Injury", True),
+    )
+    wanted = {injured, nation, doubtful}
+    hints = _sportapi_absence_hints({snap.fixture_id: snap}, {}, wanted)
+    assert set(hints) == wanted
+    assert (hints[injured].absence, hints[injured].blocked, hints[injured].doubtful) == (
+        "injured",
+        True,
+        False,
+    )
+    assert (hints[nation].absence, hints[nation].note) == ("other", "Con la nazionale")
+    assert (hints[doubtful].blocked, hints[doubtful].doubtful) == (False, True)
+
+    # Con una formazione utilizzabile più nuova gli assenti vecchi non contano.
+    newer = _snapshot_with(now + timedelta(hours=1))
+    assert _sportapi_absence_hints({snap.fixture_id: snap}, {snap.fixture_id: newer}, wanted) == {}

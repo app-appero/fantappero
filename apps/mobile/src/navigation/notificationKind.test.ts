@@ -56,3 +56,12 @@ test("release 1.4: la nuova versione dell'app sta sotto «Sistema»", () => {
     { group: "sistema", glyph: "📲" },
   );
 });
+
+test("1.6: «Partite spostate: scegli cosa fare» sta con i turni, qualunque sia la categoria", () => {
+  for (const category of ["formazione", "sistema", "risultati"] as const) {
+    assert.deepEqual(notificationKind({ title: "Partite spostate: scegli cosa fare", category }), {
+      group: "turni",
+      glyph: "📅",
+    });
+  }
+});

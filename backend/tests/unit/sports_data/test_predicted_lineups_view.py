@@ -266,6 +266,65 @@ def test_bench_not_inferred_once_the_match_has_started() -> None:
     assert session.scalars.call_count == 1
 
 
+def test_bench_not_inferred_when_a_player_of_the_side_is_not_matched_to_the_squad() -> None:
+    """Se un giocatore della squadra (titolare previsto o assente) non si abbina alla rosa, la
+    differenza «rosa meno noti» lo includerebbe come panchina: meglio nessuna panchina dedotta."""
+    fixture_id = uuid4()
+    starter_id = uuid4()
+
+    players = [
+        PredictedLineupPlayer(
+            athlete_id=starter_id,
+            side="home",
+            display_name="Starter One",
+            is_starter=True,
+            is_unavailable=False,
+            sort_order=1,
+        ),
+        PredictedLineupPlayer(
+            athlete_id=None,
+            side="home",
+            display_name="Non Abbinato",
+            is_starter=True,
+            is_unavailable=False,
+            sort_order=2,
+        ),
+    ]
+    snapshot = PredictedLineupSnapshot(
+        fixture_id=fixture_id,
+        fotmob_match_id=None,
+        lineup_type="predicted",
+        source="fotmob",
+        reliability="validated",
+        warning_codes=[],
+        fetched_at=datetime(2026, 10, 20, tzinfo=UTC),
+        home_formation="4-3-3",
+        players=players,
+    )
+    fixture = Fixture(
+        id=fixture_id,
+        provider_id=1,
+        sport_season_id=uuid4(),
+        home_club_id=uuid4(),
+        away_club_id=uuid4(),
+        status_short="NS",
+    )
+
+    session = MagicMock()
+    session.get.return_value = fixture
+    snapshot_scalars = MagicMock()
+    snapshot_scalars.first.return_value = snapshot
+    session.scalars.return_value = snapshot_scalars
+    session.execute.return_value.all.return_value = []
+
+    view = latest_predicted_view(session, fixture_id)
+    assert view is not None
+    assert view.home is not None
+    assert view.home.bench == ()
+    # Nessuna query sulla rosa reale: l'inferenza non deve nemmeno tentare.
+    assert session.scalars.call_count == 1
+
+
 def test_hints_for_fixtures_infers_bench_when_fotmob_omits_it() -> None:
     """Stessa inferenza di ``latest_predicted_view``, ma per l'illuminazione
     (Formazione e Turni Fantallenatori): chi è in rosa e non è né titolare
@@ -334,7 +393,14 @@ def test_hints_for_fixtures_infers_bench_when_fotmob_omits_it() -> None:
     fixtures_scalars.all.return_value = [fixture]
     squad_scalars = MagicMock()
     squad_scalars.all.return_value = [starter_id, bench_one]
-    session.scalars.side_effect = [snapshots_scalars, fixtures_scalars, squad_scalars]
+    last_match_scalars = MagicMock()
+    last_match_scalars.all.return_value = []
+    session.scalars.side_effect = [
+        snapshots_scalars,
+        fixtures_scalars,
+        squad_scalars,
+        last_match_scalars,
+    ]
 
     hints = hints_for_fixtures(session, [fixture_id], [starter_id, bench_one, away_bench_id])
 
@@ -401,7 +467,14 @@ def test_official_lineup_marks_squad_players_left_out_as_not_called() -> None:
     fixtures_scalars.all.return_value = [fixture]
     home_squad = MagicMock()
     home_squad.all.return_value = [starter_id, bench_id, not_called_id]
-    session.scalars.side_effect = [snapshots_scalars, fixtures_scalars, home_squad]
+    last_match_scalars = MagicMock()
+    last_match_scalars.all.return_value = []
+    session.scalars.side_effect = [
+        snapshots_scalars,
+        fixtures_scalars,
+        home_squad,
+        last_match_scalars,
+    ]
 
     hints = hints_for_fixtures(session, [fixture_id], [starter_id, bench_id, not_called_id])
 

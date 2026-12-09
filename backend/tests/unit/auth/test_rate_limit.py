@@ -25,10 +25,14 @@ def test_rate_limit_allows_under_threshold() -> None:
 def test_rate_limit_blocks_over_threshold() -> None:
     client = MagicMock()
     client.incr.return_value = 6
+    client.ttl.return_value = 42
     limiter = AuthRateLimiter.__new__(AuthRateLimiter)
     limiter._client = client
-    with pytest.raises(RateLimitExceededError):
+    with pytest.raises(RateLimitExceededError) as caught:
         limiter.check(endpoint="login", key="127.0.0.1", limit=5, window_seconds=60)
+    # Il tempo che manca alla fine della finestra arriva al client (header Retry-After).
+    assert caught.value.retry_after_seconds == 42
+    assert caught.value.message == "Troppi tentativi. Riprova tra 42 secondi."
 
 
 @pytest.fixture

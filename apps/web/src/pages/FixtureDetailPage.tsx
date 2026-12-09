@@ -7,7 +7,7 @@ import type {
   MatchBadge,
   ProviderFeedState,
 } from "@fantappero/contracts";
-import { layoutFromGrid, layoutFromRoles, mapFixtureMatchStatus, pitchRoleCodeFromGrid, realMatchBadgesByAthlete,
+import { layoutFromGrid, layoutFromRoles, mapFixtureMatchStatus, pitchRoleCodeFromGrid, realMatchBadgesByAthlete, timelineGoalSide,
   playerAvatarUrl,
   clubCrestUrl,
   absenceChipLabel,
@@ -18,7 +18,6 @@ import type { TimelineEntry } from "@fantappero/ui";
 import {
   AssistIcon,
   Badge,
-  Breadcrumb,
   Button,
   FootballPitch,
   GoalIcon,
@@ -31,15 +30,21 @@ import {
   RoleBadge,
   SubstitutionInIcon,
   SubstitutionOutIcon,
+  Tab,
+  TabList,
+  TabPanel,
+  Tabs,
   UiStatePanel,
   VarIcon,
   YellowCardIcon,
 } from "@fantappero/ui";
+import { LeagueBreadcrumb } from "../components/PageBreadcrumbs";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { AthleteName, useAthleteCard } from "../athletes/AthleteCard";
 import { fetchFixtureLiveDetail } from "../api/leagues";
 import { getApiErrorMessage, useAuth } from "../auth/AuthContext";
 import { loadStoredSession } from "../auth/sessionStorage";
+import { useIsPhone } from "../layout/useIsPhone";
 import { useLiveFixturePolling } from "../matchday/useLiveFixturePolling";
 import { Link, useLocation } from "../router/simpleRouter";
 
@@ -483,17 +488,17 @@ function buildTimelineEntries(detail: FixtureLiveDetail): TimelineEntry[] {
     }
 
     const side = eventSide(event, detail);
-    const detailText = (event.eventDetail ?? "").toLowerCase();
-    const isOwnGoal = event.scoringKind === "own_goal" || detailText.includes("own");
-    const isMissed = event.scoringKind === "penalty_missed" || detailText.includes("missed");
-    const isGoal = event.eventType.toLowerCase() === "goal" && !isMissed;
-    if (isGoal && side) {
-      const scoringSide = isOwnGoal ? (side === "home" ? "away" : "home") : side;
-      if (scoringSide === "home") {
-        homeScore += 1;
-      } else {
-        awayScore += 1;
-      }
+    // L'autogol arriva già dal lato di chi ne beneficia: niente seconda inversione.
+    const scoringSide = timelineGoalSide({
+      side,
+      eventType: event.eventType,
+      scoringKind: event.scoringKind,
+      eventDetail: event.eventDetail,
+    });
+    if (scoringSide === "home") {
+      homeScore += 1;
+    } else if (scoringSide === "away") {
+      awayScore += 1;
     }
 
     if (!side) {
@@ -530,6 +535,8 @@ export function wantsLineupsFocus(search: string): boolean {
 }
 
 export function FixtureDetailBody({ detail }: { detail: FixtureLiveDetail }) {
+  const isPhone = useIsPhone();
+  const [sideTab, setSideTab] = useState<"home" | "away">("home");
   const matchStatus = mapFixtureMatchStatus(detail.statusShort);
   const isFinished = matchStatus === "finished";
   const isLive = matchStatus === "live";
@@ -575,8 +582,33 @@ export function FixtureDetailBody({ detail }: { detail: FixtureLiveDetail }) {
       ) : null}
 
       <div className="fa-pitch-row" id={FIXTURE_LINEUPS_ANCHOR}>
-        <LineupBlock lineup={detail.homeLineup} events={detail.events} side="home" unavailable={unavailableFor("home")} />
-        <LineupBlock lineup={detail.awayLineup} events={detail.events} side="away" unavailable={unavailableFor("away")} />
+        {isPhone ? (
+          // A telefono (Stile n. 12b) una sola scheda «Squadra A | Squadra B» invece di due blocchi in fila:
+          // le formazioni restano tutte e due raggiungibili, la cronologia sta sotto, uguale a prima.
+          <div className="fa-fixture-sides" data-testid="fixture-sides">
+            <Tabs value={sideTab} onValueChange={(value) => setSideTab(value === "away" ? "away" : "home")} aria-label="Squadre">
+              <TabList>
+                <Tab value="home" testId="fixture-side-tab-home">
+                  {detail.homeClubName}
+                </Tab>
+                <Tab value="away" testId="fixture-side-tab-away">
+                  {detail.awayClubName}
+                </Tab>
+              </TabList>
+              <TabPanel value="home">
+                <LineupBlock lineup={detail.homeLineup} events={detail.events} side="home" unavailable={unavailableFor("home")} />
+              </TabPanel>
+              <TabPanel value="away">
+                <LineupBlock lineup={detail.awayLineup} events={detail.events} side="away" unavailable={unavailableFor("away")} />
+              </TabPanel>
+            </Tabs>
+          </div>
+        ) : (
+          <>
+            <LineupBlock lineup={detail.homeLineup} events={detail.events} side="home" unavailable={unavailableFor("home")} />
+            <LineupBlock lineup={detail.awayLineup} events={detail.events} side="away" unavailable={unavailableFor("away")} />
+          </>
+        )}
       </div>
 
       <section aria-labelledby="fixture-timeline-title">
@@ -585,7 +617,7 @@ export function FixtureDetailBody({ detail }: { detail: FixtureLiveDetail }) {
           <UiStatePanel
             state="empty"
             title="Nessun evento"
-            message="Il provider non ha ancora pubblicato eventi per questa partita."
+            message="Il fornitore non ha ancora pubblicato eventi per questa partita."
             testId="fixture-timeline-empty"
           />
         ) : (
@@ -613,8 +645,13 @@ export function FixtureDetailPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const { activeLeagueId } = useAuth();
+  // Conta solo l'ultima richiesta: aprendo il link da fuori con un'altra lega attiva la pagina
+  // carica prima con la lega salvata e poi con quella del link; l'errore della prima non deve
+  // sovrascrivere il risultato giusto della seconda.
+  const loadRequestId = useRef(0);
 
   const load = useCallback(async () => {
+    const requestId = ++loadRequestId.current;
     if (!activeLeagueId || !turnId || !fixtureId) {
       setLoading(false);
       setDetail(null);
@@ -629,12 +666,19 @@ export function FixtureDetailPage() {
     setLoading(true);
     setError(null);
     try {
-      setDetail(await fetchFixtureLiveDetail(stored.accessToken, activeLeagueId, turnId, fixtureId));
+      const result = await fetchFixtureLiveDetail(stored.accessToken, activeLeagueId, turnId, fixtureId);
+      if (requestId === loadRequestId.current) {
+        setDetail(result);
+      }
     } catch (err) {
-      setError(getApiErrorMessage(err, "Impossibile caricare la partita."));
-      setDetail(null);
+      if (requestId === loadRequestId.current) {
+        setError(getApiErrorMessage(err, "Impossibile caricare la partita."));
+        setDetail(null);
+      }
     } finally {
-      setLoading(false);
+      if (requestId === loadRequestId.current) {
+        setLoading(false);
+      }
     }
   }, [activeLeagueId, fixtureId, turnId]);
 
@@ -673,13 +717,7 @@ export function FixtureDetailPage() {
     <PageContainer
       title={detail ? `${detail.homeClubName} – ${detail.awayClubName}` : "Partita"}
       header={
-        <Breadcrumb
-          items={[
-            { label: "Le mie leghe", href: "/leghe" },
-            { label: "Turni", href: "/turni" },
-            { label: "Partita" },
-          ]}
-        />
+        <LeagueBreadcrumb trail={[{ label: "Turni", href: "/turni" }, { label: "Partita" }]} />
       }
     >
       <p>

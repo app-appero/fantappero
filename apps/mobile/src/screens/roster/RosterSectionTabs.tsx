@@ -1,4 +1,5 @@
 import { Pressable, Text, View } from "react-native";
+import { GradientFill } from "../../components/GradientFill";
 import { rosterStyles as styles } from "./rosterStyles";
 
 export type RosterSection = "rosa" | "listone" | "storico";
@@ -31,6 +32,7 @@ export function RosterSectionTabs({
             onPress={() => onSelect(item.id)}
             testID={`roster-section-${item.id}`}
           >
+            {active ? <GradientFill /> : null}
             <Text style={[styles.segmentLabel, active && styles.segmentLabelActive]}>{item.label}</Text>
           </Pressable>
         );

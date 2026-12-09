@@ -19,8 +19,9 @@ esplicito: lo deriviamo dalle fixture della stagione.
   campionato a girone unico andata/ritorno (es. la stragrande maggioranza dei
   campionati nazionali) la seconda metà comincia alla giornata
   ``totale // 2 + 1``.
-- Una giornata è "iniziata" se almeno una sua fixture è già iniziata: stessa
-  definizione di "iniziata" già usata per il lock delle formazioni
+- Una giornata è "iniziata" se almeno metà delle sue fixture è già iniziata (una o due
+  partite anticipate o spostate non la fanno partire); «fixture iniziata» ha la stessa
+  definizione già usata per il lock delle formazioni
   (``fantasy_turns.rules.STARTED_FIXTURE_STATUSES`` / kickoff già passato).
 
 Nessun dato di calendario per la stagione richiesta (es. i 5 campionati MVP
@@ -192,12 +193,21 @@ def second_leg_statuses_for_competitions(
 
     rounds_by_season: dict[UUID, set[int]] = defaultdict(set)
     started_by_season: dict[UUID, set[int]] = defaultdict(set)
+    fixture_count: dict[tuple[UUID, int], int] = defaultdict(int)
+    started_count: dict[tuple[UUID, int], int] = defaultdict(int)
     for sport_season_id, round_label, status_short, kickoff_at in fixture_rows:
         round_number = parse_round_number(round_label)
         if round_number is None:
             continue
         rounds_by_season[sport_season_id].add(round_number)
+        fixture_count[(sport_season_id, round_number)] += 1
         if fixture_has_started(status_short=status_short, kickoff_at=kickoff_at, now=moment):
+            started_count[(sport_season_id, round_number)] += 1
+    # Una giornata è «iniziata» solo se almeno metà delle sue partite è iniziata: una o due partite
+    # di una giornata del ritorno anticipate (es. due partite di Liga spostate a dicembre, 2/12) non
+    # fanno partire il girone di ritorno (Rosario, 5/12).
+    for (sport_season_id, round_number), total in fixture_count.items():
+        if started_count[(sport_season_id, round_number)] * 2 >= total:
             started_by_season[sport_season_id].add(round_number)
 
     for competition_id, season_id in season_id_by_competition.items():

@@ -1,5 +1,8 @@
 import { lazyStyles } from "../theme/lazyStyles";
-import { theme } from "@fantappero/ui/theme";
+import { cardShape } from "../theme/cardStyle";
+import { GradientFill } from "../components/GradientFill";
+import { selectedChipStyle } from "../theme/brandGradient";
+import { getActiveColorScheme, theme } from "@fantappero/ui/theme";
 import { useNavigation } from "@react-navigation/core";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { useState } from "react";
@@ -183,6 +186,7 @@ export function EmailAccessCard({
               style={[cardStyles.tab, selected && cardStyles.tabSelected]}
               testID={item.testID}
             >
+              {selected ? <GradientFill /> : null}
               <Text style={[cardStyles.tabLabel, selected && cardStyles.tabLabelSelected]}>{item.label}</Text>
             </Pressable>
           );
@@ -372,7 +376,7 @@ const cardStyles = lazyStyles(() => StyleSheet.create({
   card: {
     gap: spacing.sm,
     padding: spacing.md,
-    borderRadius: radius.xl,
+    ...cardShape(),
     borderWidth: 1,
     borderColor: colors.border,
     backgroundColor: colors.backgroundElevated,
@@ -385,7 +389,7 @@ const cardStyles = lazyStyles(() => StyleSheet.create({
     backgroundColor: colors.backgroundSubtle,
   },
   tab: { flex: 1, minHeight: 40, borderRadius: radius.pill, alignItems: "center", justifyContent: "center" },
-  tabSelected: { backgroundColor: colors.brand },
+  tabSelected: { ...selectedChipStyle(getActiveColorScheme()), borderColor: "transparent" },
   tabLabel: { color: colors.foregroundMuted, fontWeight: "700", fontSize: typography.fontSize.sm },
   tabLabelSelected: { color: colors.onBrand },
   form: { gap: spacing.xs },

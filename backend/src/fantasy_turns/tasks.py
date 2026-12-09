@@ -548,6 +548,9 @@ def recalc_rounds_formula_task(
         RoundFormulaRecalcProgress,
         release_lock,
     )
+    from fantasy_turns.round_formula_recalc_progress import (
+        load_progress as load_recalc_progress,
+    )
     from fantasy_turns.round_formula_recalc_progress import save_progress as save_recalc_progress
     from fantasy_turns.round_formula_recalc_service import progress_message, recalc_rounds_formula
 
@@ -555,7 +558,14 @@ def recalc_rounds_formula_task(
     engine = create_engine_from_url(settings.database_url)
     factory = create_session_factory(engine)
 
-    def publish(percent: int, message: str, *, status: str = "running") -> None:
+    # Chi mette in coda il lavoro può aver scritto le leghe dei turni: si tengono fino alla fine.
+    queued = load_recalc_progress(job_id)
+    league_ids = list(queued.league_ids) if queued is not None else []
+    rounds_total = len(dict.fromkeys(round_ids))
+
+    def publish(
+        percent: int, message: str, *, status: str = "running", done: int = 0, total: int = 0
+    ) -> None:
         save_recalc_progress(
             RoundFormulaRecalcProgress(
                 job_id=job_id,
@@ -563,11 +573,19 @@ def recalc_rounds_formula_task(
                 percent=percent,
                 stage=status,
                 message=message,
+                league_ids=league_ids,
+                rounds_done=done,
+                rounds_total=total or rounds_total,
             )
         )
 
     def on_progress(done: int, total: int) -> None:
-        publish(max(1, int(95 * done / max(total, 1))), progress_message(done, total))
+        publish(
+            max(1, int(95 * done / max(total, 1))),
+            progress_message(done, total),
+            done=done,
+            total=total,
+        )
 
     try:
         publish(1, "Ricalcolo turno avviato…")
@@ -588,6 +606,9 @@ def recalc_rounds_formula_task(
                 stage="completed",
                 message=result.summary(),
                 result=result.as_dict(),
+                league_ids=league_ids,
+                rounds_done=result.rounds_considered,
+                rounds_total=result.rounds_considered,
             )
         )
         logger.info(
@@ -604,6 +625,8 @@ def recalc_rounds_formula_task(
                 stage="failed",
                 message="Ricalcolo turno non riuscito.",
                 error_code="round_formula_recalc_failed",
+                league_ids=league_ids,
+                rounds_total=rounds_total,
             )
         )
         raise

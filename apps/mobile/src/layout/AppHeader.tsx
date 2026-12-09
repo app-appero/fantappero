@@ -1,4 +1,5 @@
 import { lazyStyles } from "../theme/lazyStyles";
+import { closeButtonStyle, secondaryLabelStyle } from "../theme/buttonStyle";
 import { shouldStackLeagueSelector } from "./headerLayout";
 import Feather from "@expo/vector-icons/Feather";
 import { theme } from "@fantappero/ui/theme";
@@ -75,7 +76,7 @@ export function AppHeader({
   const hasLeagueControl = !isAdmin && (showLeagueSelector || canAddLeague);
   const stackLeague = hasLeagueControl && shouldStackLeagueSelector(width);
   const leagueControl = hasLeagueControl ? (
-          <View style={[styles.leagueInline, stackLeague && styles.leagueStacked]} testID={stackLeague ? "header-league-row" : undefined}>
+          <View style={stackLeague ? styles.leagueStacked : styles.leagueInline} testID={stackLeague ? "header-league-row" : undefined}>
             {showLeagueSelector && activeLeagueId && onLeagueChange && leagues.length > 0 ? (
               <LeagueSelector
                 label="Lega"
@@ -85,6 +86,7 @@ export function AppHeader({
                 onChange={onLeagueChange}
                 onCreatePress={onCreateLeaguePress}
                 onJoinPress={onJoinLeaguePress}
+                fullWidth={stackLeague}
               />
             ) : null}
             {canAddLeague && !(showLeagueSelector && activeLeagueId && onLeagueChange && leagues.length > 0) ? (
@@ -315,10 +317,15 @@ const styles = lazyStyles(() => StyleSheet.create({
     minWidth: 0,
   },
   // Sui telefoni stretti (sotto 400 dp) il selettore sta su una riga sua, a tutta larghezza.
+  // Solo questo stile (senza `leagueInline`): sommati, `flex: 1` e `flex: 0` portavano la riga ad
+  // altezza 0 in react-native-web e il selettore copriva menu, logo e campanella (QA 4/12).
   leagueStacked: {
-    flex: 0,
+    flexDirection: "row",
+    alignItems: "center",
     alignSelf: "stretch",
     justifyContent: "flex-start",
+    gap: spacing.xs,
+    minWidth: 0,
   },
   addLeagueButton: {
     width: 36,
@@ -422,17 +429,9 @@ const styles = lazyStyles(() => StyleSheet.create({
     minWidth: 0,
     gap: spacing.xs,
   },
-  linkButton: {
-    minHeight: 44,
-    justifyContent: "center",
-    paddingHorizontal: spacing.xs,
-    flexShrink: 0,
-  },
-  linkText: {
-    color: colors.accent,
-    fontSize: typography.fontSize.sm,
-    fontWeight: typography.fontWeight.semibold,
-  },
+  // «Esci» è un pulsante secondario vero (scelta di stile 3), non più testo semplice.
+  linkButton: { ...closeButtonStyle(), flexShrink: 0 },
+  linkText: { ...secondaryLabelStyle(), fontSize: typography.fontSize.sm },
   userChip: {
     flexShrink: 1,
     minWidth: 0,

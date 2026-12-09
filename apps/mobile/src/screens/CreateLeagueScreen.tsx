@@ -11,6 +11,7 @@ import { AppTextInput as TextInput } from "../components/AppTextInput";
 import { createLeague, fetchAvailableCompetitions, fetchCompetitions } from "../api/leagues";
 import { fetchRatingVariants } from "../api/ratingVariants";
 import { RatingVariantPicker } from "../components/RatingVariantPicker";
+import { LeaguesBreadcrumb } from "../components/PageBreadcrumb";
 import { UiStatePanel } from "../components/UiStatePanel";
 import { useScreenData } from "../hooks/useScreenData";
 import { PageContainer } from "../layout/PageContainer";
@@ -114,7 +115,7 @@ export function CreateLeagueScreen() {
 
   if (!can(["league:view"])) {
     return (
-      <PageContainer title="Crea lega" testID="screen-create-league">
+      <PageContainer title="Crea lega" header={<LeaguesBreadcrumb page="Crea lega" />} testID="screen-create-league">
         <UiStatePanel
           state="forbidden"
           title="Accesso negato"
@@ -192,6 +193,7 @@ export function CreateLeagueScreen() {
   return (
     <PageContainer
       title="Crea lega"
+      header={<LeaguesBreadcrumb page="Crea lega" />}
       testID="screen-create-league"
       refreshing={refreshing}
       onRefresh={onRefresh}

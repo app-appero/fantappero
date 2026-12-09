@@ -243,6 +243,59 @@ def test_admin_delete_withdraws_pending_named_invites_and_tells_the_invitees(
     assert notes(owner_id, "lega.eliminata") == []
 
 
+def test_admin_delete_removes_new_invite_notification_of_accepted_and_declined_invites(
+    client: TestClient,
+    db_session: Session,
+    competition_ids: list[str],
+) -> None:
+    """QA 5→6/12: dopo l'eliminazione restavano le notifiche «Nuovo invito» degli inviti già
+    accettati o rifiutati. Si tolgono tutte; «Lega eliminata» parte solo a chi ha un invito
+    ancora valido (l'accettante la riceve come partecipante)."""
+    from notifications.models import Notification
+
+    owner_token, _ = _register_and_login(client, "delete.old.owner@example.com")
+    guest_token, guest_id = _register_and_login(client, "delete.old.guest@example.com")
+    refuser_token, refuser_id = _register_and_login(client, "delete.old.refuser@example.com")
+    league_id = _create_league(client, owner_token, competition_ids, "Lega Inviti Chiusi")
+    for user_id in (guest_id, refuser_id):
+        _make_available(db_session, user_id)
+    _named_invite(client, owner_token, league_id, guest_id)
+    _named_invite(client, owner_token, league_id, refuser_id)
+
+    def notes(user_id: UUID, template_key: str) -> list[Notification]:
+        db_session.expire_all()
+        return list(
+            db_session.scalars(
+                select(Notification).where(
+                    Notification.user_id == user_id,
+                    Notification.template_key == template_key,
+                )
+            ).all()
+        )
+
+    for token, user_id, action in (
+        (guest_token, guest_id, "accetta"),
+        (refuser_token, refuser_id, "rifiuta"),
+    ):
+        assert len(notes(user_id, "sistema.invito_lega")) == 1
+        invite_id = client.get(
+            "/leagues/inviti-ricevuti", headers={"Authorization": f"Bearer {token}"}
+        ).json()[0]["id"]
+        done = client.post(
+            f"/leagues/inviti-ricevuti/{invite_id}/{action}",
+            headers={"Authorization": f"Bearer {token}"},
+        )
+        assert done.status_code == 200, done.text
+
+    response = client.delete(
+        f"/leagues/{league_id}", headers={"Authorization": f"Bearer {owner_token}"}
+    )
+    assert response.status_code == 204
+    assert notes(guest_id, "sistema.invito_lega") == []
+    assert notes(refuser_id, "sistema.invito_lega") == []
+    assert notes(refuser_id, "lega.eliminata") == []
+
+
 def test_member_cannot_delete_league(
     client: TestClient,
     competition_ids: list[str],

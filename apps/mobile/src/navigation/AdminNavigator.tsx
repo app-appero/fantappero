@@ -24,7 +24,8 @@ import { useAuthSession } from "../session/DemoSessionContext";
 import { AdminAppVersionScreen } from "../screens/admin/AdminAppVersionScreen";
 import { consumePendingAdminScreen, openAdminScreen, registerLeaveAdmin } from "./adminEntry";
 import { ADMIN_NAV_ID_BY_ROUTE, ADMIN_SCREEN_BY_ID, adminBackTarget } from "./adminScreens";
-import { filterMobileNavItems, MOBILE_ADMIN_NAV_ITEMS } from "./navConfig";
+import { filterMobileNavItems, MOBILE_ADMIN_NAV_ITEMS, NAV_LABELS } from "./navConfig";
+import { adminBreadcrumbItems, adminBreadcrumbPage } from "./pageBreadcrumb";
 import type { AdminStackParamList, RootStackParamList } from "./types";
 import { buildSceneBackgroundStyle } from "../theme/navigationTheme";
 
@@ -133,6 +134,10 @@ export function AdminNavigator() {
                   <View style={styles.content}>
                     {/* 1.5: «Indietro» ben visibile in ogni schermata del pannello. */}
                     <AdminBackBar
+                      breadcrumb={adminBreadcrumbItems(
+                        adminBreadcrumbPage(ADMIN_NAV_ID_BY_ROUTE[name], NAV_LABELS[ADMIN_NAV_ID_BY_ROUTE[name] ?? ""]),
+                        { current: name === "AdminHome" },
+                      )}
                       onPress={() => {
                         const target = adminBackTarget({
                           screen: name,

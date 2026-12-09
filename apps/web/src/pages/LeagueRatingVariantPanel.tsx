@@ -1,20 +1,29 @@
 import {
   RATING_VARIANT_RECALC_CHOICES,
+  RATING_VARIANT_RECALC_POLL_MS,
+  RATING_VARIANT_RECALC_TEXTS,
   canSubmitRatingVariantChange,
   initialRatingVariantCode,
+  isRatingVariantRecalcFinished,
   ratingVariantChangeConfirmation,
   ratingVariantChangeResult,
   ratingVariantName,
+  ratingVariantRecalcView,
   ratingVariantSubmitLabel,
   type RatingVariant,
   type RatingVariantList,
   type RatingVariantRecalcMode,
+  type RatingVariantRecalcProgress,
 } from "@fantappero/contracts";
 import { Button, Modal } from "@fantappero/ui";
 import { useCallback, useEffect, useId, useState } from "react";
 import { createPortal } from "react-dom";
-import { changeLeagueRatingVariant, fetchRatingVariants } from "../api/ratingVariants";
-import { getApiErrorMessage } from "../api/client";
+import {
+  changeLeagueRatingVariant,
+  fetchRatingVariantRecalcProgress,
+  fetchRatingVariants,
+} from "../api/ratingVariants";
+import { ApiError, getApiErrorMessage } from "../api/client";
 import { loadStoredSession } from "../auth/sessionStorage";
 import { RatingVariantPicker } from "../components/RatingVariantPicker";
 
@@ -46,6 +55,10 @@ export function LeagueRatingVariantPanel({ leagueId, isDemoMode, current, onChan
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<string | null>(null);
+  // Il ricalcolo avviato dall'ultimo cambio (`jobId`) e come sta andando.
+  const [jobId, setJobId] = useState<string | null>(null);
+  const [recalc, setRecalc] = useState<RatingVariantRecalcProgress | null>(null);
+  const [recalcLost, setRecalcLost] = useState(false);
 
   const load = useCallback(async () => {
     const accessToken = loadStoredSession()?.accessToken;
@@ -69,6 +82,49 @@ export function LeagueRatingVariantPanel({ leagueId, isDemoMode, current, onChan
   useEffect(() => {
     setSelected((previous) => previous ?? initialRatingVariantCode(list, currentCode));
   }, [list, currentCode]);
+
+  // Un controllo ogni pochi secondi: si ferma a lavoro finito (o non più trovato) e quando la
+  // scheda sparisce (cambio lega, uscita dalla pagina).
+  useEffect(() => {
+    if (!jobId || !leagueId) {
+      return undefined;
+    }
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const tick = async () => {
+      const accessToken = loadStoredSession()?.accessToken;
+      if (!accessToken) {
+        return;
+      }
+      try {
+        const progress = await fetchRatingVariantRecalcProgress(accessToken, leagueId, jobId);
+        if (cancelled) {
+          return;
+        }
+        setRecalc(progress);
+        if (isRatingVariantRecalcFinished(progress)) {
+          return;
+        }
+      } catch (caught) {
+        if (cancelled) {
+          return;
+        }
+        // Lavoro scaduto o non trovato: inutile insistere. Un errore di rete passa e si riprova.
+        if (caught instanceof ApiError && caught.status === 404) {
+          setRecalcLost(true);
+          return;
+        }
+      }
+      timer = setTimeout(() => void tick(), RATING_VARIANT_RECALC_POLL_MS);
+    };
+    void tick();
+    return () => {
+      cancelled = true;
+      if (timer !== undefined) {
+        clearTimeout(timer);
+      }
+    };
+  }, [jobId, leagueId]);
 
   if (isDemoMode || !leagueId) {
     return null;
@@ -94,12 +150,16 @@ export function LeagueRatingVariantPanel({ leagueId, isDemoMode, current, onChan
     setBusy(true);
     setError(null);
     setResult(null);
+    setJobId(null);
+    setRecalc(null);
+    setRecalcLost(false);
     try {
       const change = await changeLeagueRatingVariant(accessToken, leagueId, {
         ratingVariantCode: selectedVariant.code,
         recalcMode: mode,
       });
       setResult(ratingVariantChangeResult(change));
+      setJobId(change.jobId);
       onChanged(change.ratingVariant);
       setConfirming(false);
     } catch (caught) {
@@ -120,7 +180,8 @@ export function LeagueRatingVariantPanel({ leagueId, isDemoMode, current, onChan
       <h2 id={titleId}>Calcolo dei voti</h2>
       <p data-testid="league-rating-variant-current">
         Variante in uso: <strong>{ratingVariantName(current)}</strong>
-        {current ? <span className="fa-variant-panel__muted"> · {current.summary}</span> : null}
+        {/* La sintesi sta già nell'elenco sotto: qui solo se l'elenco non c'è. */}
+        {current && variants.length === 0 ? <span className="fa-variant-panel__muted"> · {current.summary}</span> : null}
       </p>
 
       {loadFailed ? (
@@ -184,6 +245,10 @@ export function LeagueRatingVariantPanel({ leagueId, isDemoMode, current, onChan
             </p>
           ) : null}
 
+          {jobId ? (
+            <RecalcProgressLine progress={recalc} lost={recalcLost} />
+          ) : null}
+
           <Button
             type="button"
             variant="primary"
@@ -241,5 +306,33 @@ export function LeagueRatingVariantPanel({ leagueId, isDemoMode, current, onChan
           )
         : null}
     </section>
+  );
+}
+
+/** «3 di 8 turni ricalcolati», poi «Ricalcolo finito» (o l'errore), con una barra. */
+function RecalcProgressLine({
+  progress,
+  lost,
+}: {
+  progress: RatingVariantRecalcProgress | null;
+  lost: boolean;
+}) {
+  if (lost) {
+    return (
+      <p role="status" data-testid="league-rating-variant-recalc-lost">
+        {RATING_VARIANT_RECALC_TEXTS.lost}
+      </p>
+    );
+  }
+  const view = ratingVariantRecalcView(progress);
+  return (
+    <div data-testid="league-rating-variant-recalc-progress" data-tone={view.tone}>
+      <p role={view.tone === "error" ? "alert" : "status"} data-testid="league-rating-variant-recalc-text">
+        {view.text}
+      </p>
+      {!view.finished ? (
+        <progress max={100} value={view.percent} aria-label="Avanzamento del ricalcolo" />
+      ) : null}
+    </div>
   );
 }

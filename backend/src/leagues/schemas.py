@@ -152,6 +152,21 @@ class RatingVariantChangeResponse(ApiModel):
     message: str
 
 
+class RatingVariantRecalcProgressResponse(ApiModel):
+    """Avanzamento del ricalcolo avviato dal cambio variante (letto dall'amministratore di lega)."""
+
+    job_id: str = Field(alias="jobId")
+    # queued | running | completed | failed
+    status: str
+    percent: int
+    message: str
+    rounds_done: int = Field(alias="roundsDone")
+    rounds_total: int = Field(alias="roundsTotal")
+    # Turni che non si sono potuti ricalcolare (solo a lavoro finito).
+    rounds_failed: int = Field(default=0, alias="roundsFailed")
+    error_code: str | None = Field(default=None, alias="errorCode")
+
+
 class UpdateLeagueRulesRequest(ApiModel):
     preset_name: Literal["standard"] = Field(default="standard", alias="presetName")
     participant_count: int = Field(alias="participantCount")
