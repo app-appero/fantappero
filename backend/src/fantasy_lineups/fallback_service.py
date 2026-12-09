@@ -47,7 +47,7 @@ from fantasy_lineups.rules import (
     parse_module,
     replace_suspended_starters,
 )
-from fantasy_lineups.turn_start import record_suspended_swaps
+from fantasy_lineups.turn_start import record_suspended_swaps, settle_lineups_at_turn_start
 from fantasy_teams.composition_service import resolve_effective_athlete_roles
 from fantasy_teams.models import FantasyRosterSlot, FantasyTeam
 from fantasy_turns.models import FantasyRound
@@ -84,12 +84,18 @@ def ensure_lineup_submissions_for_round(
     league_id: UUID,
     actor_id: UUID | None,
     team_ids: set[UUID] | None = None,
+    settle_holes: bool = False,
 ) -> LineupFallbackResult:
     """Garantisce una LineupSubmission per ogni squadra della lega in questo turno.
 
     Con ``team_ids`` solo per quelle squadre: è il caso del primo blocco del turno, quando chi
     non ha confermato una formazione riceve subito quella automatica (poi ogni cambio costa una
     mossa). Altrimenti la bozza resterebbe modificabile senza limiti fino a fine turno.
+
+    Con ``settle_holes`` alle formazioni create (non «a zero») si applica subito la regola di
+    inizio turno, anche se il turno risulta già calcolato: serve a fine turno, quando nessun
+    altro passaggio la applicherebbe e una copia con un titolare uscito dalla rosa giocherebbe
+    in 10 (difetto D1 della corsa dell'8/12).
     """
     fantasy_round = session.get(FantasyRound, round_id)
     league = session.get(League, league_id)
@@ -126,6 +132,7 @@ def ensure_lineup_submissions_for_round(
     resolved_from_draft = 0
     resolved_from_previous_round = 0
     resolved_as_zero = 0
+    materialized_team_ids: set[UUID] = set()
 
     for team in missing_teams:
         membership = session.execute(
@@ -234,6 +241,7 @@ def ensure_lineup_submissions_for_round(
                 now=now,
                 source=source,
             )
+            materialized_team_ids.add(team.id)
             if swap is not None:
                 record_suspended_swaps(
                     session,
@@ -265,6 +273,14 @@ def ensure_lineup_submissions_for_round(
         )
 
     session.flush()
+    if settle_holes and materialized_team_ids:
+        settle_lineups_at_turn_start(
+            session,
+            fantasy_round=fantasy_round,
+            now=now,
+            team_ids=materialized_team_ids,
+            include_scored=True,
+        )
     return LineupFallbackResult(
         round_id=round_id,
         league_id=league_id,

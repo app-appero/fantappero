@@ -180,8 +180,18 @@ def round_already_scored(session: Session, round_id: UUID) -> bool:
     )
 
 
-def turn_start_due(session: Session, fantasy_round: FantasyRound, *, now: datetime) -> bool:
-    """La regola vale per il turno: primo blocco raggiunto, non saltato, omologato o calcolato."""
+def turn_start_due(
+    session: Session,
+    fantasy_round: FantasyRound,
+    *,
+    now: datetime,
+    include_scored: bool = False,
+) -> bool:
+    """La regola vale per il turno: primo blocco raggiunto, non saltato, omologato o calcolato.
+
+    Con ``include_scored`` il calcolo già partito non esclude il turno: serve alla formazione
+    automatica creata a fine turno, che nasce dopo il primo blocco e non ha mai avuto la regola.
+    """
     if fantasy_round.status == FantasyTurnStatus.SKIPPED:
         return False
     if (
@@ -192,7 +202,7 @@ def turn_start_due(session: Session, fantasy_round: FantasyRound, *, now: dateti
     margin = lock_margin_minutes(session, fantasy_round.league_id)
     if not turn_has_started(session, fantasy_round, now=ensure_utc(now), margin_minutes=margin):
         return False
-    return not round_already_scored(session, fantasy_round.id)
+    return include_scored or not round_already_scored(session, fantasy_round.id)
 
 
 def settle_lineups_at_turn_start(
@@ -201,18 +211,20 @@ def settle_lineups_at_turn_start(
     fantasy_round: FantasyRound,
     now: datetime | None = None,
     team_ids: set[UUID] | None = None,
+    include_scored: bool = False,
 ) -> TurnStartResult:
     """Applica la regola di inizio turno alle formazioni del turno (solo ``team_ids`` se dato).
 
     Non fa niente se il turno non è ancora al primo blocco, o è saltato, omologato o già
-    calcolato. Solo ``flush``: il commit resta al chiamante.
+    calcolato (a meno di ``include_scored``, solo per le formazioni automatiche create a fine
+    turno). Solo ``flush``: il commit resta al chiamante.
     """
     moment = ensure_utc(now or datetime.now(UTC))
     result = TurnStartResult(round_id=fantasy_round.id)
     # Le sessioni non fanno autoflush: cutoff e partite appena riallineati (o la formazione
     # automatica appena creata) devono arrivare al DB prima delle query.
     session.flush()
-    if not turn_start_due(session, fantasy_round, now=moment):
+    if not turn_start_due(session, fantasy_round, now=moment, include_scored=include_scored):
         return result
     result.due = True
     league = session.get(League, fantasy_round.league_id)
