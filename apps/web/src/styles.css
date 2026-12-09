@@ -2574,6 +2574,13 @@ a.fa-member-list__identity:focus-visible {
   font-size: var(--fa-text-xl);
 }
 
+/* «Turno europeo 13» accanto a «Giornata 2»: piccolo e meno marcato, come nell'app. */
+.fa-matchday-round__secondary {
+  font-size: var(--fa-text-sm);
+  font-weight: 400;
+  color: var(--fa-color-foreground-muted);
+}
+
 .fa-matchday-matchups,
 .fa-matchday-competitions {
   display: grid;
