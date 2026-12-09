@@ -194,3 +194,10 @@ segreti (password, chiavi, token): le password degli account di prova stanno nel
 - **Railway spento dalle 19:25 alle 20:26 UTC (8/12):** dev, pilota e produzione, tutti i servizi, database compresi (deploy REMOVED, nessuno attivo). Causa (Rosario, 8/12): c'era un pagamento da fare, senza nessun avviso prima dello spegnimento; Rosario ha pagato e riavviato i servizi alle 20:26 UTC, dati intatti (le prove sono ripartite). Come il fermo del 23/11 («piano Railway»). Prima di dare `pilota` ai tester: controllare in Railway metodo di pagamento e scadenze, perché senza pagamento si spegne tutto (anche produzione).
 - **Domani 9/12:** leggere i rapporti delle corse della notte (A, B, C, D, Verifica), poi pubblicazione su `pilota` solo con il «via» esplicito di Rosario e non durante partite in diretta; poi lasciare una sola corsa leggera (Verifica) e spegnere A, B, C, D.
 
+
+## 13. Stato al 9/12/2026, mattina
+
+- **Corse notte 8→9/12:** nessuna regressione; difetti nuovi D2 (cronologia con autogol) e «1 scelti» corretti su `main`; D1 (formazione automatica a fine turno gioca in 10) **deciso da Rosario: si corregge subito dopo la 1.6**, non prima.
+- **APK 1.6.6 (versionCode 13)** provata sull'emulatore (qa-02): D2 verificato su Juventus–Udinese (Sevilla–Malaga non nel turno 13 di PARI), «1 scelto» / «2 scelti» OK, flussi 01-03 OK. Nessun problema nuovo.
+- **Railway, secondo fermo:** dev e pilota giù dalle 07:13 UTC del 9/12, ripartiti alle 08:02 UTC (dev: ridistribuzione di `e2413cee`; il deploy di `main` delle 06:54 era REMOVED alle 07:12 senza un successore). Fermo comune a dev e pilota, quindi non dipende dai push su `main`. Causa non accertata. **Rosario (9/12): «Basta chiedermi di Railway»**: non rifargli domande su fatturazione o limiti; controllare io lo stato dei servizi con gli strumenti Railway prima di ogni passo su `pilota`.
+- **Pubblicazione su `pilota`:** ancora da fare, solo con il «via» esplicito di Rosario, non durante partite in diretta e con i servizi stabili.
