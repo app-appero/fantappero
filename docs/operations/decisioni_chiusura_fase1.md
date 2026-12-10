@@ -1,0 +1,68 @@
+# Decisioni per chiudere la Fase 1 (da prendere una alla volta)
+
+Preparata il 10/12/2026 su richiesta di Rosario, dal giro dei 18 punti finali (`stato_chiusura_fase1.md`).
+Ogni decisione ha: cosa decidere, la mia proposta, cosa cambia. Quando Rosario risponde, scrivo qui la data e la risposta.
+
+| n. | Decisione | Stato |
+|---|---|---|
+| 0 | Su pilota solo correzioni di errori fino alla decisione finale | **Decisa il 10/12: sì** (`release_pilota_regole.md`, in alto). Manca il tag `pilota-1.6.1`, lo crea Rosario |
+| 1 | Data di inizio del pilota e leghe che contano | Da decidere |
+| 2 | Valori minimi da raggiungere (soglie) | Da decidere |
+| 3 | Backup e ripristino del database | Da decidere |
+| 4 | Avviso automatico se il sito si spegne | Da decidere |
+| 5 | Prove automatiche del sito e dell'app: bloccanti o no | Da decidere |
+| 6 | Funzioni extra: quali restano nel pilota e quali vanno alla Fase 2 | Da decidere (prima preparo la tabella) |
+| 7 | A fine pilota: decisione finale sì/no e ordine della lista Fase 2 | Più avanti |
+
+I fermi di Railway (9-10/12) non sono una decisione: li seguo io (`registro_incidenti.md`).
+
+## 1. Data di inizio del pilota e leghe che contano
+
+Per chiudere servono almeno 3 leghe (al massimo 5), ognuna con 6-12 partecipanti attivi e un admin, per almeno 28 giorni **e** 4 turni completi (regola già approvata il 04/11). Oggi non è scritto da quando si conta né quali leghe.
+
+**Proposta:** si conta dall'**11/12/2026**, primo giorno con il perimetro chiuso e la versione `pilota-1.6.1`. Così la finestra finisce non prima dell'**8/01/2027**, e comunque dopo il 4° turno completo di ogni lega. Le leghe sono quelle dei tester veri (non le leghe di prova): Rosario dà i nomi e, per ognuna, l'admin.
+
+**Da sapere:** partendo dall'11/12, i fermi del 9-10/12 restano fuori dal conteggio. Se Railway si ferma ancora durante la finestra, conta come incidente grave e la decisione finale diventa «no» finché la causa non è risolta.
+
+## 2. Valori minimi da raggiungere
+
+Sono in `beta_pilot_gate.md` §6, scritti a settembre come «proposti» e mai approvati. Vanno approvati **prima** di guardare i risultati. In breve:
+
+- 3-5 leghe attive, 6-12 partecipanti per lega, almeno 28 giorni e 4 turni per lega;
+- i passi principali (formazione, risultato, mercato a ogni turno) riusciti almeno nel 90% dei casi, e almeno nell'80% in ogni lega;
+- 0 problemi aperti che bloccano un passo principale;
+- 0 incidenti gravi (P0) e 0 incidenti seri (P1) aperti alla fine;
+- prove di carico superate (complete entro 30 giorni, rapida entro 7 giorni dalla fine);
+- 0 problemi di sicurezza alti o critici;
+- backup al massimo ogni 24 ore e prova di ripristino sotto i 30 minuti (vedi decisione 3);
+- questionario agli admin: voto medio almeno 4 su 5 su «la lega si usa senza aiuto continuo?», e almeno l'80% che continuerebbe.
+
+**Proposta:** approvarli così come sono. Le due voci sul backup dipendono dalla decisione 3.
+
+## 3. Backup e ripristino del database
+
+Il salvataggio continuo di Railway è attivo, ma un ripristino vero non è mai riuscito: la prova del 01/10 si è fermata per spazio disco. Il 04/11 il rischio è stato accettato **solo per il pilota**.
+
+**Proposta:** rifare la prova di ripristino su un database di prova separato, con un disco più grande (circa 20 GB), e misurare il tempo. Costo: piccolo, solo per il tempo della prova. L'alternativa è accettare il rischio per iscritto anche per chiudere la Fase 1; in quel caso le due soglie sul backup si tolgono **adesso**, prima dei risultati.
+
+## 4. Avviso automatico se il sito si spegne
+
+Oggi un fermo si scopre solo guardando a mano (log e allarmi erano stati rimandati alla Fase 2 il 28/09). Il 9-10/12 i fermi li abbiamo scoperti ore dopo.
+
+**Proposta:** un controllo semplice che ogni pochi minuti apre il sito e l'API di pilota e manda un'email a Rosario se non rispondono. Solo l'avviso, nessun'altra modifica.
+
+## 5. Prove automatiche: bloccanti o no
+
+Dal 27/09 le prove automatiche che usano il sito come un utente non fermano la pubblicazione se falliscono: servono solo da informazione. Il piano chiede che siano bloccanti, oppure un rischio accettato per iscritto.
+
+**Proposta:** lasciarle non bloccanti (cambiarle adesso rallenterebbe le correzioni), ma eseguirle sulla versione `pilota-1.6.1` e scriverne l'esito, e accettare il rischio per iscritto.
+
+## 6. Funzioni extra
+
+Il piano elenca 8 funzioni nate oltre il minimo (assistenti AI, profilo storico, inviti nominativi, notifiche degli inviti, partita in diretta, mercato con scambi e aste, abbonamento Pro, strumenti dell'operatore). Per ognuna va scritto se resta nel pilota, resta nascosta, è solo per l'operatore o va alla Fase 2.
+
+**Prima di chiederla:** preparo una tabella con lo stato di oggi di ciascuna e la mia proposta.
+
+## 7. Fine pilota
+
+Dopo la finestra: si compila la decisione finale (`templates/ep12-07_gate_decision.md`) con numeri, incidenti e rischi, la firma Rosario, e si ordina la lista della Fase 2 (ramo `fase-2`).
