@@ -103,8 +103,9 @@ def get_auth_service(
 def get_profile_service(
     session: Session = Depends(get_db_session),
     settings: ApiSettings = Depends(get_api_settings),
+    rate_limiter: AuthRateLimiter | None = Depends(get_rate_limiter),
 ) -> ProfileService:
-    return ProfileService(session, settings)
+    return ProfileService(session, settings, rate_limiter)
 
 
 def get_privacy_service(
@@ -184,7 +185,8 @@ def get_current_user(
             settings.resolved_jwt_secret(),
             algorithms=["HS256"],
         )
-    except jwt.PyJWTError as exc:
+    except (jwt.PyJWTError, RecursionError) as exc:
+        # RecursionError: intestazione JSON annidata migliaia di volte (rivalidazione 10/12, N3).
         raise SessionRequiredError() from exc
     if payload.get("type") != "access":
         raise SessionRequiredError()

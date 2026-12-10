@@ -51,7 +51,8 @@ def verify_id_token(id_token: str, *, allowed_audiences: list[str]) -> GoogleIde
             audience=allowed_audiences,
             issuer=list(_GOOGLE_ISSUERS),
         )
-    except jwt.PyJWTError as exc:
+    except (jwt.PyJWTError, RecursionError) as exc:
+        # RecursionError: intestazione JSON annidata migliaia di volte (rivalidazione 10/12, N3).
         raise GoogleAuthError() from exc
 
     email = payload.get("email")

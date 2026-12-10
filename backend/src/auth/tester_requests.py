@@ -53,7 +53,8 @@ def make_request_token(*, secret: str, email: str, name: str | None) -> str:
 def read_request_token(*, secret: str, token: str) -> dict[str, str]:
     try:
         payload = jwt.decode(token, secret, algorithms=["HS256"])
-    except jwt.PyJWTError as exc:
+    except (jwt.PyJWTError, RecursionError) as exc:
+        # RecursionError: intestazione JSON annidata migliaia di volte (rivalidazione 10/12, N3).
         raise ValidationAuthError(
             "La sessione di accesso è scaduta: accedi di nuovo e riprova.",
             code="tester_request_token_invalid",

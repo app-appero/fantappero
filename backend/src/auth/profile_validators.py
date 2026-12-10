@@ -157,6 +157,17 @@ _AVATAR_MAX_PIXELS = 25_000_000
 _AVATAR_PIL_FORMAT = {"image/jpeg": "JPEG", "image/png": "PNG", "image/webp": "WEBP"}
 
 
+def _declared_png_pixels(data: bytes) -> int | None:
+    """Pixel dichiarati nell'intestazione PNG (IHDR, sempre il primo blocco), senza Pillow.
+
+    Rivalidazione 10/12 (N1): con un PNG animato di pochi byte che dichiara dimensioni enormi,
+    Pillow 12.3 riservava ~1 GB già dentro ``Image.open``, prima del nostro controllo sui pixel.
+    """
+    if len(data) < 24 or data[12:16] != b"IHDR":
+        return None
+    return int.from_bytes(data[16:20], "big") * int.from_bytes(data[20:24], "big")
+
+
 def reencode_avatar(data: bytes, content_type: str) -> bytes:
     """Decodifica l'immagine per intero e la risalva (decisione 13, 18/11).
 
@@ -170,16 +181,21 @@ def reencode_avatar(data: bytes, content_type: str) -> bytes:
         "Il file non è un'immagine valida. Usa JPEG, PNG o WebP.",
         code="invalid_avatar_format",
     )
+    too_many_pixels = ValidationAuthError(
+        "L'immagine ha troppi pixel: usane una più piccola.",
+        code="avatar_too_large",
+    )
     expected = _AVATAR_PIL_FORMAT[content_type]
+    if expected == "PNG" and (_declared_png_pixels(data) or 0) > _AVATAR_MAX_PIXELS:
+        raise too_many_pixels
     try:
         with Image.open(io.BytesIO(data)) as image:
             if image.format != expected:
                 raise invalid
+            # Prima di qualsiasi decodifica (load, exif_transpose): Image.open legge solo
+            # l'intestazione.
             if image.width * image.height > _AVATAR_MAX_PIXELS:
-                raise ValidationAuthError(
-                    "L'immagine ha troppi pixel: usane una più piccola.",
-                    code="avatar_too_large",
-                )
+                raise too_many_pixels
             image.load()
             picture = ImageOps.exif_transpose(image)
             output = io.BytesIO()

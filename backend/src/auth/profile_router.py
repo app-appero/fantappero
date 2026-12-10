@@ -6,10 +6,11 @@ import json
 from datetime import UTC, datetime
 
 from fastapi import APIRouter, Depends, File, UploadFile, status
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse, Response
 
 from auth.dependencies import get_privacy_service, get_profile_service
-from auth.exceptions import AuthError
+from auth.exceptions import AuthError, error_headers
 from auth.models.user import User
 from auth.privacy_schemas import DeleteAccountRequest, PrivacyMessageResponse
 from auth.privacy_service import PrivacyService
@@ -30,9 +31,12 @@ def _error_response(exc: AuthError) -> JSONResponse:
     status_code = status.HTTP_400_BAD_REQUEST
     if exc.code == "invalid_credentials":
         status_code = status.HTTP_401_UNAUTHORIZED
+    elif exc.code == "rate_limit_exceeded":
+        status_code = status.HTTP_429_TOO_MANY_REQUESTS
     return JSONResponse(
         status_code=status_code,
-        content={"message": exc.message, "code": exc.code},
+        content={"message": exc.message, "code": exc.code, **exc.extra},
+        headers=error_headers(exc),
     )
 
 
@@ -79,7 +83,9 @@ async def upload_my_avatar(
 ) -> ProfileResponse | JSONResponse:
     try:
         data = await file.read()
-        return service.upload_avatar(current_user, data=data)
+        # Decodifica, disco e database fuori dal ciclo degli eventi: altrimenti l'intero
+        # processo resta fermo finché l'immagine non è pronta (rivalidazione 10/12, N2).
+        return await run_in_threadpool(service.upload_avatar, current_user, data=data)
     except AuthError as exc:
         return _error_response(exc)
 

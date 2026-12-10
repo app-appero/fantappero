@@ -265,3 +265,29 @@ richiesta tester. Dove: `backend/src/auth/dependencies.py:181-188`, `backend/src
   Railway usa già `vite preview` (#32) né se il proxy di Railway accetta header molto grandi (N3).
 - Il confronto delle performance con il 27/09 è su una macchina diversa (vedi note di metodo).
 - La gravità delle falle Python è stimata da me leggendo gli avvisi: pip-audit non la fornisce.
+
+## Aggiornamento 10/12/2026 — N1, N2, N3 corretti su main (da pubblicare su pilota)
+
+Solo correzioni, nessuna funzione nuova. Restano aperti in `docs/operations/blocchi_aperti.md` (A-23, A-24, A-25)
+finché non sono pubblicati su pilota.
+
+- **N1**: `pillow==13.0.0` in `backend/pyproject.toml`. In più, prima di aprire un PNG con Pillow, il backend legge le
+  dimensioni dall'intestazione (`IHDR`) e rifiuta l'immagine se supera i 25 milioni di pixel, con lo stesso messaggio
+  di sempre («L'immagine ha troppi pixel», codice `avatar_too_large`); per tutti i formati il controllo sui pixel
+  resta prima della decodifica (`load`, `exif_transpose`). Riprovato in locale il PNG animato 16.000×16.000: con
+  Pillow 12.3.0 +990 MiB già dentro `Image.open`, con 13.0.0 +13 MiB, e con la correzione il file non arriva nemmeno
+  a Pillow. Il blocco EXIF lento è corretto da Pillow 13.0.0 (CVE-2026-96643 nelle note di rilascio): un PNG con
+  1 MB di intestazioni EXIF ripetute, passato a `reencode_avatar`, richiede 2,9 s ed è accettato con 12.3.0; con
+  13.0.0 è rifiutato in 3 ms come immagine non valida (`invalid_avatar_format`).
+- **N2**: `POST /profile/me/avatar` fa decodifica, disco e database fuori dal ciclo degli eventi
+  (`run_in_threadpool`), e ha un limite di 10 caricamenti al minuto per utente con lo stesso meccanismo Redis dei
+  limiti di login e registrazione (impostazione `AUTH_RATE_LIMIT_AVATAR_UPLOAD_PER_MINUTE`). Contano anche i file
+  rifiutati; oltre il limite risponde 429 con `Retry-After`, come gli altri limiti.
+- **N3**: `PyJWT[crypto]==2.14.0` (con il token annidato ora dà `DecodeError`). In più `RecursionError` è intercettato
+  dove si leggono i token (`auth/dependencies.py`, `auth/google_oauth.py`, `auth/tester_requests.py`): risposta 401
+  (o 400 per la richiesta tester) come per qualsiasi token non valido.
+
+Test aggiunti: `backend/tests/unit/auth/test_profile_validators.py` (PNG e PNG animato di pochi byte con dimensioni
+enormi, JPEG con dimensioni enormi), `backend/tests/unit/auth/test_nested_token_header.py`,
+`backend/tests/integration/auth/test_malformed_token_http.py`, e in `backend/tests/integration/auth/test_profile.py`
+il limite di frequenza degli avatar.
