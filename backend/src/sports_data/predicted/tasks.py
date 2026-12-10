@@ -11,7 +11,6 @@ from app.worker import celery_app
 from config.settings import get_api_settings
 from database.session import create_engine_from_url, create_session_factory, session_scope
 from observability.logging import get_logger
-from sports_data.predicted.client import FotmobClient
 from sports_data.predicted.oracle_client import SoccerOracleClient
 from sports_data.predicted.sportapi_client import SportApiClient
 from sports_data.predicted.sportapi_match import parse_tournament_map
@@ -61,17 +60,9 @@ def run_predicted_lineup_sync(
         )
     ):
         return {}
-    key = settings.resolved_rapidapi_key()
-    client = (
-        None
-        if key is None
-        else FotmobClient(
-            key,
-            base_url=settings.fotmob_base_url,
-            timeout_seconds=settings.fotmob_timeout_seconds,
-            max_retries=settings.fotmob_max_retries,
-        )
-    )
+    # FotMob è spento (10/12, decisione di Rosario): restano SportAPI7 (e Soccer-Oracle se
+    # configurato) e la stima. `RAPIDAPI_KEY` non serve più.
+    client = None
     oracle_key = settings.resolved_soccer_oracle_key()
     oracle = (
         None
@@ -112,8 +103,6 @@ def run_predicted_lineup_sync(
     finally:
         if sportapi is not None:
             sportapi.close()
-        if client is not None:
-            client.close()
         if oracle is not None:
             oracle.close()
         engine.dispose()

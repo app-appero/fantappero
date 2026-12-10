@@ -19,6 +19,7 @@ from sports_data.predicted.oracle_client import SoccerOracleClient, SoccerOracle
 from sports_data.predicted.oracle_parse import parse_lookup_response, parse_oracle_lineups_response
 from sports_data.predicted.sync import (
     _MISSING_KEY,
+    _NOT_COVERED,
     PredictedSyncSummary,
     _add_oracle_player,
     _confident_shirt_match,
@@ -494,7 +495,7 @@ def test_sync_without_client_and_without_oracle_sets_missing_key_message() -> No
     session.scalars.assert_not_called()
 
 
-def test_sync_falls_back_to_missing_key_when_oracle_down_and_no_fotmob_client(
+def test_sync_reports_uncovered_fixtures_when_oracle_down_and_no_other_source(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     fixture = SimpleNamespace(
@@ -514,7 +515,7 @@ def test_sync_falls_back_to_missing_key_when_oracle_down_and_no_fotmob_client(
     session = MagicMock()
 
     summary = sync_predicted_lineups(session, None, oracle=oracle)
-    assert summary.message == _MISSING_KEY
+    assert summary.message == _NOT_COVERED
     oracle.lineups.assert_called_once()
 
 

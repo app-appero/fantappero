@@ -23,7 +23,7 @@ ufficiali di una partita, chi ha in rosa calciatori delle due squadre riceve un 
 squadra fantasy, con i suoi calciatori divisi in titolari, panchina e non convocati.
 
 ``notify_predicted_injuries`` manda «Infortunio» anche in settimana (29/11): quando uno snapshot
-delle probabili formazioni (giro orario FotMob / Soccer-Oracle) dice che un calciatore in rosa è
+delle probabili formazioni (giro orario SportAPI7) dice che un calciatore in rosa è
 infortunato e prima non lo era, senza chiamate nuove al fornitore.
 """
 

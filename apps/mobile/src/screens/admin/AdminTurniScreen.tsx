@@ -101,7 +101,7 @@ const COMMAND_LEGEND: { label: string; description: string }[] = [
   {
     label: "Aggiorna probabili",
     description:
-      "Scarica da FotMob le formazioni probabili e gli indisponibili delle partite non ancora iniziate, per tutte le leghe.",
+      "Scarica da SportAPI7 le formazioni probabili e gli indisponibili delle partite non ancora iniziate, per tutte le leghe.",
   },
 ];
 
