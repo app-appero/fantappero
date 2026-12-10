@@ -80,8 +80,12 @@ def _seed_catalog(session: Session) -> None:
     )
 
 
-def _sync(session: Session, *, events: dict, players: dict | None = None) -> Fixture:
-    fixtures_env = parse_envelope(_load("fixtures.json"), endpoint="/fixtures", http_status=200)
+def _sync(
+    session: Session, *, events: dict, players: dict | None = None, fixtures: dict | None = None
+) -> Fixture:
+    fixtures_env = parse_envelope(
+        fixtures or _load("fixtures.json"), endpoint="/fixtures", http_status=200
+    )
     batch = FixtureDetailBatch(
         fixture_provider_id=FIXTURE_ID,
         events_envelope=parse_envelope(events, endpoint="/fixtures/events", http_status=200),
@@ -163,6 +167,16 @@ def _with_var_disallowed(detail: str = "Goal Disallowed - offside") -> dict:
     return events
 
 
+def _fixtures_after_disallowed_goal() -> dict:
+    """Risultato già corretto dal fornitore: un gol in meno per il West Ham (id 48)."""
+    fixtures = copy.deepcopy(_load("fixtures.json"))
+    row = fixtures["response"][0]
+    side = "home" if row["teams"]["home"]["id"] == 48 else "away"
+    assert row["teams"][side]["id"] == 48
+    row["goals"][side] -= 1
+    return fixtures
+
+
 def test_goal_and_assist_bonus_before_cancellation(session: Session) -> None:
     _seed_catalog(session)
     session.commit()
@@ -203,8 +217,18 @@ def test_var_disallowed_goal_retracts_goal_and_assist(session: Session, detail: 
     fixture = _sync(session, events=_load("fixtures_events.json"))
     assert _bonus(session, fixture, ANTONIO).get("goal") == 3.0
 
+    # Var arrivato ma risultato non ancora sceso: il gol resta finché il risultato lo conta
+    # (10/12, Alavés–Espanyol: un Var toglieva un gol che il 2-2 contava).
+    fixture = _sync(session, events=_with_var_disallowed(detail))
+    assert _active_scoring(session, fixture, "goal", ANTONIO) != []
+
     players = _players_after_disallowed_goal()
-    fixture = _sync(session, events=_with_var_disallowed(detail), players=players)
+    fixture = _sync(
+        session,
+        events=_with_var_disallowed(detail),
+        players=players,
+        fixtures=_fixtures_after_disallowed_goal(),
+    )
     assert _active_scoring(session, fixture, "goal", ANTONIO) == []
     # Anche la riga della cronologia del gol si ritira (la vista e il conteggio dalla
     # cronologia non lo vedono più); l'evento Var resta.

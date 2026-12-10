@@ -26,9 +26,16 @@ Cosa fa ora la piattaforma:
 
 Il controllo non corregge niente da solo: l'operatore guarda e decide.
 
+Correzione della causa probabile (10/12): un evento VAR di annullamento non toglie più un gol che il risultato del fornitore conta ancora (`normalization/disallowed.py`, `team_goals`). Se dopo gli annullamenti una squadra ha meno gol del risultato, tornano validi i suoi gol annullati più recenti, quanti ne mancano. In diretta il gol resta finché il fornitore non abbassa il risultato. Non ho potuto leggere i dati veri della partita da qui (accesso a dev bloccato): la causa è dedotta dal rapporto QA («due gol annullati dal VAR») e da SportAPI7 («goalAwarded» al 90+8').
+
+Sul punteggio: il voto prende per ogni calciatore il valore più alto tra statistiche del fornitore e cronologia (`event_bonus_counts` / `bonus_input_from_stat`). Se le statistiche di API-Football contano il gol di Toni Martínez, il +3 c'era già; non verificato sui dati.
+
+## Giocatori mancanti dalle rose (10/12)
+
+Nuovo controllo qualità `predicted_player_not_in_roster` («Giocatori non trovati in rosa»): per le partite non ancora iniziate guarda l'ultima formazione probabile e segnala chi non ha un nostro calciatore collegato (nome, squadra, numero, titolare/panchina/assente). Gravità «attenzione» se c'è un titolare, se no «informazione». Si chiude da sola a partita iniziata. Nessuna chiamata in più a SportAPI7: usa le formazioni già salvate. Casi noti: Vušković, Ebosse, Palmisani, Siwe, Cissokho, Faivre.
+
 ## Utili, non ancora fatti
 
-- Rose: 6 giocatori mancano dalle nostre rose (Vušković, Ebosse, Palmisani, Siwe, Cissokho, Faivre). SportAPI7 li ha; serve una regola per segnalarli.
 - Voti SportAPI7: solo come confronto, non per il punteggio.
 
 ## Non ora / non servono

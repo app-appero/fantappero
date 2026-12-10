@@ -29,6 +29,17 @@ class EventGoal:
 
 
 @dataclass(frozen=True)
+class UnlinkedPredictedPlayer:
+    """Giocatore della formazione probabile senza un nostro calciatore collegato."""
+
+    name: str
+    side: str | None  # "home" | "away" | None
+    club: str | None
+    shirt_number: int | None
+    role: str  # "titolare" | "panchina" | "assente"
+
+
+@dataclass(frozen=True)
 class FixtureQualitySnapshot:
     """Vista minimale di una fixture per le regole (senza ORM)."""
 
@@ -47,6 +58,8 @@ class FixtureQualitySnapshot:
     # risultato ufficiale della fixture (casa, ospiti)
     event_goals: tuple[EventGoal, ...] = ()
     # gol della cronologia attiva, come li conta il sito (``timelineGoalSide``)
+    unlinked_predicted: tuple[UnlinkedPredictedPlayer, ...] = ()
+    # ultima formazione probabile: giocatori senza calciatore collegato
 
 
 @dataclass(frozen=True)
@@ -267,6 +280,40 @@ def detect_goal_mismatch(
     ]
 
 
+def detect_predicted_not_in_roster(snapshot: FixtureQualitySnapshot) -> list[QualityFinding]:
+    """Giocatori della formazione probabile che non troviamo nelle nostre rose (10/12: Vušković,
+    Ebosse, Palmisani, Siwe, Cissokho, Faivre). Solo prima del calcio d'inizio: dopo, la
+    segnalazione si chiude da sola. Un titolare mancante pesa di più (la squadra non lo può
+    schierare)."""
+    if snapshot.status_short not in PRE_STATUSES or not snapshot.unlinked_predicted:
+        return []
+    players = sorted(
+        snapshot.unlinked_predicted,
+        key=lambda p: (p.side or "", ("titolare", "panchina", "assente").index(p.role), p.name),
+    )
+    has_starter = any(p.role == "titolare" for p in players)
+    return [
+        _finding(
+            kind=QualityIssueKind.MISSING,
+            code=QualityIssueCode.PREDICTED_PLAYER_NOT_IN_ROSTER,
+            severity=QualitySeverity.WARNING if has_starter else QualitySeverity.INFO,
+            snapshot=snapshot,
+            details={
+                "players": [
+                    {
+                        "name": p.name,
+                        "side": p.side,
+                        "club": p.club,
+                        "shirt": p.shirt_number,
+                        "role": p.role,
+                    }
+                    for p in players
+                ],
+            },
+        )
+    ]
+
+
 def detect_all(
     snapshot: FixtureQualitySnapshot,
     *,
@@ -279,6 +326,7 @@ def detect_all(
         *detect_conflicts(snapshot),
         *detect_corrections(snapshot),
         *detect_goal_mismatch(snapshot, now=now),
+        *detect_predicted_not_in_roster(snapshot),
     ]
 
 

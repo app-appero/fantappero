@@ -186,3 +186,36 @@ def test_goal_mismatch_stays_quiet_when_it_should() -> None:
         _snap(kickoff_at=now - timedelta(days=20), final_score=(0, 1), event_goals=good),
     ):
         assert detect_goal_mismatch(snap, now=now) == []
+
+
+def test_predicted_players_missing_from_roster_are_flagged_before_kickoff() -> None:
+    from sports_data.quality.rules import UnlinkedPredictedPlayer, detect_predicted_not_in_roster
+    from sports_data.quality.types import QualitySeverity
+
+    missing = (
+        UnlinkedPredictedPlayer("Ebosse", "away", "Udinese", 25, "panchina"),
+        UnlinkedPredictedPlayer("Vušković", "home", "Hamburger SV", 44, "titolare"),
+    )
+    [finding] = detect_predicted_not_in_roster(_snap(status_short="NS", unlinked_predicted=missing))
+    assert finding.code == QualityIssueCode.PREDICTED_PLAYER_NOT_IN_ROSTER
+    assert finding.kind == QualityIssueKind.MISSING
+    assert finding.severity == QualitySeverity.WARNING  # c'è un titolare
+    assert [p["name"] for p in finding.details["players"]] == ["Ebosse", "Vušković"]
+    assert finding.details["players"][1] == {
+        "name": "Vušković",
+        "side": "home",
+        "club": "Hamburger SV",
+        "shirt": 44,
+        "role": "titolare",
+    }
+
+    bench_only = detect_predicted_not_in_roster(
+        _snap(status_short="NS", unlinked_predicted=missing[:1])
+    )
+    assert bench_only[0].severity == QualitySeverity.INFO
+
+    # dopo il calcio d'inizio, o senza mancanti, niente
+    assert (
+        detect_predicted_not_in_roster(_snap(status_short="1H", unlinked_predicted=missing)) == []
+    )
+    assert detect_predicted_not_in_roster(_snap(status_short="NS")) == []

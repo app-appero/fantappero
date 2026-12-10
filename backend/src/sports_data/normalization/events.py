@@ -45,6 +45,7 @@ def normalize_scoring_events(
     events_payload: Mapping[str, Any] | None,
     players_payload: Mapping[str, Any] | None,
     known_scorer_ids: Collection[int] = (),
+    team_goals: Mapping[int, int] | None = None,
 ) -> NormalizationResult:
     """Produce deterministic internal scoring events for one fixture.
 
@@ -54,10 +55,13 @@ def normalize_scoring_events(
     ``known_scorer_ids``: provider id dei calciatori che hanno (avuto) un gol in questa partita
     nelle righe già salvate, attive o ritirate: serve a non annullare il gol di un altro
     calciatore quando il Var nomina uno il cui gol è già sparito (``disallowed.py``).
+
+    ``team_goals``: gol per squadra (provider id) nel risultato del fornitore; un Var non toglie
+    un gol che il risultato conta ancora (``disallowed.py``).
     """
     # Un gol annullato dal VAR non dà gol, assist né rigore segnato (QA 28/11).
     raw_events = without_disallowed_goals(
-        _response_list(events_payload), known_scorer_ids=known_scorer_ids
+        _response_list(events_payload), known_scorer_ids=known_scorer_ids, team_goals=team_goals
     )
     player_rows = list(_iter_player_rows(players_payload))
 
