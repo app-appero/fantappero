@@ -177,9 +177,18 @@ describe("«Rimuovi» un calciatore dalla rosa: conferma con il rimborso (giro m
   });
 
   it("singolare, nessun rimborso e percentuale non nota", () => {
+    const single = releaseSlotConfirmation({
+      athleteName: "X",
+      purchaseCredits: 1,
+      asAdmin: true,
+      teamName: "S",
+    }).message;
+    assert.match(single, /Alla squadra torna 1 credito \(/);
+    assert.doesNotMatch(single, /tornano 1 /);
     assert.match(
-      releaseSlotConfirmation({ athleteName: "X", purchaseCredits: 1, asAdmin: true, teamName: "S" }).message,
-      /tornano 1 credito \(/,
+      releaseSlotConfirmation({ athleteName: "X", purchaseCredits: 3, asAdmin: false, refundPercent: 50 })
+        .message,
+      /Ti torna 1 credito \(50% di 3\)\./,
     );
     assert.match(
       releaseSlotConfirmation({ athleteName: "X", purchaseCredits: 0, asAdmin: false, refundPercent: 50 }).message,

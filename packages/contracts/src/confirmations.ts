@@ -111,6 +111,11 @@ function creditsText(count: number): string {
   return `${count} ${count === 1 ? "credito" : "crediti"}`;
 }
 
+/** «torna 1 credito» / «tornano N crediti» (il verbo segue il numero). */
+function creditsBackText(count: number): string {
+  return `${count === 1 ? "torna" : "tornano"} ${creditsText(count)}`;
+}
+
 export interface ReleaseSlotConfirmInput {
   athleteName: string;
   /** Squadra da cui esce il calciatore: serve solo all'amministratore («dalla rosa di …»). */
@@ -135,7 +140,7 @@ export function releaseSlotConfirmation(input: ReleaseSlotConfirmInput): Confirm
   if (paid <= 0) {
     refund = "Non torna nessun credito.";
   } else if (input.asAdmin) {
-    refund = `Alla squadra tornano ${creditsText(paid)} (prezzo pagato, per intero).`;
+    refund = `Alla squadra ${creditsBackText(paid)} (prezzo pagato, per intero).`;
   } else if (input.refundPercent === null || input.refundPercent === undefined) {
     refund = "Ti torna la percentuale di rimborso prevista dal regolamento della lega.";
   } else {
@@ -143,7 +148,7 @@ export function releaseSlotConfirmation(input: ReleaseSlotConfirmInput): Confirm
     refund =
       back <= 0
         ? "Non torna nessun credito."
-        : `Ti tornano ${creditsText(back)} (${input.refundPercent}% di ${paid}).`;
+        : `Ti ${creditsBackText(back)} (${input.refundPercent}% di ${paid}).`;
   }
   return {
     title: CONFIRM_TITLE,

@@ -4,6 +4,7 @@ import type {
   MarketSessionStatus,
   RosterOccupancyEntry,
 } from "@fantappero/contracts";
+import { countWithNoun } from "@fantappero/contracts";
 import {
   AuctionBidPanel,
   Badge,
@@ -401,7 +402,7 @@ export function AuctionPage() {
                       <li key={outcome.athleteId}>
                         <AthleteName athleteId={outcome.athleteId}>{outcome.athleteName}</AthleteName>:{" "}
                         {outcome.outcome === "assigned"
-                          ? `assegnato per ${outcome.amountCredits} crediti`
+                          ? `assegnato per ${countWithNoun(outcome.amountCredits ?? 0, "credito", "crediti")}`
                           : outcome.outcome === "tiebreak"
                             ? "spareggio aperto (parità)"
                             : "non assegnato"}
@@ -559,7 +560,7 @@ export function AuctionPage() {
                       />
                     </TableCell>
                     <TableCell className="fa-roster-col fa-roster-col--credits">
-                      <RosterColLabel full={`${bid.amountCredits} crediti`} short={String(bid.amountCredits)} />
+                      <RosterColLabel full={countWithNoun(bid.amountCredits, "credito", "crediti")} short={String(bid.amountCredits)} />
                     </TableCell>
                     <TableCell className="fa-roster-col fa-roster-col--status">
                       <Badge variant={bid.status === "submitted" ? "success" : "neutral"}>

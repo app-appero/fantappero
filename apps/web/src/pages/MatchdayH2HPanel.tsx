@@ -5,7 +5,7 @@ import {
   describeH2HResult,
   h2hResultAriaLabel,
   countWithNoun,
-  h2hRoundName,
+  h2hRoundNameParts,
   h2hRoundOptions,
   h2hVisibleRounds,
   labelFantasyTurnStatus,
@@ -311,7 +311,13 @@ export function MatchdayH2HPanel({
           aria-labelledby="h2h-round-title"
         >
           <div className="fa-matchday-round__header">
-            <h2 id="h2h-round-title">{h2hRoundName(calendar, activeRound)}</h2>
+            <h2 id="h2h-round-title">
+              {h2hRoundNameParts(calendar, activeRound).primary}
+              {/* «Turno europeo 13» piccolo e senza a capo nel numero, come nell'app. */}
+              <span className="fa-matchday-round__secondary">
+                {` · ${h2hRoundNameParts(calendar, activeRound).secondary.replace(/ /g, "\u00a0")}`}
+              </span>
+            </h2>
             <Badge
               variant={
                 activeRound.homologationStatus === "homologated" ? "success" : "warning"

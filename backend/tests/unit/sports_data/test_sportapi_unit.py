@@ -200,6 +200,12 @@ def test_national_team_absence_blocks_selection_and_doubtful_stays_doubtful() ->
     )
     doubtful = replace(croci, kind="doubtful")
     assert absence_type_and_label(doubtful) == ("doubtful", "Con la nazionale")
+    # «Broken Leg» è un infortunio (pillola «Infortunio»); una frase sconosciuta resta «absent».
+    assert absence_type_and_label(replace(croci, description="Broken Leg")) == (
+        "injury",
+        "Broken Leg",
+    )
+    assert absence_type_and_label(replace(croci, description="Personal reasons"))[0] == "absent"
 
 
 # --- abbinamento partite --------------------------------------------------------------------

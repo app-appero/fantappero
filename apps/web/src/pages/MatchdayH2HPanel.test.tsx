@@ -271,7 +271,7 @@ describe("MatchdayH2HPanel — giornata di un turno saltato («Partite spostate�
     expect(html).toContain("Giornata 3");
     expect(html).not.toContain("Turno europeo 5");
     // Preselezionata la 3 (la 2 è saltata, la 1 omologata): titolo con lo stesso testo.
-    expect(html).toContain('id="h2h-round-title">Giornata 3 · Turno europeo 14<');
+    expect(html).toContain('id="h2h-round-title">Giornata 3<span class="fa-matchday-round__secondary"> · Turno\u00a0europeo\u00a014</span></h2>');
     expect(resolveDefaultH2HRound(cal)).toBe(14);
   });
 
