@@ -49,8 +49,8 @@ sezione sulle metriche restano `PROPOSTA` finché non ratificate a parte.
 
 > **Aggiornamento del 10/12/2026 (decisione di Rosario):** per questo pilota bastano **2 leghe**
 > (Lega Demo e Lega Tester, admin Rosario). Il conteggio parte dall'inizio reale di ogni lega su
-> `pilota`, e i tester giocano fino a fine campionato. Da raccogliere: i partecipanti attivi di
-> ogni lega. Dettagli in `decisioni_chiusura_fase1.md`, decisione 1.
+> `pilota`, e i tester giocano fino a fine campionato. Partecipanti: 8 per lega (tetto
+> dell'app: 10). Dettagli in `decisioni_chiusura_fase1.md`, decisione 1.
 
 - 3–5 leghe, ciascuna con 6–12 partecipanti attivi e un league admin;
 - almeno 28 giorni **e** almeno 4 turni fantacalcistici completi per ogni lega;
@@ -168,7 +168,11 @@ cancellazione improvvisata dal registro Git.
 
 ## 6. KPI, formule, sorgenti e soglie
 
-Tutte le soglie seguenti sono `PROPOSTA`. Vanno ratificate e congelate prima del pilot.
+Soglie `RATIFICATE` dal decision owner il 10/12/2026 e congelate, con tre adattamenti scritti in
+`decisioni_chiusura_fase1.md` (decisione 2): 2 leghe con 6-10 partecipanti (tetto dell'app);
+`P0_INCIDENTS` = causa dei fermi di Railway trovata e risolta e 0 P0 nelle ultime 4 settimane prima
+della decisione; `QUALITATIVE_SCORE` e `RECOMMENDATION_INTENT` chiesti ai giocatori, non agli admin.
+Le due soglie sul backup dipendono dalla decisione 3.
 
 | KPI ID | Definizione e formula | Sorgente reale | Soglia proposta |
 | --- | --- | --- | --- |

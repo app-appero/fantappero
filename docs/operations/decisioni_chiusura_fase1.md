@@ -7,7 +7,7 @@ Ogni decisione ha: cosa decidere, la mia proposta, cosa cambia. Quando Rosario r
 |---|---|---|
 | 0 | Su pilota solo correzioni di errori fino alla decisione finale | **Decisa il 10/12: sì** (`release_pilota_regole.md`, in alto). Versione ufficiale: `pilota-1.6`; le correzioni del solo server non prendono un tag nuovo (decisione del 10/12) |
 | 1 | Data di inizio del pilota e leghe che contano | **Decisa il 10/12** (sotto) |
-| 2 | Valori minimi da raggiungere (soglie) | Da decidere |
+| 2 | Valori minimi da raggiungere (soglie) | **Decisa il 10/12: sì, con i 3 adattamenti** (sotto) |
 | 3 | Backup e ripristino del database | Da decidere |
 | 4 | Avviso automatico se il sito si spegne | Da decidere |
 | 5 | Prove automatiche del sito e dell'app: bloccanti o no | Da decidere |
@@ -24,7 +24,7 @@ Per chiudere servono almeno 3 leghe (al massimo 5), ognuna con 6-12 partecipanti
 
 - Si conta dall'**inizio reale di ogni lega** sull'ambiente pilota, non da una data nuova: il pilota è attivo da tempo. I tester giocano fino a **fine campionato**.
 - Leghe che contano: **Lega Demo** e **Lega Tester**, admin Rosario per entrambe. Per ora **bastano 2 leghe** (eccezione alla regola delle 3-5 leghe, scelta di Rosario).
-- Manca ancora: il numero di partecipanti attivi di ogni lega (la regola chiede 6-12).
+- Partecipanti (Rosario, 10/12): **8 nella Lega Demo e 8 nella Lega Tester**. Il tetto dell'app è 10 per lega (`MAX_PARTICIPANTS` in `backend/src/leagues/validators.py`), quindi la fascia valida è in pratica 6-10.
 
 **Da sapere:** i fermi di Railway del 8-10/12 cadono dentro la finestra e restano nel registro degli incidenti. Se Railway si ferma ancora, conta come incidente grave e la decisione finale diventa «no» finché la causa non è risolta.
 
@@ -41,7 +41,7 @@ Sono in `beta_pilot_gate.md` §6, scritti a settembre come «proposti» e mai ap
 - backup al massimo ogni 24 ore e prova di ripristino sotto i 30 minuti (vedi decisione 3);
 - questionario agli admin: voto medio almeno 4 su 5 su «la lega si usa senza aiuto continuo?», e almeno l'80% che continuerebbe.
 
-**Proposta (aggiornata il 10/12 dopo la decisione 1):** approvarli come sono, con tre adattamenti:
+**Decisa il 10/12 (Rosario: «sì»):** approvati come sono, con tre adattamenti:
 
 1. **Leghe:** 2 (decisione 1), sempre 6-12 partecipanti attivi per lega.
 2. **Incidenti gravi:** i fermi di Railway dell'8-10/12 cadono nella finestra e, scritti così, darebbero già «no». Proposta: contano, ma la regola diventa «causa dei fermi trovata e risolta, e 0 incidenti gravi nelle ultime 4 settimane prima della decisione».
