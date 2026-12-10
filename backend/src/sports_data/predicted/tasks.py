@@ -60,9 +60,6 @@ def run_predicted_lineup_sync(
         )
     ):
         return {}
-    # FotMob è spento (10/12, decisione di Rosario): restano SportAPI7 (e Soccer-Oracle se
-    # configurato) e la stima. `RAPIDAPI_KEY` non serve più.
-    client = None
     oracle_key = settings.resolved_soccer_oracle_key()
     oracle = (
         None
@@ -82,10 +79,8 @@ def run_predicted_lineup_sync(
             moment = datetime.now(UTC)
             summary = sync_predicted_lineups(
                 session,
-                client,
                 now=moment,
                 horizon=timedelta(days=4),
-                max_lineup_calls=settings.fotmob_max_lineup_calls,
                 force=force,
                 league_id=None if league_id is None else UUID(league_id),
                 min_age=snapshot_min_age(

@@ -488,9 +488,9 @@ def test_add_oracle_player_doubtful_absence_does_not_block() -> None:
 # ---------------------------------------------------------------------------
 
 
-def test_sync_without_client_and_without_oracle_sets_missing_key_message() -> None:
+def test_sync_without_any_source_sets_missing_key_message() -> None:
     session = MagicMock()
-    summary = sync_predicted_lineups(session, None, oracle=None)
+    summary = sync_predicted_lineups(session, oracle=None)
     assert summary.message == _MISSING_KEY
     session.scalars.assert_not_called()
 
@@ -514,7 +514,7 @@ def test_sync_reports_uncovered_fixtures_when_oracle_down_and_no_other_source(
     oracle.lineups.side_effect = SoccerOracleError(503, "down")
     session = MagicMock()
 
-    summary = sync_predicted_lineups(session, None, oracle=oracle)
+    summary = sync_predicted_lineups(session, oracle=oracle)
     assert summary.message == _NOT_COVERED
     oracle.lineups.assert_called_once()
 
@@ -764,10 +764,10 @@ def test_add_oracle_player_own_match_wins_over_lookup_no_budget_spent() -> None:
     assert budget.remaining == 5  # il riscontro interno ha gia' risolto, niente lookup
 
 
-def test_sync_falls__back_to_fotmob_when_oracle_answers_without_lineups(
+def test_sync_reports_uncovered_fixtures_when_oracle_answers_without_lineups(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Oracle risponde ma non ha nessuna formazione: le partite scoperte vanno a FotMob."""
+    """Oracle risponde ma non ha nessuna formazione: le partite restano scoperte (stima)."""
     fixture = SimpleNamespace(
         id=uuid4(),
         provider_id=1001,
@@ -781,14 +781,8 @@ def test_sync_falls__back_to_fotmob_when_oracle_answers_without_lineups(
     monkeypatch.setattr("sports_data.predicted.sync._candidate_fixtures", lambda *a, **k: [fixture])
     monkeypatch.setattr("sports_data.predicted.sync._has_recent_snapshot", lambda *a, **k: False)
     monkeypatch.setattr("sports_data.predicted.sync._sync_via_oracle", lambda *a, **k: None)
-    synced: list[object] = []
-    monkeypatch.setattr(
-        "sports_data.predicted.sync._sync_one", lambda s, c, f, **k: synced.append(f)
-    )
     session = MagicMock()
     session.scalars.return_value.all.return_value = []  # nessuno snapshot salvato da Oracle
-    client = MagicMock()
-    client.requests_made = 0
 
-    sync_predicted_lineups(session, client, oracle=MagicMock())
-    assert synced == [fixture]
+    summary = sync_predicted_lineups(session, oracle=MagicMock())
+    assert summary.message == _NOT_COVERED

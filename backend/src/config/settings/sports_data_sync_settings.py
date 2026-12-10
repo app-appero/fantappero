@@ -75,34 +75,6 @@ class SportsDataSyncSettingsMixin:
         le=86_400,
         description="How often the market values refresh is enqueued (default hourly).",
     )
-    rapidapi_key: SecretStr | None = Field(
-        default=None,
-        validation_alias="RAPIDAPI_KEY",
-        description="RapidAPI key for FotMob. Unused since 10/12 (FotMob is off): removable.",
-    )
-    fotmob_base_url: str = Field(
-        default="https://fotmob-api.p.rapidapi.com",
-        validation_alias="FOTMOB_BASE_URL",
-    )
-    fotmob_timeout_seconds: float = Field(
-        default=20.0,
-        validation_alias="FOTMOB_TIMEOUT_SECONDS",
-        ge=1.0,
-        le=60.0,
-    )
-    fotmob_max_retries: int = Field(
-        default=2,
-        validation_alias="FOTMOB_MAX_RETRIES",
-        ge=0,
-        le=5,
-    )
-    fotmob_max_lineup_calls: int = Field(
-        default=40,
-        validation_alias="FOTMOB_MAX_LINEUP_CALLS",
-        ge=1,
-        le=200,
-        description="Cap of lineup requests per sync run.",
-    )
     predicted_lineups_min_age_hours: int = Field(
         default=20,
         validation_alias="PREDICTED_LINEUPS_MIN_AGE_HOURS",
@@ -220,13 +192,6 @@ class SportsDataSyncSettingsMixin:
             return None
         return value
 
-    @field_validator("rapidapi_key", mode="before")
-    @classmethod
-    def _blank_rapidapi_key(cls, value: object) -> object:
-        if isinstance(value, str) and not value.strip():
-            return None
-        return value
-
     @field_validator("soccer_oracle_base_url", mode="before")
     @classmethod
     def _blank_soccer_oracle_base_url(cls, value: object) -> object:
@@ -240,12 +205,6 @@ class SportsDataSyncSettingsMixin:
         if isinstance(value, str) and not value.strip():
             return None
         return value
-
-    def resolved_rapidapi_key(self) -> str | None:
-        if self.rapidapi_key is None:
-            return None
-        value = self.rapidapi_key.get_secret_value().strip()
-        return value or None
 
     def resolved_sportapi7_key(self) -> str | None:
         if self.sportapi7_api_key is None:

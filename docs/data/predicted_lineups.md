@@ -1,16 +1,14 @@
-# Formazioni probabili (FotMob via RapidAPI)
+# Formazioni probabili (SportAPI7 e Soccer-Oracle)
 
-Le formazioni previste arrivano da FotMob e restano separate dalle formazioni ufficiali già salvate da API-Football. Un JSON valido non basta per usarle in formazione: servono i controlli sotto.
+Le formazioni previste arrivano da SportAPI7 (fonte preferita, sezione in fondo) e da Soccer-Oracle e restano separate dalle formazioni ufficiali già salvate da API-Football. Un JSON valido non basta per usarle in formazione: servono i controlli sotto.
 
 ## Variabili
 
 | Variabile | Dove | Effetto |
 |---|---|---|
-| `RAPIDAPI_KEY` | API e worker Railway | **Non più usata dal 10/12: FotMob è spento (decisione di Rosario), la chiave si può eliminare.** Era la chiave RapidAPI di FotMob (nome storico, prima fonte). Header `x-rapidapi-key`. Se manca, il job risponde senza chiamare il provider. Non è la chiave di SportAPI7 (`SPORTAPI7_API_KEY`): sono due servizi RapidAPI diversi, ciascuno con il suo piano e la sua quota; i valori possono essere uguali solo se lo stesso account RapidAPI è iscritto a entrambi. |
-| `FOTMOB_BASE_URL` | opzionale | Default `https://fotmob-api.p.rapidapi.com`. |
+| `RAPIDAPI_KEY` | — | **Eliminata il 10/12: FotMob è stato tolto dal codice (decisione di Rosario).** Il codice non la legge più; se resta su Railway viene ignorata. La chiave di SportAPI7 è `SPORTAPI7_API_KEY` (sezione in fondo). |
 | `PREDICTED_LINEUPS_ENABLED` | job automatici | Default acceso. Il pannello operatore può spegnerlo. |
 | `PREDICTED_LINEUPS_INTERVAL_SECONDS` | job automatici | Default 3600: il job controlla ogni ora (sempre un intervallo: lo scheduler del pannello non sa fare i crontab). |
-| `FOTMOB_MAX_LINEUP_CALLS` | tetto per giro | Default 40 formazioni, più una chiamata per data. |
 | `PREDICTED_LINEUPS_DAILY_REFRESH_HOUR_UTC` | cache | Default 7: uno snapshot vale fino alle 07:00 UTC successive (dopo Soccer-Oracle delle 06:30), quindi il primo giro dopo quell'ora riscarica tutto e gli altri solo le partite senza dati dal mattino. Vuoto = età fissa qui sotto. |
 | `PREDICTED_LINEUPS_MIN_AGE_HOURS` | cache | Default 20, usato solo se l'ora del mattino è vuota. Il pulsante manuale ignora questo limite. |
 
@@ -18,7 +16,7 @@ La chiave non va nel repository, nei log né nelle risposte HTTP. Su Railway va 
 
 ## Endpoint
 
-- Provider: `GET /api/v1/matches/by-date?date=YYYYMMDD` e `GET /api/v1/matches/{matchId}/lineups`.
+- Provider: SportAPI7 (`/api/v1/event/{id}/lineups`, vedi in fondo) e Soccer-Oracle (`lineups` per ID). FotMob non c'è più.
 - Operatore, tutte le leghe: `POST /admin/turni/probabili-formazioni`. Il pulsante è nel pannello Turni.
 - Admin di lega, solo quella lega: `POST /leagues/{leagueId}/turni/probabili-formazioni`.
 - Lettura partita: `GET /leagues/{leagueId}/turni/{roundId}/partite/{fixtureId}` aggiunge `lineupKind`, `lineupNote` e `unavailablePlayers`. Se esiste la formazione ufficiale, quella resta; gli indisponibili si aggiungono lo stesso.
@@ -26,7 +24,7 @@ La chiave non va nel repository, nei log né nelle risposte HTTP. Su Railway va 
 
 ## Dati
 
-- `fotmob_fixture_links`: fixture interna ↔ match FotMob. Gli id non si mescolano con API-Football.
+- `fotmob_fixture_links`: legacy, scritta solo da FotMob (spento il 10/12). Tabella e vecchi dati con fonte «fotmob» restano nel database (decisione di Rosario: nessuna pulizia).
 - `predicted_lineup_snapshots`: uno snapshot per lettura (`predicted` o `confirmed` solo se il provider lo dice). Non si sovrascrivono.
 - `predicted_lineup_players`: titolari, panchina e indisponibili. `athlete_id` è nullo se il nome non è univoco nella rosa.
 
@@ -41,13 +39,13 @@ Affidabilità, da controlli misurabili e non da una percentuale:
 
 ## Job
 
-Catalogo `sports-predicted-lineups`, task `sports_data.sync_predicted_lineups`, ogni ora. Prende le partite non iniziate dei turni europei nei prossimi 4 giorni e chiama il fornitore solo per quelle senza snapshot dal mattino: circa una chiamata per partita al giorno, come il vecchio giro giornaliero, e un beat riavviato recupera entro un'ora. Una partita che FotMob non collega si riprova a ogni giro (una chiamata «per data», condivisa). Il pulsante **Aggiorna probabili** nel pannello operatore (Turni) fa lo stesso giro su tutte le leghe, anche se lo snapshot è recente e anche se il job automatico è spento.
+Catalogo `sports-predicted-lineups`, task `sports_data.sync_predicted_lineups`, ogni ora. Prende le partite non iniziate dei turni europei nei prossimi 4 giorni e chiama i fornitori solo per quelle senza snapshot dal mattino, e un beat riavviato recupera entro un'ora. Le partite che nessuna fonte copre restano alla stima. Il pulsante **Aggiorna probabili** nel pannello operatore (Turni) fa lo stesso giro su tutte le leghe, anche se lo snapshot è recente e anche se il job automatico è spento.
 
-Il log `fotmob_predicted_lineups_synced` riporta i conteggi, mai la chiave.
+Il log `predicted_lineups_synced` riporta i conteggi, mai la chiave.
 
 ## Limiti
 
-- Senza `RAPIDAPI_KEY` non c'è alcun aggiornamento.
+- Senza `SPORTAPI7_API_KEY` e senza Soccer-Oracle non c'è alcun aggiornamento (resta la stima).
 - Il tetto di chiamate può lasciare fuori partite più lontane nello stesso giro.
 - Una formazione `predicted` non è una conferma sportiva. Ligue 1 non è stata verificata su chiamate reali in questo ambiente.
 - Il motore di voto e le formazioni IA non usano questi dati: cambierebbero i risultati senza un backtest.
@@ -55,7 +53,7 @@ Il log `fotmob_predicted_lineups_synced` riporta i conteggi, mai la chiave.
 ## Stima dall'ultima partita (6/12, rete di sicurezza)
 
 Per una partita futura **senza nessuno snapshot utilizzabile** (né probabile né ufficiale: succede se Soccer-Oracle
-risponde senza formazioni e FotMob by-date dà 502) `sports_data.predicted.read.hints_for_fixtures` stima dall'ultima
+risponde senza formazioni e SportAPI7 non ha la partita) `sports_data.predicted.read.hints_for_fixtures` stima dall'ultima
 partita finita della stessa squadra (formazione ufficiale salvata `official_lineups`, altrimenti `player_match_stats`):
 
 - **titolari probabili** (verde, `hint="starter"`): gli 11 titolari di quella partita;
