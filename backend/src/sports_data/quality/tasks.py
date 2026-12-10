@@ -16,6 +16,7 @@ from sports_data.provider.errors import (
 from sports_data.quality.models import SportsDataSyncRetry
 from sports_data.quality.retry import QualityRetryError, complete_retry, run_retry
 from sports_data.quality.scan import scan_quality
+from sports_data.quality.service import sportapi_client_for_scan
 
 
 @celery_app.task(name="sports_data.scan_quality")
@@ -27,7 +28,12 @@ def scan_quality_task(fixture_id: str | None = None) -> dict[str, int]:
     try:
         with session_scope(factory) as session:
             ids = [UUID(fixture_id)] if fixture_id else None
-            result = scan_quality(session, fixture_ids=ids)
+            sportapi = sportapi_client_for_scan()
+            try:
+                result = scan_quality(session, fixture_ids=ids, sportapi=sportapi)
+            finally:
+                if sportapi is not None:
+                    sportapi.close()
             return {
                 "fixtures_scanned": result.counters.fixtures_scanned,
                 "findings": result.counters.findings,

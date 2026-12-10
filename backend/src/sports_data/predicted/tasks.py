@@ -12,7 +12,7 @@ from config.settings import get_api_settings
 from database.session import create_engine_from_url, create_session_factory, session_scope
 from observability.logging import get_logger
 from sports_data.predicted.oracle_client import SoccerOracleClient
-from sports_data.predicted.sportapi_client import SportApiClient
+from sports_data.predicted.sportapi_client import SportApiClient, build_sportapi_client
 from sports_data.predicted.sportapi_match import parse_tournament_map
 from sports_data.predicted.sportapi_sync import CHECKPOINTS_MINUTES, sync_sportapi_lineups
 from sports_data.predicted.sync import (
@@ -105,16 +105,7 @@ def run_predicted_lineup_sync(
 
 
 def _build_sportapi_client(settings: Any) -> SportApiClient | None:
-    """Senza chiave la fonte è spenta (nessuna chiamata, il sync ricade sulle altre)."""
-    key = settings.resolved_sportapi7_key()
-    if key is None:
-        return None
-    return SportApiClient(
-        key,
-        base_url=settings.sportapi7_base_url,
-        timeout_seconds=settings.sportapi7_timeout_seconds,
-        max_retries=settings.sportapi7_max_retries,
-    )
+    return build_sportapi_client(settings)
 
 
 def run_sportapi_lineup_sync(*, force: bool = False, manual: bool = False) -> dict[str, object]:

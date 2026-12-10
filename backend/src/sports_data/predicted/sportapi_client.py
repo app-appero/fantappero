@@ -82,6 +82,10 @@ class SportApiClient:
             f"/unique-tournament/{tournament_id}/season/{season_id}/standings/total"
         )
 
+    def incidents(self, event_id: int) -> Any | None:
+        """Gol, cartellini, sostituzioni e decisioni VAR della partita (404 = non disponibile)."""
+        return self._request(f"/event/{event_id}/incidents", allow_404=True)
+
     def team_players(self, team_id: int) -> Any | None:
         """Rosa di una squadra. ``None`` se non trovata (404, mai ritentato)."""
         return self._request(f"/team/{team_id}/players", allow_404=True)
@@ -140,3 +144,16 @@ class SportApiClient:
         if raw and raw.isdigit():
             return min(15.0, float(raw))
         return 1.0
+
+
+def build_sportapi_client(settings: Any) -> SportApiClient | None:
+    """Client dalle impostazioni; senza chiave la fonte è spenta (``None``, nessuna chiamata)."""
+    key = settings.resolved_sportapi7_key()
+    if key is None:
+        return None
+    return SportApiClient(
+        key,
+        base_url=settings.sportapi7_base_url,
+        timeout_seconds=settings.sportapi7_timeout_seconds,
+        max_retries=settings.sportapi7_max_retries,
+    )

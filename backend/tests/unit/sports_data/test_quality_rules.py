@@ -109,3 +109,80 @@ def test_validate_retry_target() -> None:
         validate_retry_target(fixture_provider_id=0)
     with pytest.raises(ValueError):
         validate_retry_target(fixture_provider_id=None)  # type: ignore[arg-type]
+
+
+# --- gol della cronologia diversi dal risultato (10/12) -----------------------------------
+
+
+def _goal(minute: str, side: str | None, *, player: bool = True, kind: str = "goal"):
+    from sports_data.quality.rules import EventGoal
+
+    return EventGoal(minute_label=minute, side=side, scoring_kind=kind, has_player=player)
+
+
+def test_goal_mismatch_flags_a_scorerless_extra_goal() -> None:
+    """Barcelona–Celta 4-1 con un gol senza marcatore al 5': la cronologia arriva a «5-1»."""
+    from sports_data.quality.rules import detect_goal_mismatch
+
+    now = datetime(2026, 12, 10, 8, 0, tzinfo=UTC)
+    goals = (
+        _goal("5'", "home", player=False),
+        _goal("42'", "home"),
+        _goal("57'", "home"),
+        _goal("68'", "home"),
+        _goal("81'", "home"),
+        _goal("89'", "away"),
+    )
+    snap = _snap(kickoff_at=now - timedelta(days=5), final_score=(4, 1), event_goals=goals)
+    (finding,) = detect_goal_mismatch(snap, now=now)
+    assert finding.code == QualityIssueCode.GOAL_SCORE_MISMATCH
+    assert finding.kind == QualityIssueKind.CONFLICT
+    assert finding.details["finalScore"] == "4-1"
+    assert finding.details["eventsScore"] == "5-1"
+    assert finding.details["eventGoals"][0] == {
+        "minute": "5'",
+        "side": "home",
+        "kind": "goal",
+        "hasPlayer": False,
+    }
+
+
+def test_goal_mismatch_flags_a_missing_goal_and_unknown_sides() -> None:
+    from sports_data.quality.rules import detect_goal_mismatch
+
+    now = datetime(2026, 12, 10, 8, 0, tzinfo=UTC)
+    missing = _snap(
+        kickoff_at=now - timedelta(days=6),
+        final_score=(2, 2),
+        event_goals=(_goal("11'", "home"), _goal("43'", "away"), _goal("76'", "away")),
+    )
+    assert detect_goal_mismatch(missing, now=now)[0].details["eventsScore"] == "1-2"
+    # stesso conteggio ma un gol senza squadra riconosciuta: va guardato lo stesso
+    unknown = _snap(
+        kickoff_at=now - timedelta(days=1),
+        final_score=(1, 0),
+        event_goals=(_goal("10'", "home"), _goal("20'", None)),
+    )
+    assert len(detect_goal_mismatch(unknown, now=now)) == 1
+
+
+def test_goal_mismatch_stays_quiet_when_it_should() -> None:
+    from sports_data.quality.rules import detect_goal_mismatch
+
+    now = datetime(2026, 12, 10, 8, 0, tzinfo=UTC)
+    good = (_goal("10'", "home"), _goal("80'", "away"))
+    recent = now - timedelta(days=1)
+    assert (
+        detect_goal_mismatch(
+            _snap(kickoff_at=recent, final_score=(1, 1), event_goals=good), now=now
+        )
+        == []
+    )
+    # partita non finita, ai rigori, senza risultato, o troppo vecchia: niente
+    for snap in (
+        _snap(status_short="2H", kickoff_at=recent, final_score=(0, 1), event_goals=good),
+        _snap(status_short="PEN", kickoff_at=recent, final_score=(0, 1), event_goals=good),
+        _snap(kickoff_at=recent, final_score=None, event_goals=good),
+        _snap(kickoff_at=now - timedelta(days=20), final_score=(0, 1), event_goals=good),
+    ):
+        assert detect_goal_mismatch(snap, now=now) == []

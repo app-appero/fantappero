@@ -9,6 +9,8 @@ from sqlalchemy.orm import Session
 
 from auth.models.user import User
 from config.settings.loader import get_api_settings
+from observability.logging import get_logger
+from sports_data.predicted.sportapi_client import SportApiClient, build_sportapi_client
 from sports_data.provider.client import build_client_from_settings
 from sports_data.provider.errors import (
     PROVIDER_UNAVAILABLE_USER_MESSAGE,
@@ -29,6 +31,17 @@ from sports_data.quality.schemas import (
     SyncRetryResponse,
 )
 from sports_data.quality.types import QualityIssueStatus
+
+logger = get_logger(__name__)
+
+
+def sportapi_client_for_scan() -> SportApiClient | None:
+    """SportAPI7 per il secondo parere sui gol; senza chiave o impostazioni: nessuno."""
+    try:
+        return build_sportapi_client(get_api_settings())
+    except Exception:
+        logger.warning("quality_sportapi_client_unavailable", exc_info=True)
+        return None
 
 
 class SportsDataQualityService:
@@ -68,7 +81,14 @@ class SportsDataQualityService:
 
     def run_scan(self, *, fixture_id: UUID | None = None) -> QualityScanResponse:
         fixture_ids = [fixture_id] if fixture_id is not None else None
-        result: QualityScanResult = scan_quality(self._session, fixture_ids=fixture_ids)
+        sportapi = sportapi_client_for_scan()
+        try:
+            result: QualityScanResult = scan_quality(
+                self._session, fixture_ids=fixture_ids, sportapi=sportapi
+            )
+        finally:
+            if sportapi is not None:
+                sportapi.close()
         self._session.flush()
         return QualityScanResponse(
             fixtures_scanned=result.counters.fixtures_scanned,

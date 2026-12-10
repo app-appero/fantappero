@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID
 
@@ -16,6 +16,16 @@ from sports_data.quality.types import (
     QualityIssueKind,
     QualitySeverity,
 )
+
+
+@dataclass(frozen=True)
+class EventGoal:
+    """Un gol della cronologia salvata (eventi attivi del fornitore)."""
+
+    minute_label: str
+    side: str | None  # "home" | "away" | None (squadra non riconosciuta)
+    scoring_kind: str | None
+    has_player: bool
 
 
 @dataclass(frozen=True)
@@ -33,6 +43,10 @@ class FixtureQualitySnapshot:
     # (provider_event_key, anomaly_codes, status)
     retracted_events: tuple[tuple[str, datetime | None], ...] = ()
     # (provider_event_key, retracted_at)
+    final_score: tuple[int, int] | None = None
+    # risultato ufficiale della fixture (casa, ospiti)
+    event_goals: tuple[EventGoal, ...] = ()
+    # gol della cronologia attiva, come li conta il sito (``timelineGoalSide``)
 
 
 @dataclass(frozen=True)
@@ -202,6 +216,57 @@ def detect_corrections(snapshot: FixtureQualitySnapshot) -> list[QualityFinding]
     return findings
 
 
+#: Partite finite da poco: le più vecchie sono già calcolate e l'operatore non ci rimette mano.
+GOAL_MISMATCH_LOOKBACK = timedelta(days=14)
+#: Ai rigori i gol della serie non sono nel risultato: si confrontano solo FT e AET.
+_GOAL_CHECK_STATUSES = frozenset({"FT", "AET"})
+
+
+def score_from_event_goals(goals: tuple[EventGoal, ...]) -> tuple[int, int]:
+    home = sum(1 for goal in goals if goal.side == "home")
+    away = sum(1 for goal in goals if goal.side == "away")
+    return home, away
+
+
+def detect_goal_mismatch(
+    snapshot: FixtureQualitySnapshot,
+    *,
+    now: datetime | None = None,
+) -> list[QualityFinding]:
+    """Gol della cronologia diversi dal risultato finale (es. 9/12: Barcelona–Celta 4-1 con
+    cronologia «5-1» per un gol senza marcatore; Alavés–Espanyol 2-2 con cronologia «1-2»)."""
+    if snapshot.status_short not in _GOAL_CHECK_STATUSES or snapshot.final_score is None:
+        return []
+    clock = now or datetime.now(UTC)
+    if snapshot.kickoff_at is None or clock - snapshot.kickoff_at > GOAL_MISMATCH_LOOKBACK:
+        return []
+    events_score = score_from_event_goals(snapshot.event_goals)
+    unknown_side = sum(1 for goal in snapshot.event_goals if goal.side is None)
+    if events_score == snapshot.final_score and unknown_side == 0:
+        return []
+    return [
+        _finding(
+            kind=QualityIssueKind.CONFLICT,
+            code=QualityIssueCode.GOAL_SCORE_MISMATCH,
+            severity=QualitySeverity.WARNING,
+            snapshot=snapshot,
+            details={
+                "finalScore": f"{snapshot.final_score[0]}-{snapshot.final_score[1]}",
+                "eventsScore": f"{events_score[0]}-{events_score[1]}",
+                "eventGoals": [
+                    {
+                        "minute": goal.minute_label,
+                        "side": goal.side,
+                        "kind": goal.scoring_kind,
+                        "hasPlayer": goal.has_player,
+                    }
+                    for goal in snapshot.event_goals
+                ],
+            },
+        )
+    ]
+
+
 def detect_all(
     snapshot: FixtureQualitySnapshot,
     *,
@@ -213,6 +278,7 @@ def detect_all(
         *detect_delays(snapshot, now=now),
         *detect_conflicts(snapshot),
         *detect_corrections(snapshot),
+        *detect_goal_mismatch(snapshot, now=now),
     ]
 
 

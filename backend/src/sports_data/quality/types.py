@@ -37,6 +37,7 @@ class QualityIssueCode(StrEnum):
     EVENT_CONFLICT = "event_conflict"
     EVENT_RETRACTED = "event_retracted"
     STATS_HASH_CHANGED = "stats_hash_changed"
+    GOAL_SCORE_MISMATCH = "goal_score_mismatch"
 
 
 class SyncRetryStatus(StrEnum):
@@ -56,6 +57,10 @@ ISSUE_MESSAGES_IT: dict[QualityIssueCode, str] = {
     QualityIssueCode.EVENT_CONFLICT: "Conflitto o anomalia su evento di scoring.",
     QualityIssueCode.EVENT_RETRACTED: "Evento ritirato dopo correzione provider.",
     QualityIssueCode.STATS_HASH_CHANGED: "Statistiche aggiornate (correzione hash).",
+    QualityIssueCode.GOAL_SCORE_MISMATCH: (
+        "I gol della cronologia non tornano con il risultato finale: controllare gol, "
+        "marcatori e bonus della partita (nei dettagli, se c'è, il confronto con SportAPI7)."
+    ),
 }
 
 ISSUE_TITLES_IT: dict[QualityIssueCode, str] = {
@@ -67,6 +72,7 @@ ISSUE_TITLES_IT: dict[QualityIssueCode, str] = {
     QualityIssueCode.EVENT_CONFLICT: "Conflitto eventi",
     QualityIssueCode.EVENT_RETRACTED: "Correzione evento",
     QualityIssueCode.STATS_HASH_CHANGED: "Correzione statistiche",
+    QualityIssueCode.GOAL_SCORE_MISMATCH: "Gol diversi dal risultato",
 }
 
 FINISHED_STATUSES = frozenset({"FT", "AET", "PEN"})

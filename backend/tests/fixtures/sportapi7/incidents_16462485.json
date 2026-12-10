@@ -1,0 +1,272 @@
+{
+ "incidents": [
+  {
+   "incidentType": "period",
+   "time": 90,
+   "addedTime": 999,
+   "homeScore": 2,
+   "awayScore": 2
+  },
+  {
+   "incidentType": "card",
+   "incidentClass": "yellow",
+   "time": 90,
+   "addedTime": 9,
+   "isHome": true,
+   "reason": "Foul",
+   "player": {
+    "id": 175753,
+    "name": "Mariano Díaz",
+    "shortName": "M. Díaz"
+   }
+  },
+  {
+   "incidentType": "varDecision",
+   "incidentClass": "goalAwarded",
+   "time": 90,
+   "addedTime": 8,
+   "isHome": true,
+   "player": {
+    "id": 831253,
+    "name": "Toni Martínez",
+    "shortName": "T. Martínez"
+   }
+  },
+  {
+   "incidentType": "goal",
+   "incidentClass": "penalty",
+   "time": 90,
+   "addedTime": 4,
+   "isHome": true,
+   "homeScore": 2,
+   "awayScore": 2,
+   "player": {
+    "id": 831253,
+    "name": "Toni Martínez",
+    "shortName": "T. Martínez"
+   }
+  },
+  {
+   "incidentType": "card",
+   "incidentClass": "yellow",
+   "time": 90,
+   "addedTime": 3,
+   "isHome": false,
+   "reason": "Argument",
+   "player": {
+    "id": 877262,
+    "name": "Edu Expósito",
+    "shortName": "E. Expósito"
+   }
+  },
+  {
+   "incidentType": "card",
+   "incidentClass": "yellow",
+   "time": 90,
+   "addedTime": 3,
+   "isHome": true,
+   "reason": "Argument",
+   "player": {
+    "id": 1014118,
+    "name": "Miguel Rodríguez",
+    "shortName": "M. Rodríguez"
+   }
+  },
+  {
+   "incidentType": "card",
+   "incidentClass": "yellow",
+   "time": 90,
+   "addedTime": 3,
+   "isHome": false,
+   "reason": "Argument",
+   "player": {
+    "id": 1514913,
+    "name": "Javier Hernández",
+    "shortName": "J. Hernández"
+   }
+  },
+  {
+   "incidentType": "card",
+   "incidentClass": "red",
+   "time": 90,
+   "addedTime": 3,
+   "isHome": false,
+   "reason": "Professional foul last man",
+   "player": {
+    "id": 1064026,
+    "name": "Omar El Hilali",
+    "shortName": "O. E. Hilali"
+   }
+  },
+  {
+   "incidentType": "card",
+   "incidentClass": "yellow",
+   "time": 90,
+   "addedTime": 1,
+   "isHome": false,
+   "reason": "Foul",
+   "player": {
+    "id": 1392044,
+    "name": "Quilindschy Hartman",
+    "shortName": "Q. Hartman"
+   }
+  },
+  {
+   "incidentType": "injuryTime",
+   "time": 90,
+   "addedTime": 0
+  },
+  {
+   "incidentType": "substitution",
+   "incidentClass": "regular",
+   "time": 86,
+   "isHome": true
+  },
+  {
+   "incidentType": "substitution",
+   "incidentClass": "injury",
+   "time": 83,
+   "isHome": false
+  },
+  {
+   "incidentType": "substitution",
+   "incidentClass": "regular",
+   "time": 83,
+   "isHome": false
+  },
+  {
+   "incidentType": "card",
+   "incidentClass": "yellow",
+   "time": 81,
+   "isHome": true,
+   "reason": "Foul",
+   "player": {
+    "id": 891931,
+    "name": "Ander Guevara",
+    "shortName": "A. Guevara"
+   }
+  },
+  {
+   "incidentType": "goal",
+   "incidentClass": "regular",
+   "time": 76,
+   "isHome": false,
+   "homeScore": 1,
+   "awayScore": 2,
+   "player": {
+    "id": 1392592,
+    "name": "Roberto Fernández",
+    "shortName": "R. Fernández"
+   }
+  },
+  {
+   "incidentType": "substitution",
+   "incidentClass": "regular",
+   "time": 70,
+   "isHome": false
+  },
+  {
+   "incidentType": "substitution",
+   "incidentClass": "regular",
+   "time": 70,
+   "isHome": false
+  },
+  {
+   "incidentType": "card",
+   "incidentClass": "yellow",
+   "time": 69,
+   "isHome": true,
+   "reason": "Foul",
+   "player": {
+    "id": 1513222,
+    "name": "Ángel Pérez",
+    "shortName": "Á. Pérez"
+   }
+  },
+  {
+   "incidentType": "substitution",
+   "incidentClass": "regular",
+   "time": 67,
+   "isHome": true
+  },
+  {
+   "incidentType": "substitution",
+   "incidentClass": "regular",
+   "time": 67,
+   "isHome": true
+  },
+  {
+   "incidentType": "period",
+   "time": 45,
+   "addedTime": 999,
+   "homeScore": 1,
+   "awayScore": 1
+  },
+  {
+   "incidentType": "varDecision",
+   "incidentClass": "goalAwarded",
+   "time": 45,
+   "addedTime": 2,
+   "isHome": false,
+   "player": {
+    "id": 1392592,
+    "name": "Roberto Fernández",
+    "shortName": "R. Fernández"
+   }
+  },
+  {
+   "incidentType": "injuryTime",
+   "time": 45,
+   "addedTime": 0
+  },
+  {
+   "incidentType": "goal",
+   "incidentClass": "regular",
+   "time": 43,
+   "isHome": false,
+   "homeScore": 1,
+   "awayScore": 1,
+   "player": {
+    "id": 1129360,
+    "name": "Clemens Riedel",
+    "shortName": "C. Riedel"
+   }
+  },
+  {
+   "incidentType": "substitution",
+   "incidentClass": "injury",
+   "time": 33,
+   "isHome": false
+  },
+  {
+   "incidentType": "substitution",
+   "incidentClass": "injury",
+   "time": 20,
+   "isHome": true
+  },
+  {
+   "incidentType": "goal",
+   "incidentClass": "penalty",
+   "time": 11,
+   "isHome": true,
+   "homeScore": 1,
+   "awayScore": 0,
+   "player": {
+    "id": 814385,
+    "name": "Lucas Boyé",
+    "shortName": "L. Boyé"
+   }
+  },
+  {
+   "incidentType": "varDecision",
+   "incidentClass": "penaltyNotAwarded",
+   "time": 10,
+   "isHome": true,
+   "player": {
+    "id": 1513222,
+    "name": "Ángel Pérez",
+    "shortName": "Á. Pérez"
+   }
+  }
+ ]
+}

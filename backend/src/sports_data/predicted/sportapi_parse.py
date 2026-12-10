@@ -237,3 +237,58 @@ def absence_type_and_label(absence: SportApiAbsence) -> tuple[str, str | None]:
     if "injury" in lowered or "surgery" in lowered or lowered == "broken leg":
         return "injury", description
     return "absent", description or None
+
+
+@dataclass(frozen=True)
+class SportApiGoal:
+    """Un gol della cronologia SportAPI7 (``/event/{id}/incidents``)."""
+
+    minute: int
+    added_time: int | None
+    side: str  # "home" | "away"
+    kind: str  # regular | penalty | ownGoal | …
+    player: str | None
+
+    @property
+    def minute_label(self) -> str:
+        return f"{self.minute}+{self.added_time}'" if self.added_time else f"{self.minute}'"
+
+
+def parse_incident_goals(payload: Any) -> tuple[SportApiGoal, ...] | None:
+    """Gol in ordine di tempo; ``None`` se la risposta non è leggibile.
+
+    Il lato viene dal punteggio che sale dopo il gol (vale anche per gli autogol), e solo se
+    manca da ``isHome``. I gol annullati dal VAR non compaiono come ``goal``.
+    """
+    if not isinstance(payload, dict) or not isinstance(payload.get("incidents"), list):
+        return None
+    rows = [
+        row
+        for row in payload["incidents"]
+        if isinstance(row, dict) and row.get("incidentType") == "goal" and _int(row.get("time"))
+    ]
+    rows.sort(key=lambda row: (_int(row.get("time")) or 0, _int(row.get("addedTime")) or 0))
+    goals: list[SportApiGoal] = []
+    home_before, away_before = 0, 0
+    for row in rows:
+        home, away = _int(row.get("homeScore")), _int(row.get("awayScore"))
+        if home is not None and away is not None and (home, away) != (home_before, away_before):
+            side = "home" if home > home_before else "away"
+            home_before, away_before = home, away
+        else:
+            side = "home" if row.get("isHome") else "away"
+            if side == "home":
+                home_before += 1
+            else:
+                away_before += 1
+        player = row.get("player") if isinstance(row.get("player"), dict) else {}
+        goals.append(
+            SportApiGoal(
+                minute=_int(row.get("time")) or 0,
+                added_time=_int(row.get("addedTime")) or None,
+                side=side,
+                kind=str(row.get("incidentClass") or "regular"),
+                player=player.get("name") if isinstance(player.get("name"), str) else None,
+            )
+        )
+    return tuple(goals)

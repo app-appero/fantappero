@@ -71,13 +71,16 @@ SPORTAPI_CLUB_ALIASES: dict[str, str] = {
 #: esattamente quello indicato e (quando indicata) la maglia coincide; nella rosa deve esserci
 #: un solo giocatore con quel nome nostro. Si amplia a mano, una riga per caso verificato.
 #: ``shirt=None`` = maglia non verificata: bastano club e i due nomi esatti.
+#: ``our_name=None`` = non si conosce il nome nostro: si cerca per club + maglia e/o data di nascita
+#: (``shirt`` e ``birth_date`` verificati su SportAPI7), purché nella rosa ne risulti uno solo.
 @dataclass(frozen=True)
 class ManualPlayerLink:
     club: str  # confronto con sportapi_clubs_match
     sportapi_name: str  # nome SportAPI7 esatto
-    our_name: str  # nome nella nostra rosa (canonical_name)
+    our_name: str | None  # nome nella nostra rosa (canonical_name); None = per maglia/nascita
     shirt: int | None
     source: str  # da dove viene la certezza (resta nel codice)
+    birth_date: date | None = None
 
 
 MANUAL_PLAYER_LINKS: tuple[ManualPlayerLink, ...] = (
@@ -85,6 +88,16 @@ MANUAL_PLAYER_LINKS: tuple[ManualPlayerLink, ...] = (
     ManualPlayerLink("Fiorentina", "Pedro Gonçalves", "Pote", 28, "indicazione di Rosario 7/12"),
     # Rosario, 7/12: «Valde» è Valdepeñas (Málaga). Maglia non verificata.
     ManualPlayerLink("Málaga", "Valdepeñas", "Valde", None, "indicazione di Rosario 7/12"),
+    # Rosario, 10/12: Chuki gioca nel Werder Brema. Verificato su SportAPI7 (giocatore 1137584,
+    # squadra 2534): maglia 20, nato il 29/04/2004. Nome nostro non noto: club + maglia/nascita.
+    ManualPlayerLink(
+        "Werder Bremen",
+        "Chuki",
+        None,
+        20,
+        "indicazione di Rosario 10/12, verificato su SportAPI7",
+        birth_date=date(2004, 4, 29),
+    ),
 )
 
 
@@ -302,9 +315,17 @@ def _match_manual(
             continue
         if link.shirt is not None and shirt_number != link.shirt:
             continue
-        found = [e for e in squad if _fold(e.canonical_name) == _fold(link.our_name)]
-        if link.shirt is not None:
-            found = [e for e in found if e.shirt_number in (None, link.shirt)]
+        if link.our_name is None:
+            found = [
+                e
+                for e in squad
+                if (link.shirt is not None and e.shirt_number == link.shirt)
+                or (link.birth_date is not None and e.birth_date == link.birth_date)
+            ]
+        else:
+            found = [e for e in squad if _fold(e.canonical_name) == _fold(link.our_name)]
+            if link.shirt is not None:
+                found = [e for e in found if e.shirt_number in (None, link.shirt)]
         if len(found) == 1:
             return PlayerMatch(found[0].athlete_id, "manual_table", 0.95)
     return None

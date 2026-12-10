@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
-import { describe, it } from "node:test";
-import { timelineGoalSide } from "./fixtureTimelineScore.ts";
+import { describe, it, test } from "node:test";
+import { timelineFinalScore, timelineGoalSide } from "./fixtureTimelineScore.ts";
 
 describe("punteggio progressivo della cronologia (autogol, corsa 8→9/12)", () => {
   it("un gol normale va alla squadra della riga", () => {
@@ -22,4 +22,11 @@ describe("punteggio progressivo della cronologia (autogol, corsa 8→9/12)", () 
     assert.equal(timelineGoalSide({ side: "home", eventType: "Card" }), null);
     assert.equal(timelineGoalSide({ side: null, eventType: "Goal" }), null);
   });
+});
+
+test("timelineFinalScore: il risultato ufficiale vince sul conteggio della cronologia", () => {
+  assert.equal(timelineFinalScore(4, 1, 5, 1), "4-1");
+  assert.equal(timelineFinalScore(0, 0, 0, 0), "0-0");
+  assert.equal(timelineFinalScore(null, 1, 2, 1), "2-1");
+  assert.equal(timelineFinalScore(undefined, undefined, 3, 0), "3-0");
 });
