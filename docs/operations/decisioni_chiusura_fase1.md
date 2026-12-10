@@ -53,7 +53,9 @@ Da sapere: oggi una prova di carico non passa (salvataggio della formazione sott
 
 Il salvataggio continuo di Railway è attivo, ma un ripristino vero non è mai riuscito: la prova del 01/10 si è fermata per spazio disco. Il 04/11 il rischio è stato accettato **solo per il pilota**.
 
-**Proposta:** rifare la prova di ripristino su un database di prova separato, con un disco più grande (circa 20 GB), e misurare il tempo. Costo: piccolo, solo per il tempo della prova. L'alternativa è accettare il rischio per iscritto anche per chiudere la Fase 1; in quel caso le due soglie sul backup si tolgono **adesso**, prima dei risultati.
+**Stato verificato il 10/12 (sola lettura su Railway, pilota):** salvataggio continuo (PITR) attivo e sano adesso (ultima archiviazione riuscita 10/12 19:11 UTC); in passato 789 archiviazioni fallite, l'ultima il 9/12 alle 18:58 UTC, durante un fermo. Nessuna copia del disco e nessuna copia programmata. Disco 5 GB, usati 1,4 GB. Un ripristino riuscito non è mai stato provato.
+
+**Proposta:** rifare la prova di ripristino su un database di prova separato, con un disco più grande (circa 20 GB), e misurare il tempo. Costo: piccolo, solo per il tempo della prova. L'alternativa è accettare il rischio per iscritto anche per chiudere la Fase 1; in quel caso le due soglie sul backup si tolgono **adesso**, prima dei risultati. In più: attivare una copia automatica giornaliera del disco del database di pilota, accanto al salvataggio continuo.
 
 ## 4. Avviso automatico se il sito si spegne
 
