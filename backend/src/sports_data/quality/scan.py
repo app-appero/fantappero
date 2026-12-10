@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID
@@ -10,6 +10,7 @@ from uuid import UUID
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from fantasy_turns.live_view import RawTimelineEvent, build_timeline, minute_label
 from observability.logging import get_logger
 from observability.metrics import Timer, get_metrics
 from sports_data.fixtures.models import (
@@ -18,10 +19,18 @@ from sports_data.fixtures.models import (
     OfficialLineup,
     PlayerMatchStat,
 )
+from sports_data.predicted.models import SportapiFixtureLink
+from sports_data.predicted.sportapi_client import SportApiClient, SportApiError
+from sports_data.predicted.sportapi_parse import parse_incident_goals
 from sports_data.provider.constants import PROVIDER_NAME
 from sports_data.quality.models import SportsDataQualityIssue
-from sports_data.quality.rules import FixtureQualitySnapshot, QualityFinding, detect_all
-from sports_data.quality.types import QualityIssueStatus
+from sports_data.quality.rules import (
+    EventGoal,
+    FixtureQualitySnapshot,
+    QualityFinding,
+    detect_all,
+)
+from sports_data.quality.types import QualityIssueCode, QualityIssueStatus
 
 logger = get_logger(__name__)
 
@@ -74,14 +83,16 @@ def build_fixture_snapshot(session: Session, fixture: Fixture) -> FixtureQuality
         .where(PlayerMatchStat.fixture_id == fixture.id),
     ).scalar_one()
 
-    conflict_rows = session.execute(
-        select(MatchEvent).where(
-            MatchEvent.fixture_id == fixture.id,
-            MatchEvent.is_active.is_(True),
-        ),
-    ).scalars()
+    active_rows = list(
+        session.execute(
+            select(MatchEvent).where(
+                MatchEvent.fixture_id == fixture.id,
+                MatchEvent.is_active.is_(True),
+            ),
+        ).scalars()
+    )
     conflict_events: list[tuple[str, tuple[str, ...], str]] = []
-    for row in conflict_rows:
+    for row in active_rows:
         codes = tuple(str(c) for c in (row.anomaly_codes or []))
         status = (row.status or "").strip().lower()
         if codes or status in CONFLICT_EVENT_STATUSES:
@@ -97,6 +108,12 @@ def build_fixture_snapshot(session: Session, fixture: Fixture) -> FixtureQuality
         (row.provider_event_key, _as_utc(row.retracted_at)) for row in retracted_rows
     )
 
+    final_score = (
+        (fixture.home_goals, fixture.away_goals)
+        if fixture.home_goals is not None and fixture.away_goals is not None
+        else None
+    )
+
     return FixtureQualitySnapshot(
         fixture_id=fixture.id,
         fixture_provider_id=fixture.provider_id,
@@ -107,7 +124,110 @@ def build_fixture_snapshot(session: Session, fixture: Fixture) -> FixtureQuality
         stats_count=int(stats_count),
         conflict_events=tuple(conflict_events),
         retracted_events=retracted_events,
+        final_score=final_score,
+        event_goals=_event_goals(fixture, active_rows),
     )
+
+
+def _event_goals(fixture: Fixture, rows: list[MatchEvent]) -> tuple[EventGoal, ...]:
+    """Gol della cronologia come la mostra il sito: stessa scelta delle righe
+    (``build_timeline``: niente ritirati né doppioni normalizzati) e stesso conteggio
+    (``timelineGoalSide``: tipo ``Goal`` non sbagliato, dal lato del club dell'evento;
+    l'autogol arriva già dal lato di chi ne beneficia)."""
+    timeline = build_timeline(
+        RawTimelineEvent(
+            id=str(row.id),
+            minute_elapsed=row.minute_elapsed,
+            minute_extra=row.minute_extra,
+            event_type=row.event_type,
+            event_detail=row.event_detail,
+            scoring_kind=row.scoring_kind,
+            club_id=None if row.club_id is None else str(row.club_id),
+            club_name=None,
+            athlete_id=None if row.athlete_id is None else str(row.athlete_id),
+            athlete_name=None,
+            related_athlete_id=None,
+            related_athlete_name=None,
+            comments=None,
+            is_active=row.is_active,
+            retracted_at=row.retracted_at,
+            sources=tuple(row.sources) if isinstance(row.sources, list) else (),
+        )
+        for row in rows
+    )
+    home_id, away_id = str(fixture.home_club_id), str(fixture.away_club_id)
+    goals: list[EventGoal] = []
+    for event in timeline:
+        detail = (event.event_detail or "").lower()
+        if (event.event_type or "").lower() != "goal":
+            continue
+        if event.scoring_kind == "penalty_missed" or "missed" in detail:
+            continue
+        side = "home" if event.club_id == home_id else "away" if event.club_id == away_id else None
+        goals.append(
+            EventGoal(
+                minute_label=minute_label(event.minute_elapsed, event.minute_extra),
+                side=side,
+                scoring_kind=event.scoring_kind or event.event_detail,
+                has_player=event.athlete_id is not None,
+            )
+        )
+    return tuple(goals)
+
+
+@dataclass
+class _CallBudget:
+    remaining: int
+
+
+def _with_sportapi_opinion(
+    session: Session,
+    finding: QualityFinding,
+    sportapi: SportApiClient | None,
+    budget: _CallBudget,
+) -> QualityFinding:
+    """Secondo parere di SportAPI7 sui gol (una chiamata per partita, poi resta nell'issue)."""
+    existing = session.execute(
+        select(SportsDataQualityIssue.details).where(
+            SportsDataQualityIssue.fingerprint == finding.fingerprint,
+        ),
+    ).scalar_one_or_none()
+    if isinstance(existing, dict) and "sportapi" in existing:
+        return replace(finding, details={**finding.details, "sportapi": existing["sportapi"]})
+    if sportapi is None or budget.remaining <= 0:
+        return finding
+    event_id = session.execute(
+        select(SportapiFixtureLink.sportapi_event_id).where(
+            SportapiFixtureLink.fixture_id == finding.fixture_id,
+        ),
+    ).scalar_one_or_none()
+    if event_id is None:
+        return finding
+    budget.remaining -= 1
+    try:
+        goals = parse_incident_goals(sportapi.incidents(event_id))
+    except SportApiError as exc:
+        logger.warning("quality_sportapi_incidents_failed", extra={"status": exc.status})
+        return finding
+    if goals is None:
+        return finding
+    home = sum(1 for goal in goals if goal.side == "home")
+    away = sum(1 for goal in goals if goal.side == "away")
+    opinion = {
+        "eventId": event_id,
+        "score": f"{home}-{away}",
+        "agreesWithFinal": f"{home}-{away}" == finding.details.get("finalScore"),
+        "goals": [
+            {
+                "minute": goal.minute_label,
+                "side": goal.side,
+                "kind": goal.kind,
+                "player": goal.player,
+            }
+            for goal in goals
+        ],
+    }
+    return replace(finding, details={**finding.details, "sportapi": opinion})
 
 
 def _upsert_finding(
@@ -184,8 +304,14 @@ def scan_quality(
     *,
     fixture_ids: list[UUID] | None = None,
     now: datetime | None = None,
+    sportapi: SportApiClient | None = None,
+    sportapi_max_calls: int = 10,
 ) -> QualityScanResult:
-    """Scansiona le fixture e aggiorna le issue in modo idempotente."""
+    """Scansiona le fixture e aggiorna le issue in modo idempotente.
+
+    ``sportapi``: se c'è, i gol diversi dal risultato ricevono il secondo parere di SportAPI7
+    (al massimo ``sportapi_max_calls`` chiamate per scan; il parere resta salvato nell'issue).
+    """
     clock = now or datetime.now(UTC)
     if clock.tzinfo is None:
         clock = clock.replace(tzinfo=UTC)
@@ -206,11 +332,14 @@ def scan_quality(
             fixtures = session.execute(query).scalars().all()
 
             seen_fingerprints: set[str] = set()
+            budget = _CallBudget(max(0, sportapi_max_calls))
             for fixture in fixtures:
                 counters.fixtures_scanned += 1
                 snapshot = build_fixture_snapshot(session, fixture)
                 findings = detect_all(snapshot, now=clock)
                 for finding in findings:
+                    if finding.code == QualityIssueCode.GOAL_SCORE_MISMATCH:
+                        finding = _with_sportapi_opinion(session, finding, sportapi, budget)
                     seen_fingerprints.add(finding.fingerprint)
                     result.findings.append(finding)
                     counters.findings += 1

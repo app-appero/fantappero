@@ -540,3 +540,51 @@ def test_partial_surname_never_guesses() -> None:
     assert _partial("Jordan Henderson", 1, [_entry("J. Pickford", shirt=1)]) is None
     # iniziale diversa con cognome nel mezzo e stessa maglia
     assert _partial("Federico Nicolussi Caviglia", 8, [nicolussi]) is None
+
+
+def test_incident_goals_follow_the_score_and_skip_var_decisions() -> None:
+    from sports_data.predicted.sportapi_parse import parse_incident_goals
+
+    alaves = parse_incident_goals(_load("incidents_16462485.json"))
+    assert alaves is not None
+    assert [(g.minute_label, g.side, g.kind, g.player) for g in alaves] == [
+        ("11'", "home", "penalty", "Lucas Boyé"),
+        ("43'", "away", "regular", "Clemens Riedel"),
+        ("76'", "away", "regular", "Roberto Fernández"),
+        ("90+4'", "home", "penalty", "Toni Martínez"),
+    ]
+    barca = parse_incident_goals(_load("incidents_16462494.json"))
+    assert barca is not None
+    assert [g.side for g in barca] == ["home"] * 4 + ["away"]
+    assert parse_incident_goals({"error": "x"}) is None
+    assert parse_incident_goals({"incidents": []}) == ()
+
+
+def test_incident_goals_own_goal_side_comes_from_the_score() -> None:
+    from sports_data.predicted.sportapi_parse import parse_incident_goals
+
+    payload = {
+        "incidents": [
+            # autogol di un giocatore di casa: il punteggio sale per gli ospiti
+            {
+                "incidentType": "goal",
+                "incidentClass": "ownGoal",
+                "time": 30,
+                "isHome": True,
+                "homeScore": 0,
+                "awayScore": 1,
+                "player": {"name": "Difensore"},
+            },
+            {
+                "incidentType": "goal",
+                "incidentClass": "regular",
+                "time": 50,
+                "isHome": True,
+                "homeScore": 1,
+                "awayScore": 1,
+            },
+        ]
+    }
+    goals = parse_incident_goals(payload)
+    assert goals is not None
+    assert [(g.side, g.kind) for g in goals] == [("away", "ownGoal"), ("home", "regular")]

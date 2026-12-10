@@ -1,0 +1,237 @@
+{
+ "incidents": [
+  {
+   "incidentType": "period",
+   "time": 90,
+   "addedTime": 999,
+   "homeScore": 4,
+   "awayScore": 1
+  },
+  {
+   "incidentType": "injuryTime",
+   "time": 90,
+   "addedTime": 0
+  },
+  {
+   "incidentType": "goal",
+   "incidentClass": "regular",
+   "time": 89,
+   "isHome": false,
+   "homeScore": 4,
+   "awayScore": 1,
+   "player": {
+    "id": 1126779,
+    "name": "Williot Swedberg",
+    "shortName": "W. Swedberg"
+   }
+  },
+  {
+   "incidentType": "card",
+   "incidentClass": "yellow",
+   "time": 84,
+   "isHome": false,
+   "reason": "Foul",
+   "player": {
+    "id": 962890,
+    "name": "Ilaix Moriba",
+    "shortName": "I. Moriba"
+   }
+  },
+  {
+   "incidentType": "card",
+   "incidentClass": "yellow",
+   "time": 83,
+   "isHome": true,
+   "reason": "Argument",
+   "player": {
+    "id": 1153270,
+    "name": "Fermín López",
+    "shortName": "F. López"
+   }
+  },
+  {
+   "incidentType": "goal",
+   "incidentClass": "regular",
+   "time": 81,
+   "isHome": true,
+   "homeScore": 4,
+   "awayScore": 0,
+   "player": {
+    "id": 831005,
+    "name": "Raphinha",
+    "shortName": "Raphinha"
+   }
+  },
+  {
+   "incidentType": "substitution",
+   "incidentClass": "regular",
+   "time": 80,
+   "isHome": true
+  },
+  {
+   "incidentType": "card",
+   "incidentClass": "yellow",
+   "time": 76,
+   "isHome": false,
+   "reason": "Foul",
+   "player": {
+    "id": 1008259,
+    "name": "Javier Rueda",
+    "shortName": "J. Rueda"
+   }
+  },
+  {
+   "incidentType": "substitution",
+   "incidentClass": "regular",
+   "time": 73,
+   "isHome": false
+  },
+  {
+   "incidentType": "substitution",
+   "incidentClass": "regular",
+   "time": 72,
+   "isHome": true
+  },
+  {
+   "incidentType": "substitution",
+   "incidentClass": "regular",
+   "time": 72,
+   "isHome": true
+  },
+  {
+   "incidentType": "goal",
+   "incidentClass": "regular",
+   "time": 68,
+   "isHome": true,
+   "homeScore": 3,
+   "awayScore": 0,
+   "player": {
+    "id": 831005,
+    "name": "Raphinha",
+    "shortName": "Raphinha"
+   }
+  },
+  {
+   "incidentType": "card",
+   "incidentClass": "yellow",
+   "time": 67,
+   "isHome": false,
+   "reason": "Foul",
+   "player": {
+    "id": 1858279,
+    "name": "Hugo Burcio",
+    "shortName": "H. Burcio"
+   }
+  },
+  {
+   "incidentType": "card",
+   "incidentClass": "yellow",
+   "time": 65,
+   "isHome": false,
+   "reason": "Foul",
+   "player": {
+    "id": 825133,
+    "name": "Javi Galán",
+    "shortName": "J. Galán"
+   }
+  },
+  {
+   "incidentType": "substitution",
+   "incidentClass": "regular",
+   "time": 58,
+   "isHome": false
+  },
+  {
+   "incidentType": "goal",
+   "incidentClass": "regular",
+   "time": 57,
+   "isHome": true,
+   "homeScore": 2,
+   "awayScore": 0,
+   "player": {
+    "id": 914902,
+    "name": "Anthony Gordon",
+    "shortName": "A. Gordon"
+   }
+  },
+  {
+   "incidentType": "substitution",
+   "incidentClass": "regular",
+   "time": 56,
+   "isHome": true
+  },
+  {
+   "incidentType": "substitution",
+   "incidentClass": "regular",
+   "time": 56,
+   "isHome": true
+  },
+  {
+   "incidentType": "substitution",
+   "incidentClass": "regular",
+   "time": 46,
+   "isHome": false
+  },
+  {
+   "incidentType": "substitution",
+   "incidentClass": "regular",
+   "time": 46,
+   "isHome": false
+  },
+  {
+   "incidentType": "substitution",
+   "incidentClass": "regular",
+   "time": 46,
+   "isHome": false
+  },
+  {
+   "incidentType": "period",
+   "time": 45,
+   "addedTime": 999,
+   "homeScore": 1,
+   "awayScore": 0
+  },
+  {
+   "incidentType": "card",
+   "incidentClass": "yellow",
+   "time": 45,
+   "addedTime": 4,
+   "isHome": false,
+   "reason": "Foul",
+   "player": {
+    "id": 69408,
+    "name": "Marcos Alonso",
+    "shortName": "M. Alonso"
+   }
+  },
+  {
+   "incidentType": "injuryTime",
+   "time": 45,
+   "addedTime": 0
+  },
+  {
+   "incidentType": "goal",
+   "incidentClass": "regular",
+   "time": 42,
+   "isHome": true,
+   "homeScore": 1,
+   "awayScore": 0,
+   "player": {
+    "id": 1103693,
+    "name": "Gavi",
+    "shortName": "Gavi"
+   }
+  },
+  {
+   "incidentType": "varDecision",
+   "incidentClass": "penaltyAwarded",
+   "time": 4,
+   "isHome": true,
+   "player": {
+    "id": 940054,
+    "name": "Karim Adeyemi",
+    "shortName": "K. Adeyemi"
+   }
+  }
+ ]
+}

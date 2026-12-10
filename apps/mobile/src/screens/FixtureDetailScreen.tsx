@@ -13,7 +13,7 @@ import type {
   MatchBadge,
   ProviderFeedState,
 } from "@fantappero/contracts";
-import { layoutFromGrid, layoutFromRoles, mapFixtureMatchStatus, pitchRoleCodeFromGrid, realMatchBadgesByAthlete, timelineGoalSide,
+import { layoutFromGrid, layoutFromRoles, mapFixtureMatchStatus, pitchRoleCodeFromGrid, realMatchBadgesByAthlete, timelineFinalScore, timelineGoalSide,
   playerAvatarUrl,
   clubCrestUrl,
   absenceChipLabel,
@@ -529,7 +529,11 @@ function buildTimelineEntries(detail: FixtureLiveDetail): TimelineEntry[] {
   }
 
   if (mapFixtureMatchStatus(detail.statusShort) === "finished") {
-    entries.push({ type: "marker", id: "end", label: `Fine partita · ${homeScore}-${awayScore}` });
+    entries.push({
+      type: "marker",
+      id: "end",
+      label: `Fine partita · ${timelineFinalScore(detail.homeGoals, detail.awayGoals, homeScore, awayScore)}`,
+    });
   }
 
   return entries;

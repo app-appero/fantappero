@@ -27,3 +27,21 @@ export function timelineGoalSide(event: TimelineGoalInput): TimelineSide | null 
   }
   return event.side;
 }
+
+/**
+ * Punteggio del marcatore «Fine partita»: il risultato ufficiale della partita, se c'è.
+ * I gol della cronologia possono non tornare (10/12: Barcelona–Celta 4-1 con un gol senza
+ * marcatore che portava a «5-1»): il marcatore finale non deve contraddire il risultato in
+ * testa alla pagina. Senza risultato ufficiale resta il conteggio della cronologia.
+ */
+export function timelineFinalScore(
+  officialHome: number | null | undefined,
+  officialAway: number | null | undefined,
+  timelineHome: number,
+  timelineAway: number,
+): string {
+  if (officialHome != null && officialAway != null) {
+    return `${officialHome}-${officialAway}`;
+  }
+  return `${timelineHome}-${timelineAway}`;
+}

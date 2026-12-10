@@ -38,8 +38,11 @@ DATASET = Path(__file__).resolve().parents[2] / "fixtures" / "api_football"
 
 @pytest.fixture(autouse=True)
 def clean_tables(session: Session) -> None:
+    from sports_data.predicted.models import SportapiFixtureLink
+
     session.execute(delete(SportsDataSyncRetry))
     session.execute(delete(SportsDataQualityIssue))
+    session.execute(delete(SportapiFixtureLink))
     session.execute(delete(OfficialLineupEntry))
     session.execute(delete(OfficialLineup))
     session.execute(delete(PlayerMatchStat))
@@ -224,3 +227,87 @@ def test_sync_single_fixture_offline_mapping(session: Session) -> None:
     assert result.counters.fixtures_created == 1
     fixture = session.execute(select(Fixture).where(Fixture.provider_id == 1035055)).scalar_one()
     assert fixture.status_short in {"FT", "AET", "PEN", "NS", "1H", "2H", "HT"}
+
+
+class _FakeSportApi:
+    """SportAPI7 finto: conta le chiamate a ``incidents``."""
+
+    def __init__(self, payload: dict) -> None:
+        self.payload = payload
+        self.calls: list[int] = []
+
+    def incidents(self, event_id: int) -> dict:
+        self.calls.append(event_id)
+        return self.payload
+
+
+def test_goal_mismatch_gets_one_sportapi_second_opinion(session: Session) -> None:
+    """10/12: gol della cronologia diversi dal risultato → issue, con i gol di SportAPI7 (una
+    sola chiamata: alla scan successiva il parere resta nell'issue)."""
+    from datetime import UTC, datetime, timedelta
+
+    from sports_data.predicted.models import SportapiFixtureLink
+
+    _seed_catalog(session)
+    fixtures_envs, details = _match_batches()
+    sync_fixtures(session, fixtures_envelopes=fixtures_envs, detail_batches=details)
+    session.commit()
+    fixture = session.execute(select(Fixture).where(Fixture.provider_id == 1035055)).scalar_one()
+    now = datetime.now(UTC)
+    fixture.kickoff_at = now - timedelta(days=2)
+    fixture.status_short = "FT"
+    session.commit()
+
+    clean = scan_quality(session, fixture_ids=[fixture.id], now=now)
+    assert QualityIssueCode.GOAL_SCORE_MISMATCH not in {f.code for f in clean.findings}, [
+        f.details for f in clean.findings
+    ]
+
+    # un gol in più nel risultato che negli eventi (come Alavés–Espanyol 2-2, cronologia 1-2)
+    fixture.home_goals = (fixture.home_goals or 0) + 1
+    session.add(SportapiFixtureLink(fixture_id=fixture.id, sportapi_event_id=16462485))
+    session.commit()
+    payload = json.loads(
+        (
+            Path(__file__).resolve().parents[2]
+            / "fixtures"
+            / "sportapi7"
+            / "incidents_16462485.json"
+        ).read_text(encoding="utf-8")
+    )
+    fake = _FakeSportApi(payload)
+
+    scan_quality(session, fixture_ids=[fixture.id], now=now, sportapi=fake)  # type: ignore[arg-type]
+    session.commit()
+    issue = session.execute(
+        select(SportsDataQualityIssue).where(
+            SportsDataQualityIssue.code == QualityIssueCode.GOAL_SCORE_MISMATCH.value
+        )
+    ).scalar_one()
+    assert issue.status == QualityIssueStatus.OPEN.value
+    assert issue.severity == "warning"
+    assert issue.details["finalScore"] != issue.details["eventsScore"]
+    opinion = issue.details["sportapi"]
+    assert opinion["eventId"] == 16462485
+    assert opinion["score"] == "2-2"
+    assert opinion["goals"][-1] == {
+        "minute": "90+4'",
+        "side": "home",
+        "kind": "penalty",
+        "player": "Toni Martínez",
+    }
+    assert fake.calls == [16462485]
+
+    scan_quality(session, fixture_ids=[fixture.id], now=now, sportapi=fake)  # type: ignore[arg-type]
+    session.commit()
+    session.refresh(issue)
+    assert fake.calls == [16462485]  # nessuna seconda chiamata
+    assert issue.details["sportapi"]["score"] == "2-2"
+
+    # il fornitore corregge gli eventi (qui: il risultato torna com'era) → issue risolta
+    fixture.home_goals = fixture.home_goals - 1
+    session.commit()
+    scan_quality(session, fixture_ids=[fixture.id], now=now, sportapi=fake)  # type: ignore[arg-type]
+    session.commit()
+    session.refresh(issue)
+    assert issue.status == QualityIssueStatus.RESOLVED.value
