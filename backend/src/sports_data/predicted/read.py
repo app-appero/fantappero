@@ -842,7 +842,7 @@ def diagnose_hints(
                     reason="no_snapshot_yet",
                     detail=(
                         "La partita è collegata al turno ma non è ancora stata scaricata "
-                        "nessuna formazione (né FotMob né Soccer-Oracle)."
+                        "nessuna formazione dalla fonte."
                     ),
                 )
             )

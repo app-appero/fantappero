@@ -78,7 +78,7 @@ class SportsDataSyncSettingsMixin:
     rapidapi_key: SecretStr | None = Field(
         default=None,
         validation_alias="RAPIDAPI_KEY",
-        description="RapidAPI key for FotMob. Never logged or returned to clients.",
+        description="RapidAPI key for FotMob. Unused since 10/12 (FotMob is off): removable.",
     )
     fotmob_base_url: str = Field(
         default="https://fotmob-api.p.rapidapi.com",

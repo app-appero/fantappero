@@ -23,7 +23,7 @@ class SystemJobSpec:
     max_interval_seconds: int
     default_enabled: bool = True
     kwargs: dict[str, object] = field(default_factory=dict)
-    #: Il giro chiama il fornitore sportivo (API-Football, FotMob): consuma la sua quota. Il
+    #: Il giro chiama il fornitore sportivo (API-Football, SportAPI7): consuma la sua quota. Il
     #: pannello lo dice nella finestra «Sei sicuro?» di «Esegui» e «Esegui tutti».
     uses_provider_quota: bool = False
     #: Il giro può mandare avvisi (app, push) ai fantallenatori.

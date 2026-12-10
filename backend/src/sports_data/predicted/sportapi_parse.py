@@ -232,7 +232,7 @@ def absence_type_and_label(absence: SportApiAbsence) -> tuple[str, str | None]:
         return kind, "Con la nazionale"
     if absence.kind == "doubtful":
         return "doubtful", f"In dubbio ({description})" if description else "In dubbio"
-    # «Broken Leg» (osservato su dati reali, 9/12) è un infortunio: pillola «Infortunio», non «Assente».
+    # «Broken Leg» (visto su dati reali, 9/12) è un infortunio: pillola «Infortunio», non «Assente».
     # Solo frasi viste davvero: niente varianti indovinate (come in `availability/classify.py`).
     if "injury" in lowered or "surgery" in lowered or lowered == "broken leg":
         return "injury", description

@@ -66,7 +66,11 @@ logger = get_logger(__name__)
 _ORACLE_LINEUPS_BATCH_SIZE = 50
 
 UPCOMING_STATUSES = ("NS", "TBD", "PST", "SUSP")
-_MISSING_KEY = "Chiave RapidAPI assente: le formazioni probabili non sono state aggiornate."
+_MISSING_KEY = (
+    "Nessuna fonte di formazioni probabili attiva (manca la chiave SportAPI7): "
+    "le formazioni probabili non sono state aggiornate."
+)
+_NOT_COVERED = "Alcune partite non hanno formazioni dalla fonte attiva: restano le stime."
 
 
 @dataclass
@@ -187,7 +191,7 @@ def sync_predicted_lineups(
 
     if remaining:
         if client is None:
-            summary.message = _MISSING_KEY
+            summary.message = _NOT_COVERED
         else:
             by_date: dict[str, tuple[ParsedMatchRef, ...] | None] = {}
             try:
