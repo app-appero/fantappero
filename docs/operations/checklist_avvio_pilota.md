@@ -4,7 +4,8 @@
 > rimaste come erano quel giorno. Dopo, il pilota è partito: il 05/11 il tag `pilota-1` per i
 > tester; poi `pilota-1.1` (20/11, con modalità test, lista nera e operatore protetto),
 > `pilota-1.2` (22/11), `pilota-1.3` (23/11), `pilota-1.4` (24/11), `pilota-1.5` (01/12),
-> `pilota-1.6` (09/12) e `pilota-1.6.1` (commit `418e9042`, 10/12, tag da creare). Il registro
+> `pilota-1.6` (09/12), versione ufficiale; dopo, solo correzioni del server senza tag nuovo
+> (decisione del 10/12: il tag cambia solo quando cambia l'app). Il registro
 > dei rilasci è in `release_pilota_regole.md`. Le prime segnalazioni dei tester sono del 20/11
 > (`docs/qa/known_issues.md`). Il contatto per i tester è info@fantappero.it dal 09/11 (prima
 > info@globetrotta.it, come scritto sotto). Le voci ancora `[ ]` non sono state spuntate perché

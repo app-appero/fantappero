@@ -47,6 +47,10 @@ Il decision owner (Rosario Trotta) ha ratificato **senza modifiche** i valori se
 ratifica riguarda solo questa sezione (dimensione, durata, coorte, ambiente): le soglie della
 sezione sulle metriche restano `PROPOSTA` finché non ratificate a parte.
 
+> **Aggiornamento del 10/12/2026 (decisione di Rosario):** per questo pilota bastano **2 leghe**
+> (Lega Demo e Lega Tester, admin Rosario). Il conteggio parte dall'inizio reale di ogni lega su
+> `pilota`, e i tester giocano fino a fine campionato. Da raccogliere: i partecipanti attivi di
+> ogni lega. Dettagli in `decisioni_chiusura_fase1.md`, decisione 1.
 
 - 3–5 leghe, ciascuna con 6–12 partecipanti attivi e un league admin;
 - almeno 28 giorni **e** almeno 4 turni fantacalcistici completi per ogni lega;

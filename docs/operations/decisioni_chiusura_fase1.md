@@ -5,8 +5,8 @@ Ogni decisione ha: cosa decidere, la mia proposta, cosa cambia. Quando Rosario r
 
 | n. | Decisione | Stato |
 |---|---|---|
-| 0 | Su pilota solo correzioni di errori fino alla decisione finale | **Decisa il 10/12: sì** (`release_pilota_regole.md`, in alto). Manca il tag `pilota-1.6.1`, lo crea Rosario |
-| 1 | Data di inizio del pilota e leghe che contano | Da decidere |
+| 0 | Su pilota solo correzioni di errori fino alla decisione finale | **Decisa il 10/12: sì** (`release_pilota_regole.md`, in alto). Versione ufficiale: `pilota-1.6`; le correzioni del solo server non prendono un tag nuovo (decisione del 10/12) |
+| 1 | Data di inizio del pilota e leghe che contano | **Decisa il 10/12** (sotto) |
 | 2 | Valori minimi da raggiungere (soglie) | Da decidere |
 | 3 | Backup e ripristino del database | Da decidere |
 | 4 | Avviso automatico se il sito si spegne | Da decidere |
@@ -20,9 +20,13 @@ I fermi di Railway (9-10/12) non sono una decisione: li seguo io (`registro_inci
 
 Per chiudere servono almeno 3 leghe (al massimo 5), ognuna con 6-12 partecipanti attivi e un admin, per almeno 28 giorni **e** 4 turni completi (regola già approvata il 04/11). Oggi non è scritto da quando si conta né quali leghe.
 
-**Proposta:** si conta dall'**11/12/2026**, primo giorno con il perimetro chiuso e la versione `pilota-1.6.1`. Così la finestra finisce non prima dell'**8/01/2027**, e comunque dopo il 4° turno completo di ogni lega. Le leghe sono quelle dei tester veri (non le leghe di prova): Rosario dà i nomi e, per ognuna, l'admin.
+**Decisa il 10/12 (Rosario):**
 
-**Da sapere:** partendo dall'11/12, i fermi del 9-10/12 restano fuori dal conteggio. Se Railway si ferma ancora durante la finestra, conta come incidente grave e la decisione finale diventa «no» finché la causa non è risolta.
+- Si conta dall'**inizio reale di ogni lega** sull'ambiente pilota, non da una data nuova: il pilota è attivo da tempo. I tester giocano fino a **fine campionato**.
+- Leghe che contano: **Lega Demo** e **Lega Tester**, admin Rosario per entrambe. Per ora **bastano 2 leghe** (eccezione alla regola delle 3-5 leghe, scelta di Rosario).
+- Manca ancora: il numero di partecipanti attivi di ogni lega (la regola chiede 6-12).
+
+**Da sapere:** i fermi di Railway del 8-10/12 cadono dentro la finestra e restano nel registro degli incidenti. Se Railway si ferma ancora, conta come incidente grave e la decisione finale diventa «no» finché la causa non è risolta.
 
 ## 2. Valori minimi da raggiungere
 
@@ -55,7 +59,7 @@ Oggi un fermo si scopre solo guardando a mano (log e allarmi erano stati rimanda
 
 Dal 27/09 le prove automatiche che usano il sito come un utente non fermano la pubblicazione se falliscono: servono solo da informazione. Il piano chiede che siano bloccanti, oppure un rischio accettato per iscritto.
 
-**Proposta:** lasciarle non bloccanti (cambiarle adesso rallenterebbe le correzioni), ma eseguirle sulla versione `pilota-1.6.1` e scriverne l'esito, e accettare il rischio per iscritto.
+**Proposta:** lasciarle non bloccanti (cambiarle adesso rallenterebbe le correzioni), ma eseguirle sulla versione di pilota di quel momento e scriverne l'esito, e accettare il rischio per iscritto.
 
 ## 6. Funzioni extra
 
