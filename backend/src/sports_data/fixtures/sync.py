@@ -839,8 +839,16 @@ def upsert_player_match_stat(
     return row
 
 
+_FINISHED_FOR_VAR_CHECK = frozenset({"FT", "AET", "PEN"})
+
+
 def _team_goals(fixture: Fixture) -> dict[int, int]:
-    """Gol per squadra (provider id) nel risultato salvato della partita, se c'è."""
+    """Gol per squadra (provider id) nel risultato della partita, solo a partita finita.
+
+    In diretta l'annullamento del Var vale subito (notifica «Gol annullato»); a partita finita
+    il risultato finale decide: un Var non toglie un gol che il risultato conta ancora."""
+    if fixture.status_short not in _FINISHED_FOR_VAR_CHECK:
+        return {}
     out: dict[int, int] = {}
     for club, goals in (
         (fixture.home_club, fixture.home_goals),

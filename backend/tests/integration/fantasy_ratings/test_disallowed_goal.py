@@ -274,7 +274,10 @@ def test_var_disallowed_on_first_sight_creates_no_bonus(session: Session) -> Non
     _seed_catalog(session)
     session.commit()
     fixture = _sync(
-        session, events=_with_var_disallowed(), players=_players_after_disallowed_goal()
+        session,
+        events=_with_var_disallowed(),
+        players=_players_after_disallowed_goal(),
+        fixtures=_fixtures_after_disallowed_goal(),
     )
     assert _active_scoring(session, fixture, "goal", ANTONIO) == []
     assert "goal" not in _bonus(session, fixture, ANTONIO)

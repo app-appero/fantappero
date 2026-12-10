@@ -29,9 +29,9 @@ Un ``Var`` senza calciatore segue solo la regola (b).
 Ultimo controllo, col risultato del fornitore (10/12, Alavés–Espanyol 2-2: cronologia «1-2»
 perché un ``Var`` ha tolto il rigore del 90+4' di Toni Martínez, che SportAPI7 dà convalidato):
 se dopo gli annullamenti una squadra ha meno gol negli eventi di quanti ne conta il risultato
-(``team_goals``), i suoi gol annullati più recenti tornano validi, quanti ne mancano. Il
-risultato del fornitore esclude già i gol annullati: in diretta, finché non scende, il gol
-resta; alla lettura dopo, col risultato aggiornato, l'annullamento vale.
+(``team_goals``), i suoi gol annullati più recenti tornano validi, quanti ne mancano.
+``fixtures.sync`` passa ``team_goals`` solo a partita finita: in diretta l'annullamento vale
+subito, come prima.
 """
 
 from __future__ import annotations

@@ -26,7 +26,7 @@ Cosa fa ora la piattaforma:
 
 Il controllo non corregge niente da solo: l'operatore guarda e decide.
 
-Correzione della causa probabile (10/12): un evento VAR di annullamento non toglie più un gol che il risultato del fornitore conta ancora (`normalization/disallowed.py`, `team_goals`). Se dopo gli annullamenti una squadra ha meno gol del risultato, tornano validi i suoi gol annullati più recenti, quanti ne mancano. In diretta il gol resta finché il fornitore non abbassa il risultato. Non ho potuto leggere i dati veri della partita da qui (accesso a dev bloccato): la causa è dedotta dal rapporto QA («due gol annullati dal VAR») e da SportAPI7 («goalAwarded» al 90+8').
+Correzione della causa probabile (10/12): un evento VAR di annullamento non toglie più un gol che il risultato del fornitore conta ancora (`normalization/disallowed.py`, `team_goals`). Se dopo gli annullamenti una squadra ha meno gol del risultato, tornano validi i suoi gol annullati più recenti, quanti ne mancano. Vale solo a partita finita: in diretta l'annullamento vale subito, come prima. Non ho potuto leggere i dati veri della partita da qui (accesso a dev bloccato): la causa è dedotta dal rapporto QA («due gol annullati dal VAR») e da SportAPI7 («goalAwarded» al 90+8').
 
 Sul punteggio: il voto prende per ogni calciatore il valore più alto tra statistiche del fornitore e cronologia (`event_bonus_counts` / `bonus_input_from_stat`). Se le statistiche di API-Football contano il gol di Toni Martínez, il +3 c'era già; non verificato sui dati.
 
