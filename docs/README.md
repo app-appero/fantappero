@@ -31,6 +31,7 @@ Quando un punto viene effettivamente superato, va marcato `SUPERSEDED` nel regis
 | `docs/data/` | Regole sui dati sportivi: open question API-Football, matrice requisiti, regole di precedenza eventi, copertura dataset. |
 | `docs/design/` | Design system, wireframe, linee guida visive — solo rappresentazione, non fonte di regole di dominio. |
 | `docs/development/` | Ambiente locale e gate di qualità CI. |
+| `docs/qa/` | Problemi noti (`known_issues.md`) e copertura dei test (`copertura_test.md`). |
 | `docs/FantAppero_Piano_Chiusura_Fase_1.md` | Piano operativo corrente per la chiusura della Fase 1 (questo stesso lavoro). |
 
 ## Documenti collegati
@@ -39,3 +40,5 @@ Quando un punto viene effettivamente superato, va marcato `SUPERSEDED` nel regis
 - Regolamento di turni, copertura del 75%, calendario e ruoli del listone, con le domande frequenti per i fantallenatori: [`docs/operations/regolamento_turni_calendario.md`](operations/regolamento_turni_calendario.md)
 - Storico dei calciatori dal fornitore, media stagionale e Valore di mercato (1.3), con l'import dal pannello operatore e la stima delle chiamate: [`docs/operations/valore_di_mercato_e_storico.md`](operations/valore_di_mercato_e_storico.md)
 - Piano di chiusura Fase 1: [`FantAppero_Piano_Chiusura_Fase_1.md`](FantAppero_Piano_Chiusura_Fase_1.md)
+- Stato del pilota (10/12/2026): il pilota è in corso sull'ambiente `pilota` (tag `pilota-1` per i tester il 05/11/2026, ultima release `pilota-1.6` il 09/12/2026). Registro dei rilasci e regole: [`docs/operations/release_pilota_regole.md`](operations/release_pilota_regole.md). I 18 punti finali della Fase 1: [`docs/operations/stato_chiusura_fase1.md`](operations/stato_chiusura_fase1.md).
+- Blocchi e problemi aperti, in un solo elenco: [`docs/operations/blocchi_aperti.md`](operations/blocchi_aperti.md). Incidenti del pilota: [`docs/operations/registro_incidenti.md`](operations/registro_incidenti.md).

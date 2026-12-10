@@ -1,5 +1,17 @@
 # Checklist di avvio del pilota
 
+> **Nota del 10/12/2026.** Questa checklist si è fermata al **04/11/2026**: le voci sotto sono
+> rimaste come erano quel giorno. Dopo, il pilota è partito: il 05/11 il tag `pilota-1` per i
+> tester; poi `pilota-1.1` (20/11, con modalità test, lista nera e operatore protetto),
+> `pilota-1.2` (22/11), `pilota-1.3` (23/11), `pilota-1.4` (24/11), `pilota-1.5` (01/12),
+> `pilota-1.6` (09/12) e `pilota-1.6.1` (commit `418e9042`, 10/12, tag da creare). Il registro
+> dei rilasci è in `release_pilota_regole.md`. Le prime segnalazioni dei tester sono del 20/11
+> (`docs/qa/known_issues.md`). Il contatto per i tester è info@fantappero.it dal 09/11 (prima
+> info@globetrotta.it, come scritto sotto). Le voci ancora `[ ]` non sono state spuntate perché
+> nessun documento ne registra la verifica: restano da confermare, in particolare la scelta degli
+> amministratori delle leghe (sezione 5). Lo stato dei punti finali della Fase 1 è in
+> `stato_chiusura_fase1.md`; i problemi aperti in `blocchi_aperti.md`.
+
 Da percorrere **in ordine, prima di invitare il primo tester**. Ogni voce ha un esito:
 `[x]` verificato · `[ ]` da fare · «rischio accettato» = deciso dal decision owner.
 Chi controlla: **Claude** = si verifica dal codice/CI · **Rosario** = serve accesso a

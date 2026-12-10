@@ -1,5 +1,7 @@
 # Copertura dei test QA e scaletta (web e mobile)
 
+Riepilogo ricontato il 10/12/2026 sulle righe del file (prove fino al 9/12: vedi le sezioni del 7/12 e dell'8/12).
+
 Aggiornato il 24/11/2026 (prima: 23/11, 22/11 e 18/11) con:
 - i blocchi M1-M5 del 23/11 sull'emulatore del PC di Rosario (M2 tutto NV per il fermo di Railway; M4 e M5 con l'APK dev che contiene le correzioni dell'app della 1.4);
 - le cinque corse della notte 23→24/11 (22:23, 23:33, 00:43, 03:03 e 04:13; il Gruppo C quella notte non parte);
@@ -45,26 +47,37 @@ Corse della notte 7→8/12 (B, D, Verifica, 31,67 $), confronto SportAPI7 e giro
 - **SportAPI7, confronto con le formazioni ufficiali (7/12, 3 partite, 6 squadre):** formazione annunciata (21-36 min prima) 11/11 in tutte, assenti 19/19; previsione (41-58 min prima) 8-11/11 e 2 moduli sbagliati. Non abbinati in dev (conteggio dell'8/12, 11 partite con snapshot su 48): Bundesliga 93%, Ligue 1 45%, Serie A 25%, La Liga 21%, Premier League nessuno snapshot; squadre quasi senza rosa in dev: Bologna, Bayern München, Paderborn, AS Roma, Toulouse, PSG. È un limite delle rose di dev, non di SportAPI7.
 - **Emulatore 1.6.6 (9/12, qa-02, `e2413cee`, versionCode 13):** cronologia con autogol OK su Juventus–Udinese (chiude «FINE PARTITA · 4-0» come la scheda, intervallo 1-0; Sevilla–Malaga non nel turno 13 di PARI: non verificata), «1 scelto» / «2 scelti» nella proposta di scambio OK, flussi Maestro 01, 02, 03 OK. Nessun problema nuovo. Rapporto in `fantappero-qa\log\2026-12-09-emulatore-1.6.6.md`.
 
-## Riepilogo al 24/11
+## Riepilogo al 10/12
 
 Giudizio per voce: **fatto** se tutte le piattaforme che la riguardano sono OK; **problema aperto** se almeno una è APERTO; **da ricontrollare** se almeno una è DA RIVERIFICARE; **manca** se almeno una è DA FARE; **non verificabile** se il resto è NV.
+
+Conteggio rifatto il 10/12/2026 su tutte le 202 righe delle aree 1-13, con la regola qui sopra. Ogni voce conta una volta sola, nell'ordine della regola: APERTO, poi DA RIVERIFICARE, poi DA FARE, poi NV (per esempio 7.5 ha sia DA RIVERIFICARE sia DA FARE e conta in «Da ricontrollare»). «OK (telefono)» conta come OK.
 
 | Area | Voci | Fatto | Manca | Da ricontrollare | Problema aperto | Non verificabile |
 |---|---|---|---|---|---|---|
 | 1. Accesso, profilo, privacy | 16 | 14 | 0 | 0 | 1 | 1 |
-| 2. Leghe, inviti, partecipanti | 12 | 9 | 0 | 0 | 2 | 1 |
-| 3. Rosa, listone, crediti | 15 | 13 | 0 | 1 | 0 | 1 |
-| 4. Mercato: scambi | 13 | 8 | 3 | 0 | 1 | 1 |
-| 5. Mercato: aste e svincolati | 13 | 8 | 2 | 1 | 1 | 1 |
-| 6. Formazione | 10 | 7 | 3 | 0 | 0 | 0 |
-| 7. Turni, calendario, classifica | 8 | 5 | 1 | 2 | 0 | 0 |
-| 8. Notifiche | 9 | 8 | 0 | 0 | 0 | 1 |
+| 2. Leghe, inviti, partecipanti | 13 | 10 | 0 | 0 | 2 | 1 |
+| 3. Rosa, listone, crediti | 18 | 13 | 3 | 1 | 0 | 1 |
+| 4. Mercato: scambi | 13 | 11 | 0 | 1 | 0 | 1 |
+| 5. Mercato: aste e svincolati | 13 | 10 | 0 | 2 | 0 | 1 |
+| 6. Formazione | 21 | 7 | 13 | 1 | 0 | 0 |
+| 7. Turni, calendario, classifica | 24 | 5 | 17 | 2 | 0 | 0 |
+| 8. Notifiche | 15 | 9 | 6 | 0 | 0 | 0 |
 | 9. Web | 5 | 4 | 0 | 1 | 0 | 0 |
-| 10. App mobile (browser ed emulatore) | 11 | 8 | 1 | 0 | 1 | 1 |
-| 11. Salute e prestazioni | 3 | 3 | 0 | 0 | 0 | 0 |
-| 12. App Android: azioni sull'app (solo EMU) | 25 | 20 | 5 | 0 | 0 | 0 |
-| **Totale** | **140** | **107** | **15** | **5** | **6** | **7** |
+| 10. App mobile (browser ed emulatore) | 14 | 10 | 2 | 1 | 1 | 0 |
+| 11. Salute e prestazioni | 7 | 3 | 4 | 0 | 0 | 0 |
+| 12. App Android: azioni sull'app (solo EMU) | 25 | 25 | 0 | 0 | 0 | 0 |
+| 13. Allineamento app ↔ sito e conferme (release 1.5) | 18 | 6 | 8 | 4 | 0 | 0 |
+| **Totale al 10/12** | **202** | **127** | **53** | **13** | **4** | **5** |
+| Totale al 24/11 | 140 | 107 | 15 | 5 | 6 | 7 |
 | Totale al 18/11 | 124 | 33 | 66 | 12 | 5 | 8 |
+
+Voci non chiuse al 10/12, oltre alle 53 con almeno una piattaforma DA FARE:
+- **Problema aperto (4):** 1.14, 2.3 (MobB ed EMU), 2.10 (KI-11), 10.10 (MobB).
+- **Da ricontrollare (13):** 3.15, 4.10, 5.11, 5.13, 6.7, 7.5, 7.8, 9.3, 10.11, 13.1, 13.2, 13.3, 13.4.
+- **Non verificabile (5):** 1.15, 2.11, 3.10, 4.11, 5.12.
+
+Le note qui sotto sono la storia del riepilogo dal 24/11 (voci entrate dopo e problemi della notte 23→24/11).
 
 Il 25/11 entrano 4.12, 4.13 e 10.11 (sostituto dopo uno scambio sbilanciato, 1.5): tutte DA FARE appena pubblicate su dev; nell'app sull'emulatore con l'APK 1.5.
 

@@ -2,7 +2,11 @@
 
 Pacchetto operativo EP12-07 per selezionare le leghe pilota, raccogliere misure
 privacy-safe e registrare una decisione riproducibile. Il pacchetto e il dry-run interno
-sono pronti; **il pilot reale non è stato eseguito e il gate Beta non è chiuso**.
+sono pronti. **Il pilot reale è in corso, il gate Beta non è chiuso** (stato al 10/12/2026):
+tag `pilota-1` per i tester il 05/11/2026, prime segnalazioni dei tester il 20/11/2026,
+ultima release `pilota-1.6` il 09/12/2026 (registro in `release_pilota_regole.md`). Non sono
+ancora scritti la data d'inizio della finestra di misura e l'elenco delle leghe pilota; le
+soglie della sezione metriche restano `PROPOSTA`; la decisione GO/NO-GO non è registrata.
 
 Le quantità, le durate e le soglie indicate come `PROPOSTA` devono essere ratificate dal
 team prima del primo invito. Una modifica dopo l'avvio richiede motivazione, approvatore
@@ -19,7 +23,7 @@ osservati.
 | Platform owner + backup | deploy, osservabilità, backup e cutover DR | doppia approvazione per restore/switch (**non soddisfatta**: nessun backup, rischio accettato esplicitamente dal decision owner il 28/09/2026 per un pilota gestito da una sola persona) | Rosario Trotta — trottarosario@gmail.com (unico) |
 | Security owner | classifica e chiude/accetta i finding | approva gli incidenti security | Rosario Trotta — trottarosario@gmail.com |
 | Privacy contact | approva informativa, consenso/acknowledgement e retention | decisione umana, non automatizzata | Rosario Trotta — trottarosario@gmail.com |
-| League admin pilot | conferma composizione lega e checkpoint di flusso | uno per lega | da selezionare (una persona per ciascuna lega pilota, quando saranno formate) |
+| League admin pilot | conferma composizione lega e checkpoint di flusso | uno per lega | da fissare da Rosario: al 10/12/2026 nessun documento nomina gli admin delle leghe pilota (una persona per ciascuna lega pilota) |
 
 Prima dell'onboarding il team deve inoltre scegliere e annotare, in un archivio ad
 accesso ristretto e non nel repository:

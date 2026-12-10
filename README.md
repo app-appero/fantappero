@@ -4,7 +4,7 @@ Piattaforma fantasy football (fantacalcio) multipiattaforma: backend FastAPI/Pos
 
 ## Stato attuale
 
-**Beta tecnicamente avanzata, Fase 1 non ancora chiusa formalmente.** La maggior parte delle funzionalità MVP è implementata (leghe, rose, crediti, asta, mercato, formazioni con lock, calendario H2H, scoring, classifiche, notifiche, funzioni AI, osservabilità, backup/DR). Non è ancora stato eseguito un pilot reale con utenti esterni né registrata una decisione GO/NO-GO.
+**Beta tecnicamente avanzata, Fase 1 non ancora chiusa formalmente.** La maggior parte delle funzionalità MVP è implementata (leghe, rose, crediti, asta, mercato, formazioni con lock, calendario H2H, scoring, classifiche, notifiche, funzioni AI, osservabilità, backup/DR). Il pilota con tester reali è in corso sull'ambiente `pilota` (stato al 10/12/2026): tag `pilota-1` per i tester il 05/11/2026, prime segnalazioni dei tester il 20/11/2026, ultima release `pilota-1.6` il 09/12/2026, poi `pilota-1.6.1` sul commit `418e9042` (10/12/2026, tag da creare). Dal 10/12/2026 su `pilota` vanno solo correzioni di errori. La decisione GO/NO-GO non è ancora registrata. Lo stato dei 18 punti finali della Fase 1 è in [`docs/operations/stato_chiusura_fase1.md`](docs/operations/stato_chiusura_fase1.md).
 
 Il piano operativo per arrivare alla chiusura verificabile della Fase 1 è in: [`docs/FantAppero_Piano_Chiusura_Fase_1.md`](docs/FantAppero_Piano_Chiusura_Fase_1.md).
 Lo stato riga per riga di ogni requisito è tracciato in: [`docs/operations/registro_requisiti_fase1.md`](docs/operations/registro_requisiti_fase1.md) — **bozza di prima passata**, non ancora verificata con evidenze manuali complete.
@@ -12,8 +12,8 @@ Lo stato riga per riga di ogni requisito è tracciato in: [`docs/operations/regi
 **Limiti noti della release corrente** (vedi registro per il dettaglio):
 
 - l'E2E critico in CI è solo *informativo* (non blocca il merge) e copre solo 2 flussi web; non esiste ancora un E2E mobile automatizzato;
-- 9 domande aperte su dati reali API-Football restano senza esito (minuti/recupero, copertura sui 5 campionati, infortuni/squalifiche, trasferimenti, porta inviolata, tra le altre) — vedi [`docs/data/api_football_open_questions.md`](docs/data/api_football_open_questions.md);
-- il pilot reale con leghe esterne non è mai stato eseguito (solo un dry-run interno) — vedi [`docs/operations/beta_pilot_gate.md`](docs/operations/beta_pilot_gate.md).
+- domande sui dati reali API-Football: chiuse OQ-01…04, OQ-07 e OQ-10…13; restano parziali OQ-05 (doppia ammonizione), OQ-06 (correzioni dopo la fine della partita) e OQ-14 (previsioni e classifiche per l'IA); OQ-08 resta aperta solo per la calibrazione del Rating Beta, legata a OQ-09; OQ-09 e OQ-15 sono spostate alla Fase 2 (28/09/2026) — vedi [`docs/data/api_football_open_questions.md`](docs/data/api_football_open_questions.md);
+- il pilota è partito, ma la data d'inizio della finestra di misura, l'elenco delle leghe pilota e le soglie KPI non sono ancora fissati per iscritto — vedi [`docs/operations/beta_pilot_gate.md`](docs/operations/beta_pilot_gate.md) e [`docs/operations/blocchi_aperti.md`](docs/operations/blocchi_aperti.md).
 
 ## Architettura
 
