@@ -35,6 +35,13 @@ Ramo `fase-2`, creato il 24/11/2026 su richiesta di Rosario, partendo da `main`.
     - **Rischi:** testi che inventano fatti (si riduce passando solo fatti e controllando nomi e numeri), battute sui partecipanti per nome, costi che crescono con le leghe (tetto giornaliero per lega), chiave del modello separata per dev e pilota (come l'idea 10).
 17. **Coppe nella carriera del calciatore** (rimandata il 28/11 da Rosario: «al momento non mi interessano»). Deciso il 22/11: media e Valore contano solo il campionato, ma Champions, coppe nazionali e supercoppe devono comparire nella tabella «Carriera» della scheda. Oggi la carriera ha solo righe di campionato anche per chi gioca le coppe, perché l'import chiede al fornitore `/players?league=<campionato>` (`backend/src/sports_data/season_stats/provider_import.py`). Per averle servono più chiamate al fornitore, quindi più quota.
 
+## 3-ter. Idee di Rosario (10/12/2026)
+18. **Formazione in attesa di rete** (per chi è in una zona senza segnale). Senza rete l'app apre lo stesso la formazione, con la rosa salvata sul telefono; «Salva» la mette in attesa («In attesa di rete») e l'app la invia da sola appena torna il segnale, con l'app aperta.
+    - **Limite:** non può valere dopo il blocco. L'ora del telefono si può cambiare, quindi conta solo quando la formazione arriva al server; i giocatori già bloccati non cambiano e l'app lo dice. Con l'app chiusa o il telefono spento l'invio non è sicuro (Android e iPhone lo limitano).
+    - **Costo:** lavoro medio, quasi tutto nell'app (oggi senza rete l'app si ferma alla schermata di avvio: va salvata sul telefono la rosa del turno); serve un APK nuovo.
+    - **Cosa c'è già:** turni aperti fino a 14 giorni prima (uno alla volta), quindi la formazione si può mettere in anticipo; chi non la manda gioca con l'ultima formazione valida (anche dopo un turno a zero, correzione del 10/12).
+    - Valutata il 10/12 per la 1.7; Rosario: «No, allora mettiamole nella lista di idee della fase 2».
+
 ## 4. Domande da fare a Rosario all'apertura della Fase 2
 - **Punto 12:** «piene funzionalità» vuol dire che l'operatore può anche cambiare cose (regolamento, formazioni, mercato) o solo vedere tutto? I membri della lega devono vedere che l'operatore è entrato (registro, avviso)?
 - **Punto 13:** come si entra nella Master (iscrizione libera, a pagamento, su invito)? Regole diverse dalle leghe normali?
