@@ -433,7 +433,6 @@ def _full_sync(session, fixtures, sportapi, oracle, monkeypatch, now):
     monkeypatch.setattr(sync_module, "_candidate_fixtures", lambda *a, **k: list(fixtures))
     return sync_predicted_lineups(
         session,
-        None,
         now=now,
         oracle=oracle,
         sportapi=sportapi,

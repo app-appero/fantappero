@@ -211,7 +211,6 @@ def _sync(db_session: Session, oracle: _FakeOracle, *, day: int) -> None:
     """Un giro delle formazioni probabili, ``day`` giorni dopo l'inizio della prova."""
     sync_predicted_lineups(
         db_session,
-        None,
         now=BASE + timedelta(days=day),
         oracle=oracle,  # type: ignore[arg-type]
         min_age=timedelta(0),
@@ -667,99 +666,3 @@ def test_switch_push_and_quiet_hours_work_like_the_other_player_notifications(
     injury_pushes = [p for p in pushes if str(p["title"]).startswith("Infortunio per")]
     assert [p["user_id"] for p in injury_pushes] == [str(world.owner.user_id)]
     assert injury_pushes[0]["category"] == "risultati"
-
-
-class _FakeFotmob:
-    """FotMob finto: una sola formazione probabile, nessuna rete."""
-
-    requests_made = 0
-
-    def __init__(self) -> None:
-        self.payload: dict = {}
-
-    def set(self, fornals: str) -> None:
-        home: dict = {
-            "name": "West Ham",
-            "formation": "4-3-3",
-            "starters": [{"id": 1, "name": "N. Aguerd"}],
-            "substitutes": [{"id": 2, "name": "P. Fornals"}] if fornals == "bench" else [],
-            "unavailable": (
-                [
-                    {
-                        "id": 2,
-                        "name": "P. Fornals",
-                        "unavailability": {
-                            "type": "injury",
-                            "expectedReturn": "Early January 2027",
-                            "expectedReturnDate": RETURN_DATE,
-                        },
-                    }
-                ]
-                if fornals == "out"
-                else []
-            ),
-        }
-        away = {
-            "name": "Chelsea",
-            "formation": "4-3-3",
-            "starters": [{"id": 3, "name": "A. Disasi"}],
-        }
-        self.payload = {
-            "lineup": {
-                "lineupType": "predicted",
-                "source": "enetpulse",
-                "homeTeam": home,
-                "awayTeam": away,
-            }
-        }
-
-    def lineups(self, match_id: int) -> dict:
-        return self.payload
-
-
-def test_fotmob_snapshots_alert_too(db_session: Session, world: SimpleNamespace) -> None:
-    """Stesso avviso quando la formazione probabile arriva da FotMob invece che da Soccer-Oracle."""
-    for provider_id, club_provider_id in (
-        (AGUERD, WEST_HAM),
-        (FORNALS, WEST_HAM),
-        (DISASI, CHELSEA),
-    ):
-        club = db_session.scalars(select(Club).where(Club.provider_id == club_provider_id)).one()
-        db_session.add(
-            SquadMembership(
-                athlete_id=world.athletes[provider_id].id,
-                club_id=club.id,
-                sport_season_id=world.fixture.sport_season_id,
-                is_active=True,
-            )
-        )
-    db_session.add(
-        FotmobFixtureLink(
-            fixture_id=world.fixture.id,
-            fotmob_match_id=4242,
-            home_name="West Ham",
-            away_name="Chelsea",
-        )
-    )
-    db_session.commit()
-    fotmob = _FakeFotmob()
-
-    def run(day: int) -> None:
-        sync_predicted_lineups(
-            db_session,
-            fotmob,  # type: ignore[arg-type]
-            now=BASE + timedelta(days=day),
-            min_age=timedelta(0),
-        )
-        db_session.commit()
-
-    fotmob.set("bench")
-    run(0)
-    assert _notes(db_session, world.owner, version=None) == []
-    fotmob.set("out")
-    run(1)
-
-    (note,) = _notes(db_session, world.owner)
-    assert note.body.startswith(
-        "P. Fornals (West Ham) è infortunato. Ritorno previsto: inizio gennaio 2027."
-    )
