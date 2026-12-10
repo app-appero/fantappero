@@ -89,6 +89,10 @@ class AuthSettingsMixin:
         default=10,
         validation_alias="AUTH_RATE_LIMIT_GOOGLE_LOGIN_PER_MINUTE",
     )
+    auth_rate_limit_avatar_upload_per_minute: int = Field(
+        default=10,
+        validation_alias="AUTH_RATE_LIMIT_AVATAR_UPLOAD_PER_MINUTE",
+    )
     google_oauth_client_ids: str = Field(
         default="",
         validation_alias="GOOGLE_OAUTH_CLIENT_IDS",
@@ -104,6 +108,7 @@ class AuthSettingsMixin:
         "auth_rate_limit_forgot_password_per_hour",
         "auth_rate_limit_resend_verification_per_hour",
         "auth_rate_limit_google_login_per_minute",
+        "auth_rate_limit_avatar_upload_per_minute",
         mode="before",
     )
     @classmethod

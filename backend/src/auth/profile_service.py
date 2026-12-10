@@ -24,6 +24,7 @@ from auth.profile_validators import (
     validate_quiet_hours_pair,
     validate_timezone,
 )
+from auth.rate_limit import AuthRateLimiter
 from auth.security import utc_now
 from config.settings.api import ApiSettings
 from database.enums import UserType
@@ -33,9 +34,15 @@ from observability.metrics import get_metrics
 class ProfileService:
     """Manages the authenticated user's profile and avatar storage."""
 
-    def __init__(self, session: Session, settings: ApiSettings) -> None:
+    def __init__(
+        self,
+        session: Session,
+        settings: ApiSettings,
+        rate_limiter: AuthRateLimiter | None = None,
+    ) -> None:
         self._session = session
         self._settings = settings
+        self._rate_limiter = rate_limiter
 
     def get_profile(self, user: User) -> ProfileResponse:
         profile = self._ensure_profile(user)
@@ -143,6 +150,15 @@ class ProfileService:
         profile.available_for_invites = available_for_invites
 
     def upload_avatar(self, user: User, *, data: bytes) -> ProfileResponse:
+        # Rivalidazione 10/12 (N2): la decodifica costa, quindi un limite per utente. Contano
+        # anche i file rifiutati.
+        if self._rate_limiter is not None:
+            self._rate_limiter.check(
+                endpoint="avatar_upload",
+                key=str(user.id),
+                limit=self._settings.auth_rate_limit_avatar_upload_per_minute,
+                window_seconds=60,
+            )
         profile = self._ensure_profile(user)
         content_type, extension = validate_avatar_upload(
             data=data,

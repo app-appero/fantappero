@@ -215,6 +215,68 @@ def test_profile_avatar_upload_and_remove(client: TestClient, tmp_path, monkeypa
     assert served.headers.get("x-content-type-options") == "nosniff"
 
 
+def _png_declaring(width: int, height: int) -> bytes:
+    """PNG di pochi byte che dichiara le dimensioni date: i pixel veri non ci sono."""
+    import struct
+    import zlib
+
+    def chunk(kind: bytes, payload: bytes) -> bytes:
+        crc = zlib.crc32(kind + payload) & 0xFFFFFFFF
+        return struct.pack(">I", len(payload)) + kind + payload + struct.pack(">I", crc)
+
+    header = struct.pack(">IIBBBBB", width, height, 8, 6, 0, 0, 0)
+    return b"".join(
+        (
+            b"\x89PNG\r\n\x1a\n",
+            chunk(b"IHDR", header),
+            chunk(b"IDAT", zlib.compress(b"")),
+            chunk(b"IEND", b""),
+        )
+    )
+
+
+def test_profile_avatar_upload_is_rate_limited_per_user(
+    client: TestClient, tmp_path, monkeypatch
+) -> None:
+    """Rivalidazione 10/12 (N1, N2): limite per utente, contano anche i file rifiutati."""
+    monkeypatch.setenv("AVATAR_STORAGE_PATH", str(tmp_path / "avatars"))
+    monkeypatch.setenv("AUTH_RATE_LIMIT_AVATAR_UPLOAD_PER_MINUTE", "3")
+    from auth.dependencies import reset_db_cache
+    from config.settings.loader import reset_settings_cache
+
+    reset_settings_cache()
+    reset_db_cache()
+
+    first = _register_and_login(client, "avatar.limite1@example.com", "Avatar Uno")
+    second = _register_and_login(client, "avatar.limite2@example.com", "Avatar Due")
+
+    def upload(session: dict[str, str], data: bytes = _MINIMAL_PNG):
+        return client.post(
+            "/profile/me/avatar",
+            headers={"Authorization": f"Bearer {session['access']}"},
+            files={"file": ("avatar.png", BytesIO(data), "image/png")},
+        )
+
+    # 16.000×16.000 dichiarati in meno di 100 byte: rifiutato con il messaggio di sempre.
+    huge = upload(first, _png_declaring(16_000, 16_000))
+    assert huge.status_code == 400
+    assert huge.json()["code"] == "avatar_too_large"
+    assert upload(first).status_code == 200
+    assert upload(first).status_code == 200
+
+    blocked = upload(first)
+    assert blocked.status_code == 429
+    body = blocked.json()
+    assert body["code"] == "rate_limit_exceeded"
+    retry_after = int(blocked.headers["Retry-After"])
+    assert 1 <= retry_after <= 60
+    assert body["retryAfterSeconds"] == retry_after
+    assert body["message"].startswith("Troppi tentativi. Riprova tra ")
+
+    # Il limite è per utente: gli altri caricano normalmente.
+    assert upload(second).status_code == 200
+
+
 def test_profile_policy_consent(client: TestClient, monkeypatch) -> None:
     monkeypatch.setenv("PROFILE_POLICY_VERSION", "2026-01")
     from auth.dependencies import reset_db_cache

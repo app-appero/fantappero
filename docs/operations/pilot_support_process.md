@@ -2,24 +2,29 @@
 
 Processo EP12-06 per ricezione, triage, comunicazione e chiusura dei problemi delle leghe
 pilota. Confermato il 28/09/2026 per un pilota piccolo gestito da una sola persona
-(Rosario Trotta); resta un solo punto bloccante, vedi ultima riga della tabella.
+(Rosario Trotta). L'ultimo punto bloccante (cutover DR, ultima riga della tabella) è un
+rischio accettato solo per il pilota dal 04/11/2026.
 
 ## Decisioni obbligatorie prima dell'onboarding
 
 | Decisione | Proposta Beta | Stato |
 | --- | --- | --- |
-| Canale partecipanti | un indirizzo email o form condiviso, non DM personali | **Confermato**: info@globetrotta.it |
+| Canale partecipanti | un indirizzo email o form condiviso, non DM personali | **Confermato**: info@fantappero.it (dal 09/11/2026; prima info@globetrotta.it, vedi `pilot_privacy_notice.md` e `invito_tester_pilota.md`) |
 | Canale urgenze interne | un unico canale del team con reperibile nominato | **Confermato**: nessun team interno separato per un pilota di una persona — stesso indirizzo email, nessuna reperibilità H24 garantita |
 | Copertura | giorni feriali 09:00–18:00 Europe/Rome; P0 fuori fascia via escalation | **Confermato come obiettivo, non garanzia**: senza backup (vedi F1) i P0 fuori orario restano a discrezione/disponibilità del responsabile unico |
 | Coordinatore incidente primario/backup | due persone nominate | Rosario Trotta — trottarosario@gmail.com (unico, nessun backup — rischio accettato il 28/09/2026) |
 | Platform owner primario/backup | due persone con accesso a deploy, secret e backup | Rosario Trotta — trottarosario@gmail.com (unico, nessun backup — rischio accettato il 28/09/2026) |
-| Archivio ticket/evidenze | sistema con accesso ristretto e retention definita | **Confermato**: la casella email personale del privacy contact, vedi `pilot_privacy_notice.md` |
-| Comando cutover DR | scheda specifica del deployment pilot | **Ancora bloccante** — non è una decisione ma un lavoro tecnico non fatto: il ripristino del backup non è mai stato provato sull'ambiente Railway reale (solo un drill locale su dataset ridotto, vedi Blocco E2 del piano). Da fare prima di invitare tester veri. |
+| Archivio ticket/evidenze | sistema con accesso ristretto e retention definita | **Confermato**: la casella info@fantappero.it fa anche da archivio, vedi `pilot_privacy_notice.md` |
+| Comando cutover DR | scheda specifica del deployment pilot | **Rischio accettato solo per il pilota** dal decision owner il 04/11/2026 (`registro_requisiti_fase1.md`, Blocco E2): il ripristino del backup non è mai riuscito sull'ambiente Railway reale (la prova del 01/10/2026 è fallita per spazio disco; prima solo un drill locale su dataset ridotto). Da rifare, con il tempo misurato, prima di qualsiasi apertura oltre il pilota. |
 
-EP12-07 non deve avviare leghe reali finché l'ultima riga non è risolta. Nessun canale
+L'ultima riga bloccava l'avvio di leghe reali con EP12-07: il 04/11/2026 il decision owner ha
+accettato il rischio solo per il pilota, che è partito. Nessun canale
 specifico viene inventato nel repository perché non esiste una integrazione supporto.
 
 ## Severità e obiettivi interni proposti
+
+I tempi della tabella restano **proposti**: la loro conferma è tra le decisioni ancora aperte
+di Rosario (stato al 10/12/2026, vedi `stato_chiusura_fase1.md`, punto 13).
 
 | Priorità | Criterio | Presa in carico | Primo aggiornamento | Aggiornamenti |
 | --- | --- | --- | --- | --- |

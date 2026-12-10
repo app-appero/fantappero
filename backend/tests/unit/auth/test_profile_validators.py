@@ -163,3 +163,68 @@ def test_reencode_avatar_rejects_fake_images() -> None:
     # Firma PNG ma contenuto JPEG: rifiutato.
     with pytest.raises(ValidationAuthError):
         reencode_avatar(_real_image("JPEG"), "image/png")
+
+
+def _png_declaring(width: int, height: int, *, animated: bool = False) -> bytes:
+    """PNG di pochi byte che dichiara le dimensioni date: i pixel veri non ci sono."""
+    import struct
+    import zlib
+
+    def chunk(kind: bytes, payload: bytes) -> bytes:
+        crc = zlib.crc32(kind + payload) & 0xFFFFFFFF
+        return struct.pack(">I", len(payload)) + kind + payload + struct.pack(">I", crc)
+
+    header = struct.pack(">IIBBBBB", width, height, 8, 6, 0, 0, 0)
+    parts = [b"\x89PNG\r\n\x1a\n", chunk(b"IHDR", header)]
+    if animated:
+        # PNG animato, fotogramma con smaltimento «sfondo»: Pillow 12.3 riservava la tela
+        # intera (~1 GB a 16.000×16.000) già dentro Image.open.
+        parts.append(chunk(b"acTL", struct.pack(">II", 1, 0)))
+        frame = struct.pack(">IIIIIHHBB", 0, width, height, 0, 0, 1, 1, 1, 0)
+        parts.append(chunk(b"fcTL", frame))
+    parts += [chunk(b"IDAT", zlib.compress(b"")), chunk(b"IEND", b"")]
+    return b"".join(parts)
+
+
+@pytest.mark.parametrize("animated", [False, True])
+@pytest.mark.parametrize("size", [(16_000, 16_000), (5_001, 5_000)])
+def test_reencode_avatar_rejects_huge_declared_png_before_pillow(
+    monkeypatch: pytest.MonkeyPatch, animated: bool, size: tuple[int, int]
+) -> None:
+    """Rivalidazione 10/12 (N1): troppi pixel dichiarati → rifiuto prima di Image.open."""
+    from PIL import Image
+
+    from auth.profile_validators import reencode_avatar
+
+    data = _png_declaring(*size, animated=animated)
+    assert len(data) < 200
+
+    def _must_not_open(*args: object, **kwargs: object) -> None:
+        raise AssertionError("Image.open non deve nemmeno partire")
+
+    monkeypatch.setattr(Image, "open", _must_not_open)
+    with pytest.raises(ValidationAuthError) as exc:
+        reencode_avatar(data, "image/png")
+    assert exc.value.code == "avatar_too_large"
+    assert exc.value.message == "L'immagine ha troppi pixel: usane una più piccola."
+
+
+def test_reencode_avatar_rejects_huge_declared_jpeg_before_decoding(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Gli altri formati: il controllo sui pixel arriva prima di load() ed exif_transpose."""
+    from PIL import ImageFile
+
+    from auth.profile_validators import reencode_avatar
+
+    data = bytearray(_real_image("JPEG"))
+    sof = data.index(b"\xff\xc0")
+    data[sof + 5 : sof + 9] = (6_000).to_bytes(2, "big") * 2  # altezza, larghezza
+
+    def _must_not_load(*args: object, **kwargs: object) -> None:
+        raise AssertionError("la decodifica non deve partire")
+
+    monkeypatch.setattr(ImageFile.ImageFile, "load", _must_not_load)
+    with pytest.raises(ValidationAuthError) as exc:
+        reencode_avatar(bytes(data), "image/jpeg")
+    assert exc.value.code == "avatar_too_large"

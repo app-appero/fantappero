@@ -1,5 +1,7 @@
 # Copertura dei test QA e scaletta (web e mobile)
 
+Riepilogo ricontato il 10/12/2026 sulle righe del file (prove fino al 9/12: vedi le sezioni del 7/12 e dell'8/12).
+
 Aggiornato il 24/11/2026 (prima: 23/11, 22/11 e 18/11) con:
 - i blocchi M1-M5 del 23/11 sull'emulatore del PC di Rosario (M2 tutto NV per il fermo di Railway; M4 e M5 con l'APK dev che contiene le correzioni dell'app della 1.4);
 - le cinque corse della notte 23→24/11 (22:23, 23:33, 00:43, 03:03 e 04:13; il Gruppo C quella notte non parte);
@@ -45,26 +47,37 @@ Corse della notte 7→8/12 (B, D, Verifica, 31,67 $), confronto SportAPI7 e giro
 - **SportAPI7, confronto con le formazioni ufficiali (7/12, 3 partite, 6 squadre):** formazione annunciata (21-36 min prima) 11/11 in tutte, assenti 19/19; previsione (41-58 min prima) 8-11/11 e 2 moduli sbagliati. Non abbinati in dev (conteggio dell'8/12, 11 partite con snapshot su 48): Bundesliga 93%, Ligue 1 45%, Serie A 25%, La Liga 21%, Premier League nessuno snapshot; squadre quasi senza rosa in dev: Bologna, Bayern München, Paderborn, AS Roma, Toulouse, PSG. È un limite delle rose di dev, non di SportAPI7.
 - **Emulatore 1.6.6 (9/12, qa-02, `e2413cee`, versionCode 13):** cronologia con autogol OK su Juventus–Udinese (chiude «FINE PARTITA · 4-0» come la scheda, intervallo 1-0; Sevilla–Malaga non nel turno 13 di PARI: non verificata), «1 scelto» / «2 scelti» nella proposta di scambio OK, flussi Maestro 01, 02, 03 OK. Nessun problema nuovo. Rapporto in `fantappero-qa\log\2026-12-09-emulatore-1.6.6.md`.
 
-## Riepilogo al 24/11
+## Riepilogo al 10/12
 
 Giudizio per voce: **fatto** se tutte le piattaforme che la riguardano sono OK; **problema aperto** se almeno una è APERTO; **da ricontrollare** se almeno una è DA RIVERIFICARE; **manca** se almeno una è DA FARE; **non verificabile** se il resto è NV.
+
+Conteggio rifatto il 10/12/2026 su tutte le 202 righe delle aree 1-13, con la regola qui sopra. Ogni voce conta una volta sola, nell'ordine della regola: APERTO, poi DA RIVERIFICARE, poi DA FARE, poi NV (per esempio 7.5 ha sia DA RIVERIFICARE sia DA FARE e conta in «Da ricontrollare»). «OK (telefono)» conta come OK.
 
 | Area | Voci | Fatto | Manca | Da ricontrollare | Problema aperto | Non verificabile |
 |---|---|---|---|---|---|---|
 | 1. Accesso, profilo, privacy | 16 | 14 | 0 | 0 | 1 | 1 |
-| 2. Leghe, inviti, partecipanti | 12 | 9 | 0 | 0 | 2 | 1 |
-| 3. Rosa, listone, crediti | 15 | 13 | 0 | 1 | 0 | 1 |
-| 4. Mercato: scambi | 13 | 8 | 3 | 0 | 1 | 1 |
-| 5. Mercato: aste e svincolati | 13 | 8 | 2 | 1 | 1 | 1 |
-| 6. Formazione | 10 | 7 | 3 | 0 | 0 | 0 |
-| 7. Turni, calendario, classifica | 8 | 5 | 1 | 2 | 0 | 0 |
-| 8. Notifiche | 9 | 8 | 0 | 0 | 0 | 1 |
+| 2. Leghe, inviti, partecipanti | 13 | 10 | 0 | 0 | 2 | 1 |
+| 3. Rosa, listone, crediti | 18 | 13 | 3 | 1 | 0 | 1 |
+| 4. Mercato: scambi | 13 | 11 | 0 | 1 | 0 | 1 |
+| 5. Mercato: aste e svincolati | 13 | 10 | 0 | 2 | 0 | 1 |
+| 6. Formazione | 21 | 7 | 13 | 1 | 0 | 0 |
+| 7. Turni, calendario, classifica | 24 | 5 | 17 | 2 | 0 | 0 |
+| 8. Notifiche | 15 | 9 | 6 | 0 | 0 | 0 |
 | 9. Web | 5 | 4 | 0 | 1 | 0 | 0 |
-| 10. App mobile (browser ed emulatore) | 11 | 8 | 1 | 0 | 1 | 1 |
-| 11. Salute e prestazioni | 3 | 3 | 0 | 0 | 0 | 0 |
-| 12. App Android: azioni sull'app (solo EMU) | 25 | 20 | 5 | 0 | 0 | 0 |
-| **Totale** | **140** | **107** | **15** | **5** | **6** | **7** |
+| 10. App mobile (browser ed emulatore) | 14 | 10 | 2 | 1 | 1 | 0 |
+| 11. Salute e prestazioni | 7 | 3 | 4 | 0 | 0 | 0 |
+| 12. App Android: azioni sull'app (solo EMU) | 25 | 25 | 0 | 0 | 0 | 0 |
+| 13. Allineamento app ↔ sito e conferme (release 1.5) | 18 | 6 | 8 | 4 | 0 | 0 |
+| **Totale al 10/12** | **202** | **127** | **53** | **13** | **4** | **5** |
+| Totale al 24/11 | 140 | 107 | 15 | 5 | 6 | 7 |
 | Totale al 18/11 | 124 | 33 | 66 | 12 | 5 | 8 |
+
+Voci non chiuse al 10/12, oltre alle 53 con almeno una piattaforma DA FARE:
+- **Problema aperto (4):** 1.14, 2.3 (MobB ed EMU), 2.10 (KI-11), 10.10 (MobB).
+- **Da ricontrollare (13):** 3.15, 4.10, 5.11, 5.13, 6.7, 7.5, 7.8, 9.3, 10.11, 13.1, 13.2, 13.3, 13.4.
+- **Non verificabile (5):** 1.15, 2.11, 3.10, 4.11, 5.12.
+
+Le note qui sotto sono la storia del riepilogo dal 24/11 (voci entrate dopo e problemi della notte 23→24/11).
 
 Il 25/11 entrano 4.12, 4.13 e 10.11 (sostituto dopo uno scambio sbilanciato, 1.5): tutte DA FARE appena pubblicate su dev; nell'app sull'emulatore con l'APK 1.5.
 
@@ -189,7 +202,7 @@ Le correzioni del 23/11 sono pubblicate su dev e riprovate OK nella notte 23→2
 | 4.7 | Scambio sbilanciato a rosa piena 35/35 ed esubero di ruolo [PREP] | OK | – | – | – | – | 7/12 | non si poteva fare il 22/11 né la sera del 23/11 (corsa 22:23): il turno 11 di `QA-PREP-PARI` era ancora bloccato, scambi fermi (`market_round_in_progress`). Il turno 11 è omologato dall'1:12 del 24/11: da fare prima del blocco del 27/11. Stato della rosa coerente su `/rosa` e `/squadre` · **7/12:** corsa Mercato nelle leghe della corsa (in PARI turno in corso) |
 | 4.8 | Scambi chiusi a turno in corso (`round_freeze`) | OK | OK | OK | OK | OK | 22/11 | API 22/11: proposta, accettazione e controproposta → 400 `market_round_in_progress`; a schermo il 21/11 «Mercato fermo: turno in corso» (KI-102) su sito, MobB ed EMU |
 | 4.9 | Proporre uno scambio dall'app e riceverne la notifica | – | – | – | – | OK | 18/11 | il 21/11 il flusso 07 è fallito solo perché il mercato era fermo |
-| 4.10 | Limite proposte aggirabile con l'approvazione admin | APERTO | – | – | – | – | 12-18/11 | KI-21, da decidere |
+| 4.10 | Limite proposte aggirabile con l'approvazione admin | DA RIVERIFICARE | – | – | – | – | 12-18/11 | KI-21: deciso da Rosario il 24/11 e corretto (c4897df): le proposte in attesa dell'admin contano nel limite |
 | 4.11 | Scambio con un non membro | NV | – | – | – | – | – | manca un account esterno |
 | 4.12 | **Nuova (25/11, 1.5).** Sostituto dopo uno scambio sbilanciato, regole del server [PREP] | OK | – | – | – | – | 7/12 | corsa Mercato lanciata a mano il 25/11: OK; resta da provare il rifiuto a turno in corso (`market_round_in_progress`) dopo il blocco del 27/11. uno scambio 2 per 1 eseguito (accettato, o approvato se la lega lo chiede) crea un sostituto da scegliere per chi resta a 34/35 (`GET …/mercato/sostituti`); `GET …/mercato/sostituti/liberi` dà solo i liberi del ruolo che manca, con `marketValue` come prezzo; `POST …/mercato/sostituti/acquista` compra al Valore anche a mercato chiuso, scala i crediti («Sostituto dopo lo scambio: <nome>») e la formazione torna salvabile. Rifiutati: ruolo sbagliato, crediti insufficienti, libero già preso, squadra corta senza scambio (`replacement_not_available`), turno in corso (`market_round_in_progress` con il turno). Le proposte aperte hanno `proposerRosterAfter` / `recipientRosterAfter`. Notifica «Scegli il sostituto dopo lo scambio» a chi non ha accettato. Da fare fuori dal turno in corso · **7/12:** corsa Mercato: rifiuto a turno in corso OK («giornata 3 (turno europeo 13)») |
 | 4.13 | **Nuova (25/11, 1.5).** Sostituto dopo uno scambio sbilanciato, a schermo [PREP] | – | OK | OK | – | – | 7/12 | **DA RIVERIFICARE per i 3 avvisi nuovi della sera del 25/11** (suggerimenti della corsa, nessuna regola cambia): 1) crediti che non bastano: con un 2 per 1 che lascia la squadra con meno crediti del libero più economico del ruolo che manca (anche offrendo crediti nello scambio), sotto il riquadro arancione «Attenzione: dopo lo scambio avrai N crediti e il Difensore libero più economico costa M. Da solo non potrai prendere il sostituto: dovrà assegnartelo l'admin.» (all'admin in terza persona con il nome della squadra), lo scambio si fa lo stesso; nella finestra «Scegli il sostituto» il riquadro «Nessun libero alla tua portata: hai N crediti e il più economico costa M. Chiedi all'admin di assegnarti un Difensore.» e l'elenco tutto grigio; 2) controproposta che lascia corti: «Inviare la controproposta?» / «Invia controproposta» (la proposta nuova resta «Proporre lo scambio?» / «Proponi scambio»); 3) 1 per 1 tra ruoli diversi a rosa 35/35: riga «Dopo lo scambio avrai 10 Centrocampisti su 11.» in un riquadro giallo (con giocatori mancanti, nell'arancione: «Anche con il sostituto avrai…»), in Rosa il riquadro «Ruoli sotto quota: 10 Centrocampisti su 11. Puoi completarli con uno scambio o agli svincolati.» (non con i sostituti da scegliere), e dopo l'ultimo sostituto lo stesso testo nella conferma e nell'avviso. Prima: corsa Mercato lanciata a mano il 25/11: OK. «Accetta» su un 2 per 1: riquadro arancione «Dopo lo scambio avrai 34/35 · Ti mancherà un Difensore…», pulsanti «Annulla» / «Accetta e scegli», poi «Scegli il sostituto» (riquadro verde «Scambio fatto: è arrivato <nome>», etichette Rosa/Crediti/Solo, ricerca, ordine per Valore, «Prendi · N», chi costa troppo grigio «Costa più dei tuoi crediti», «Più tardi»), conferma con il conto (Crediti ora, Valore di <nome> − N, Ti restano). Stesso avviso a chi propone (prima di inviare) e all'admin che approva (con il nome della squadra). Con «Più tardi»: riquadro «Rosa incompleta: 34/35» in Rosa e Formazione, «Salva formazione» spento con la nota sulla formazione automatica; la finestra non si riapre da sola nella stessa sessione, la notifica la riapre. Con 2 mancanti si sceglie uno alla volta · **7/12:** corsa Mercato: OK; D1 (pulsante con ruolo diverso dalla finestra) corretto |
@@ -208,7 +221,7 @@ Le correzioni del 23/11 sono pubblicate su dev e riprovate OK nella notte 23→2
 | 5.8 | Selettore calciatori dell'asta (buste e live), a schermo | – | OK | OK | OK | – | 22/11 | buste e coda live OK il 21/11; scelta del calciatore da chiamare in un'asta live aperta OK a 1280 il 22/11 sera (corsa 22:23: ricerca, filtri per ruolo, pagine, «Chiama» disattivato senza scelta). Suggerimento: a 1280 la riga dei filtri per ruolo è tagliata a destra |
 | 5.9 | Avvisi "Spareggio annullato", busta "non assegnabile", "Scelta richiesta: rosa al completo" visti davvero | OK | – | – | OK | – | 24/11 | API il 22/11 (corsa 22:23). MobB: avvisi e link `/asta` giusti il 23/11; KI-150 corretto (f9ef78d) e riprovato OK il 24/11 (corse 03:03 e 04:13, con le notifiche vere di qa-02 e qa-08): «Spareggio aperto/annullato» sotto «Asta», nessuno sotto «Scambi» |
 | 5.10 | Fare un'offerta in busta dall'app [PREP] | – | – | – | – | OK | 8/12 | non si poteva fare il 21/11 (mercato fermo per il turno 11) né il 23/11 (M2 NV: dev giù dalle 12:12 alle 12:31 per il piano Railway). Turno 11 omologato il 24/11: serve una sessione a buste aperta in `QA-PREP-PARI` (la apre l'admin `qa-01`) | 8/12 EMU: in PARI nessuna sessione a buste aperta (tutte `resolved`), in DISPARI nessuna sessione. 8/12 EMU (giro mercato, qa-02): OK, «Fatto. Offerta inviata.».
-| 5.11 | Rimborso del calciatore svincolato con il waiver | APERTO | – | – | – | – | 22/11 | KI-23, da decidere; ancora presente il 22/11 |
+| 5.11 | Rimborso del calciatore svincolato con il waiver | DA RIVERIFICARE | – | – | – | – | 22/11 | KI-23: deciso da Rosario il 24/11 e corretto (2da0c50): rimborso come lo svincolo volontario, non retroattivo |
 | 5.12 | Risoluzione concorrente vera | NV | – | – | – | – | – | regola: una richiesta alla volta per account |
 | 5.13 | **Nuova (23/11, 1.3, KI-141).** Valore di mercato nelle offerte: «Valore N» e media, prezzo che parte dal Valore, «hai solo X crediti» | OK | OK | OK | DA RIVERIFICARE | OK | 7/12 | EMU OK il 23/11 (M1, asta a buste). Da provare su API, sito e MobB, anche negli svincoli e nel lotto live · **7/12:** corsa Mercato: 0 differenze listone/scheda su 32 calciatori; D2 (contrasto asta live in tema chiaro) corretto |
 

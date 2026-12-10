@@ -2,7 +2,11 @@
 
 Pacchetto operativo EP12-07 per selezionare le leghe pilota, raccogliere misure
 privacy-safe e registrare una decisione riproducibile. Il pacchetto e il dry-run interno
-sono pronti; **il pilot reale non è stato eseguito e il gate Beta non è chiuso**.
+sono pronti. **Il pilot reale è in corso, il gate Beta non è chiuso** (stato al 10/12/2026):
+tag `pilota-1` per i tester il 05/11/2026, prime segnalazioni dei tester il 20/11/2026,
+ultima release `pilota-1.6` il 09/12/2026 (registro in `release_pilota_regole.md`). Non sono
+ancora scritti la data d'inizio della finestra di misura e l'elenco delle leghe pilota; le
+soglie della sezione metriche restano `PROPOSTA`; la decisione GO/NO-GO non è registrata.
 
 Le quantità, le durate e le soglie indicate come `PROPOSTA` devono essere ratificate dal
 team prima del primo invito. Una modifica dopo l'avvio richiede motivazione, approvatore
@@ -19,7 +23,7 @@ osservati.
 | Platform owner + backup | deploy, osservabilità, backup e cutover DR | doppia approvazione per restore/switch (**non soddisfatta**: nessun backup, rischio accettato esplicitamente dal decision owner il 28/09/2026 per un pilota gestito da una sola persona) | Rosario Trotta — trottarosario@gmail.com (unico) |
 | Security owner | classifica e chiude/accetta i finding | approva gli incidenti security | Rosario Trotta — trottarosario@gmail.com |
 | Privacy contact | approva informativa, consenso/acknowledgement e retention | decisione umana, non automatizzata | Rosario Trotta — trottarosario@gmail.com |
-| League admin pilot | conferma composizione lega e checkpoint di flusso | uno per lega | da selezionare (una persona per ciascuna lega pilota, quando saranno formate) |
+| League admin pilot | conferma composizione lega e checkpoint di flusso | uno per lega | da fissare da Rosario: al 10/12/2026 nessun documento nomina gli admin delle leghe pilota (una persona per ciascuna lega pilota) |
 
 Prima dell'onboarding il team deve inoltre scegliere e annotare, in un archivio ad
 accesso ristretto e non nel repository:
@@ -43,6 +47,10 @@ Il decision owner (Rosario Trotta) ha ratificato **senza modifiche** i valori se
 ratifica riguarda solo questa sezione (dimensione, durata, coorte, ambiente): le soglie della
 sezione sulle metriche restano `PROPOSTA` finché non ratificate a parte.
 
+> **Aggiornamento del 10/12/2026 (decisione di Rosario):** per questo pilota bastano **2 leghe**
+> (Lega Demo e Lega Tester, admin Rosario). Il conteggio parte dall'inizio reale di ogni lega su
+> `pilota`, e i tester giocano fino a fine campionato. Partecipanti: 8 per lega (tetto
+> dell'app: 10). Dettagli in `decisioni_chiusura_fase1.md`, decisione 1.
 
 - 3–5 leghe, ciascuna con 6–12 partecipanti attivi e un league admin;
 - almeno 28 giorni **e** almeno 4 turni fantacalcistici completi per ogni lega;
@@ -160,7 +168,11 @@ cancellazione improvvisata dal registro Git.
 
 ## 6. KPI, formule, sorgenti e soglie
 
-Tutte le soglie seguenti sono `PROPOSTA`. Vanno ratificate e congelate prima del pilot.
+Soglie `RATIFICATE` dal decision owner il 10/12/2026 e congelate, con tre adattamenti scritti in
+`decisioni_chiusura_fase1.md` (decisione 2): 2 leghe con 6-10 partecipanti (tetto dell'app);
+`P0_INCIDENTS` = causa dei fermi di Railway trovata e risolta e 0 P0 nelle ultime 4 settimane prima
+della decisione; `QUALITATIVE_SCORE` e `RECOMMENDATION_INTENT` chiesti ai giocatori, non agli admin.
+Le due soglie sul backup dipendono dalla decisione 3.
 
 | KPI ID | Definizione e formula | Sorgente reale | Soglia proposta |
 | --- | --- | --- | --- |
