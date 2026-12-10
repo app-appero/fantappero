@@ -134,6 +134,7 @@ const PHRASES: Record<string, string> = {
   "after the international break": "dopo la sosta",
   "after international break": "dopo la sosta",
   "broken leg": "Frattura alla gamba",
+  "physical discomfort": "Fastidio fisico",
 };
 
 /**
@@ -437,6 +438,13 @@ export function absenceChipLabel(kind: string | null | undefined): string {
   return label;
 }
 
+/** Testi che ripetono il tipo con un'altra forma («Squalificato» dopo «Squalifica»): si scrive il tipo. */
+const SAME_AS_KIND: Record<string, readonly string[]> = {
+  squalifica: ["squalificato"],
+  infortunio: ["infortunato"],
+  espulsione: ["espulso"],
+};
+
 /**
  * Riga «Infortunio · metà dicembre 2026» dell'elenco «Infortunati e squalificati»: il tipo
  * dell'assenza e, dopo il punto, stato o rientro tradotti. Se i due dicono la stessa cosa
@@ -454,6 +462,9 @@ export function absenceLine(
   }
   if (text.toLowerCase().startsWith(`${kindLabel.toLowerCase()} `)) {
     return text;
+  }
+  if (SAME_AS_KIND[kindLabel.toLowerCase()]?.includes(text.toLowerCase())) {
+    return kindLabel;
   }
   // «Impegno con la nazionale» + «Con la nazionale» (SportAPI7) dicono la stessa cosa.
   if (kindLabel === "Impegno con la nazionale" && text.toLowerCase() === "con la nazionale") {

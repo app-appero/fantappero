@@ -224,6 +224,33 @@ describe("Asta a buste chiuse — flusso reale collegato alle API (EP08-01/02)",
     unmount();
   });
 
+  it("«Le mie offerte»: un'offerta da 1 credito si legge «1 credito», non «1 crediti» (QA 10/12)", async () => {
+    fetchAuctionSessionsMock.mockResolvedValue([OPEN_SESSION]);
+    fetchMyAuctionBidsMock.mockResolvedValue({
+      sessionId: "session-1",
+      fantasyTeamId: "team-1",
+      bids: [
+        {
+          id: "bid-1",
+          sessionId: "session-1",
+          fantasyTeamId: "team-1",
+          athleteId: "a-1",
+          athleteName: "Atleta Uno",
+          photoUrl: null,
+          amountCredits: 1,
+          status: "submitted",
+          submittedAt: "2026-12-10T08:00:00Z",
+          releaseAthleteId: null,
+          releaseAthleteName: null,
+        },
+      ],
+    });
+    const { html, unmount } = await renderAppAt("/asta", MEMBER_USER, [LEAGUE]);
+    expect(html).toContain("1 credito");
+    expect(html).not.toContain("1 crediti");
+    unmount();
+  });
+
   it("membro: sessione non aperta impedisce l'invio di offerte", async () => {
     fetchAuctionSessionsMock.mockResolvedValue([]);
     const { html, unmount } = await renderAppAt("/asta", MEMBER_USER, [LEAGUE]);

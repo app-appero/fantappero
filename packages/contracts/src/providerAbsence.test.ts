@@ -272,6 +272,14 @@ describe("riga «Infortunati e squalificati»", () => {
     assert.equal(absenceLine(null, "Thigh Injury"), "Indisponibile · Infortunio alla coscia");
   });
 
+  it("«Squalificato» dopo «Squalifica» e «Physical Discomfort» in dubbio (QA 10/12)", () => {
+    assert.equal(absenceLine("suspension", "Suspended"), "Squalifica");
+    assert.equal(absenceLine("suspension", "Squalificato"), "Squalifica");
+    assert.equal(absenceLine("suspension", "fine febbraio 2027"), "Squalifica · fine febbraio 2027");
+    assert.equal(italianAbsenceText("Physical Discomfort"), "Fastidio fisico");
+    assert.equal(doubtNoteText("Physical Discomfort"), "Dubbio · fastidio fisico");
+  });
+
   it("senza testo resta il solo tipo", () => {
     assert.equal(absenceLine("injury", null), "Infortunio");
     assert.equal(absenceLine("suspension", ""), "Squalifica");
