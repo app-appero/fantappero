@@ -8,7 +8,7 @@ Ogni decisione ha: cosa decidere, la mia proposta, cosa cambia. Quando Rosario r
 | 0 | Su pilota solo correzioni di errori fino alla decisione finale | **Decisa il 10/12: sì** (`release_pilota_regole.md`, in alto). Versione ufficiale: `pilota-1.6`; le correzioni del solo server non prendono un tag nuovo (decisione del 10/12) |
 | 1 | Data di inizio del pilota e leghe che contano | **Decisa il 10/12** (sotto) |
 | 2 | Valori minimi da raggiungere (soglie) | **Decisa il 10/12: sì, con i 3 adattamenti** (sotto) |
-| 3 | Backup e ripristino del database | Da decidere |
+| 3 | Backup e ripristino del database | **Decisa e fatta il 10/12** (sotto) |
 | 4 | Avviso automatico se il sito si spegne | Da decidere |
 | 5 | Prove automatiche del sito e dell'app: bloccanti o no | Da decidere |
 | 6 | Funzioni extra: quali restano nel pilota e quali vanno alla Fase 2 | Da decidere (prima preparo la tabella) |
@@ -56,6 +56,12 @@ Il salvataggio continuo di Railway è attivo, ma un ripristino vero non è mai r
 **Stato verificato il 10/12 (sola lettura su Railway, pilota):** salvataggio continuo (PITR) attivo e sano adesso (ultima archiviazione riuscita 10/12 19:11 UTC); in passato 789 archiviazioni fallite, l'ultima il 9/12 alle 18:58 UTC, durante un fermo. Nessuna copia del disco e nessuna copia programmata. Disco 5 GB, usati 1,4 GB. Un ripristino riuscito non è mai stato provato.
 
 **Proposta:** rifare la prova di ripristino su un database di prova separato, con un disco più grande (circa 20 GB), e misurare il tempo. Costo: piccolo, solo per il tempo della prova. L'alternativa è accettare il rischio per iscritto anche per chiudere la Fase 1; in quel caso le due soglie sul backup si tolgono **adesso**, prima dei risultati. In più: attivare una copia automatica giornaliera del disco del database di pilota, accanto al salvataggio continuo.
+
+**Decisa il 10/12 (Rosario: «sì» a tutte e due, dopo aver chiesto i costi).** Fatto lo stesso giorno:
+
+- **Copia giornaliera** del disco del database di pilota attivata (Railway la tiene 6 giorni). Costo stimato: al massimo circa 1,3 dollari al mese.
+- **Prova di ripristino riuscita.** Dal salvataggio continuo, punto scelto 10/12 19:11 UTC, in un servizio separato (`postgres-drill-20261210`, disco da 50 GB creato da Railway): richiesta alle 19:26:28 UTC, database pronto alle 19:41:30 UTC, **15 minuti** (soglia: 30). Ultima operazione recuperata: 19:10:26 UTC. Dimensione del database recuperato uguale a quella di pilota (1.020.245.695 contro 1.020.696.255 byte; la differenza è quanto scritto dopo le 19:11), tabella per tabella. Pilota non è stato toccato. Servizio e disco di prova cancellati alle 20:15 UTC.
+- Le due soglie sul backup restano come scritte.
 
 ## 4. Avviso automatico se il sito si spegne
 
