@@ -8,7 +8,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Literal
 from uuid import UUID
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, or_, select
 from sqlalchemy.orm import Session, selectinload
 
 from auth.exceptions import ValidationAuthError
@@ -21,6 +21,7 @@ from database.enums import (
     FantasyRoundHomologationStatus,
     FantasyTurnStatus,
     LeagueAuditAction,
+    LineupAutoResolutionSource,
     LineupSlotKind,
     Permission,
     RosterCompositionStatus,
@@ -2596,6 +2597,12 @@ class FantasyLineupService:
                 LineupSubmission.fantasy_team_id == team_id,
                 FantasyRound.league_id == current_round.league_id,
                 FantasyRound.number < current_round.number,
+                # Una formazione «a zero» del sistema non si copia (stessa regola del fallback).
+                or_(
+                    LineupSubmission.auto_resolution_source.is_(None),
+                    LineupSubmission.auto_resolution_source
+                    != LineupAutoResolutionSource.ZERO_FALLBACK,
+                ),
             )
             .options(
                 selectinload(LineupSubmission.players).selectinload(LineupPlayer.athlete),

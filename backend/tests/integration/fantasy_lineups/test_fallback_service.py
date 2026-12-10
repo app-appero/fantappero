@@ -294,3 +294,87 @@ def test_falls_to_zero_when_no_draft_and_no_previous_lineup_exist(
     assert submission.auto_resolution_source.value == "zero_fallback"
     assert submission.players == []
     assert submission.module is not None  # colonna NOT NULL, valore placeholder atteso
+
+
+def test_a_zero_round_in_between_does_not_hide_the_last_valid_lineup(
+    client: TestClient,
+    db_session: Session,
+    competition_ids: list[str],
+) -> None:
+    """Corsa Verifica 10/12 (PARI, turno 13, «QA Agente 6» con 0 titolari): dopo un turno «a
+    zero» la formazione automatica copiava quella vuota e la squadra restava a zero per sempre.
+    Ora salta le formazioni a zero e copia l'ultima valida."""
+    from database.enums import LineupAutoResolutionSource
+    from fantasy_lineups.fallback_service import DEFAULT_FALLBACK_MODULE, _create_submission
+
+    token, user_id = _register_and_login(client, "fallback.zerochain@example.com")
+    league_id = _create_league(client, token, competition_ids, "Lega Fallback Catena Zero")
+    grouped = _seed_roster_athletes(db_session, id_offset=4_910_000)
+    athletes = _fill_validated_roster(db_session, league_id, grouped)
+    round1, _ = _create_open_round(
+        db_session,
+        league_id,
+        cutoff=datetime.now(UTC) + timedelta(hours=1),
+        id_offset=4_920_000,
+        competition_ids=competition_ids,
+        number=1,
+    )
+    payload = _lineup_payload(athletes)
+    submit = client.put(
+        f"/leagues/{league_id}/turni/{round1.id}/formazione",
+        headers={"Authorization": f"Bearer {token}"},
+        json=payload,
+    )
+    assert submit.status_code == 200, submit.text
+    team_id = _team_id(db_session, league_id)
+
+    round2, _ = _create_open_round(
+        db_session,
+        league_id,
+        cutoff=datetime.now(UTC) + timedelta(hours=2),
+        id_offset=4_930_000,
+        competition_ids=competition_ids,
+        number=2,
+    )
+    _create_submission(
+        db_session,
+        league_id=UUID(league_id),
+        round_id=round2.id,
+        team_id=team_id,
+        submitted_by_user_id=user_id,
+        module=DEFAULT_FALLBACK_MODULE,
+        starter_ids=[],
+        bench_ids=[],
+        roles_by_id={},
+        now=datetime.now(UTC),
+        source=LineupAutoResolutionSource.ZERO_FALLBACK,
+    )
+    db_session.commit()
+
+    round3, _ = _create_open_round(
+        db_session,
+        league_id,
+        cutoff=datetime.now(UTC) + timedelta(hours=3),
+        id_offset=4_940_000,
+        competition_ids=competition_ids,
+        number=3,
+    )
+    result = ensure_lineup_submissions_for_round(
+        db_session, round_id=round3.id, league_id=UUID(league_id), actor_id=None
+    )
+    db_session.commit()
+
+    assert result.resolved_as_zero == 0
+    assert result.resolved_from_previous_round == 1
+    submission = _submission(db_session, round3.id, team_id)
+    assert submission is not None
+    assert submission.auto_resolution_source is not None
+    assert submission.auto_resolution_source.value == "previous_round"
+    starters = [
+        str(row.athlete_id)
+        for row in sorted(
+            (row for row in submission.players if row.slot_kind == LineupSlotKind.STARTER),
+            key=lambda row: row.sort_order,
+        )
+    ]
+    assert starters == payload["starterAthleteIds"]

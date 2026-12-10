@@ -24,7 +24,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import ColumnElement, or_, select
 from sqlalchemy.orm import Session, selectinload
 
 from database.enums import (
@@ -453,6 +453,14 @@ def _fillable_at_turn_start(
     ).valid
 
 
+def not_zero_fallback() -> ColumnElement[bool]:
+    """Condizione SQL: la formazione non è una «a zero» del sistema."""
+    return or_(
+        LineupSubmission.auto_resolution_source.is_(None),
+        LineupSubmission.auto_resolution_source != LineupAutoResolutionSource.ZERO_FALLBACK,
+    )
+
+
 def _load_previous_submission(
     session: Session,
     *,
@@ -464,6 +472,10 @@ def _load_previous_submission(
     Duplicata deliberatamente invece di riusare il metodo privato del
     servizio dell'utente finale: questo modulo non ha (né deve avere) un
     `LeagueAccess`, stesso approccio già seguito da `ai_service.py`.
+
+    Le formazioni «a zero» (vuote, messe dal sistema) non contano: altrimenti dopo un turno a
+    zero la squadra resterebbe a zero per sempre, anche con una formazione valida prima
+    (corsa Verifica 10/12, PARI turno 13: «QA Agente 6» con 0 titolari).
     """
     stmt = (
         select(LineupSubmission)
@@ -472,6 +484,7 @@ def _load_previous_submission(
             LineupSubmission.fantasy_team_id == team_id,
             FantasyRound.league_id == current_round.league_id,
             FantasyRound.number < current_round.number,
+            not_zero_fallback(),
         )
         .options(selectinload(LineupSubmission.players))
         .order_by(FantasyRound.number.desc())
