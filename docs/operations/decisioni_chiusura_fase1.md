@@ -41,7 +41,13 @@ Sono in `beta_pilot_gate.md` §6, scritti a settembre come «proposti» e mai ap
 - backup al massimo ogni 24 ore e prova di ripristino sotto i 30 minuti (vedi decisione 3);
 - questionario agli admin: voto medio almeno 4 su 5 su «la lega si usa senza aiuto continuo?», e almeno l'80% che continuerebbe.
 
-**Proposta:** approvarli così come sono. Le due voci sul backup dipendono dalla decisione 3.
+**Proposta (aggiornata il 10/12 dopo la decisione 1):** approvarli come sono, con tre adattamenti:
+
+1. **Leghe:** 2 (decisione 1), sempre 6-12 partecipanti attivi per lega.
+2. **Incidenti gravi:** i fermi di Railway dell'8-10/12 cadono nella finestra e, scritti così, darebbero già «no». Proposta: contano, ma la regola diventa «causa dei fermi trovata e risolta, e 0 incidenti gravi nelle ultime 4 settimane prima della decisione».
+3. **Questionario:** Rosario è admin di entrambe le leghe, quindi il questionario va ai **giocatori** (tester), non agli admin; stesse soglie (voto medio almeno 4 su 5, almeno l'80% che continuerebbe).
+
+Da sapere: oggi una prova di carico non passa (salvataggio della formazione sotto picco: 9,95 s contro un limite di 8 s, nessun errore; `beta_readiness/rivalidazione_perf_sicurezza_2026-12-10.md`). La soglia resta; la correzione va fatta prima della decisione finale. Le due voci sul backup dipendono dalla decisione 3.
 
 ## 3. Backup e ripristino del database
 
