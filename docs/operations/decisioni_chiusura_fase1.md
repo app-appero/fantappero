@@ -9,12 +9,12 @@ Ogni decisione ha: cosa decidere, la mia proposta, cosa cambia. Quando Rosario r
 | 1 | Data di inizio del pilota e leghe che contano | **Decisa il 10/12** (sotto) |
 | 2 | Valori minimi da raggiungere (soglie) | **Decisa il 10/12: sì, con i 3 adattamenti** (sotto) |
 | 3 | Backup e ripristino del database | **Decisa e fatta il 10/12** (sotto) |
-| 4 | Avviso automatico se il sito si spegne | Da decidere |
+| 4 | Avviso automatico se il sito si spegne | **Decisa il 10/12: non serve** (sotto) |
 | 5 | Prove automatiche del sito e dell'app: bloccanti o no | Da decidere |
 | 6 | Funzioni extra: quali restano nel pilota e quali vanno alla Fase 2 | Da decidere (prima preparo la tabella) |
 | 7 | A fine pilota: decisione finale sì/no e ordine della lista Fase 2 | Più avanti |
 
-I fermi di Railway (9-10/12) non sono una decisione: li seguo io (`registro_incidenti.md`).
+I fermi di Railway (8-10/12): secondo Rosario (10/12) dipendono dai limiti del piano Railway, e Railway lo avvisa già per email. Non si seguono più come attività a parte.
 
 ## 1. Data di inizio del pilota e leghe che contano
 
@@ -68,6 +68,8 @@ Il salvataggio continuo di Railway è attivo, ma un ripristino vero non è mai r
 Oggi un fermo si scopre solo guardando a mano (log e allarmi erano stati rimandati alla Fase 2 il 28/09). Il 9-10/12 i fermi li abbiamo scoperti ore dopo.
 
 **Proposta:** un controllo semplice che ogni pochi minuti apre il sito e l'API di pilota e manda un'email a Rosario se non rispondono. Solo l'avviso, nessun'altra modifica.
+
+**Decisa il 10/12 (Rosario):** non serve un avviso in più: Railway lo avvisa già per email, e i fermi dipendono dai limiti del piano Railway, che gestisce lui.
 
 ## 5. Prove automatiche: bloccanti o no
 

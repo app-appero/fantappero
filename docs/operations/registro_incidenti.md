@@ -7,6 +7,9 @@ leghe, un fornitore che non risponde. I problemi che non sono ancora chiusi stan
 Fonte delle righe di oggi: il diario [`coordinamento_sessione.md`](./coordinamento_sessione.md),
 sezioni 12 e 13 (8-10/12/2026). Quello che il diario non dice è scritto «da verificare».
 
+> **Nota del 10/12/2026 (Rosario):** i fermi di Railway (INC-001..004) dipendono dai limiti del
+> piano Railway; Railway avvisa già Rosario per email. Si gestiscono dal piano, non con lavori sul codice.
+
 ## Come si aggiunge un incidente
 
 1. Si aggiunge una riga **in fondo** alla tabella, con il numero dopo l'ultimo (`INC-006`, `INC-007`, …).
