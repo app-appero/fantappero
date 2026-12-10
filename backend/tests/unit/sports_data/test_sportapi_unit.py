@@ -477,6 +477,32 @@ def test_manual_links_apply_only_with_same_club_and_shirt() -> None:
     assert _find([valde], "Valdepeñas", 11, club="Cadiz") is None
 
 
+def test_manual_link_without_our_name_uses_club_with_shirt_or_birth_date() -> None:
+    """Chuki (Werder Brema): nome nostro non noto, si cerca per club + maglia o nascita."""
+    from sports_data.predicted.sportapi_match import sportapi_clubs_match
+
+    assert sportapi_clubs_match("Werder Bremen", "SV Werder Bremen")
+    chuki = _entry("Karim Beta", shirt=20)
+    squad = [chuki, _entry("Altro", shirt=7), _entry("Un Altro", shirt=9)]
+    for club in ("Werder Bremen", "SV Werder Bremen"):
+        assert _find(squad, "Chuki", 20, club=club) == chuki.athlete_id
+    # solo la nascita, se da noi la maglia manca
+    by_birth = _entry("Omar Gamma", shirt=None, birth=date(2004, 4, 29))
+    assert _find([by_birth, _entry("Altro", shirt=7)], "Chuki", 20, club="Werder Bremen") == (
+        by_birth.athlete_id
+    )
+    # altro club, altra maglia per SportAPI7, nome SportAPI7 diverso: nessun legame
+    assert _find(squad, "Chuki", 20, club="Hamburger SV") is None
+    assert _find(squad, "Chuki", 21, club="Werder Bremen") is None
+    assert _find(squad, "Chuka", 20, club="Werder Bremen") is None
+    assert _find(squad, "Chuki", 20) is None  # club ignoto
+    # due candidati diversi (maglia a uno, nascita all'altro): ambiguo, niente
+    other = _entry("Altro", shirt=7, birth=date(2004, 4, 29))
+    assert _find([chuki, other], "Chuki", 20, club="Werder Bremen") is None
+    # due con la stessa maglia: ambiguo
+    assert _find([chuki, _entry("Gemello", shirt=20)], "Chuki", 20, club="Werder Bremen") is None
+
+
 def _partial(name: str, shirt: int | None, squad: list[SquadEntry]):
     found = match_player(
         name=name, short_name=None, shirt_number=shirt, birth_date=None, squad=squad
