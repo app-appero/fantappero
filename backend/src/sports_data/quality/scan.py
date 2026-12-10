@@ -19,7 +19,11 @@ from sports_data.fixtures.models import (
     OfficialLineup,
     PlayerMatchStat,
 )
-from sports_data.predicted.models import SportapiFixtureLink
+from sports_data.predicted.models import (
+    PredictedLineupPlayer,
+    PredictedLineupSnapshot,
+    SportapiFixtureLink,
+)
 from sports_data.predicted.sportapi_client import SportApiClient, SportApiError
 from sports_data.predicted.sportapi_parse import parse_incident_goals
 from sports_data.provider.constants import PROVIDER_NAME
@@ -28,9 +32,10 @@ from sports_data.quality.rules import (
     EventGoal,
     FixtureQualitySnapshot,
     QualityFinding,
+    UnlinkedPredictedPlayer,
     detect_all,
 )
-from sports_data.quality.types import QualityIssueCode, QualityIssueStatus
+from sports_data.quality.types import PRE_STATUSES, QualityIssueCode, QualityIssueStatus
 
 logger = get_logger(__name__)
 
@@ -126,7 +131,52 @@ def build_fixture_snapshot(session: Session, fixture: Fixture) -> FixtureQuality
         retracted_events=retracted_events,
         final_score=final_score,
         event_goals=_event_goals(fixture, active_rows),
+        unlinked_predicted=_unlinked_predicted(session, fixture),
     )
+
+
+def _unlinked_predicted(session: Session, fixture: Fixture) -> tuple[UnlinkedPredictedPlayer, ...]:
+    """Giocatori senza calciatore collegato nell'ultima formazione probabile (solo prima
+    del calcio d'inizio)."""
+    if fixture.status_short not in PRE_STATUSES:
+        return ()
+    latest = session.execute(
+        select(PredictedLineupSnapshot.id)
+        .where(PredictedLineupSnapshot.fixture_id == fixture.id)
+        .order_by(PredictedLineupSnapshot.fetched_at.desc())
+        .limit(1)
+    ).scalar_one_or_none()
+    if latest is None:
+        return ()
+    rows = session.execute(
+        select(PredictedLineupPlayer).where(
+            PredictedLineupPlayer.snapshot_id == latest,
+            PredictedLineupPlayer.athlete_id.is_(None),
+        )
+    ).scalars()
+    clubs = {
+        fixture.home_club_id: ("home", getattr(fixture.home_club, "name", None)),
+        fixture.away_club_id: ("away", getattr(fixture.away_club, "name", None)),
+    }
+    out: list[UnlinkedPredictedPlayer] = []
+    for row in rows:
+        side, club = clubs.get(row.club_id, (None, None))
+        if side is None and row.side in ("home", "away"):
+            side = row.side
+            club = clubs.get(
+                fixture.home_club_id if side == "home" else fixture.away_club_id, (None, None)
+            )[1]
+        role = "assente" if row.is_unavailable else "titolare" if row.is_starter else "panchina"
+        out.append(
+            UnlinkedPredictedPlayer(
+                name=row.display_name,
+                side=side,
+                club=club,
+                shirt_number=row.shirt_number,
+                role=role,
+            )
+        )
+    return tuple(out)
 
 
 def _event_goals(fixture: Fixture, rows: list[MatchEvent]) -> tuple[EventGoal, ...]:

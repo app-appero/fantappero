@@ -25,6 +25,13 @@ quella partita (né negli eventi di adesso né nelle righe già salvate, attive 
 ``known_scorer_ids``), perché se ce l'ha il ``Var`` parla del suo gol, anche se non c'è più; e
 (b) nella finestra c'è UN SOLO gol della squadra: con due o più candidati non si indovina.
 Un ``Var`` senza calciatore segue solo la regola (b).
+
+Ultimo controllo, col risultato del fornitore (10/12, Alavés–Espanyol 2-2: cronologia «1-2»
+perché un ``Var`` ha tolto il rigore del 90+4' di Toni Martínez, che SportAPI7 dà convalidato):
+se dopo gli annullamenti una squadra ha meno gol negli eventi di quanti ne conta il risultato
+(``team_goals``), i suoi gol annullati più recenti tornano validi, quanti ne mancano.
+``fixtures.sync`` passa ``team_goals`` solo a partita finita: in diretta l'annullamento vale
+subito, come prima.
 """
 
 from __future__ import annotations
@@ -81,7 +88,10 @@ def is_goal_confirmed_var(row: Mapping[str, Any]) -> bool:
 
 
 def disallowed_goal_indexes(
-    raw_events: Sequence[Any], *, known_scorer_ids: Collection[int] = ()
+    raw_events: Sequence[Any],
+    *,
+    known_scorer_ids: Collection[int] = (),
+    team_goals: Mapping[int, int] | None = None,
 ) -> set[int]:
     """Posizioni (in ``raw_events``) dei gol annullati da un evento ``Var``.
 
@@ -89,6 +99,9 @@ def disallowed_goal_indexes(
     partita nelle righe già salvate, attive o ritirate (lo dà ``fixtures.sync``). Insieme ai
     gol degli eventi passati qui serve a non usare il ripiego «stessa squadra» quando il ``Var``
     nomina un calciatore il cui gol è già sparito dagli eventi.
+
+    ``team_goals``: gol di ogni squadra (provider id) nel risultato del fornitore; se c'è, un
+    annullamento che porterebbe una squadra sotto il suo risultato non vale.
     """
     goals: list[tuple[int, int, int | None, int | None]] = []
     vars_: list[tuple[int, int, bool, int | None, int | None]] = []
@@ -147,7 +160,31 @@ def disallowed_goal_indexes(
             cancelled.add(target)
         else:
             cancelled.discard(target)
+    if team_goals and cancelled:
+        cancelled = _keep_goals_the_score_counts(goals, cancelled, team_goals)
     return cancelled
+
+
+def _keep_goals_the_score_counts(
+    goals: Sequence[tuple[int, int, int | None, int | None]],
+    cancelled: set[int],
+    team_goals: Mapping[int, int],
+) -> set[int]:
+    """Rimette i gol annullati che il risultato del fornitore conta ancora (i più recenti)."""
+    kept = set(cancelled)
+    for team, score in team_goals.items():
+        if score is None:
+            continue
+        team_rows = [goal for goal in goals if goal[3] == team]
+        missing = int(score) - sum(1 for goal in team_rows if goal[0] not in kept)
+        if missing <= 0:
+            continue
+        undone = sorted(
+            (goal for goal in team_rows if goal[0] in kept), key=lambda g: (-g[1], g[0])
+        )
+        for goal in undone[:missing]:
+            kept.discard(goal[0])
+    return kept
 
 
 #: Parole del fornitore -> motivo in italiano (stesso lessico di ``italianVarEventText`` in
@@ -236,10 +273,15 @@ def goal_cancelled_by_var_of_player(
 
 
 def without_disallowed_goals(
-    raw_events: Sequence[Any], *, known_scorer_ids: Collection[int] = ()
+    raw_events: Sequence[Any],
+    *,
+    known_scorer_ids: Collection[int] = (),
+    team_goals: Mapping[int, int] | None = None,
 ) -> list[Any]:
     """Gli eventi senza i gol annullati dal VAR (gli eventi ``Var`` restano)."""
-    cancelled = disallowed_goal_indexes(raw_events, known_scorer_ids=known_scorer_ids)
+    cancelled = disallowed_goal_indexes(
+        raw_events, known_scorer_ids=known_scorer_ids, team_goals=team_goals
+    )
     if not cancelled:
         return list(raw_events)
     return [row for index, row in enumerate(raw_events) if index not in cancelled]

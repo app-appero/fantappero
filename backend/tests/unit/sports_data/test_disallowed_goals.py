@@ -310,3 +310,54 @@ def test_goal_cancelled_by_var_of_player_ignores_other_players_and_other_vars():
         goal_cancelled_by_var_of_player(["non è una riga", None], player_provider_id=11, minute=53)
         is False
     )
+
+
+ALAVES = 542
+ESPANYOL = 540
+
+
+def test_var_does_not_remove_a_goal_the_final_score_still_counts():
+    """10/12, Alavés–Espanyol 2-2: un Var dopo il rigore del 90+4' lo toglieva e la cronologia
+    diceva 1-2. Il risultato del fornitore conta il gol: resta valido."""
+    events = [
+        _goal(11, 10, ALAVES, detail="Penalty"),
+        _goal(43, 20, ESPANYOL),
+        _goal(76, 21, ESPANYOL),
+        _goal(94, 11, ALAVES, detail="Penalty"),
+        _var(98, 11, ALAVES, detail="Goal cancelled"),
+    ]
+    assert disallowed_goal_indexes(events) == {3}
+    assert disallowed_goal_indexes(events, team_goals={ALAVES: 2, ESPANYOL: 2}) == set()
+    kept = without_disallowed_goals(events, team_goals={ALAVES: 2, ESPANYOL: 2})
+    assert sum(1 for row in kept if row["type"] == "Goal") == 4
+
+    scored = normalize_scoring_events(
+        fixture_id=1,
+        events_payload={"response": events},
+        players_payload=None,
+        team_goals={ALAVES: 2, ESPANYOL: 2},
+    )
+    goals = [e for e in scored.events if e.kind == ScoringEventKind.PENALTY_SCORED]
+    assert {e.player_id for e in goals} == {10, 11}
+
+
+def test_var_still_removes_a_goal_once_the_score_drops():
+    events = [_goal(30, 1, VENEZIA), _goal(60, 2, VENEZIA), _var(62, 2, VENEZIA)]
+    # risultato già sceso a 1: il gol del 60' resta annullato
+    assert disallowed_goal_indexes(events, team_goals={VENEZIA: 1, BOLOGNA: 0}) == {1}
+    # in diretta il risultato dice ancora 2: il gol resta finché non scende
+    assert disallowed_goal_indexes(events, team_goals={VENEZIA: 2, BOLOGNA: 0}) == set()
+
+
+def test_score_check_puts_back_only_the_missing_goals_latest_first():
+    events = [
+        _goal(20, 1, VENEZIA),
+        _var(22, 1, VENEZIA),
+        _goal(70, 2, VENEZIA),
+        _var(73, 2, VENEZIA, detail="Goal cancelled"),
+        _goal(80, 3, BOLOGNA),
+        _var(81, 3, BOLOGNA),
+    ]
+    assert disallowed_goal_indexes(events) == {0, 2, 4}
+    # Venezia 1 nel risultato: torna solo il gol più recente (70'); Bologna 0: resta annullato
+    assert disallowed_goal_indexes(events, team_goals={VENEZIA: 1, BOLOGNA: 0}) == {0, 4}

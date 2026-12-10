@@ -839,6 +839,27 @@ def upsert_player_match_stat(
     return row
 
 
+_FINISHED_FOR_VAR_CHECK = frozenset({"FT", "AET", "PEN"})
+
+
+def _team_goals(fixture: Fixture) -> dict[int, int]:
+    """Gol per squadra (provider id) nel risultato della partita, solo a partita finita.
+
+    In diretta l'annullamento del Var vale subito (notifica «Gol annullato»); a partita finita
+    il risultato finale decide: un Var non toglie un gol che il risultato conta ancora."""
+    if fixture.status_short not in _FINISHED_FOR_VAR_CHECK:
+        return {}
+    out: dict[int, int] = {}
+    for club, goals in (
+        (fixture.home_club, fixture.home_goals),
+        (fixture.away_club, fixture.away_goals),
+    ):
+        provider_id = getattr(club, "provider_id", None)
+        if provider_id is not None and goals is not None:
+            out[int(provider_id)] = int(goals)
+    return out
+
+
 def sync_fixture_details(
     session: Session,
     *,
@@ -863,6 +884,9 @@ def sync_fixture_details(
         else frozenset()
     )
 
+    # Il risultato del fornitore: un Var non toglie un gol che il risultato conta ancora.
+    team_goals = _team_goals(fixture)
+
     if events_envelope is not None:
         _maybe_store_snapshot(session, events_envelope, c, store_snapshots=store_snapshots)
         events_payload = events_envelope.raw or {
@@ -875,7 +899,9 @@ def sync_fixture_details(
         timeline_envelope = replace(
             events_envelope,
             response=without_disallowed_goals(
-                events_envelope.response, known_scorer_ids=known_scorer_ids
+                events_envelope.response,
+                known_scorer_ids=known_scorer_ids,
+                team_goals=team_goals,
             ),
         )
         for mapped in map_match_events(
@@ -922,6 +948,7 @@ def sync_fixture_details(
             events_payload=events_payload,
             players_payload=players_payload,
             known_scorer_ids=known_scorer_ids,
+            team_goals=team_goals,
         )
         scoring_seen: set[str] = set()
         active_before = _active_scoring_keys(session, fixture.id)

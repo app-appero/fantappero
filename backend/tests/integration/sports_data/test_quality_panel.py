@@ -311,3 +311,78 @@ def test_goal_mismatch_gets_one_sportapi_second_opinion(session: Session) -> Non
     session.commit()
     session.refresh(issue)
     assert issue.status == QualityIssueStatus.RESOLVED.value
+
+
+def test_predicted_players_not_in_roster_open_and_close_with_kickoff(session: Session) -> None:
+    """10/12: chi è nella formazione probabile ma non nelle nostre rose diventa una segnalazione;
+    a partita iniziata si chiude da sola."""
+    from datetime import UTC, datetime, timedelta
+
+    from sports_data.predicted.models import PredictedLineupPlayer, PredictedLineupSnapshot
+
+    _seed_catalog(session)
+    fixtures_envs, details = _match_batches()
+    sync_fixtures(session, fixtures_envelopes=fixtures_envs, detail_batches=details)
+    session.commit()
+    fixture = session.execute(select(Fixture).where(Fixture.provider_id == 1035055)).scalar_one()
+    now = datetime.now(UTC)
+    fixture.kickoff_at = now + timedelta(days=1)
+    fixture.status_short = "NS"
+    old = PredictedLineupSnapshot(
+        fixture_id=fixture.id,
+        lineup_type="predicted",
+        source="sportapi7",
+        reliability="predicted",
+        fetched_at=now - timedelta(hours=5),
+    )
+    old.players = [
+        PredictedLineupPlayer(side="home", display_name="Vecchio Mancante", is_starter=True)
+    ]
+    latest = PredictedLineupSnapshot(
+        fixture_id=fixture.id,
+        lineup_type="predicted",
+        source="sportapi7",
+        reliability="predicted",
+        fetched_at=now - timedelta(hours=1),
+    )
+    latest.players = [
+        PredictedLineupPlayer(
+            side="home",
+            club_id=fixture.home_club_id,
+            display_name="Nuovo Titolare",
+            shirt_number=44,
+            is_starter=True,
+        ),
+        PredictedLineupPlayer(
+            side="away",
+            club_id=fixture.away_club_id,
+            display_name="Assente Ignoto",
+            is_unavailable=True,
+        ),
+    ]
+    session.add_all([old, latest])
+    session.commit()
+
+    scan_quality(session, fixture_ids=[fixture.id], now=now)
+    session.commit()
+    issue = session.execute(
+        select(SportsDataQualityIssue).where(
+            SportsDataQualityIssue.code == QualityIssueCode.PREDICTED_PLAYER_NOT_IN_ROSTER.value
+        )
+    ).scalar_one()
+    assert issue.status == QualityIssueStatus.OPEN.value
+    assert issue.severity == "warning"
+    players = issue.details["players"]
+    assert [(p["name"], p["side"], p["role"]) for p in players] == [
+        ("Assente Ignoto", "away", "assente"),
+        ("Nuovo Titolare", "home", "titolare"),
+    ]
+    assert players[1]["shirt"] == 44
+    assert players[1]["club"] == fixture.home_club.name
+
+    fixture.status_short = "1H"
+    session.commit()
+    scan_quality(session, fixture_ids=[fixture.id], now=now)
+    session.commit()
+    session.refresh(issue)
+    assert issue.status == QualityIssueStatus.RESOLVED.value

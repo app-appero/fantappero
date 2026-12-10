@@ -38,6 +38,7 @@ class QualityIssueCode(StrEnum):
     EVENT_RETRACTED = "event_retracted"
     STATS_HASH_CHANGED = "stats_hash_changed"
     GOAL_SCORE_MISMATCH = "goal_score_mismatch"
+    PREDICTED_PLAYER_NOT_IN_ROSTER = "predicted_player_not_in_roster"
 
 
 class SyncRetryStatus(StrEnum):
@@ -61,6 +62,11 @@ ISSUE_MESSAGES_IT: dict[QualityIssueCode, str] = {
         "I gol della cronologia non tornano con il risultato finale: controllare gol, "
         "marcatori e bonus della partita (nei dettagli, se c'è, il confronto con SportAPI7)."
     ),
+    QualityIssueCode.PREDICTED_PLAYER_NOT_IN_ROSTER: (
+        "Nella formazione probabile di SportAPI7 ci sono giocatori che non troviamo nelle "
+        "nostre rose: vanno aggiunti alla rosa o collegati a mano, altrimenti nella formazione "
+        "probabile restano senza scheda (nei dettagli nome, squadra, numero e ruolo)."
+    ),
 }
 
 ISSUE_TITLES_IT: dict[QualityIssueCode, str] = {
@@ -73,6 +79,7 @@ ISSUE_TITLES_IT: dict[QualityIssueCode, str] = {
     QualityIssueCode.EVENT_RETRACTED: "Correzione evento",
     QualityIssueCode.STATS_HASH_CHANGED: "Correzione statistiche",
     QualityIssueCode.GOAL_SCORE_MISMATCH: "Gol diversi dal risultato",
+    QualityIssueCode.PREDICTED_PLAYER_NOT_IN_ROSTER: "Giocatori non trovati in rosa",
 }
 
 FINISHED_STATUSES = frozenset({"FT", "AET", "PEN"})
