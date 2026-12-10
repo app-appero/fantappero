@@ -6,7 +6,7 @@ Le formazioni previste arrivano da FotMob e restano separate dalle formazioni uf
 
 | Variabile | Dove | Effetto |
 |---|---|---|
-| `RAPIDAPI_KEY` | API e worker Railway | Header `x-rapidapi-key`. Se manca, il job risponde senza chiamare il provider. |
+| `RAPIDAPI_KEY` | API e worker Railway | Chiave RapidAPI di **FotMob** (nome storico, prima fonte). Header `x-rapidapi-key`. Se manca, il job risponde senza chiamare il provider. Non è la chiave di SportAPI7 (`SPORTAPI7_API_KEY`): sono due servizi RapidAPI diversi, ciascuno con il suo piano e la sua quota; i valori possono essere uguali solo se lo stesso account RapidAPI è iscritto a entrambi. |
 | `FOTMOB_BASE_URL` | opzionale | Default `https://fotmob-api.p.rapidapi.com`. |
 | `PREDICTED_LINEUPS_ENABLED` | job automatici | Default acceso. Il pannello operatore può spegnerlo. |
 | `PREDICTED_LINEUPS_INTERVAL_SECONDS` | job automatici | Default 3600: il job controlla ogni ora (sempre un intervallo: lo scheduler del pannello non sa fare i crontab). |
