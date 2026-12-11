@@ -36,6 +36,7 @@ from auth.models.user import User
 from authorization.dependencies import require_permissions
 from database.enums import Permission
 from fantasy_ratings.config import known_formula_versions, list_formulas
+from fantasy_ratings.variant_catalog import league_formula_version
 from fantasy_turns.models import FantasyRound
 from fantasy_turns.round_formula_recalc_progress import (
     RecalcUnavailableError,
@@ -78,9 +79,16 @@ def list_rounds_to_recalc(
     Con `leagueId` una riga per turno di quella lega. Senza, i turni delle leghe attive raggruppati
     per finestra reale di partite (primo e ultimo calcio d'inizio): una riga è lo stesso turno
     reale con i `roundIds` di tutte le leghe, e `formulaVersion` è `"mixed"` se differiscono.
+
+    `leagueFormulaVersion` è la formula che la lega usa per i turni nuovi (la sua variante, non
+    la predefinita globale `isDefault`): la finestra la segna «in uso per i turni nuovi». Senza
+    `leagueId` è `null`.
     """
     rows = list_recalc_rounds(session, league_id=league_id)
     return RecalcRoundListResponse(
+        leagueFormulaVersion=(
+            league_formula_version(session, league_id) if league_id is not None else None
+        ),
         rounds=[
             RecalcRoundRowResponse(
                 key=row.key,
@@ -98,7 +106,7 @@ def list_rounds_to_recalc(
                 calculatedAt=row.calculated_at,
             )
             for row in rows
-        ]
+        ],
     )
 
 

@@ -196,8 +196,13 @@ describe("AdminTurniPage — «Ricalcola turno» (1.6)", () => {
       league({ leagueId: "league-2", leagueName: "Lega Due", currentRoundId: null, currentRoundNumber: null }),
     ]);
     fetchRatingFormulasMock.mockResolvedValue({ formulas: FORMULAS });
+    // «Lega Uno» usa la variante C: i suoi turni nuovi si calcolano con beta-v0.2, non con la
+    // predefinita globale (`isDefault`, beta-v0.1). Senza lega il server non indica nessuna formula.
     fetchRecalcRoundsMock.mockImplementation((_token: string, leagueId?: string | null) =>
-      Promise.resolve({ rounds: leagueId ? LEAGUE_ROUNDS : ALL_ROUNDS }),
+      Promise.resolve({
+        rounds: leagueId ? LEAGUE_ROUNDS : ALL_ROUNDS,
+        leagueFormulaVersion: leagueId ? "beta-v0.2" : null,
+      }),
     );
     fetchRoundRecalcLogMock.mockResolvedValue({ entries: [logEntry()] });
     saveStoredSession({
@@ -441,17 +446,40 @@ describe("AdminTurniPage — «Ricalcola turno» (1.6)", () => {
   });
 
   describe("scelta della formula", () => {
-    it("ha una scheda per formula con nome, versione e data di creazione; solo la predefinita è «in uso»", async () => {
+    it("ha una scheda per formula con nome, versione e data di creazione; «in uso» solo la formula della lega", async () => {
       await openForLeague();
 
+      // La lega usa la variante C: «in uso per i turni nuovi» va su beta-v0.2, non sulla predefinita
+      // globale beta-v0.1 (`isDefault`), che prima veniva segnata sempre (QA dell'11/12).
       const current = must("recalc-formula-card-beta-v0.1").textContent!;
       expect(current).toContain("Formula attuale · beta-v0.1 · creata il 12/11/2026");
       expect(current).toContain("La formula dei voti di oggi.");
-      expect(current).toContain("in uso per i turni nuovi");
+      expect(current).not.toContain("in uso per i turni nuovi");
+      expect(byTestId("recalc-formula-default-beta-v0.1")).toBeNull();
       const next = must("recalc-formula-card-beta-v0.2").textContent!;
       expect(next).toContain("Nuova formula (variante C) · beta-v0.2 · creata il 01/12/2026");
       expect(next).toContain("Passaggi, risultato della squadra e malus dribbling.");
-      expect(next).not.toContain("in uso per i turni nuovi");
+      expect(next).toContain("in uso per i turni nuovi");
+      expect(must("recalc-formula-default-beta-v0.2").textContent).toBe("in uso per i turni nuovi");
+    });
+
+    it("in una lega con la formula classica «in uso» è la formula attuale", async () => {
+      fetchRecalcRoundsMock.mockImplementation(() =>
+        Promise.resolve({ rounds: LEAGUE_ROUNDS, leagueFormulaVersion: "beta-v0.1" }),
+      );
+      await openForLeague();
+
+      expect(must("recalc-formula-card-beta-v0.1").textContent).toContain("in uso per i turni nuovi");
+      expect(must("recalc-formula-card-beta-v0.2").textContent).not.toContain("in uso per i turni nuovi");
+    });
+
+    it("con «Tutte le leghe attive» nessuna formula è «in uso per i turni nuovi»: ogni lega ha la sua", async () => {
+      await openForAll();
+
+      for (const version of ["beta-v0.1", "beta-v0.2"]) {
+        expect(must(`recalc-formula-card-${version}`).textContent).not.toContain("in uso per i turni nuovi");
+        expect(byTestId(`recalc-formula-default-${version}`)).toBeNull();
+      }
     });
 
     it("le schede sono un gruppo di scelte con la sua legenda e nome e descrizione per lo screen reader", async () => {

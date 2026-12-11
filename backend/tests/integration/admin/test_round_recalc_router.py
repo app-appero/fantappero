@@ -128,7 +128,7 @@ def test_static_paths_are_not_swallowed_by_the_job_id_path(
     headers = _operator_headers(client, db_session, "ricalcolo-turno.rotte@example.com")
     rounds = client.get("/admin/turni/ricalcolo/turni", headers=headers)
     assert rounds.status_code == 200, rounds.text
-    assert set(rounds.json()) == {"rounds"}
+    assert set(rounds.json()) == {"rounds", "leagueFormulaVersion"}
     log = client.get("/admin/turni/ricalcolo/registro", headers=headers)
     assert log.status_code == 200, log.text
     assert set(log.json()) == {"entries"}
@@ -137,6 +137,39 @@ def test_static_paths_are_not_swallowed_by_the_job_id_path(
     assert missing.json()["code"] == "round_recalc_job_not_found"
     # Gli altri percorsi dell'amministrazione dei turni non cambiano.
     assert client.get("/admin/turni/leghe", headers=headers).status_code == 200
+
+
+def test_round_list_says_which_formula_the_league_uses_for_new_rounds(
+    client: TestClient, db_session: Session
+) -> None:
+    """«In uso per i turni nuovi» è la formula della variante della lega, non la predefinita.
+
+    QA 10-11/12: la finestra segnava `isDefault` (formula predefinita globale, beta-v0.1) anche per
+    le leghe con la variante C, che i turni nuovi li calcolano con beta-v0.2.
+    """
+    headers = _operator_headers(client, db_session, "ricalcolo-turno.in-uso@example.com")
+    leagues = {}
+    for code in ("variante_c", "formula_attuale"):
+        league = League(
+            name=f"Lega {code}",
+            season_year=2026,
+            state=LeagueState.ACTIVE,
+            rating_variant_code=code,
+        )
+        db_session.add(league)
+        db_session.flush()
+        leagues[code] = league.id
+    db_session.commit()
+
+    def in_use(params: dict[str, str] | None = None) -> object:
+        response = client.get("/admin/turni/ricalcolo/turni", headers=headers, params=params)
+        assert response.status_code == 200, response.text
+        return response.json()["leagueFormulaVersion"]
+
+    assert in_use({"leagueId": str(leagues["variante_c"])}) == "beta-v0.2"
+    assert in_use({"leagueId": str(leagues["formula_attuale"])}) == "beta-v0.1"
+    # Con tutte le leghe attive non c'è UNA formula dei turni nuovi: ogni lega ha la sua.
+    assert in_use() is None
 
 
 def test_post_validates_reason_formula_rounds_and_round_ids(

@@ -36,7 +36,11 @@ export interface RatingFormulaInfo {
   description: string;
   /** Data in cui la formula è stata creata, `AAAA-MM-GG`. */
   introducedOn: string;
-  /** È quella usata dai turni nuovi. */
+  /**
+   * È la formula predefinita GLOBALE (quella di chi non ha una lega, es. storico e valori di mercato).
+   * NON dice quale formula usano i turni nuovi di una lega: ogni lega ha la sua variante, vedi
+   * `RecalcRoundList.leagueFormulaVersion` e `isFormulaInUseForNewRounds`.
+   */
   isDefault: boolean;
 }
 
@@ -77,6 +81,11 @@ export interface RecalcRoundRow {
 
 export interface RecalcRoundList {
   rounds: RecalcRoundRow[];
+  /**
+   * Con `leagueId`: la formula che la lega usa per i turni nuovi (quella della sua variante, es. «beta-v0.2»
+   * per la variante C). Senza `leagueId` (tutte le leghe attive) `null`: ogni lega ha la sua.
+   */
+  leagueFormulaVersion?: string | null;
 }
 
 export interface RoundRecalcRequest {
@@ -159,6 +168,18 @@ export function formulaByVersion(
 ): RatingFormulaInfo | null {
   if (!version) return null;
   return formulas.find((formula) => formula.version === version) ?? null;
+}
+
+/**
+ * La scheda della formula porta «in uso per i turni nuovi» solo se è la formula della lega su cui si lavora
+ * (`RecalcRoundList.leagueFormulaVersion`). Con «Tutte le leghe attive» (`null`) nessuna: ogni lega ha la sua.
+ * Non si usa `isDefault`, che è la predefinita globale e non quella della lega (QA dell'11/12/2026).
+ */
+export function isFormulaInUseForNewRounds(
+  formula: Pick<RatingFormulaInfo, "version">,
+  leagueFormulaVersion: string | null | undefined,
+): boolean {
+  return !!leagueFormulaVersion && formula.version === leagueFormulaVersion;
 }
 
 /** Con quale formula è stato calcolato un turno: «Formula attuale (beta-v0.1)», «formule diverse», «mai calcolato». */

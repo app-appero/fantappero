@@ -14,7 +14,8 @@ Codice: `backend/src/fantasy_ratings/` (formule, motore, `round_formula.py`), `b
 ## Regole di prodotto
 
 1. **Due formule, nessuna cancellata.** `beta-v0.1` («Formula attuale», creata il 12/11/2026) resta la formula dei
-   turni nuovi (`isDefault`). `beta-v0.2` («Nuova formula (variante C)», creata il 01/12/2026) è la variante C della
+   turni nuovi (`isDefault`; dal 5/12/2026 vale solo come predefinita globale: i turni nuovi di una lega usano la
+   formula della sua variante, `leagueFormulaVersion`). `beta-v0.2` («Nuova formula (variante C)», creata il 01/12/2026) è la variante C della
    simulazione (`fantasy_ratings/simulation.py`) portata nel motore dei voti. **La nuova formula NON diventa quella
    predefinita**: si applica solo con «Ricalcola turno».
 2. **I voti di ogni formula restano salvati** uno accanto all'altro (`player_match_ratings.formula_version`). Tornare
@@ -59,13 +60,18 @@ Codice: `backend/src/fantasy_ratings/` (formule, motore, `round_formula.py`), `b
 Vedi l'intestazione di `roundRecalc.ts`. Percorsi statici (`/turni/ricalcolo/turni`, `/turni/ricalcolo/registro`)
 dichiarati PRIMA di `/turni/ricalcolo/{jobId}` (altrimenti «turni» e «registro» sarebbero letti come un job).
 
-- `GET /admin/formule`: le formule con `version`, `label`, `description`, `introducedOn`, `isDefault`.
+- `GET /admin/formule`: le formule con `version`, `label`, `description`, `introducedOn`, `isDefault` (la formula
+  predefinita globale, NON quella dei turni nuovi di una lega: vedi `leagueFormulaVersion` qui sotto).
 - `GET /admin/turni/ricalcolo/turni?leagueId=`: elenco dei turni da scegliere. Con `leagueId` una riga per turno;
   senza, i turni delle leghe attive raggruppati per finestra reale di partite (una riga = stesso turno reale,
   `roundIds` di tutte le leghe, `leaguesCount`, `formulaVersion` = `"mixed"` se le leghe differiscono). Ordine:
   **prima i turni ricalcolabili (`canRecalc=true`), poi gli altri (grigi), ognuno dei due gruppi dal più recente**
   (finestra di partite, dalla più recente). Così i turni futuri grigi non coprono quelli che si possono ricalcolare.
   `calculatedAt` = ultima omologazione/ricalcolo. Dettagli nelle «Scelte del server».
+  Accanto a `rounds`, `leagueFormulaVersion`: con `leagueId` la formula che la lega usa per i turni nuovi (quella
+  della sua variante, `leagues.rating_variant_code`, es. `beta-v0.2` per la variante C), senza `leagueId` `null`. La
+  finestra segna «in uso per i turni nuovi» solo quella formula (`isFormulaInUseForNewRounds`); con «Tutte le leghe
+  attive» nessuna (correzione del 11/12/2026: prima segnava `isDefault`, sbagliato per le leghe con la variante C).
 - `POST /admin/turni/ricalcolo` `{roundIds, formulaVersion, reason}` → `{jobId, status, message}` (task Celery con
   progresso, come «Ricalcola storico»). Il messaggio dice il numero con singolare e plurale giusti («Ricalcolo avviato
   per 1 turno.», «… per 2 turni.»; lo stesso nell'avanzamento e nel risultato: «1 turno considerato: 1 ricalcolato,

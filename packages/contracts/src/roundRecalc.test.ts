@@ -7,6 +7,7 @@ import {
   formatFormulaDate,
   formatRecalcDate,
   formulaChoiceTitle,
+  isFormulaInUseForNewRounds,
   recalcRoundFormulaText,
   recalcRoundLine,
   recalcRoundStatusLabel,
@@ -40,6 +41,20 @@ describe("Ricalcola turno: testi e regole condivise (sito e app)", () => {
   it("scheda della scelta: nome, versione e data di creazione", () => {
     assert.equal(formulaChoiceTitle(formulas[0]!), "Formula attuale · beta-v0.1 · creata il 12/11/2026");
     assert.equal(formulaChoiceTitle(formulas[1]!), "Nuova formula (variante C) · beta-v0.2 · creata il 01/12/2026");
+  });
+
+  it("«in uso per i turni nuovi» è la formula della lega, non la predefinita globale (QA 11/12)", () => {
+    // Lega con la variante C: i turni nuovi usano beta-v0.2, anche se la predefinita globale è beta-v0.1.
+    assert.equal(isFormulaInUseForNewRounds(formulas[1]!, "beta-v0.2"), true);
+    assert.equal(isFormulaInUseForNewRounds(formulas[0]!, "beta-v0.2"), false);
+    // Lega con la formula classica.
+    assert.equal(isFormulaInUseForNewRounds(formulas[0]!, "beta-v0.1"), true);
+    assert.equal(isFormulaInUseForNewRounds(formulas[1]!, "beta-v0.1"), false);
+    // Tutte le leghe attive (o server che non lo dice): nessuna formula è «in uso», nemmeno la predefinita.
+    for (const formula of formulas) {
+      assert.equal(isFormulaInUseForNewRounds(formula, null), false);
+      assert.equal(isFormulaInUseForNewRounds(formula, undefined), false);
+    }
   });
 
   it("formula usata da un turno: nome, «mai calcolato», «formule diverse», versione sconosciuta", () => {
