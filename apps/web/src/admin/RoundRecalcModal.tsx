@@ -6,6 +6,7 @@ import {
   formatRecalcDate,
   formulaByVersion,
   formulaChoiceTitle,
+  isFormulaInUseForNewRounds,
   recalcBlockedToggleLabel,
   recalcRoundFormulaText,
   recalcRoundLine,
@@ -131,6 +132,8 @@ export function RoundRecalcModal({ scope, onClose, onChanged }: RoundRecalcModal
   const [formulaVersion, setFormulaVersion] = useState<string | null>(null);
 
   const [rounds, setRounds] = useState<RecalcRoundRow[] | null>(null);
+  /** Formula dei turni nuovi della lega su cui si lavora (dal server); `null` con tutte le leghe attive. */
+  const [leagueFormulaVersion, setLeagueFormulaVersion] = useState<string | null>(null);
   const [roundsLoading, setRoundsLoading] = useState(true);
   const [roundsError, setRoundsError] = useState<string | null>(null);
   const [selectedKeys, setSelectedKeys] = useState<string[]>([]);
@@ -178,6 +181,7 @@ export function RoundRecalcModal({ scope, onClose, onChanged }: RoundRecalcModal
       const ticket = ++roundsTicket.current;
       if (options?.reset) {
         setRounds(null);
+        setLeagueFormulaVersion(null);
       }
       setRoundsLoading(true);
       setRoundsError(null);
@@ -187,6 +191,7 @@ export function RoundRecalcModal({ scope, onClose, onChanged }: RoundRecalcModal
           return null;
         }
         setRounds(list.rounds);
+        setLeagueFormulaVersion(list.leagueFormulaVersion ?? null);
         setSelectedKeys((current) =>
           current.filter((key) => list.rounds.some((row) => row.key === key && row.canRecalc)),
         );
@@ -564,7 +569,7 @@ export function RoundRecalcModal({ scope, onClose, onChanged }: RoundRecalcModal
                         <span className="fa-recalc-card__description" id={descriptionId}>
                           {formula.description}
                         </span>
-                        {formula.isDefault ? (
+                        {isFormulaInUseForNewRounds(formula, leagueFormulaVersion) ? (
                           <Badge variant="accent" data-testid={`recalc-formula-default-${formula.version}`}>
                             {T.defaultBadge}
                           </Badge>

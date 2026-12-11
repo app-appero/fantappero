@@ -4,6 +4,7 @@ import {
   canSubmitRoundRecalc,
   formulaByVersion,
   formulaChoiceTitle,
+  isFormulaInUseForNewRounds,
   recalcBlockedToggleLabel,
   recalcRoundFormulaText,
   recalcRoundLine,
@@ -117,6 +118,8 @@ export function RoundRecalcWindow({ scope, onClose, onFinished }: RoundRecalcWin
 
   const [formulas, setFormulas] = useState<RatingFormulaInfo[]>([]);
   const [rows, setRows] = useState<RecalcRoundRow[]>([]);
+  // Formula dei turni nuovi della lega (dal server); `null` con tutte le leghe attive: nessuna è «in uso».
+  const [leagueFormulaVersion, setLeagueFormulaVersion] = useState<string | null>(null);
   const [log, setLog] = useState<RoundRecalcLogEntry[]>([]);
   const [loading, setLoading] = useState(true);
   // Un solo riquadro d'errore con testi fissi in italiano: qui basta sapere COSA non si è caricato.
@@ -172,6 +175,7 @@ export function RoundRecalcWindow({ scope, onClose, onFinished }: RoundRecalcWin
     if (roundsResult.status === "fulfilled") {
       const next = roundsResult.value.rounds;
       setRows(next);
+      setLeagueFormulaVersion(roundsResult.value.leagueFormulaVersion ?? null);
       setRoundsFailed(false);
       setSelectedKeys((current) => pruneSelection(current, next));
     } else {
@@ -420,6 +424,7 @@ export function RoundRecalcWindow({ scope, onClose, onFinished }: RoundRecalcWin
             <View accessibilityRole="radiogroup" style={local.cardList}>
               {formulas.map((item) => {
                 const chosen = item.version === formulaVersion;
+                const inUse = isFormulaInUseForNewRounds(item, leagueFormulaVersion);
                 return (
                   <Pressable
                     key={item.version}
@@ -427,7 +432,7 @@ export function RoundRecalcWindow({ scope, onClose, onFinished }: RoundRecalcWin
                     accessibilityState={{ selected: chosen, disabled: running }}
                     accessibilityLabel={
                       `${formulaChoiceTitle(item)}. ${item.description}` +
-                      (item.isDefault ? `. ${ROUND_RECALC_TEXTS.defaultBadge}` : "")
+                      (inUse ? `. ${ROUND_RECALC_TEXTS.defaultBadge}` : "")
                     }
                     disabled={running}
                     hitSlop={HIT_SLOP_CHIP}
@@ -441,7 +446,7 @@ export function RoundRecalcWindow({ scope, onClose, onFinished }: RoundRecalcWin
                       </View>
                       <Text style={local.cardTitle}>{formulaChoiceTitle(item)}</Text>
                     </View>
-                    {item.isDefault ? (
+                    {inUse ? (
                       <View style={local.defaultPill}>
                         <Text style={local.defaultPillLabel}>{ROUND_RECALC_TEXTS.defaultBadge}</Text>
                       </View>

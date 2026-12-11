@@ -138,9 +138,17 @@ describe("Ricalcola turno (app): la finestra usa i testi e le regole condivise c
     assert.ok(win.includes("ROUND_RECALC_TEXTS.selectAllLabel"));
   });
 
-  it("la formula predefinita è segnata «in uso per i turni nuovi»", () => {
-    assert.ok(/item\.isDefault \? \(/.test(win));
+  it("«in uso per i turni nuovi» è la formula della lega (dal server), non la predefinita globale (QA 11/12)", () => {
+    // La lista dei turni porta la formula dei turni nuovi della lega; senza lega è nulla.
+    assert.ok(win.includes("setLeagueFormulaVersion(roundsResult.value.leagueFormulaVersion ?? null)"));
+    // La scheda usa la regola del patto, uguale al sito: con tutte le leghe nessuna formula è «in uso».
+    assert.ok(win.includes("const inUse = isFormulaInUseForNewRounds(item, leagueFormulaVersion);"));
+    assert.ok(/\{inUse \? \(/.test(win), "la pastiglia segue la formula della lega");
+    // Il lettore di schermo dice la stessa cosa della pastiglia.
+    assert.ok(win.includes("(inUse ? `. ${ROUND_RECALC_TEXTS.defaultBadge}` : \"\")"));
     assert.ok(win.includes("ROUND_RECALC_TEXTS.defaultBadge"));
+    // `isDefault` è la predefinita globale: non decide più la pastiglia né l'etichetta.
+    assert.ok(!/item\.isDefault/.test(win), "nessuna scheda segnata con isDefault");
   });
 
   it("il registro mostra gli ultimi 10 ricalcoli", () => {
