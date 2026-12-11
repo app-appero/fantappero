@@ -49,6 +49,8 @@ Sono in `beta_pilot_gate.md` §6, scritti a settembre come «proposti» e mai ap
 
 Da sapere: oggi una prova di carico non passa (salvataggio della formazione sotto picco: 9,95 s contro un limite di 8 s, nessun errore; `beta_readiness/rivalidazione_perf_sicurezza_2026-12-10.md`). La soglia resta; la correzione va fatta prima della decisione finale. Le due voci sul backup dipendono dalla decisione 3.
 
+**11/12: salvataggio formazione sotto picco.** Causa trovata: ogni salvataggio bloccava in scrittura (`FOR UPDATE`) le partite reali del turno, uguali per tutte le leghe, e i salvataggi si mettevano in fila (`fantasy_lineups/kickoffs.py:134`). Correzione su `main` (`a326bb30`): blocco condiviso in ordine di id, partite rilette dopo l'attesa (corregge anche un cambio accettato a partita appena iniziata), calciatori caricati in blocco (da 112 a 71 query). In locale p95 dello spike 1,3-2,1 s (prima fino a 13,9 s); 0 deadlock contro 77. Da rifare lo spike con il runbook su una macchina come quella del 27/09 prima della decisione finale.
+
 ## 3. Backup e ripristino del database
 
 Il salvataggio continuo di Railway è attivo, ma un ripristino vero non è mai riuscito: la prova del 01/10 si è fermata per spazio disco. Il 04/11 il rischio è stato accettato **solo per il pilota**.
