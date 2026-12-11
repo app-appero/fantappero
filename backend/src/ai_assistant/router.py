@@ -71,7 +71,7 @@ def _row_response(row: AthleteComparisonRow) -> AthleteComparisonRowResponse:
 def get_viceallenatore_advice(
     round_id: UUID,
     league_access: LeagueAccess = Depends(require_league_permissions(Permission.ROSTER_VIEW)),
-    session: Session = Depends(get_db_session),
+    session: Session = Depends(get_db_session, scope="function"),
 ) -> ViceallenatoreAdviceResponse | JSONResponse:
     try:
         _check_quota(session, league_access.user.id)
@@ -102,7 +102,7 @@ def get_viceallenatore_advice(
 def compare_athletes(
     body: CompareAthletesRequest,
     league_access: LeagueAccess = Depends(require_league_permissions(Permission.MARKET_VIEW)),
-    session: Session = Depends(get_db_session),
+    session: Session = Depends(get_db_session, scope="function"),
 ) -> OsservatoreResultResponse | JSONResponse:
     try:
         athlete_ids = [UUID(value) for value in body.athlete_ids]
@@ -134,7 +134,7 @@ def suggest_free_agent_targets(
     season_year: int = Query(alias="seasonYear"),
     limit: int = Query(default=5, ge=1, le=20),
     league_access: LeagueAccess = Depends(require_league_permissions(Permission.MARKET_VIEW)),
-    session: Session = Depends(get_db_session),
+    session: Session = Depends(get_db_session, scope="function"),
 ) -> OsservatoreResultResponse | JSONResponse:
     try:
         season_year = validate_season_year(season_year)
@@ -157,7 +157,7 @@ def suggest_free_agent_targets(
 def get_analista_explanation(
     athlete_id: UUID,
     league_access: LeagueAccess = Depends(require_league_permissions(Permission.ROSTER_VIEW)),
-    session: Session = Depends(get_db_session),
+    session: Session = Depends(get_db_session, scope="function"),
 ) -> AnalistaExplanationResponse | JSONResponse:
     try:
         _check_quota(session, league_access.user.id)
@@ -189,7 +189,7 @@ def submit_ai_feedback(
     interaction_id: UUID,
     body: AiFeedbackRequest,
     current_user: User = Depends(require_permissions(Permission.PROFILE_VIEW)),
-    session: Session = Depends(get_db_session),
+    session: Session = Depends(get_db_session, scope="function"),
 ) -> AiFeedbackResponse | JSONResponse:
     try:
         rating = AiFeedbackRating(body.rating)

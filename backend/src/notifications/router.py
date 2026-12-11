@@ -40,7 +40,9 @@ def _error_response(exc: AuthError) -> JSONResponse:
     )
 
 
-def get_notification_service(session: Session = Depends(get_db_session)) -> NotificationService:
+def get_notification_service(
+    session: Session = Depends(get_db_session, scope="function"),
+) -> NotificationService:
     return NotificationService(session)
 
 

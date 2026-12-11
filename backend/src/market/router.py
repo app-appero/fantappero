@@ -61,7 +61,7 @@ def _session_kind_guard(*, waiver: bool):
     def guard(
         league_id: UUID,
         session_id: UUID,
-        db: Session = Depends(get_db_session),
+        db: Session = Depends(get_db_session, scope="function"),
     ) -> None:
         market_session = db.get(MarketSession, session_id)
         if market_session is not None and market_session.league_id == league_id:
@@ -90,22 +90,24 @@ def _error_response(exc: AuthError) -> JSONResponse:
     )
 
 
-def get_market_service(session: Session = Depends(get_db_session)) -> MarketService:
+def get_market_service(
+    session: Session = Depends(get_db_session, scope="function"),
+) -> MarketService:
     return MarketService(session)
 
 
-def get_trade_service(session: Session = Depends(get_db_session)) -> TradeService:
+def get_trade_service(session: Session = Depends(get_db_session, scope="function")) -> TradeService:
     return TradeService(session)
 
 
 def get_market_history_service(
-    session: Session = Depends(get_db_session),
+    session: Session = Depends(get_db_session, scope="function"),
 ) -> MarketHistoryService:
     return MarketHistoryService(session)
 
 
 def get_trade_replacement_service(
-    session: Session = Depends(get_db_session),
+    session: Session = Depends(get_db_session, scope="function"),
 ) -> TradeReplacementService:
     return TradeReplacementService(session)
 

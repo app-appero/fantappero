@@ -43,7 +43,7 @@ def _require_results_read(
     round_id: UUID,
     current_user: User = Depends(get_current_user),
     authz: AuthorizationService = Depends(get_authorization_service),
-    session: Session = Depends(get_db_session),
+    session: Session = Depends(get_db_session, scope="function"),
 ) -> User:
     """Compute resta global:operate; lettura risultati anche matchday:view in lega."""
     context = PermissionContext.for_user(current_user)
@@ -71,7 +71,7 @@ def compute_round_results_endpoint(
     round_id: UUID,
     body: ComputeRoundResultsRequest,
     _operator: object = Depends(require_permissions(Permission.GLOBAL_OPERATE)),
-    session: Session = Depends(get_db_session),
+    session: Session = Depends(get_db_session, scope="function"),
 ) -> ComputeRoundResultsResponse | JSONResponse:
     """Somma i fantavoti effettivi, converte in gol fantasy e salva il risultato."""
     try:
@@ -101,7 +101,7 @@ def compute_round_results_endpoint(
 def list_round_results(
     round_id: UUID,
     _reader: User = Depends(_require_results_read),
-    session: Session = Depends(get_db_session),
+    session: Session = Depends(get_db_session, scope="function"),
 ) -> list[RoundMatchResultResponse] | JSONResponse:
     """Risultati persistiti per un turno (una riga per scontro diretto, no bye)."""
     fantasy_round = session.get(FantasyRound, round_id)
@@ -148,7 +148,7 @@ def list_round_results(
 def compute_standings_endpoint(
     league_id: UUID,
     _operator: object = Depends(require_permissions(Permission.GLOBAL_OPERATE)),
-    session: Session = Depends(get_db_session),
+    session: Session = Depends(get_db_session, scope="function"),
 ) -> ComputeStandingsResponse | JSONResponse:
     """Ricalcola la classifica dagli scontri diretti finali (mai incrementale)."""
     try:
@@ -174,7 +174,7 @@ def compute_standings_endpoint(
 def homologate_round_endpoint(
     round_id: UUID,
     operator: User = Depends(require_permissions(Permission.GLOBAL_OPERATE)),
-    session: Session = Depends(get_db_session),
+    session: Session = Depends(get_db_session, scope="function"),
 ) -> RoundHomologationResponse | JSONResponse:
     """Omologa il turno: richiede tutte le partite terminate (FR-OMO-01)."""
     try:
@@ -198,7 +198,7 @@ def apply_round_correction_endpoint(
     round_id: UUID,
     body: ApplyRoundCorrectionRequest,
     operator: User = Depends(require_permissions(Permission.GLOBAL_OPERATE)),
-    session: Session = Depends(get_db_session),
+    session: Session = Depends(get_db_session, scope="function"),
 ) -> RoundHomologationResponse | JSONResponse:
     """Riapre un turno omologato per un ricalcolo controllato, con motivo obbligatorio."""
     try:

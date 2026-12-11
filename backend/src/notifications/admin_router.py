@@ -156,7 +156,7 @@ class SendSamplesResult(ApiModel):
 
 def _error(exc: BroadcastError) -> JSONResponse:
     return JSONResponse(
-        status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+        status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
         content={"message": exc.message, "code": exc.code},
     )
 
@@ -171,7 +171,7 @@ def list_recipients(
     page: int = Query(default=1, ge=1, le=100_000),
     page_size: int = Query(default=10, ge=1, le=100, alias="pageSize"),
     _operator: User = Depends(require_permissions(Permission.GLOBAL_OPERATE)),
-    session: Session = Depends(get_db_session),
+    session: Session = Depends(get_db_session, scope="function"),
 ) -> RecipientList:
     rows, total, counts = broadcast_service.list_recipients(
         session,
@@ -211,7 +211,7 @@ def list_recipients(
 def create_broadcast(
     body: CreateBroadcastRequest,
     operator: User = Depends(require_permissions(Permission.GLOBAL_OPERATE)),
-    session: Session = Depends(get_db_session),
+    session: Session = Depends(get_db_session, scope="function"),
 ) -> BroadcastCreated | JSONResponse:
     try:
         broadcast = broadcast_service.create_broadcast(
@@ -241,7 +241,7 @@ def list_broadcasts(
     page: int = Query(default=1, ge=1, le=100_000),
     page_size: int = Query(default=10, ge=1, le=100, alias="pageSize"),
     _operator: User = Depends(require_permissions(Permission.GLOBAL_OPERATE)),
-    session: Session = Depends(get_db_session),
+    session: Session = Depends(get_db_session, scope="function"),
 ) -> BroadcastHistory:
     rows, total = broadcast_service.list_history(session, page=page, page_size=page_size)
     items = [
@@ -270,7 +270,7 @@ def list_broadcasts(
 def cancel_broadcast(
     broadcast_id: UUID,
     _operator: User = Depends(require_permissions(Permission.GLOBAL_OPERATE)),
-    session: Session = Depends(get_db_session),
+    session: Session = Depends(get_db_session, scope="function"),
 ) -> Response:
     if not broadcast_service.cancel_scheduled(session, broadcast_id):
         return JSONResponse(  # type: ignore[return-value]
@@ -285,7 +285,7 @@ def cancel_broadcast(
 
 def _email_error(exc: OperatorEmailError) -> JSONResponse:
     return JSONResponse(
-        status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+        status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
         content={"message": exc.message, "code": exc.code},
     )
 
@@ -294,7 +294,7 @@ def _email_error(exc: OperatorEmailError) -> JSONResponse:
 def send_operator_email(
     body: SendOperatorEmailRequest,
     operator: User = Depends(require_permissions(Permission.GLOBAL_OPERATE)),
-    session: Session = Depends(get_db_session),
+    session: Session = Depends(get_db_session, scope="function"),
 ) -> OperatorEmailSent | JSONResponse:
     try:
         log = operator_email_service.send_operator_email(
@@ -314,7 +314,7 @@ def list_operator_emails(
     page: int = Query(default=1, ge=1, le=100_000),
     page_size: int = Query(default=10, ge=1, le=100, alias="pageSize"),
     _operator: User = Depends(require_permissions(Permission.GLOBAL_OPERATE)),
-    session: Session = Depends(get_db_session),
+    session: Session = Depends(get_db_session, scope="function"),
 ) -> OperatorEmailHistory:
     rows, total = operator_email_service.list_history(session, page=page, page_size=page_size)
     items = [
@@ -353,14 +353,14 @@ def list_samples(
 def send_samples(
     body: SendSamplesRequest | None = None,
     operator: User = Depends(require_permissions(Permission.GLOBAL_OPERATE)),
-    session: Session = Depends(get_db_session),
+    session: Session = Depends(get_db_session, scope="function"),
 ) -> SendSamplesResult | JSONResponse:
     body = body or SendSamplesRequest()
     wanted = set(body.sample_keys) if body.sample_keys else None
     samples = [s for s in SAMPLES if wanted is None or s.key in wanted]
     if wanted is not None and len(samples) != len(wanted):
         return JSONResponse(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             content={"message": "Tipo di prova sconosciuto.", "code": "unknown_sample"},
         )
     user_ids = body.user_ids or [operator.id]

@@ -27,7 +27,9 @@ from sports_data.quality.types import QualityIssueStatus
 router = APIRouter(prefix="/sports-data/quality", tags=["sports-data-quality"])
 
 
-def get_quality_service(session: Session = Depends(get_db_session)) -> SportsDataQualityService:
+def get_quality_service(
+    session: Session = Depends(get_db_session, scope="function"),
+) -> SportsDataQualityService:
     return SportsDataQualityService(session)
 
 

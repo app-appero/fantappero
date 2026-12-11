@@ -18,7 +18,9 @@ from database.enums import Permission
 from observability.metrics import get_metrics
 
 
-def get_authorization_service(session: Session = Depends(get_db_session)) -> AuthorizationService:
+def get_authorization_service(
+    session: Session = Depends(get_db_session, scope="function"),
+) -> AuthorizationService:
     return AuthorizationService(session)
 
 

@@ -80,7 +80,7 @@ _PLATFORM_SCOPE = "platform"
 @router.get("/turni/leghe", response_model=list[AdminLeagueTurnStatusResponse])
 def list_leagues_turn_status(
     _operator: User = Depends(require_permissions(Permission.GLOBAL_OPERATE)),
-    session: Session = Depends(get_db_session),
+    session: Session = Depends(get_db_session, scope="function"),
 ) -> list[AdminLeagueTurnStatusResponse]:
     """Leghe attive con turno corrente/stato/omologazione, per decidere se
     serve un'azione puntuale prima (o invece) del massivo."""
@@ -90,7 +90,7 @@ def list_leagues_turn_status(
 @router.post("/turni/sincronizza", response_model=AdminTurniSyncResultResponse)
 def sync_all_league_turns(
     _operator: User = Depends(require_permissions(Permission.GLOBAL_OPERATE)),
-    session: Session = Depends(get_db_session),
+    session: Session = Depends(get_db_session, scope="function"),
 ) -> AdminTurniSyncResultResponse:
     """Apre i turni pronti e ricalcola i cutoff per tutte le leghe attive.
 
@@ -134,7 +134,7 @@ def diagnose_predicted_lineup_hints(
     fantasyTeamId: UUID,
     roundId: UUID,
     _operator: User = Depends(require_permissions(Permission.GLOBAL_OPERATE)),
-    session: Session = Depends(get_db_session),
+    session: Session = Depends(get_db_session, scope="function"),
 ) -> list[AdminPredictedHintDiagnosisResponse]:
     """Per ogni giocatore in rosa, perché ha (o non ha) un indizio di formazione
     probabile: nessuna fixture collegata al turno, nessuno snapshot ancora
@@ -174,7 +174,7 @@ def list_predicted_lineup_snapshots(
     roundId: UUID,
     perFixture: int = Query(default=3, ge=1, le=10),
     _operator: User = Depends(require_permissions(Permission.GLOBAL_OPERATE)),
-    session: Session = Depends(get_db_session),
+    session: Session = Depends(get_db_session, scope="function"),
 ) -> list[AdminPredictedFixtureSnapshotsResponse]:
     """Gli ultimi snapshot delle formazioni probabili salvati per ogni partita del turno.
 
@@ -237,7 +237,7 @@ def list_predicted_lineup_snapshots(
 @router.post("/formazioni-ia/genera", response_model=AdminAiLineupsSyncResultResponse)
 def generate_all_ai_lineups(
     _operator: User = Depends(require_permissions(Permission.GLOBAL_OPERATE)),
-    session: Session = Depends(get_db_session),
+    session: Session = Depends(get_db_session, scope="function"),
 ) -> AdminAiLineupsSyncResultResponse:
     """Schiera le squadre IA di tutti i turni aperti/programmati, tutte le
     leghe attive. Stessa primitiva del cron `fantasy_lineups.generate_ai`,
@@ -445,7 +445,7 @@ def get_stale_result_recovery_progress(
 @router.post("/turni/calcola-giornata", response_model=AdminRoundCalculationResultResponse)
 def calculate_current_rounds_all_leagues(
     _operator: User = Depends(require_permissions(Permission.GLOBAL_OPERATE)),
-    session: Session = Depends(get_db_session),
+    session: Session = Depends(get_db_session, scope="function"),
 ) -> AdminRoundCalculationResultResponse:
     """Calcola la giornata corrente per tutte le leghe attive.
 
@@ -556,7 +556,7 @@ def _batch_response(progress: BatchProgress) -> AdminTurniBatchResponse:
 @router.post("/turni/esegui-tutti", response_model=AdminTurniBatchResponse)
 def start_turni_batch(
     operator: User = Depends(require_permissions(Permission.GLOBAL_OPERATE)),
-    session: Session = Depends(get_db_session),
+    session: Session = Depends(get_db_session, scope="function"),
 ) -> AdminTurniBatchResponse | JSONResponse:
     """«Esegui tutti»: lancia in sequenza le operazioni dei turni che si possono rilanciare.
 

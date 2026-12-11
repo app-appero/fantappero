@@ -60,7 +60,7 @@ def _error_response(exc: AuthError) -> JSONResponse:
 
 
 def get_fantasy_lineup_service(
-    session: Session = Depends(get_db_session),
+    session: Session = Depends(get_db_session, scope="function"),
 ) -> FantasyLineupService:
     return FantasyLineupService(session)
 
@@ -237,7 +237,7 @@ def compute_effective_lineups(
     round_id: UUID,
     body: ComputeEffectiveLineupsRequest,
     _operator: object = Depends(require_permissions(Permission.GLOBAL_OPERATE)),
-    session: Session = Depends(get_db_session),
+    session: Session = Depends(get_db_session, scope="function"),
 ) -> ComputeEffectiveLineupsResponse | JSONResponse:
     """Risolve e persiste le sostituzioni automatiche per tutte le squadre del turno."""
     try:
@@ -267,7 +267,7 @@ def get_round_effective_lineup(
     round_id: UUID,
     fantasy_team_id: UUID,
     _operator: object = Depends(require_permissions(Permission.GLOBAL_OPERATE)),
-    session: Session = Depends(get_db_session),
+    session: Session = Depends(get_db_session, scope="function"),
 ) -> EffectiveLineupResponse | JSONResponse:
     """Formazione effettiva persistita per una squadra fantasy nel turno."""
     row = get_effective_lineup(session, round_id=round_id, fantasy_team_id=fantasy_team_id)
@@ -287,7 +287,7 @@ def run_ai_lineups(
     round_id: UUID,
     dry_run: bool = False,
     league_access: LeagueAccess = Depends(require_league_permissions(Permission.GLOBAL_OPERATE)),
-    session: Session = Depends(get_db_session),
+    session: Session = Depends(get_db_session, scope="function"),
 ) -> AiLineupRunResponse | JSONResponse:
     """Preview o ricalcolo delle formazioni automatiche IA (EP13-P05).
 

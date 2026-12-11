@@ -41,7 +41,9 @@ def _error_response(exc: AuthError) -> JSONResponse:
     )
 
 
-def get_live_market_service(session: Session = Depends(get_db_session)) -> LiveMarketService:
+def get_live_market_service(
+    session: Session = Depends(get_db_session, scope="function"),
+) -> LiveMarketService:
     return LiveMarketService(session)
 
 

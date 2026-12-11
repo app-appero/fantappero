@@ -2,9 +2,10 @@
 
 Un solo flusso per client: eventi dell'utente (notifiche) più quelli delle
 leghe richieste di cui è membro. Autenticazione Bearer come il resto dell'API.
-I dipendenti ``yield`` di FastAPI 0.116 chiudono la sessione DB prima di
-iniziare lo streaming: non restano connessioni DB aperte per ore. Se si passa
-a FastAPI >= 0.118 va riverificato.
+La sessione DB dell'autenticazione (``get_db_session`` con ``scope="function"``)
+si chiude prima di iniziare lo streaming: non restano connessioni DB aperte per
+ore. Senza quello scope, da FastAPI 0.118 resterebbe aperta fino alla fine dello
+stream.
 """
 
 from __future__ import annotations

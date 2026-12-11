@@ -27,7 +27,7 @@ from market.models import MarketSession
 def require_live_session_operator(
     session_id: UUID,
     league_access: LeagueAccess = Depends(require_league_permissions(Permission.MARKET_VIEW)),
-    db: Session = Depends(get_db_session),
+    db: Session = Depends(get_db_session, scope="function"),
 ) -> LeagueAccess:
     """League admin, or the delegate named on this specific session, may operate it."""
     if league_access.api_role == LeagueRole.LEAGUE_ADMIN or league_access.operator_bypass:

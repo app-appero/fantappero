@@ -25,7 +25,9 @@ from fantasy_ratings.simulation_service import build_simulation_report
 router = APIRouter(prefix="/fantasy-ratings", tags=["fantasy-ratings"])
 
 
-def get_rating_service(session: Session = Depends(get_db_session)) -> FantasyRatingService:
+def get_rating_service(
+    session: Session = Depends(get_db_session, scope="function"),
+) -> FantasyRatingService:
     return FantasyRatingService(session)
 
 
@@ -48,7 +50,7 @@ def compute_fixture_ratings_endpoint(
 def rating_simulation(
     q: str | None = Query(default=None, max_length=80),
     min_matches: int = Query(default=3, ge=1, le=50, alias="minMatches"),
-    session: Session = Depends(get_db_session),
+    session: Session = Depends(get_db_session, scope="function"),
     _operator: User = Depends(require_permissions(Permission.GLOBAL_OPERATE)),
 ) -> dict[str, Any]:
     """Simulazione, in sola lettura, di una formula del voto più severa (1/12/2026).
