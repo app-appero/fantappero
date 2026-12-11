@@ -79,6 +79,8 @@ Dal 27/09 le prove automatiche che usano il sito come un utente non fermano la p
 
 **Decisa l'11/12 (Rosario: «sì»):** restano non bloccanti; il rischio è accettato per iscritto con questo «sì». Trovato lo stesso giorno: le prove E2E in GitHub non partivano (l'API del Docker Compose di CI si fermava per `DATABASE_URL` mancante) e i controlli di CI su `main` erano rossi dal 22/11 (ruff 0.12.4: 20 errori, quasi tutti righe lunghe nei test; bandit: 3 avvisi medi). Prima le si sistema, poi si eseguono sulla versione di pilota e se ne scrive l'esito qui.
 
+**11/12, ~06:50 UTC (`main` `b7ba7220`):** CI di nuovo verde (run 48731073811: «CI success» ok; lint, bandit, test, migrazioni, JS, gitleaks verdi; mypy e pip-audit restano informativi e rossi). E2E: l'API ora parte; 1 prova su 4 passa, 3 falliscono perché gli spec non seguono più le schermate di oggi (scelta in Formazione, interruttore «Disponibile per inviti» nel Profilo). Si aggiornano gli spec, poi si riesegue e si scrive qui l'esito finale.
+
 ## 6. Funzioni extra
 
 Il piano elenca 8 funzioni nate oltre il minimo (assistenti AI, profilo storico, inviti nominativi, notifiche degli inviti, partita in diretta, mercato con scambi e aste, abbonamento Pro, strumenti dell'operatore). Per ognuna va scritto se resta nel pilota, resta nascosta, è solo per l'operatore o va alla Fase 2.
