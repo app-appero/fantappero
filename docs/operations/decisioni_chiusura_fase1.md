@@ -104,6 +104,8 @@ Il piano elenca 8 funzioni nate oltre il minimo (assistenti AI, profilo storico,
 | 7 | Abbonamento Pro | Solo backend, nessuna schermata, nessun pagamento collegato | **FASE2** (idea 8 di Fase 2) |
 | 8 | Strumenti operatore | Solo con il permesso `global:operate` (sito e app) | **SOLO_ADMIN** |
 
+**Decisa l'11/12 (Rosario: «sì» a entrambe le domande):** la tabella è approvata così; il profilo storico sul sito si apre a ogni membro della lega, come nell'app (l'email resta riservata ad admin e operatore). Fatto lo stesso giorno su `main`: profilo storico con `league:view` in `apps/web/src/routes.tsx`; `/svincoli` e `/svincolati` aprono la Rosa (`apps/web/src/pages/marketHubFlags.ts`). Nell'app gli Svincoli non hanno già una scheda; il link delle notifiche `/svincolati` si chiude col prossimo APK, ma senza sessioni di svincolo nel pilota quelle notifiche non partono.
+
 ## 7. Fine pilota
 
 Dopo la finestra: si compila la decisione finale (`templates/ep12-07_gate_decision.md`) con numeri, incidenti e rischi, la firma Rosario, e si ordina la lista della Fase 2 (ramo `fase-2`).

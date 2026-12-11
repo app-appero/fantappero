@@ -88,6 +88,9 @@ import { clearStoredSession, saveStoredSession } from "../auth/sessionStorage";
 import { MemoryRouter } from "../router/simpleRouter";
 import { AppRoutes } from "../routes";
 
+// La pagina Svincoli è nascosta nel pilota (marketHubFlags): qui la si riaccende per provarla.
+vi.mock("./marketHubFlags", () => ({ SHOW_WAIVER_TAB: true }));
+
 const LEAGUE: LeagueSummary = { id: "league-1", name: "Lega Test", role: "member" };
 const LEAGUE_ADMIN: LeagueSummary = { id: "league-1", name: "Lega Test", role: "league_admin" };
 

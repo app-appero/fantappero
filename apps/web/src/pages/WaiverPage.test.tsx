@@ -5,6 +5,9 @@ import { AuthProvider } from "../auth/AuthContext";
 import { AppRoutes } from "../routes";
 import { MemoryRouter } from "../router/simpleRouter";
 
+// La pagina Svincoli è nascosta nel pilota (marketHubFlags): qui la si riaccende per provarla.
+vi.mock("./marketHubFlags", () => ({ SHOW_WAIVER_TAB: true }));
+
 vi.mock("../api/auth", () => ({
   login: vi.fn(),
   register: vi.fn(),
