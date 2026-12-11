@@ -108,7 +108,11 @@ def resolve_fixture_deep_link(
     except Exception:
         logger.warning("fixture_deep_link_resolution_failed", exc_info=True)
         return fallback
-    return fixture_deep_link(round_id, fixture_id, section=section) if round_id is not None else fallback
+    return (
+        fixture_deep_link(round_id, fixture_id, section=section)
+        if round_id is not None
+        else fallback
+    )
 
 
 def resolve_matchup_deep_link(

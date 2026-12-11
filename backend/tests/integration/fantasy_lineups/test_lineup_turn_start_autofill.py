@@ -244,7 +244,8 @@ def test_turn_start_fills_the_hole_from_the_bench_and_refills_the_bench_from_the
     # l'avviso «scegli chi mettere al suo posto» non serve più.
     body = client.get(_url(setup), headers=_headers(setup["token_a"])).json()
     assert _left_roster_messages(body) == [
-        f"All'inizio della giornata 1 (turno europeo 1) {_name(db_session, d[4])} è entrato al posto di "
+        "All'inizio della giornata 1 (turno europeo 1) "
+        f"{_name(db_session, d[4])} è entrato al posto di "
         f"{_name(db_session, d[1])} (non più in rosa); dalla tribuna è salito in panchina "
         f"{_name(db_session, d[7])}."
     ]
@@ -369,7 +370,8 @@ def test_without_a_bench_player_of_the_role_the_first_tribuna_player_starts(
     starters = {player["sortOrder"]: player["athleteId"] for player in body["lineup"]["starters"]}
     assert starters[2] == str(d[4])  # D5, primo difensore della tribuna
     assert _left_roster_messages(body) == [
-        f"All'inizio della giornata 1 (turno europeo 1) {_name(db_session, d[4])} è entrato dalla tribuna al posto di "
+        "All'inizio della giornata 1 (turno europeo 1) "
+        f"{_name(db_session, d[4])} è entrato dalla tribuna al posto di "
         f"{_name(db_session, d[1])} (non più in rosa): in panchina non c'era nessun difensore "
         "da far entrare."
     ]
@@ -434,9 +436,11 @@ def test_without_anyone_of_the_role_the_place_stays_empty(
     body = client.get(_url(setup), headers=_headers(setup["token_a"])).json()
     names = [_name(db_session, item) for item in departed[1:]]
     assert _left_roster_messages(body) == [
-        f"All'inizio della giornata 1 (turno europeo 1) il posto di {_name(db_session, d[1])} (non più in rosa) è rimasto "
+        "All'inizio della giornata 1 (turno europeo 1) "
+        f"il posto di {_name(db_session, d[1])} (non più in rosa) è rimasto "
         "vuoto: in rosa non c'è nessun altro difensore da schierare.",
-        f"All'inizio della giornata 1 (turno europeo 1) {', '.join(names[:-1])} e {names[-1]} sono stati tolti dalla "
+        "All'inizio della giornata 1 (turno europeo 1) "
+        f"{', '.join(names[:-1])} e {names[-1]} sono stati tolti dalla "
         "formazione: non sono più nella tua rosa.",
     ]
     assert "missing_athlete" in {issue["code"] for issue in body["issues"]}
@@ -515,7 +519,9 @@ def test_previous_round_copy_with_a_departed_starter_is_filled_not_zeroed(
         ("bench", str(d[4]))
     ]
     assert any(
-        message.startswith(f"All'inizio della giornata 2 (turno europeo 2) {_name(db_session, d[4])} è entrato")
+        message.startswith(
+            f"All'inizio della giornata 2 (turno europeo 2) {_name(db_session, d[4])} è entrato"
+        )
         for message in _left_roster_messages(body)
     )
 

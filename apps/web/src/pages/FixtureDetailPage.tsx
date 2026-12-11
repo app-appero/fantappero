@@ -372,6 +372,11 @@ function eventSide(event: FixtureTimelineEvent, detail: FixtureLiveDetail): "hom
   return null;
 }
 
+/**
+ * Icona e testi di un evento della «Cronologia». Senza il nome del calciatore (il fornitore a
+ * volte non lo dà) si scrive l'evento («Autogol», «Cartellino giallo», «Entra Rossi», «Cambio»):
+ * mai un «?» né un nome inventato (QA 11/12).
+ */
 function eventVisual(event: FixtureTimelineEvent): { icon: ReactNode; headline: ReactNode; detail?: ReactNode } {
   const type = event.eventType.toLowerCase();
   const detailText = (event.eventDetail ?? "").toLowerCase();
@@ -381,10 +386,12 @@ function eventVisual(event: FixtureTimelineEvent): { icon: ReactNode; headline: 
     if (isOwnGoal) {
       return {
         icon: <OwnGoalIcon />,
-        headline: (
+        headline: event.athleteName ? (
           <>
-            <AthleteName athleteId={event.athleteId}>{event.athleteName ?? "?"}</AthleteName> (autogol)
+            <AthleteName athleteId={event.athleteId}>{event.athleteName}</AthleteName> (autogol)
           </>
+        ) : (
+          "Autogol"
         ),
       };
     }
@@ -392,10 +399,12 @@ function eventVisual(event: FixtureTimelineEvent): { icon: ReactNode; headline: 
     if (isMissed) {
       return {
         icon: <PenaltyMissedIcon />,
-        headline: (
+        headline: event.athleteName ? (
           <>
-            <AthleteName athleteId={event.athleteId}>{event.athleteName ?? "?"}</AthleteName> — rigore sbagliato
+            <AthleteName athleteId={event.athleteId}>{event.athleteName}</AthleteName> — rigore sbagliato
           </>
+        ) : (
+          "Rigore sbagliato"
         ),
       };
     }
@@ -404,7 +413,11 @@ function eventVisual(event: FixtureTimelineEvent): { icon: ReactNode; headline: 
       icon: isPenalty ? <PenaltyIcon /> : <GoalIcon />,
       headline: (
         <>
-          <AthleteName athleteId={event.athleteId}>{event.athleteName ?? "?"}</AthleteName>
+          {event.athleteName ? (
+            <AthleteName athleteId={event.athleteId}>{event.athleteName}</AthleteName>
+          ) : (
+            "Gol"
+          )}
           {isPenalty ? " (rigore)" : ""}
         </>
       ),
@@ -436,13 +449,32 @@ function eventVisual(event: FixtureTimelineEvent): { icon: ReactNode; headline: 
     const isRed = detailText.includes("red");
     return {
       icon: isRed ? <RedCardIcon /> : <YellowCardIcon />,
-      headline: <AthleteName athleteId={event.athleteId}>{event.athleteName ?? "?"}</AthleteName>,
+      headline: event.athleteName ? (
+        <AthleteName athleteId={event.athleteId}>{event.athleteName}</AthleteName>
+      ) : isRed ? (
+        "Cartellino rosso"
+      ) : (
+        "Cartellino giallo"
+      ),
     };
   }
   if (type === "subst") {
+    if (!event.athleteName) {
+      // Il fornitore non dice chi esce: «Entra Rossi» con la sola freccia d'ingresso, o «Cambio».
+      return event.relatedAthleteName
+        ? {
+            icon: <SubstitutionInIcon />,
+            headline: (
+              <>
+                Entra <AthleteName athleteId={event.relatedAthleteId}>{event.relatedAthleteName}</AthleteName>
+              </>
+            ),
+          }
+        : { icon: <SubstitutionOutIcon />, headline: "Cambio" };
+    }
     return {
       icon: <SubstitutionOutIcon />,
-      headline: <AthleteName athleteId={event.athleteId}>{event.athleteName ?? "?"}</AthleteName>,
+      headline: <AthleteName athleteId={event.athleteId}>{event.athleteName}</AthleteName>,
       detail: event.relatedAthleteName ? (
         <>
           <SubstitutionInIcon size={12} />{" "}
@@ -455,8 +487,8 @@ function eventVisual(event: FixtureTimelineEvent): { icon: ReactNode; headline: 
     return {
       icon: <VarIcon />,
       headline: <>VAR — {italianVarEventText(event.eventDetail)}</>,
-      detail: event.athleteId ? (
-        <AthleteName athleteId={event.athleteId}>{event.athleteName ?? "?"}</AthleteName>
+      detail: event.athleteId && event.athleteName ? (
+        <AthleteName athleteId={event.athleteId}>{event.athleteName}</AthleteName>
       ) : (
         event.athleteName ?? undefined
       ),

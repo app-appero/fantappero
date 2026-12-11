@@ -199,6 +199,61 @@ describe("FixtureDetailBody (EP13-P04-quater)", () => {
     expect(html).not.toContain("Disallowed");
   });
 
+  it("senza il nome del calciatore scrive l'evento, mai «?» (QA 11/12, «? · Rafel Bauzà 83'»)", () => {
+    const base = detail().events[0]!;
+    const noName = (id: string, eventType: string, eventDetail: string | null, scoringKind: string | null) => ({
+      ...base,
+      id,
+      eventType,
+      eventDetail,
+      scoringKind,
+      athleteId: null,
+      athleteName: null,
+      relatedAthleteId: null,
+      relatedAthleteName: null,
+    });
+    const html = render(
+      detail({
+        events: [
+          // L'evento della segnalazione: cambio senza chi esce.
+          {
+            ...noName("s1", "subst", null, null),
+            minuteElapsed: 83,
+            minuteLabel: "83'",
+            relatedAthleteId: "a9",
+            relatedAthleteName: "Rafel Bauzà",
+          },
+          noName("s2", "subst", null, null),
+          noName("g1", "Goal", "Own Goal", "own_goal"),
+          noName("g2", "Goal", "Missed Penalty", "penalty_missed"),
+          noName("g3", "Goal", "Penalty", "penalty_scored"),
+          noName("g4", "Goal", "Normal Goal", "goal"),
+          noName("c1", "Card", "Yellow Card", null),
+          noName("c2", "Card", "Red Card", null),
+          { ...noName("v1", "Var", "Goal cancelled", null), athleteId: "a1" },
+        ],
+      }),
+    );
+    expect(html).not.toMatch(/>\?</);
+    expect(html).toContain("Entra <span>Rafel Bauzà</span>");
+    // Solo la freccia d'ingresso (verde), non quella d'uscita.
+    const entering = html.slice(
+      html.indexOf('data-testid="timeline-event-s1"'),
+      html.indexOf('data-testid="timeline-event-s2"'),
+    );
+    expect(entering).toContain("M12 20V6");
+    expect(entering).not.toContain("M12 4v14");
+    expect(html).toContain("Cambio");
+    expect(html).toContain("Autogol");
+    expect(html).toContain("Rigore sbagliato");
+    expect(html).toContain("Gol (rigore)");
+    expect(html).toContain("Cartellino giallo");
+    expect(html).toContain("Cartellino rosso");
+    expect(html).toContain("VAR — Gol annullato");
+    const timeline = html.slice(html.indexOf('data-testid="match-timeline"'));
+    expect(timeline.match(/>Gol</g)?.length).toBe(1);
+  });
+
   it("collega il badge gol al giocatore in formazione, per id e non per nome", () => {
     const html = render(detail());
     expect(html).toContain('data-testid="event-badge-goal"');

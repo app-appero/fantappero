@@ -135,6 +135,8 @@ const PHRASES: Record<string, string> = {
   "after international break": "dopo la sosta",
   "broken leg": "Frattura alla gamba",
   "physical discomfort": "Fastidio fisico",
+  // «Knock Injury» (QA 11/12): «knock» è una botta, non una parte del corpo (INJURY_PARTS).
+  "knock injury": "Contusione",
 };
 
 /**

@@ -247,7 +247,8 @@ def test_automatic_lineup_replaces_a_suspended_starter_with_the_first_bench_play
 
     # Traccia: l'avviso con i nomi, e l'audit con chi è entrato e dove è andato lo squalificato.
     assert _left_roster_messages(body) == [
-        f"All'inizio della giornata 2 (turno europeo 2) {_name(db_session, d[4])} è entrato al posto di "
+        "All'inizio della giornata 2 (turno europeo 2) "
+        f"{_name(db_session, d[4])} è entrato al posto di "
         f"{_name(db_session, d[1])} (squalificato), che va in panchina."
     ]
     audits = _audits(db_session, second)
@@ -309,9 +310,11 @@ def test_several_suspended_starters_skip_suspended_and_injured_bench_players(
     assert _bench_ids(stored)[1] == d[4]
     assert _bench_ids(stored)[2] == d[5]
     assert _left_roster_messages(body) == [
-        f"All'inizio della giornata 2 (turno europeo 2) {_name(db_session, d[6])} è entrato al posto di "
+        "All'inizio della giornata 2 (turno europeo 2) "
+        f"{_name(db_session, d[6])} è entrato al posto di "
         f"{_name(db_session, d[1])} (squalificato), che va in panchina.",
-        f"All'inizio della giornata 2 (turno europeo 2) {_name(db_session, d[7])} è entrato al posto di "
+        "All'inizio della giornata 2 (turno europeo 2) "
+        f"{_name(db_session, d[7])} è entrato al posto di "
         f"{_name(db_session, d[2])} (squalificato), che va in panchina.",
     ]
     assert [item["athleteId"] for item in _audits(db_session, second)[0]["suspended"]] == [
@@ -349,9 +352,11 @@ def test_without_a_substitute_of_the_role_the_suspended_starter_stays_and_is_rep
         db_session, second, _lineup(payload, second, starters={4: d[4]}, bench={1: d[3]})
     )
     assert _left_roster_messages(body) == [
-        f"All'inizio della giornata 2 (turno europeo 2) {_name(db_session, d[4])} è entrato al posto di "
+        "All'inizio della giornata 2 (turno europeo 2) "
+        f"{_name(db_session, d[4])} è entrato al posto di "
         f"{_name(db_session, d[3])} (squalificato), che va in panchina.",
-        f"All'inizio della giornata 2 (turno europeo 2) {_name(db_session, p[0])} è squalificato e resta titolare: "
+        "All'inizio della giornata 2 (turno europeo 2) "
+        f"{_name(db_session, p[0])} è squalificato e resta titolare: "
         "in panchina non c'è nessun portiere che possa prendere il suo posto.",
     ]
     audits = _audits(db_session, second)
@@ -464,7 +469,8 @@ def test_turn_start_job_replaces_a_suspended_starter_of_an_automatic_lineup(
     assert submission.revision == 1
     body = _get(client, second)
     assert _left_roster_messages(body) == [
-        f"All'inizio della giornata 2 (turno europeo 2) {_name(db_session, d[4])} è entrato al posto di "
+        "All'inizio della giornata 2 (turno europeo 2) "
+        f"{_name(db_session, d[4])} è entrato al posto di "
         f"{_name(db_session, d[1])} (squalificato), che va in panchina."
     ]
 

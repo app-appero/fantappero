@@ -150,7 +150,9 @@ def test_fixture_link_resolves_the_round_of_the_league() -> None:
         == f"/turni/{round_id}/partite/{fixture_id}"
     )
     assert (
-        resolve_fixture_deep_link(session, team_id=team_id, fixture_id=fixture_id, section="formazioni")
+        resolve_fixture_deep_link(
+            session, team_id=team_id, fixture_id=fixture_id, section="formazioni"
+        )
         == f"/turni/{round_id}/partite/{fixture_id}?vai=formazioni"
     )
 

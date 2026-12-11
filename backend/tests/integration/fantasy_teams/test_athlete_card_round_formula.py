@@ -322,7 +322,8 @@ def test_card_picks_the_formula_of_each_match_from_the_league_round(
                 "name": "Lega Formule",
                 "seasonYear": 2026,
                 "competitionIds": competition_ids,
-                # I turni non omologati leggono la formula della lega: qui la classica (`beta-v0.1`).
+                # I turni non omologati leggono la formula della lega:
+                # qui la classica (`beta-v0.1`).
                 "ratingVariantCode": "formula_attuale",
             },
         ).json()["id"]
@@ -335,7 +336,8 @@ def test_card_picks_the_formula_of_each_match_from_the_league_round(
                 "name": "Altra Lega",
                 "seasonYear": 2026,
                 "competitionIds": competition_ids,
-                # I turni non omologati leggono la formula della lega: qui la classica (`beta-v0.1`).
+                # I turni non omologati leggono la formula della lega:
+                # qui la classica (`beta-v0.1`).
                 "ratingVariantCode": "formula_attuale",
             },
         ).json()["id"]
