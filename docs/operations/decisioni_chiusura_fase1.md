@@ -81,6 +81,8 @@ Dal 27/09 le prove automatiche che usano il sito come un utente non fermano la p
 
 **11/12, ~06:50 UTC (`main` `b7ba7220`):** CI di nuovo verde (run 48731073811: «CI success» ok; lint, bandit, test, migrazioni, JS, gitleaks verdi; mypy e pip-audit restano informativi e rossi). E2E: l'API ora parte; 1 prova su 4 passa, 3 falliscono perché gli spec non seguono più le schermate di oggi (scelta in Formazione, interruttore «Disponibile per inviti» nel Profilo). Si aggiornano gli spec, poi si riesegue e si scrive qui l'esito finale.
 
+**11/12, ~07:40 UTC: esito E2E.** Spec aggiornati (`ab303933`: scelta in Formazione, «Sistema la panchina», interruttore inviti già attivo, mercato con rimozione dalla Rosa e svincolato dal listone; seed E2E con partite sintetiche nel turno). Run 48736756966 su `main` `82fc28b9`: **E2E 4 su 4 verdi**, «CI success» verde. `main` = pilota + correzioni del mattino (solo server e sito, nessuna migrazione): l'esito vale anche per pilota quando le correzioni ci arrivano. Nessuna modifica all'app per far passare le prove.
+
 ## 6. Funzioni extra
 
 Il piano elenca 8 funzioni nate oltre il minimo (assistenti AI, profilo storico, inviti nominativi, notifiche degli inviti, partita in diretta, mercato con scambi e aste, abbonamento Pro, strumenti dell'operatore). Per ognuna va scritto se resta nel pilota, resta nascosta, è solo per l'operatore o va alla Fase 2.
