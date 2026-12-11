@@ -280,6 +280,11 @@ describe("riga «Infortunati e squalificati»", () => {
     assert.equal(doubtNoteText("Physical Discomfort"), "Dubbio · fastidio fisico");
   });
 
+  it("«Knock Injury» è una contusione (QA 11/12, «Indisponibili» della scheda Partita)", () => {
+    assert.equal(italianAbsenceText("Knock Injury"), "Contusione");
+    assert.equal(absenceLine("injury", "Knock Injury"), "Infortunio · Contusione");
+  });
+
   it("senza testo resta il solo tipo", () => {
     assert.equal(absenceLine("injury", null), "Infortunio");
     assert.equal(absenceLine("suspension", ""), "Squalifica");

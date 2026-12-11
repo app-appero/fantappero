@@ -145,8 +145,10 @@ verificato" sotto per il comando esatto).
 - **Copertura mobile** (`apps/mobile`): non affrontata, come già segnalato
   come rischio/domanda aperta dal piano.
 - **Scambio tra partecipanti** come operazione di mercato post-turno: è
-  stato implementato lo svincolo volontario (più semplice, un solo
-  partecipante), non lo scambio (richiederebbe una seconda squadra che
+  stato implementato un percorso con un solo partecipante, non lo scambio.
+  Dall'11/12/2026 lo svincolo volontario è nascosto (`SHOW_VOLUNTARY_RELEASE
+  = false`, ADR-0006): la prova toglie un portiere dalla Rosa con rimborso
+  pieno e assegna uno svincolato dal listone. Non si prova lo scambio (richiederebbe una seconda squadra che
   approva via UI, fuori dallo scope minimo "un'operazione di mercato
   post-turno").
 

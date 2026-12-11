@@ -205,6 +205,11 @@ def _resting_membership_ids(session: Session, *, league_id: UUID, round_id: UUID
     return resting_membership_ids(session, league_id=league_id, fantasy_round=fantasy_round)
 
 
+def turn_opened_dedup_key(round_id: UUID, user_id: UUID) -> str:
+    """Chiave di «Turno aperto»: la legge anche il promemoria della formazione per partire dopo."""
+    return f"turn_opened:{round_id}:{user_id}"
+
+
 def notify_turn_opened(
     session: Session,
     *,
@@ -267,7 +272,7 @@ def notify_turn_opened(
                 # Il blocco vero arriva prima del calcio d'inizio, del margine scelto dalla lega.
                 "cutoff_iso": lock_at.isoformat() if lock_at is not None else None,
             },
-            dedup_key=f"turn_opened:{round_id}:{user_id}",
+            dedup_key=turn_opened_dedup_key(round_id, user_id),
         )
 
 

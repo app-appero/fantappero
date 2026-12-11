@@ -16,8 +16,9 @@ from fantasy_teams.models import FantasyTeam
 from fantasy_turns.models import FantasyRound
 from leagues.models.competition import Competition
 from mail.capture import get_captured_emails
+from notifications.league_events import notify_turns_locking_soon
 from notifications.models import Notification
-from notifications.reminder_service import LineupReminderService
+from notifications.reminder_service import TURN_OPENED_MAX_WAIT, LineupReminderService
 
 
 def _register_and_login(client: TestClient, email: str) -> tuple[str, UUID]:
@@ -260,3 +261,101 @@ def test_league_round_number_for_uses_the_league_start_rule(
     assert league_round_params(db_session, league_id, 25) == {"league_round_number": 25 - first + 1}
     # Lega inesistente: non calcolabile.
     assert league_round_number_for(db_session, UUID(int=0), 25) is None
+
+
+# -- «Scadenza formazione in arrivo» DOPO «Turno aperto» (QA 10-11/12/2026) --------------------
+
+
+def _turn_opened_for(db_session: Session, user_id: UUID) -> Notification | None:
+    return db_session.scalar(
+        select(Notification).where(
+            Notification.user_id == user_id,
+            Notification.template_key == "turni.aperto",
+        )
+    )
+
+
+def test_deadline_reminder_comes_after_turn_opened_not_before(
+    client: TestClient, db_session: Session, competition_ids: list[str]
+) -> None:
+    """10/12: «Scadenza formazione in arrivo» alle 19:34Z, «Turno 16 aperto» alle 19:46Z.
+
+    Il blocco entra nelle ultime 24 ore: il promemoria (ogni 15 minuti) gira prima del giro orario
+    di «Turno aperto». Ora aspetta, e parte al suo giro dopo «Turno aperto».
+    """
+    token, user_id = _register_and_login(client, "reminder-after-opened@example.com")
+    league_id = _create_league(client, token, competition_ids, "Lega Reminder Ordine")
+    _set_lock_margin(db_session, league_id, 15)
+    start = datetime.now(UTC)
+    # Blocco fra 23 ore e 50 minuti: dentro la finestra di entrambi gli avvisi.
+    lock = start + timedelta(hours=23, minutes=50)
+    _create_round(db_session, league_id, cutoff=lock + timedelta(minutes=15), number=16)
+
+    # 19:34 — il promemoria gira per primo: «Turno aperto» non è ancora partito, aspetta.
+    first = LineupReminderService(db_session).send_due_reminders(now=start, window_hours=24)
+    db_session.commit()
+    assert _reminder_for(db_session, user_id) is None
+    assert first["rounds_waiting_turn_opened"] >= 1
+
+    # 19:46 — il giro orario manda «Turno aperto».
+    notify_turns_locking_soon(db_session, now=start)
+    db_session.commit()
+    opened = _turn_opened_for(db_session, user_id)
+    assert opened is not None
+
+    # Subito dopo il promemoria aspetta ancora qualche minuto…
+    LineupReminderService(db_session).send_due_reminders(
+        now=datetime.now(UTC) + timedelta(minutes=1), window_hours=24
+    )
+    db_session.commit()
+    assert _reminder_for(db_session, user_id) is None
+
+    # …e al giro successivo parte, dopo «Turno aperto», con il blocco vero nel testo.
+    LineupReminderService(db_session).send_due_reminders(
+        now=datetime.now(UTC) + timedelta(minutes=15), window_hours=24
+    )
+    db_session.commit()
+    reminder = _reminder_for(db_session, user_id)
+    assert reminder is not None
+    assert reminder.created_at > opened.created_at
+
+
+def test_deadline_reminder_is_still_sent_before_the_lock_without_turn_opened(
+    client: TestClient, db_session: Session, competition_ids: list[str]
+) -> None:
+    """Giro orario fermo: il promemoria non aspetta oltre il limite e parte prima del blocco."""
+    token, user_id = _register_and_login(client, "reminder-no-opened@example.com")
+    league_id = _create_league(client, token, competition_ids, "Lega Reminder Senza Aperto")
+    _set_lock_margin(db_session, league_id, 15)
+    start = datetime.now(UTC)
+    lock = start + timedelta(hours=23, minutes=50)
+    _create_round(db_session, league_id, cutoff=lock + timedelta(minutes=15), number=17)
+
+    LineupReminderService(db_session).send_due_reminders(now=start, window_hours=24)
+    db_session.commit()
+    assert _reminder_for(db_session, user_id) is None
+
+    # «Turno aperto» non arriva mai: al limite dell'attesa il promemoria parte lo stesso.
+    cap = lock - timedelta(hours=24) + TURN_OPENED_MAX_WAIT
+    assert cap < lock - timedelta(hours=20)
+    LineupReminderService(db_session).send_due_reminders(now=cap, window_hours=24)
+    db_session.commit()
+    assert _turn_opened_for(db_session, user_id) is None
+    reminder = _reminder_for(db_session, user_id)
+    assert reminder is not None
+    assert "la formazione si blocca alle" in reminder.body
+
+
+def test_deadline_reminder_close_to_the_lock_never_waits_for_turn_opened(
+    client: TestClient, db_session: Session, competition_ids: list[str]
+) -> None:
+    """Un turno aperto a poche ore dal blocco: nessuna attesa, il promemoria parte subito."""
+    token, user_id = _register_and_login(client, "reminder-close-lock@example.com")
+    league_id = _create_league(client, token, competition_ids, "Lega Reminder Vicino")
+    _set_lock_margin(db_session, league_id, 15)
+    _create_round(db_session, league_id, cutoff=datetime.now(UTC) + timedelta(hours=3), number=18)
+
+    LineupReminderService(db_session).send_due_reminders(now=datetime.now(UTC), window_hours=24)
+    db_session.commit()
+    assert _turn_opened_for(db_session, user_id) is None
+    assert _reminder_for(db_session, user_id) is not None

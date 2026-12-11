@@ -110,10 +110,12 @@ def test_upgrade_from_empty_database(clean_db: str) -> None:
                 .scalars()
                 .all()
             )
-            # Head aggiornata a d5f7b9c1e264 (legami SportAPI7, 6/12/2026); prima c4e6a8b0d153 (nomi delle
-            # varianti del calcolo voti, 5/12/2026); prima
+            # Head aggiornata a d5f7b9c1e264 (legami SportAPI7, 6/12/2026); prima c4e6a8b0d153
+            # (nomi delle varianti del calcolo voti, 5/12/2026); prima
             # b3e5a7c9d142 (varianti del calcolo voti per lega, 5/12/2026),
-            # a9d4c7e2f163 (partite spostate fuori dal turno, 1.6), e7c3a9d1b405 (registro di «Ricalcola turno», 1.6), d2b6f4a8c013 (audit dei job lanciati a mano, 1.5), a4d7c2e9f610 (formazioni probabili
+            # a9d4c7e2f163 (partite spostate fuori dal turno, 1.6), e7c3a9d1b405 (registro di
+            # «Ricalcola turno», 1.6), d2b6f4a8c013 (audit dei job lanciati a mano, 1.5),
+            # a4d7c2e9f610 (formazioni probabili
             # ogni ora) e c3e8a5f17b24 (sostituto dopo uno scambio sbilanciato). Aggiornare questa
             # costante ad ogni nuova migrazione in coda.
             assert version == "d5f7b9c1e264"

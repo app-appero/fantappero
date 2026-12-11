@@ -42,6 +42,9 @@ class RecalcRoundRowResponse(ApiModel):
 
 class RecalcRoundListResponse(ApiModel):
     rounds: list[RecalcRoundRowResponse]
+    #: Con `leagueId`: la formula che la lega usa per i turni nuovi (la sua variante). Senza
+    #: lega `None`: ogni lega ha la sua, nessuna formula è «in uso per i turni nuovi» di tutte.
+    league_formula_version: str | None = Field(default=None, alias="leagueFormulaVersion")
 
 
 class RoundRecalcRequest(ApiModel):

@@ -454,6 +454,19 @@ Entrambi condividono la stessa query dei kickoff reali per atleta
 `FantasyLineupService._athlete_kickoffs` apposta per essere riusabile da un
 job periodico senza un `LeagueAccess` autenticato).
 
+### «Scadenza formazione in arrivo» arriva dopo «Turno aperto» (11/12)
+
+Entrambi partono quando il blocco del turno entra nelle ultime 24 ore, ma da due lavori diversi:
+«Scadenza» dal job `notifications.send_lineup_reminders` (ogni 15 minuti), «Turno aperto» dal giro
+orario `fantasy_turns.ensure_upcoming` (`notify_turns_locking_soon`) o all'apertura del turno. Così
+la scadenza arrivava 12-17 minuti prima del turno aperto (QA del 10-11/12/2026). Ora il promemoria
+di un turno aspetta che «Turno aperto» di quel turno sia partito da almeno 5 minuti
+(`TURN_OPENED_GAP` in `notifications/reminder_service.py`): arriva al giro successivo, qualche
+minuto dopo. Non si perde mai: l'attesa vale solo nelle prime 2 ore della finestra di «Turno
+aperto» (`TURN_OPENED_MAX_WAIT`); se il giro orario è fermo o in ritardo, o nessuno riceve «Turno
+aperto» (preferenze), il promemoria parte lo stesso, comunque più di 20 ore prima del blocco. Un
+promemoria più vicino al blocco, o configurato con più di 24 ore di anticipo, non aspetta.
+
 ### Chi riposa nel turno non riceve questi avvisi (29/11)
 
 Nelle leghe con un numero dispari di squadre ogni turno una squadra riposa: ha il riposo

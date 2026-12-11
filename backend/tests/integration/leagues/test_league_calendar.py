@@ -276,13 +276,13 @@ def _complete_league_rosters(
     db_session.commit()
 
 
-
 def _next_fridays(count: int, *, offset_days: int = 0) -> list[date]:
     """Venerdì futuri a partire da oggi: le date fisse del passato rendevano i turni «prima della
     creazione della lega» e il calendario aveva meno giornate (test rotto il 5/12)."""
     today = datetime.now(UTC).date()
     first = today + timedelta(days=(4 - today.weekday()) % 7 + 7 + offset_days)
     return [first + timedelta(days=7 * index) for index in range(count)]
+
 
 def test_generate_confirm_calendar_is_audited_and_clears_blocker(
     client: TestClient,
