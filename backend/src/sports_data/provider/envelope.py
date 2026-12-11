@@ -116,11 +116,12 @@ def daily_quota_from_status(envelope: ProviderEnvelope) -> ProviderRateLimit:
     """
     fallback = envelope.rate_limit or ProviderRateLimit()
     body = envelope.response[0] if envelope.response else None
-    requests = body.get("requests") if isinstance(body, dict) else None
-    if not isinstance(requests, dict):
+    # Non chiamarla ``requests``: bandit (B113) scambia ``requests.get`` per la libreria HTTP.
+    daily_requests = body.get("requests") if isinstance(body, dict) else None
+    if not isinstance(daily_requests, dict):
         return fallback
-    current = _optional_int(requests.get("current"))
-    limit_day = _optional_int(requests.get("limit_day"))
+    current = _optional_int(daily_requests.get("current"))
+    limit_day = _optional_int(daily_requests.get("limit_day"))
     if current is None or limit_day is None or limit_day <= 0:
         return fallback
     return ProviderRateLimit(limit=limit_day, remaining=max(0, limit_day - current))

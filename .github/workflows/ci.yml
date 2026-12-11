@@ -493,6 +493,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     continue-on-error: true
+    env:
+      # compose.yaml interpola `DATABASE_URL: ${DATABASE_URL}` per api/worker/beat: senza
+      # `--env-file` (né `.env` nel repo) diventa vuota e l'api non parte. Qui punta al
+      # Postgres del compose, con le stesse credenziali solo-locali di
+      # infra/local/.env.example. Vale anche per il `docker compose run api` del seed E2E.
+      DATABASE_URL: postgresql://fantappero:fantappero_local_dev_only@postgres:5432/fantappero
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -503,15 +509,19 @@ jobs:
           node-version: "22"
 
       - name: Build and start stack
-        run: docker compose up -d --build postgres redis api web mailpit
+        # worker: le email (verifica account) partono da un task Celery, non dall'api.
+        run: docker compose up -d --build postgres redis api worker web mailpit
 
       - name: Wait for services to be healthy
         run: |
           set -euo pipefail
-          for service in postgres redis api web mailpit; do
+          for service in postgres redis api worker web mailpit; do
             echo "waiting for fantappero-$service..."
             timeout 180 bash -c "until [ \"\$(docker inspect -f '{{.State.Health.Status}}' fantappero-$service 2>/dev/null)\" = healthy ]; do sleep 3; done"
           done
+
+      - name: Apply migrations
+        run: docker compose exec -T api python -m alembic upgrade head
 
       - name: Install Playwright
         working-directory: apps/e2e
@@ -525,7 +535,7 @@ jobs:
 
       - name: Docker compose logs (on failure)
         if: failure()
-        run: docker compose logs --tail=200 api web mailpit
+        run: docker compose logs --tail=200 api worker web mailpit
 
       - name: Upload Playwright report
         if: always()

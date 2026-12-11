@@ -40,7 +40,9 @@ LEAGUES: dict[int, tuple[str, int, int]] = {
     78: ("Bundesliga", 35, 97464),
     61: ("Ligue 1", 34, 96127),
 }
-DEFAULT_CACHE_DIR = "/tmp/sportapi_coverage_cache"  # noqa: S108
+# Script a mano, in sola lettura, nel container del worker: la cache contiene solo risposte
+# pubbliche del fornitore (mai la chiave) e si cambia con --cache-dir o si spegne con --no-cache.
+DEFAULT_CACHE_DIR = "/tmp/sportapi_coverage_cache"  # noqa: S108  # nosec B108
 DEFAULT_PAUSE_SECONDS = 1.0
 MAX_UNMATCHED_LISTED = 300
 

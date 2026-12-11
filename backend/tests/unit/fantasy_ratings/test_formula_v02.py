@@ -248,7 +248,8 @@ def _round(status: FantasyRoundHomologationStatus, version: str | None) -> Fanta
 
 
 def test_formula_version_for_round_follows_the_homologation() -> None:
-    # Per un turno provvisorio si legge la variante della lega: qui nessuna variante nota → predefinita.
+    # Per un turno provvisorio si legge la variante della lega:
+    # qui nessuna variante nota → predefinita.
     session: Any = type("S", (), {"scalar": lambda self, *a, **k: None})()
     homologated_v2 = _round(FantasyRoundHomologationStatus.HOMOLOGATED, "beta-v0.2")
     assert formula_version_for_round(session, homologated_v2) == "beta-v0.2"
