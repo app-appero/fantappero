@@ -89,6 +89,19 @@ Il piano elenca 8 funzioni nate oltre il minimo (assistenti AI, profilo storico,
 
 **Prima di chiederla:** preparo una tabella con lo stato di oggi di ciascuna e la mia proposta.
 
+**Proposta dell'11/12** (stato verificato nel codice e su `pilota` `8f48d470`; etichette del piano, `docs/FantAppero_Piano_Chiusura_Fase_1.md:75-83`):
+
+| # | Funzione | Stato oggi | Proposta |
+|---|---|---|---|
+| 1 | Assistenti AI | Solo backend, nessuna schermata (sito e app). Le squadre IA (formazione automatica) sono attive | **FASE2** per gli assistenti (idea 7 di Fase 2); squadre IA **INCLUSA_FASE1** come oggi |
+| 2 | Profilo storico | App: lo apre ogni membro dalla Classifica. Sito: il link c'è per tutti ma la pagina chiede l'admin (incoerenza) | **INCLUSA_FASE1**; sul sito aperto a ogni membro come nell'app (correzione piccola) |
+| 3 | Inviti nominativi | Admin di lega invia, chi riceve vede «Inviti ricevuti»; nessun flag | **INCLUSA_FASE1**; ricontrollare `known_issues.md:13` (`test_named_invites`) |
+| 4 | Notifiche degli inviti | Visibili (notifica e contatore) | **INCLUSA_FASE1** |
+| 5 | Partita live | Visibile a tutti (aggiornamento a intervalli) | **INCLUSA_FASE1** |
+| 6 | Mercato | Scambi e asta visibili; svincoli (waiver), svincolo volontario e storico mercato nascosti da costanti `SHOW_*` | Scambi e asta **INCLUSA_FASE1**; waiver, svincolo volontario e storico **FASE2** (restano nascosti); chiudere anche l'indirizzo diretto `/svincoli` sul sito |
+| 7 | Abbonamento Pro | Solo backend, nessuna schermata, nessun pagamento collegato | **FASE2** (idea 8 di Fase 2) |
+| 8 | Strumenti operatore | Solo con il permesso `global:operate` (sito e app) | **SOLO_ADMIN** |
+
 ## 7. Fine pilota
 
 Dopo la finestra: si compila la decisione finale (`templates/ep12-07_gate_decision.md`) con numeri, incidenti e rischi, la firma Rosario, e si ordina la lista della Fase 2 (ramo `fase-2`).
