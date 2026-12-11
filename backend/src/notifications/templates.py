@@ -729,13 +729,24 @@ _NO_RETURN_INFO = frozenset(
 )
 
 
+def _is_injury_reason(text: str) -> bool:
+    """Il motivo dell'infortunio («Muscle Injury», «Knee Surgery», «Broken Leg»), non il rientro.
+
+    Stessa regola di ``absence_type_and_label`` in ``sports_data/predicted/sportapi_parse.py``:
+    SportAPI7 manda il motivo nello stesso campo in cui FotMob manda il rientro (QA 11/12)."""
+    lowered = text.strip().lower()
+    return "injury" in lowered or "surgery" in lowered or lowered == "broken leg"
+
+
 def _return_sentence(params: NotificationParams) -> str:
     """«Ritorno previsto: metà dicembre 2026.» dal testo del fornitore (``absence_label``),
-    tradotto come sul sito e nell'app. Vuoto se il fornitore non dice nulla sul rientro."""
+    tradotto come sul sito e nell'app. Vuoto se il fornitore non dice nulla sul rientro o se il
+    testo è il motivo dell'infortunio rimasto in inglese («Muscle Injury»): niente «Ritorno
+    previsto: muscle Injury». «Season ending injury» si traduce e resta un rientro."""
     text = italian_absence_text(
         params["absence_label"] if isinstance(params.get("absence_label"), str) else None
     )
-    if text is None or text.lower() in _NO_RETURN_INFO:
+    if text is None or text.lower() in _NO_RETURN_INFO or _is_injury_reason(text):
         return ""
     if text[:1].isupper() and text[1:2].islower():
         text = text[0].lower() + text[1:]

@@ -363,6 +363,11 @@ function eventSide(event: FixtureTimelineEvent, detail: FixtureLiveDetail): "hom
   return null;
 }
 
+/**
+ * Icona e testi di un evento della «Cronologia», come sul sito. Senza il nome del calciatore (il
+ * fornitore a volte non lo dà) si scrive l'evento («Autogol», «Cartellino giallo», «Entra Rossi»,
+ * «Cambio»): mai un «?» né un nome inventato (QA 11/12).
+ */
 function eventVisual(event: FixtureTimelineEvent): { icon: ReactNode; headline: ReactNode; detail?: ReactNode } {
   const type = event.eventType.toLowerCase();
   const detailText = (event.eventDetail ?? "").toLowerCase();
@@ -372,13 +377,15 @@ function eventVisual(event: FixtureTimelineEvent): { icon: ReactNode; headline: 
     if (isOwnGoal) {
       return {
         icon: <MaterialCommunityIcons name="soccer" size={16} color={colors.danger} />,
-        headline: (
+        headline: event.athleteName ? (
           <View style={styles.eventLine}>
             <AthleteName athleteId={event.athleteId} style={styles.eventName}>
-              {event.athleteName ?? "?"}
+              {event.athleteName}
             </AthleteName>
             <Text style={styles.eventName}> (autogol)</Text>
           </View>
+        ) : (
+          "Autogol"
         ),
       };
     }
@@ -386,26 +393,32 @@ function eventVisual(event: FixtureTimelineEvent): { icon: ReactNode; headline: 
     if (isMissed) {
       return {
         icon: <MaterialCommunityIcons name="close-circle" size={16} color={colors.danger} />,
-        headline: (
+        headline: event.athleteName ? (
           <View style={styles.eventLine}>
             <AthleteName athleteId={event.athleteId} style={styles.eventName}>
-              {event.athleteName ?? "?"}
+              {event.athleteName}
             </AthleteName>
             <Text style={styles.eventName}> — rigore sbagliato</Text>
           </View>
+        ) : (
+          "Rigore sbagliato"
         ),
       };
     }
     const isPenalty = event.scoringKind === "penalty_scored" || detailText.includes("penalty");
     return {
       icon: <MaterialCommunityIcons name="soccer" size={16} color="#fff" />,
-      headline: (
+      headline: event.athleteName ? (
         <View style={styles.eventLine}>
           <AthleteName athleteId={event.athleteId} style={styles.eventName}>
-            {event.athleteName ?? "?"}
+            {event.athleteName}
           </AthleteName>
           {isPenalty ? <Text style={styles.eventName}> (rigore)</Text> : null}
         </View>
+      ) : isPenalty ? (
+        "Gol (rigore)"
+      ) : (
+        "Gol"
       ),
       detail: event.relatedAthleteName ? (
         <View style={styles.eventLine}>
@@ -440,19 +453,42 @@ function eventVisual(event: FixtureTimelineEvent): { icon: ReactNode; headline: 
     return {
       // Il cartellino giallo resta giallo anche nel tema chiaro, come `YellowCardIcon` sul web.
       icon: <MaterialCommunityIcons name="card" size={16} color={isRed ? colors.danger : darkColors.warning} />,
-      headline: (
+      headline: event.athleteName ? (
         <AthleteName athleteId={event.athleteId} style={styles.eventName}>
-          {event.athleteName ?? "?"}
+          {event.athleteName}
         </AthleteName>
+      ) : isRed ? (
+        "Cartellino rosso"
+      ) : (
+        "Cartellino giallo"
       ),
     };
   }
   if (type === "subst") {
+    if (!event.athleteName) {
+      // Il fornitore non dice chi esce: «Entra Rossi» con la sola freccia d'ingresso, o «Cambio».
+      return event.relatedAthleteName
+        ? {
+            icon: <MaterialCommunityIcons name="arrow-up-bold-box" size={16} color={colors.success} />,
+            headline: (
+              <View style={styles.eventLine}>
+                <Text style={styles.eventName}>Entra </Text>
+                <AthleteName athleteId={event.relatedAthleteId} style={styles.eventName}>
+                  {event.relatedAthleteName}
+                </AthleteName>
+              </View>
+            ),
+          }
+        : {
+            icon: <MaterialCommunityIcons name="arrow-down-bold-box" size={16} color={colors.danger} />,
+            headline: "Cambio",
+          };
+    }
     return {
       icon: <MaterialCommunityIcons name="arrow-down-bold-box" size={16} color={colors.danger} />,
       headline: (
         <AthleteName athleteId={event.athleteId} style={styles.eventName}>
-          {event.athleteName ?? "?"}
+          {event.athleteName}
         </AthleteName>
       ),
       detail: event.relatedAthleteName ? (
@@ -469,9 +505,9 @@ function eventVisual(event: FixtureTimelineEvent): { icon: ReactNode; headline: 
     return {
       icon: <MaterialCommunityIcons name="alert-decagram" size={16} color="#fff" />,
       headline: `VAR — ${italianVarEventText(event.eventDetail)}`,
-      detail: event.athleteId ? (
+      detail: event.athleteId && event.athleteName ? (
         <AthleteName athleteId={event.athleteId} style={styles.eventDetail}>
-          {event.athleteName ?? "?"}
+          {event.athleteName}
         </AthleteName>
       ) : (
         event.athleteName ?? undefined

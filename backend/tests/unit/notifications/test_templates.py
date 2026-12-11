@@ -796,6 +796,27 @@ def test_infortunio_v3_return_text_reads_as_a_sentence() -> None:
     assert "Ritorno previsto: 12/12/2026." in dated.body
 
 
+def test_infortunio_v3_injury_reason_is_not_a_return_date() -> None:
+    """QA 11/12: SportAPI7 manda il motivo («Muscle Injury»), non il rientro; non si scrive
+    «Ritorno previsto: muscle Injury.»."""
+    content = render_notification(
+        "risultati.infortunio",
+        3,
+        {"player": "Pedri", "club_name": "Barcelona", "absence_label": "Muscle Injury"},
+    )
+    assert content.body == "Pedri (Barcelona) è infortunato. Controlla la formazione."
+    for label in ("Knock Injury", "Knee Surgery", "Broken Leg", "Hamstring injury"):
+        reason = render_notification(
+            "risultati.infortunio", 3, {"player": "Pedri", "absence_label": label}
+        )
+        assert "Ritorno previsto" not in reason.body, label
+    # Un rientro detto con «injury» resta un rientro.
+    season = render_notification(
+        "risultati.infortunio", 3, {"player": "Pedri", "absence_label": "Season ending injury"}
+    )
+    assert "Ritorno previsto: fuori per tutta la stagione." in season.body
+
+
 def test_infortunio_v3_link_goes_to_the_matchup_and_keeps_the_league() -> None:
     content = render_notification(
         "risultati.infortunio",
