@@ -129,9 +129,30 @@ def athlete_kickoffs(
             # Blocca le righe delle partite coinvolte finché la richiesta non
             # fa commit: un aggiornamento concorrente del kickoff/stato (es.
             # lo scheduler dati sportivi) deve attendere questa transazione
-            # invece di intrufolarsi tra la lettura e il salvataggio.
+            # invece di intrufolarsi tra la lettura e il salvataggio (EP12 B5).
+            #
+            # Blocco condiviso (FOR SHARE), non esclusivo: ferma chi scrive la
+            # partita, ma non gli altri salvataggi, che la leggono soltanto. Le
+            # partite sono le stesse per tutte le leghe: con FOR UPDATE ogni
+            # salvataggio formazione della piattaforma aspettava il precedente
+            # (rivalidazione perf del 10/12). Nel salvataggio nessuno scrive le
+            # partite, quindi due salvataggi non si contendono mai la riga.
+            #
+            # ``populate_existing``: le partite sono già nella sessione (le ha
+            # lette il ricalcolo del blocco del turno, senza blocco); senza,
+            # SQLAlchemy restituirebbe quegli oggetti con i valori di prima,
+            # anche se intanto lo scheduler li ha cambiati e ha fatto commit.
+            #
+            # ``order_by(Fixture.id)``: le righe si bloccano sempre per id
+            # crescente, lo stesso ordine in cui SQLAlchemy scrive gli UPDATE
+            # delle partite nel flush dello scheduler: chi blocca nello stesso
+            # ordine non può finire in deadlock con lui.
             locked = session.scalars(
-                select(Fixture).where(Fixture.id.in_(fixture_ids)).with_for_update()
+                select(Fixture)
+                .where(Fixture.id.in_(fixture_ids))
+                .order_by(Fixture.id)
+                .with_for_update(read=True)
+                .execution_options(populate_existing=True)
             ).all()
             locked_fixtures_by_id = {fixture.id: fixture for fixture in locked}
     fixture_by_club: dict[UUID, tuple[Fixture, FantasyRoundFixture]] = {}
