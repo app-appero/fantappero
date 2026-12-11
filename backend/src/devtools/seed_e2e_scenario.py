@@ -111,14 +111,24 @@ EXCLUDED_CLUB_PROVIDER_IDS = frozenset({48, 49})  # West Ham, Chelsea
 # no unbounded growth across repeated E2E/CI runs). Roster ownership is
 # scoped per-league (`RosterOwnershipInterval.league_id`), so the same
 # athlete rows can sit on unrelated teams in different leagues at once.
-POOL_PROVIDER_BASE = {"home": 9_100_000, "away": 9_200_000}
+POOL_PROVIDER_BASE = {"home": 9_100_000, "away": 9_200_000, "free": 9_300_000}
 ROLE_QUOTA: list[tuple[FantasyRole, int]] = [
     (FantasyRole.P, 3),
     (FantasyRole.D, 11),
     (FantasyRole.C, 11),
     (FantasyRole.A, 10),
 ]
+# Svincolati sintetici, nel listone ma mai assegnati: il passo «mercato» della suite sostituisce
+# in Rosa un portiere con questo (lo «Svincolo volontario» di /mercato è nascosto, ADR-0006).
+FREE_AGENT_QUOTA: list[tuple[FantasyRole, int]] = [(FantasyRole.P, 1)]
 MAPPING_VERSION = "e2e-seed-v1"
+
+# Partite sintetiche (future) tra i club delle rose sintetiche, nel turno seedato. Chi non ha
+# una partita nel turno non può essere titolare («Nessuna partita in questo turno»,
+# ``fantasy_lineups.availability.no_vote_reasons``): senza queste la formazione E2E non ha
+# nessun calciatore da scegliere. Id fornitore fissi (come le rose): riusate tra le leghe.
+POOL_FIXTURE_PROVIDER_BASE = 9_500_000
+POOL_FIXTURE_KICKOFF_DELAY = timedelta(days=2)
 
 
 def _load(rel: str) -> dict:
@@ -219,14 +229,19 @@ def _roster_pool_clubs(session: Session) -> list[Club]:
 
 
 def _ensure_synthetic_pool(
-    session: Session, *, pool: str, season_year: int, clubs: list[Club]
+    session: Session,
+    *,
+    pool: str,
+    season_year: int,
+    clubs: list[Club],
+    quota: list[tuple[FantasyRole, int]] = ROLE_QUOTA,
 ) -> dict[FantasyRole, list[Athlete]]:
-    """Idempotently ensure a fixed 35-athlete pool (3P/11D/11C/10A) exists."""
+    """Idempotently ensure a fixed pool exists (default 35 athletes, 3P/11D/11C/10A)."""
     base = POOL_PROVIDER_BASE[pool]
-    grouped: dict[FantasyRole, list[Athlete]] = {role: [] for role, _ in ROLE_QUOTA}
+    grouped: dict[FantasyRole, list[Athlete]] = {role: [] for role, _ in quota}
     provider_id = base
     club_index = 0
-    for role, count in ROLE_QUOTA:
+    for role, count in quota:
         for _ in range(count):
             athlete = session.scalar(select(Athlete).where(Athlete.provider_id == provider_id))
             if athlete is None:
@@ -294,6 +309,107 @@ def _fill_roster_via_assignment(
                 f"(atleta {athlete.id}): credito insufficiente o quota ruolo superata."
             )
             raise SystemExit(msg)
+    session.commit()
+
+
+def _pool_club_ids(
+    session: Session, *, pools: list[dict[FantasyRole, list[Athlete]]], season_year: int
+) -> list[UUID]:
+    """I club (dal listone della stagione) dei calciatori delle rose sintetiche."""
+    athlete_ids = [athlete.id for pool in pools for group in pool.values() for athlete in group]
+    return list(
+        session.scalars(
+            select(Club.id)
+            .join(RoleAssignment, RoleAssignment.club_id == Club.id)
+            .where(
+                RoleAssignment.athlete_id.in_(athlete_ids),
+                RoleAssignment.season_year == season_year,
+            )
+            .group_by(Club.id, Club.provider_id)
+            .order_by(Club.provider_id.asc())
+        ).all()
+    )
+
+
+def _ensure_pool_fixtures(
+    session: Session,
+    *,
+    league: League,
+    round_id: UUID,
+    real_fixture: Fixture,
+    club_ids: list[UUID],
+) -> None:
+    """Una partita futura nel turno per ogni club delle rose sintetiche (idempotente).
+
+    Le partite sono a coppie di club, da qui a ``POOL_FIXTURE_KICKOFF_DELAY`` (dentro la
+    finestra del turno, mai iniziate): i calciatori si possono schierare. Il calcio d'inizio si
+    riporta avanti a ogni esecuzione, così una partita creata giorni prima non risulta iniziata.
+    """
+    from fantasy_turns.models import FantasyRoundFixture
+
+    if len(club_ids) < 2:
+        msg = "Servono almeno due club per le partite delle rose sintetiche."
+        raise SystemExit(msg)
+    kickoff_at = datetime.now(UTC) + POOL_FIXTURE_KICKOFF_DELAY
+    for pair_index, start in enumerate(range(0, len(club_ids), 2)):
+        home_club_id = club_ids[start]
+        # Con un numero dispari di club l'ultimo gioca contro il primo (anche lui in turno).
+        away_club_id = club_ids[(start + 1) % len(club_ids)]
+        provider_id = POOL_FIXTURE_PROVIDER_BASE + pair_index
+        fixture = session.scalar(select(Fixture).where(Fixture.provider_id == provider_id))
+        if fixture is None:
+            fixture = Fixture(
+                provider_id=provider_id,
+                sport_season_id=real_fixture.sport_season_id,
+                home_club_id=home_club_id,
+                away_club_id=away_club_id,
+                kickoff_at=kickoff_at,
+                status_short="NS",
+                round_label="E2E seed",
+            )
+            session.add(fixture)
+            session.flush()
+        else:
+            fixture.home_club_id = home_club_id
+            fixture.away_club_id = away_club_id
+            fixture.kickoff_at = kickoff_at
+            fixture.status_short = "NS"
+        linked = session.scalar(
+            select(FantasyRoundFixture.id).where(
+                FantasyRoundFixture.round_id == round_id,
+                FantasyRoundFixture.fixture_id == fixture.id,
+            )
+        )
+        if linked is None:
+            session.add(
+                FantasyRoundFixture(round_id=round_id, league_id=league.id, fixture_id=fixture.id)
+            )
+    session.commit()
+
+
+def _exclude_pool_fixtures(session: Session, *, round_id: UUID, actor_id: UUID) -> None:
+    """Toglie dal turno le partite sintetiche (mai giocate) prima del risultato: tutte tranne
+    quella reale del dataset (``FIXTURE_PROVIDER_ID``).
+
+    L'omologazione chiede tutte le partite del turno terminate e con le statistiche: il
+    risultato si calcola sulla sola partita reale del dataset, come prima delle partite
+    sintetiche (i calciatori delle rose sintetiche restano senza voto).
+    """
+    from fantasy_turns.models import FantasyRoundFixture
+
+    links = session.scalars(
+        select(FantasyRoundFixture)
+        .join(Fixture, Fixture.id == FantasyRoundFixture.fixture_id)
+        .where(
+            FantasyRoundFixture.round_id == round_id,
+            FantasyRoundFixture.excluded_at.is_(None),
+            Fixture.provider_id != FIXTURE_PROVIDER_ID,
+        )
+    ).all()
+    now = datetime.now(UTC)
+    for link in links:
+        link.excluded_at = now
+        link.excluded_by_user_id = actor_id
     session.commit()
 
 
@@ -482,6 +598,13 @@ def stage_roster(
     away_pool = _ensure_synthetic_pool(
         session, pool="away", season_year=league.season_year, clubs=clubs
     )
+    _ensure_synthetic_pool(
+        session,
+        pool="free",
+        season_year=league.season_year,
+        clubs=clubs,
+        quota=FREE_AGENT_QUOTA,
+    )
 
     owner_membership = session.scalar(
         select(LeagueMembership).where(
@@ -522,6 +645,15 @@ def stage_roster(
         home_membership=owner_membership,
         away_membership=away_membership,
     )
+    _ensure_pool_fixtures(
+        session,
+        league=league,
+        round_id=fantasy_round.id,
+        real_fixture=fixture,
+        club_ids=_pool_club_ids(
+            session, pools=[home_pool, away_pool], season_year=league.season_year
+        ),
+    )
     _seed_direct_lineup(
         session,
         league=league,
@@ -560,6 +692,8 @@ def stage_results(session: Session, *, league_name: str, owner_email: str) -> No
     if fantasy_round.homologation_status.value == "homologated":
         print(f"results already homologated; round={fantasy_round.id}")
         return
+
+    _exclude_pool_fixtures(session, round_id=fantasy_round.id, actor_id=owner.id)
 
     fixture_id = session.scalar(
         select(Fixture.id).where(Fixture.provider_id == FIXTURE_PROVIDER_ID)

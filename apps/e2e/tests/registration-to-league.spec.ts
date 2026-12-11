@@ -95,23 +95,38 @@ test("un utente si registra, verifica l'email, accede, crea una lega, schiera la
       await options.locator('button[role="option"]').first().click();
     }
 
+    // La panchina parte nell'ordine della rosa (P, P, D, D, …): nei primi 10 servono
+    // 1P-3D-3C-3A, altrimenti «Salva formazione» resta spento. «Sistema la panchina» la
+    // riordina come farebbe un utente.
+    await expect(page.getByTestId("formation-issues")).toContainText("Nei primi 10 della panchina");
+    await page.getByTestId("formation-fix-bench").click();
+    await expect(page.getByTestId("formation-issues")).toHaveCount(0);
+
     await page.getByTestId("formation-save").click();
-    await expect(page.getByTestId("formation-success")).toBeVisible();
+    // L'esito del salvataggio è un avviso (toast, role="status"), non più un riquadro nella pagina.
+    await expect(page.getByRole("status").filter({ hasText: "Formazione salvata." })).toBeVisible();
   });
 
   await test.step("seed risultato turno (bypass calcolo voti/omologazione — EP12-01 decisione risultato)", async () => {
     await runSeedStage("results", { leagueName, ownerEmail: email });
   });
 
-  await test.step("mercato: svincolo volontario", async () => {
-    await page.goto("/mercato");
-    await expect(page.getByTestId("market-release-section")).toBeVisible();
+  await test.step("mercato: sostituzione in Rosa (svincolo + acquisto dal listone)", async () => {
+    // Lo «Svincolo volontario» di /mercato è nascosto (ADR-0006): un giocatore si sostituisce
+    // in Rosa, togliendolo (rimborso pieno) e prendendo subito uno svincolato dal listone.
+    // Lo svincolato è il portiere sintetico del seed («E2E free P0»).
+    await page.goto("/rosa");
+    const goalkeepers = page.getByTestId("roster-filled-table-P");
+    await expect(goalkeepers).toBeVisible();
 
-    await page.getByLabel("Giocatore da svincolare").selectOption({ index: 1 });
-    await page.getByRole("button", { name: "Calcola rimborso" }).click();
-    await expect(page.getByTestId("market-release-preview")).toBeVisible();
+    await goalkeepers.locator('[data-testid^="roster-admin-release-"]').first().click();
+    await expect(page.getByTestId("roster-release-confirm-text")).toContainText("per intero");
+    await page.getByTestId("roster-release-confirm-confirm").click();
+    await expect(page.getByTestId("roster-admin-ok")).toContainText("Rimosso da Tester E2E.");
 
-    await page.getByRole("button", { name: "Conferma svincolo" }).click();
-    await expect(page.getByTestId("market-release-apply-success")).toBeVisible();
+    await page.getByLabel("Cerca calciatore").fill("E2E free P0");
+    await page.getByRole("button", { name: "Assegna E2E free P0" }).click();
+    await expect(page.getByTestId("roster-admin-ok")).toContainText("E2E free P0");
+    await expect(goalkeepers).toContainText("E2E free P0");
   });
 });

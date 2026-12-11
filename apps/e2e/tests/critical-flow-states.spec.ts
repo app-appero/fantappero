@@ -113,9 +113,10 @@ test("un utente prova a salvare una formazione incompleta e vede l'errore di val
     await expect(page.getByTestId("formation-round")).toBeVisible();
 
     // Riempie solo 10 degli 11 slot titolari (lascia vuoto l'ultimo): la
-    // formazione è client-side invalida (starter_count_invalid /
-    // missing_athlete) e il salvataggio deve essere rifiutato prima di
-    // raggiungere il backend.
+    // formazione è client-side invalida (starter_count_invalid) e il
+    // salvataggio viene impedito prima di raggiungere il backend: l'errore
+    // compare in «Da correggere prima di salvare» e «Salva formazione» resta
+    // spento.
     for (let index = 0; index < 10; index += 1) {
       const trigger = page.getByTestId(`formation-starter-${index}`);
       await trigger.click();
@@ -124,9 +125,12 @@ test("un utente prova a salvare una formazione incompleta e vede l'errore di val
       await options.locator('button[role="option"]').first().click();
     }
 
-    await page.getByTestId("formation-save").click();
-    await expect(page.getByTestId("formation-action-error")).toBeVisible();
-    await expect(page.getByTestId("formation-success")).toHaveCount(0);
+    await expect(page.getByTestId("formation-issues")).toContainText(
+      "La formazione deve avere esattamente 11 titolari (attuali: 10).",
+    );
+    await expect(page.getByTestId("formation-save")).toBeDisabled();
+    // L'esito di un salvataggio è un avviso (toast, role="status"): qui non deve comparire.
+    await expect(page.getByRole("status").filter({ hasText: "Formazione salvata." })).toHaveCount(0);
   });
 });
 
@@ -167,12 +171,9 @@ test("un fantallenatore non amministratore tenta un'azione riservata e vede i pe
       });
       await memberPage.goto("/profilo");
       await expect(memberPage.getByTestId("profile-form")).toBeVisible();
-      // Checkbox controllata in modo asincrono (l'update si riflette solo
-      // dopo la risposta API): usa click() + expect a poll, non check()
-      // (che richiede lo stato "checked" subito dopo l'evento).
-      await memberPage.getByTestId("profile-invite-availability").click();
+      // Un fantallenatore nuovo è già disponibile agli inviti (default dalla migrazione
+      // b6f1c8e3a729, 3/10/2026): niente da attivare, un clic lo renderebbe non invitabile.
       await expect(memberPage.getByTestId("profile-invite-availability")).toBeChecked();
-      await expect(memberPage.getByTestId("profile-success")).toBeVisible();
     });
 
     await test.step("owner: invita il membro nella lega dalla directory fantallenatori", async () => {
