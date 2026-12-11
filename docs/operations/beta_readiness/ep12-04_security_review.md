@@ -30,6 +30,7 @@ segreto reale rimasto nella cronologia Git (#20, **rischio accettato in via defi
 su decisione esplicita**, 28/09/2026) e una CVE Starlette recente su limiti form-data
 (#21, **corretto il 28/09/2026** con una guardia globale sulla dimensione del corpo).
 Dettaglio in fondo al documento, sezione "D4".
+**Aggiornamento dipendenze (11/12/2026)**: su `main` (dev) FastAPI 0.116.1 → 0.133.0 e Starlette 0.47.3 → 1.3.1 (chiude #5 e #21 anche nella dipendenza, più PYSEC-2026-161/-1942/-2280/-2281/-248/-249), PyJWT 2.14.0 → 2.15.0 (PYSEC-2026-4141/-4183), pytest 8.4.1 → 9.0.3 (PYSEC-2026-1845). pip-audit: 0 vulnerabilità. Le guardie già presenti (Range, corpo) restano. Note: dipendenza DB con `scope="function"` per tenere commit prima della risposta; `strict_content_type=False` per non rifiutare JSON senza `Content-Type`. Su pilota dopo il «via» di Rosario.
 **Aggiornamento pre-pilota (09/11/2026)**: review mirata su richiesta del responsabile
 della card ("analizza a fondo tutto il progetto in cerca di bug e possibili buchi di
 sicurezza"), focalizzata su superficie non coperta dalle chiusure precedenti (gestione
