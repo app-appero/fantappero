@@ -1,4 +1,5 @@
 import type { LeagueListoneEntry, MarketBidStatus, MarketSessionStatus } from "@fantappero/contracts";
+import { countWithNoun } from "@fantappero/contracts";
 import {
   AuctionBidPanel,
   Badge,
@@ -335,7 +336,7 @@ export function WaiverPage() {
                           <li key={outcome.athleteId}>
                             <AthleteName athleteId={outcome.athleteId}>{outcome.athleteName}</AthleteName>:{" "}
                             {outcome.outcome === "assigned"
-                              ? `assegnato per ${outcome.amountCredits} crediti`
+                              ? `assegnato per ${countWithNoun(outcome.amountCredits ?? 0, "credito", "crediti")}`
                               : outcome.outcome === "tiebreak"
                                 ? "spareggio aperto (parità)"
                                 : "non assegnato"}
@@ -397,7 +398,7 @@ export function WaiverPage() {
                   testId="waiver-bid-panel"
                   title="Nuova offerta svincolati"
                   budgetLabel="Budget residuo"
-                  budgetValue={balance !== null ? `${balance} crediti` : "—"}
+                  budgetValue={balance !== null ? countWithNoun(balance, "credito", "crediti") : "—"}
                   playerLabel="Giocatore da acquisire"
                   playerPlaceholder="Scegli un giocatore…"
                   playerField={
