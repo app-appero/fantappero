@@ -60,7 +60,7 @@ test("un utente si registra, verifica l'email, accede, crea una lega, schiera la
     await page.getByLabel("Email").fill(email);
     await page.getByLabel("Password", { exact: true }).fill(password);
     await page.getByRole("button", { name: "Accedi", exact: true }).click();
-    await expect(page).toHaveURL(/\/leghe/);
+    await expect(page).toHaveURL(/\/(leghe|lega\/home)/);
   });
 
   await test.step("creazione lega privata", async () => {

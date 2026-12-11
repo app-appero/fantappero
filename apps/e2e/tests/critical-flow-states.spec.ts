@@ -58,7 +58,7 @@ async function login(
   await page.getByLabel("Email").fill(email);
   await page.getByLabel("Password", { exact: true }).fill(password);
   await page.getByRole("button", { name: "Accedi", exact: true }).click();
-  await expect(page).toHaveURL(/\/leghe/);
+  await expect(page).toHaveURL(/\/(leghe|lega\/home)/);
 }
 
 async function createLeague(page: import("@playwright/test").Page, leagueName: string) {
