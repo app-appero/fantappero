@@ -10,7 +10,7 @@ Ogni decisione ha: cosa decidere, la mia proposta, cosa cambia. Quando Rosario r
 | 2 | Valori minimi da raggiungere (soglie) | **Decisa il 10/12: sì, con i 3 adattamenti** (sotto) |
 | 3 | Backup e ripristino del database | **Decisa e fatta il 10/12** (sotto) |
 | 4 | Avviso automatico se il sito si spegne | **Decisa il 10/12: non serve** (sotto) |
-| 5 | Prove automatiche del sito e dell'app: bloccanti o no | Da decidere |
+| 5 | Prove automatiche del sito e dell'app: bloccanti o no | **Decisa l'11/12: sì** (sotto) |
 | 6 | Funzioni extra: quali restano nel pilota e quali vanno alla Fase 2 | Da decidere (prima preparo la tabella) |
 | 7 | A fine pilota: decisione finale sì/no e ordine della lista Fase 2 | Più avanti |
 
@@ -76,6 +76,8 @@ Oggi un fermo si scopre solo guardando a mano (log e allarmi erano stati rimanda
 Dal 27/09 le prove automatiche che usano il sito come un utente non fermano la pubblicazione se falliscono: servono solo da informazione. Il piano chiede che siano bloccanti, oppure un rischio accettato per iscritto.
 
 **Proposta:** lasciarle non bloccanti (cambiarle adesso rallenterebbe le correzioni), ma eseguirle sulla versione di pilota di quel momento e scriverne l'esito, e accettare il rischio per iscritto.
+
+**Decisa l'11/12 (Rosario: «sì»):** restano non bloccanti; il rischio è accettato per iscritto con questo «sì». Trovato lo stesso giorno: le prove E2E in GitHub non partivano (l'API del Docker Compose di CI si fermava per `DATABASE_URL` mancante) e i controlli di CI su `main` erano rossi dal 22/11 (ruff 0.12.4: 20 errori, quasi tutti righe lunghe nei test; bandit: 3 avvisi medi). Prima le si sistema, poi si eseguono sulla versione di pilota e se ne scrive l'esito qui.
 
 ## 6. Funzioni extra
 
