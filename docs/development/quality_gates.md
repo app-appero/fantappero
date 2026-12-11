@@ -77,7 +77,7 @@ cd backend && python -m ruff format src tests
 ### Suite informative EP00 (non in `make quality`)
 
 ```bash
-python -m pip install "pytest==8.4.1"
+python -m pip install "pytest==9.0.3"
 (cd tools/api_quota_estimator && python -m pytest)
 (cd experiments/rating_beta && python -m pytest)
 ```

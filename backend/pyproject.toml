@@ -13,7 +13,7 @@ dependencies = [
     "sqlalchemy==2.0.43",
     "alembic==1.16.4",
     "argon2-cffi==25.1.0",
-    "PyJWT[crypto]==2.14.0",
+    "PyJWT[crypto]==2.15.0",
     "email-validator==2.2.0",
     "python-multipart==0.0.32",
     "httpx==0.28.1",
@@ -23,7 +23,7 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = [
-    "pytest==8.4.1",
+    "pytest==9.0.3",
     "ruff==0.12.4",
     "hypothesis==6.140.3",
     "mypy==2.3.1",
