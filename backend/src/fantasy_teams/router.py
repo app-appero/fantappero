@@ -54,7 +54,7 @@ def _error_response(exc: AuthError) -> JSONResponse:
 
 
 def get_fantasy_team_service(
-    session: Session = Depends(get_db_session),
+    session: Session = Depends(get_db_session, scope="function"),
 ) -> FantasyTeamService:
     return FantasyTeamService(session)
 
@@ -100,7 +100,7 @@ def get_league_athlete_card(
     athlete_id: UUID,
     round_id: UUID | None = Query(default=None, alias="roundId"),
     league_access: LeagueAccess = Depends(require_league_permissions(Permission.ROSTER_VIEW)),
-    session: Session = Depends(get_db_session),
+    session: Session = Depends(get_db_session, scope="function"),
 ) -> AthleteCardResponse | JSONResponse:
     """Scheda del calciatore: dati provider già salvati e associazione nella lega."""
     try:

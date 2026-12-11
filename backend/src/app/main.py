@@ -88,6 +88,10 @@ app = FastAPI(
     docs_url="/docs" if _docs_enabled else None,
     redoc_url="/redoc" if _docs_enabled else None,
     openapi_url="/openapi.json" if _docs_enabled else None,
+    # Da FastAPI 0.132 un corpo JSON senza header Content-Type viene rifiutato. Qui si
+    # tiene il comportamento di prima (corpo letto come JSON) per non rompere i client
+    # che non mandano l'header: l'API è solo Bearer, senza cookie.
+    strict_content_type=False,
 )
 install_correlation_middleware(app)
 install_range_header_guard(app)

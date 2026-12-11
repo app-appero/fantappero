@@ -84,7 +84,7 @@ class SystemJobUpdateRequest(ApiModel):
 @router.get("/job", response_model=list[SystemJobResponse])
 def get_system_jobs(
     _operator: User = Depends(require_permissions(Permission.GLOBAL_OPERATE)),
-    session: Session = Depends(get_db_session),
+    session: Session = Depends(get_db_session, scope="function"),
 ) -> list[SystemJobResponse]:
     """Job che partono da soli: stato, frequenza e prossima esecuzione."""
     views = list_jobs(session)
@@ -97,7 +97,7 @@ def patch_system_job(
     job_key: str,
     body: SystemJobUpdateRequest,
     _operator: User = Depends(require_permissions(Permission.GLOBAL_OPERATE)),
-    session: Session = Depends(get_db_session),
+    session: Session = Depends(get_db_session, scope="function"),
 ) -> SystemJobResponse | JSONResponse:
     """Accende, spegne o cambia la frequenza di un job periodico."""
     try:
@@ -128,7 +128,7 @@ def _run_result_response(result: ManualRunResult) -> SystemJobRunResultResponse:
 @router.post("/job/esegui-tutti", response_model=SystemJobRunAllResponse)
 def run_all_system_jobs(
     operator: User = Depends(require_permissions(Permission.GLOBAL_OPERATE)),
-    session: Session = Depends(get_db_session),
+    session: Session = Depends(get_db_session, scope="function"),
 ) -> SystemJobRunAllResponse:
     """«Esegui tutti»: manda al worker tutti i job accesi, uno dopo l'altro.
 
@@ -149,7 +149,7 @@ def run_all_system_jobs(
 def run_system_job(
     job_key: str,
     operator: User = Depends(require_permissions(Permission.GLOBAL_OPERATE)),
-    session: Session = Depends(get_db_session),
+    session: Session = Depends(get_db_session, scope="function"),
 ) -> SystemJobRunResultResponse | JSONResponse:
     """«Esegui»: lancia a mano un job, anche se è spento (con un avviso).
 

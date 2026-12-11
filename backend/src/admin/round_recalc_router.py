@@ -72,7 +72,7 @@ def list_rating_formulas(
 def list_rounds_to_recalc(
     league_id: UUID | None = Query(default=None, alias="leagueId"),
     _operator: User = Depends(require_permissions(Permission.GLOBAL_OPERATE)),
-    session: Session = Depends(get_db_session),
+    session: Session = Depends(get_db_session, scope="function"),
 ) -> RecalcRoundListResponse:
     """I turni tra cui scegliere, dal più recente.
 
@@ -115,7 +115,7 @@ def get_recalc_log(
     league_id: UUID | None = Query(default=None, alias="leagueId"),
     limit: int = Query(default=50, ge=1, le=200),
     _operator: User = Depends(require_permissions(Permission.GLOBAL_OPERATE)),
-    session: Session = Depends(get_db_session),
+    session: Session = Depends(get_db_session, scope="function"),
 ) -> RoundRecalcLogResponse:
     """Gli ultimi ricalcoli (di una lega o di tutte), dal più recente."""
     return RoundRecalcLogResponse(
@@ -143,7 +143,7 @@ def get_recalc_log(
 def start_round_recalc(
     body: RoundRecalcRequest,
     operator: User = Depends(require_permissions(Permission.GLOBAL_OPERATE)),
-    session: Session = Depends(get_db_session),
+    session: Session = Depends(get_db_session, scope="function"),
 ) -> RoundRecalcJobResponse | JSONResponse:
     """Ricalcola i turni scelti con la formula scelta (lavoro in coda, come «Ricalcola storico»).
 

@@ -32,7 +32,9 @@ _PAGE_SIZE = 20
 _READ_CHUNK = 1024 * 1024
 
 
-def get_feedback_service(session: Session = Depends(get_db_session)) -> FeedbackService:
+def get_feedback_service(
+    session: Session = Depends(get_db_session, scope="function"),
+) -> FeedbackService:
     return FeedbackService(session, get_api_settings())
 
 

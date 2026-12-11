@@ -63,7 +63,7 @@ router = APIRouter(prefix="/admin", tags=["admin"])
 
 
 def get_admin_service(
-    session: Session = Depends(get_db_session),
+    session: Session = Depends(get_db_session, scope="function"),
     settings: ApiSettings = Depends(get_api_settings),
     impersonation_store: ImpersonationStore | None = Depends(get_impersonation_store),
 ) -> AdminService:
@@ -71,26 +71,26 @@ def get_admin_service(
 
 
 def get_admin_listone_service(
-    session: Session = Depends(get_db_session),
+    session: Session = Depends(get_db_session, scope="function"),
     settings: ApiSettings = Depends(get_api_settings),
 ) -> AdminListoneService:
     return AdminListoneService(session, settings)
 
 
 def get_admin_listone_roles_service(
-    session: Session = Depends(get_db_session),
+    session: Session = Depends(get_db_session, scope="function"),
 ) -> AdminListoneRolesService:
     return AdminListoneRolesService(session)
 
 
 def get_admin_transfers_service(
-    session: Session = Depends(get_db_session),
+    session: Session = Depends(get_db_session, scope="function"),
 ) -> AdminTransfersService:
     return AdminTransfersService(session)
 
 
 def get_admin_season_history_service(
-    session: Session = Depends(get_db_session),
+    session: Session = Depends(get_db_session, scope="function"),
     settings: ApiSettings = Depends(get_api_settings),
 ) -> AdminSeasonHistoryService:
     return AdminSeasonHistoryService(session, settings)
@@ -508,7 +508,7 @@ def get_market_value_detail(
     season_year: int = Query(alias="seasonYear", ge=2000, le=2100),
     league_id: UUID | None = Query(default=None, alias="leagueId"),
     _operator: User = Depends(require_permissions(Permission.GLOBAL_OPERATE)),
-    session: Session = Depends(get_db_session),
+    session: Session = Depends(get_db_session, scope="function"),
 ) -> AdminMarketValueDetailResponse | JSONResponse:
     """«Dettaglio del Valore» (1.4): come si arriva al Valore di un calciatore, stagione per
     stagione, dall'ultimo ricalcolo. Con ``leagueId`` anche i crediti al budget di quella lega.

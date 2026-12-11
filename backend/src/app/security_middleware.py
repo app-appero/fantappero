@@ -11,16 +11,16 @@ from typing import Any
 
 from starlette.types import ASGIApp, Receive, Scope, Send
 
-# Starlette <1.1.0 (all versions accepted by our pinned fastapi==0.116.1,
-# which requires starlette<0.48.0) parses the `Range` request header with an
-# O(n^2) regex + merge loop in `FileResponse._parse_range_header()` — see
-# PYSEC-2026-1942 / GHSA (CPU exhaustion via a single crafted request). We
-# serve real files via `StaticFiles` at /media/avatars
-# (backend/src/app/main.py), so this is reachable and unauthenticated.
+# Starlette <0.49.1 parses the `Range` request header with an O(n^2) regex +
+# merge loop in `FileResponse._parse_range_header()` — see PYSEC-2026-1942 /
+# GHSA (CPU exhaustion via a single crafted request). We serve real files via
+# `StaticFiles` at /media/avatars (backend/src/app/main.py), so this is
+# reachable and unauthenticated.
 #
-# Bumping fastapi to pull in a patched starlette needs a full regression pass
-# (out of scope for a low-risk fix, see
-# docs/operations/beta_readiness/ep12-04_security_review.md). Instead: reject
+# The guard was added while fastapi==0.116.1 pinned starlette<0.48.0 (see
+# docs/operations/beta_readiness/ep12-04_security_review.md). Starlette is now
+# pinned to a patched release (backend/pyproject.toml); the guard stays as
+# defence in depth, with unchanged behaviour: reject
 # any request with an implausibly long `Range` header *before* it reaches
 # StaticFiles/FileResponse, which are the only vulnerable code paths in this
 # app. The PoC needs a header value of several thousand characters to cause

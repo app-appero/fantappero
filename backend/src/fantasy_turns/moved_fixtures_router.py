@@ -54,7 +54,7 @@ def _error_response(exc: AuthError) -> JSONResponse:
 @router.get("/{league_id}/partite-spostate", response_model=MovedFixturesListResponse)
 def list_moved_fixtures(
     league_access: LeagueAccess = Depends(require_league_permissions(Permission.LEAGUE_ADMIN)),
-    session: Session = Depends(get_db_session),
+    session: Session = Depends(get_db_session, scope="function"),
 ) -> MovedFixturesListResponse:
     """Le partite spostate fuori dal turno della lega, con la scelta e la scadenza."""
     service = MovedFixturesService(session)
@@ -65,7 +65,7 @@ def list_moved_fixtures(
 @router.get("/{league_id}/partite-spostate/stato", response_model=MovedFixturesStatusResponse)
 def moved_fixtures_status(
     league_access: LeagueAccess = Depends(require_league_permissions(Permission.MATCHDAY_VIEW)),
-    session: Session = Depends(get_db_session),
+    session: Session = Depends(get_db_session, scope="function"),
 ) -> MovedFixturesStatusResponse:
     """Per i membri: ci sono partite spostate in attesa o già decise? (solo l'avviso)"""
     return MovedFixturesService(session).status_response(
@@ -81,7 +81,7 @@ def decide_moved_fixtures(
     round_id: UUID,
     payload: MovedFixturesDecisionRequest,
     league_access: LeagueAccess = Depends(require_league_permissions(Permission.LEAGUE_ADMIN)),
-    session: Session = Depends(get_db_session),
+    session: Session = Depends(get_db_session, scope="function"),
 ) -> MovedFixturesCaseResponse | JSONResponse:
     """L'admin sceglie cosa fare. Una scelta già fatta non si cambia (409)."""
     service = MovedFixturesService(session)

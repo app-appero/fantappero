@@ -49,7 +49,7 @@ def _error_response(exc: AuthError) -> JSONResponse:
 
 
 def get_fantasy_turn_service(
-    session: Session = Depends(get_db_session),
+    session: Session = Depends(get_db_session, scope="function"),
 ) -> FantasyTurnService:
     return FantasyTurnService(session)
 
@@ -125,7 +125,7 @@ def get_fantasy_turn_fixture(
     round_id: UUID,
     fixture_id: UUID,
     league_access: LeagueAccess = Depends(require_league_permissions(Permission.MATCHDAY_VIEW)),
-    session: Session = Depends(get_db_session),
+    session: Session = Depends(get_db_session, scope="function"),
 ) -> FixtureLiveDetailResponse | JSONResponse:
     """Dettaglio partita: risultato, formazioni ufficiali e cronologia (EP13-P04)."""
     try:

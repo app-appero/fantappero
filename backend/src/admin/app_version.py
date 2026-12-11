@@ -87,7 +87,7 @@ router = APIRouter(prefix="/app", tags=["app"])
 @router.get("/version", response_model=AppVersionResponse)
 def get_app_version(
     user: User = Depends(get_current_user),
-    session: Session = Depends(get_db_session),
+    session: Session = Depends(get_db_session, scope="function"),
 ) -> AppVersionResponse:
     """Ultima versione pubblicata dell'app. Vuota per chi non è autorizzato all'app
     (modalità test accesa e account non tra i tester)."""
@@ -105,7 +105,7 @@ admin_router = APIRouter(prefix="/admin", tags=["admin"])
 @admin_router.get("/app-version", response_model=AppVersionResponse)
 def get_admin_app_version(
     _operator: User = Depends(require_permissions(Permission.GLOBAL_OPERATE)),
-    session: Session = Depends(get_db_session),
+    session: Session = Depends(get_db_session, scope="function"),
 ) -> AppVersionResponse:
     return AppVersionStore(session).get()
 
@@ -114,7 +114,7 @@ def get_admin_app_version(
 def set_admin_app_version(
     body: AdminAndroidAppVersionUpdateRequest,
     operator: User = Depends(require_permissions(Permission.GLOBAL_OPERATE)),
-    session: Session = Depends(get_db_session),
+    session: Session = Depends(get_db_session, scope="function"),
 ) -> AdminAppVersionSaveResponse:
     from app_usage.service import notify_new_app_version
 
@@ -145,7 +145,7 @@ def set_admin_app_version(
 @admin_router.get("/app-version/users", response_model=AdminAppUsageResponse)
 def get_admin_app_version_users(
     _operator: User = Depends(require_permissions(Permission.GLOBAL_OPERATE)),
-    session: Session = Depends(get_db_session),
+    session: Session = Depends(get_db_session, scope="function"),
 ) -> AdminAppUsageResponse:
     """Chi ha quale versione dell'app, versione per versione (release 1.4, Rosario 23/11)."""
     from app_usage.service import build_app_usage_report
