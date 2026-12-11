@@ -15,7 +15,7 @@ from uuid import UUID
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 from tests.integration.database.helpers import create_engine_for_url
 
@@ -90,6 +90,10 @@ def _seed_clubs_and_round(
 ) -> tuple[FantasyRound, list[Club]]:
     """Due club per ciascuno dei tre campionati della lega (così la rosa li rappresenta
     tutti, regola dei 3 campionati) e un turno aperto con una partita per campionato."""
+    # Le partite spostate dai test precedenti (a poche ore da ora, negli stessi campionati)
+    # possono far nascere un turno già alla creazione della lega, secondo il giorno della
+    # settimana: lo togliamo, così il turno 1 è solo quello di questo mondo di prova.
+    db_session.execute(delete(FantasyRound).where(FantasyRound.league_id == UUID(league_id)))
     now = datetime.now(UTC)
     kickoff = now + timedelta(days=2)
     fantasy_round = FantasyRound(
