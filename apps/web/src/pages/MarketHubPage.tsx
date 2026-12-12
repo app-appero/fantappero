@@ -8,12 +8,12 @@ import { AuctionHubPage } from "./AuctionHubPage";
 import { MarketPage } from "./MarketPage";
 import { RosterPage } from "./RosterPage";
 import { WaiverPage } from "./WaiverPage";
+import { SHOW_WAIVER_TAB } from "./marketHubFlags";
 
 // Mercato svincolati (sessione a buste chiuse) nascosta dalla tab bar: ADR-0006.
-// Route, TabPanel e backend restano intatti e raggiungibili via URL diretto
-// (/svincoli) — riattivare riportando questo flag a true. «/svincolati» è il link
-// delle notifiche con gli esiti degli svincolati, lo stesso percorso che apre l'app.
-const SHOW_WAIVER_TAB = false;
+// Dall'11/12/2026 (decisione 6: svincoli in Fase 2) anche l'URL diretto (/svincoli,
+// /svincolati) apre la Rosa invece della pagina; backend intatto. Riattivare riportando
+// questo flag a true. «/svincolati» è il link delle notifiche con gli esiti degli svincolati.
 
 const TABS = [
   { value: "rosa", label: "Rosa", path: "/rosa", matchPaths: ["/rosa"], permission: "roster:view" as const },
@@ -43,7 +43,8 @@ export function MarketHubPage() {
   const { pathname, search } = useLocation();
   const navigate = useNavigate();
   const { can } = useAuth();
-  const activeTab = TABS.find((tab) => tab.matchPaths.includes(pathname))?.value ?? "rosa";
+  const matchedTab = TABS.find((tab) => tab.matchPaths.includes(pathname))?.value ?? "rosa";
+  const activeTab = matchedTab === "svincoli" && !SHOW_WAIVER_TAB ? "rosa" : matchedTab;
 
   return (
     <MarketGateProvider>
@@ -77,11 +78,13 @@ export function MarketHubPage() {
             <AuctionHubPage />
           </RequirePermissions>
         </TabPanel>
-        <TabPanel value="svincoli">
-          <RequirePermissions required={["market:view"]}>
-            <WaiverPage />
-          </RequirePermissions>
-        </TabPanel>
+        {SHOW_WAIVER_TAB ? (
+          <TabPanel value="svincoli">
+            <RequirePermissions required={["market:view"]}>
+              <WaiverPage />
+            </RequirePermissions>
+          </TabPanel>
+        ) : null}
         <TabPanel value="mercato">
           <RequirePermissions required={["market:view"]}>
             <MarketPage />

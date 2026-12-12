@@ -37,7 +37,7 @@ def _error_response(exc: AuthError) -> JSONResponse:
 @router.get("/billing/me", response_model=EntitlementStatusResponse)
 def get_my_entitlement(
     current_user: User = Depends(require_permissions(Permission.PROFILE_VIEW)),
-    session: Session = Depends(get_db_session),
+    session: Session = Depends(get_db_session, scope="function"),
 ) -> EntitlementStatusResponse:
     status_row = EntitlementService(session).get_status(current_user.id)
     return EntitlementStatusResponse(
@@ -51,7 +51,7 @@ def get_my_entitlement(
 def receive_subscription_webhook(
     body: SubscriptionWebhookRequest,
     x_webhook_secret: str | None = Header(default=None),
-    session: Session = Depends(get_db_session),
+    session: Session = Depends(get_db_session, scope="function"),
     settings: ApiSettings = Depends(get_api_settings),
 ) -> SubscriptionWebhookResponse | JSONResponse:
     # Confronto a tempo costante: `!=` perderebbe tempo proporzionale al numero di

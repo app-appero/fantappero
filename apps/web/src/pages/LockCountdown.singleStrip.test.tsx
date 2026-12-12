@@ -355,6 +355,46 @@ describe("Una sola riga «Prossimo blocco»: la fascia dell'intestazione (28/11,
       /\.fa-moves-docked \.fa-app-chrome > \.fa-lock-countdown-bar:not\(:has\(> \.fa-lock-countdown--idle\)\)\s*\{[^}]*visibility:\s*hidden;/,
     );
   });
+
+  it("Formazione, salto in cima (tasto Home): la barra delle mosse sparisce e torna la fascia (QA 12/12, voce 6.18)", async () => {
+    // Prima il fondo della radice era il bordo dello schermo: in un salto la riga passava da «sopra la fascia»
+    // a «sotto lo schermo», restava fuori in tutti e due i casi e l'osservatore non chiamava mai la funzione.
+    // Ora il fondo della radice è molto sotto lo schermo: tornando in cima la riga rientra e la barra sparisce.
+    let callback: IntersectionObserverCallback | null = null;
+    let rootMargin = "";
+    let observed: Element | null = null;
+    class JumpObserver {
+      constructor(cb: IntersectionObserverCallback, options?: IntersectionObserverInit) {
+        callback = cb;
+        rootMargin = options?.rootMargin ?? "";
+      }
+      observe(target: Element) {
+        observed = target;
+        cb([{ isIntersecting: false, target, boundingClientRect: { bottom: -40 } as DOMRectReadOnly }], this);
+      }
+      disconnect() {}
+      unobserve() {}
+      takeRecords() {
+        return [];
+      }
+    }
+    function cb(entries: Partial<IntersectionObserverEntry>[], observer: unknown) {
+      callback?.(entries as IntersectionObserverEntry[], observer as IntersectionObserver);
+    }
+    vi.stubGlobal("IntersectionObserver", JumpObserver);
+
+    await renderAppAt("/formazione");
+    expect(document.body.classList.contains("fa-moves-docked")).toBe(true);
+
+    const bottom = Number(rootMargin.trim().split(/\s+/)[2]?.replace("px", ""));
+    expect(bottom).toBeGreaterThanOrEqual(10_000);
+
+    await act(async () => {
+      cb([{ isIntersecting: true, target: observed!, boundingClientRect: { bottom: 400 } as DOMRectReadOnly }], null);
+    });
+    expect(document.body.classList.contains("fa-moves-docked")).toBe(false);
+    expect(container.querySelector('[data-testid="formation-moves-dock"]')).toBeNull();
+  });
 });
 
 // QA 29/11: senza conto alla rovescia, a 390 px il testo di stato («Turno non ancora aperto») non si

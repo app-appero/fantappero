@@ -204,6 +204,10 @@ class FantasyLineupService:
             minutes=MAX_LINEUP_LOCK_MARGIN_MINUTES
         ):
             return
+        # Formazione automatica appena creata da questa lettura: la regola di inizio turno la
+        # sistema anche se il calcolo live è già partito (un'altra squadra ha già la formazione
+        # effettiva), altrimenti un titolare uscito dalla rosa lascia la squadra in 10 (QA 12/12).
+        materialized = False
         if self._load_submission(fantasy_round.id, team.id) is None:
             if kickoffs is None:
                 kickoffs = self._athlete_kickoffs(
@@ -229,8 +233,13 @@ class FantasyLineupService:
                 # l'avviso «All'inizio del turno …» (solo per ciò che segue l'ultimo salvataggio)
                 # non comparirebbe mai (voce 6.7 del 28/11).
                 now = max(now, datetime.now(UTC))
+                materialized = True
         settle_lineups_at_turn_start(
-            self._session, fantasy_round=fantasy_round, now=now, team_ids={team.id}
+            self._session,
+            fantasy_round=fantasy_round,
+            now=now,
+            team_ids={team.id},
+            include_scored=materialized,
         )
 
     def get_my_lineup(
@@ -391,7 +400,8 @@ class FantasyLineupService:
         # di validare il modulo (vedi `_validation_roles`). `for_update=True`
         # blocca le righe fixture coinvolte fino al commit finale, così un
         # kickoff/stato aggiornato in concorrenza non può intrufolarsi tra
-        # questa lettura e il salvataggio (vedi EP12 B5).
+        # questa lettura e il salvataggio (vedi EP12 B5). Il blocco è condiviso:
+        # ferma lo scheduler che scrive la partita, non gli altri salvataggi.
         kickoffs = self._athlete_kickoffs(
             round_id=fantasy_round.id,
             season_year=league_access.league.season_year,
@@ -499,6 +509,9 @@ class FantasyLineupService:
                 kickoffs=kickoffs,
                 previous_starter_ids=self._starter_ids_of(submission),
                 round_started=bool(kickoff_locked_ids),
+                # Già calcolati qui sopra sugli stessi calciatori e kickoff: non si rileggono
+                # probabili formazioni e partite spostate a turno e squadra bloccati.
+                reasons=no_vote,
             )
             self._reject_locked_newcomers_in_active_bench(
                 submission=submission,
@@ -2313,19 +2326,23 @@ class FantasyLineupService:
         kickoffs: dict[UUID, _KickoffRef],
         previous_starter_ids: set[UUID],
         round_started: bool,
+        reasons: Mapping[UUID, str] | None = None,
     ) -> None:
         """Chi di sicuro non prende il voto non entra tra i titolari (chi c'era già resta).
 
         Le indisponibilità confermate, «nessuna partita» e «partita rinviata» valgono sempre,
         come nell'interfaccia (che li segnala non selezionabili già prima del primo blocco).
+        ``reasons``: i motivi già calcolati da chi chiama con ``_no_vote_reasons`` sugli stessi
+        ``roster_ids`` e ``kickoffs`` (con le partite in programma); senza, si calcolano qui.
         """
-        reasons = self._no_vote_reasons(
-            roster_ids,
-            kickoffs,
-            self._probable_hints(round_id, roster_ids),
-            include_schedule=True,
-            moved_out=self._moved_out_athletes(round_id, season_year, roster_ids),
-        )
+        if reasons is None:
+            reasons = self._no_vote_reasons(
+                roster_ids,
+                kickoffs,
+                self._probable_hints(round_id, roster_ids),
+                include_schedule=True,
+                moved_out=self._moved_out_athletes(round_id, season_year, roster_ids),
+            )
         entering = [
             item for item in starter_ids if item in reasons and item not in previous_starter_ids
         ]
@@ -2698,7 +2715,12 @@ class FantasyLineupService:
                 FantasyTeam.membership_id == membership_id,
             )
             .with_for_update()
-            .options(selectinload(FantasyTeam.slots).undefer(FantasyRosterSlot.exceeds_role_quota))
+            .options(
+                # I calciatori della rosa servono subito (`_roster_rows`): caricati in una query
+                # sola, non uno per slot mentre il turno e la squadra sono bloccati.
+                selectinload(FantasyTeam.slots).selectinload(FantasyRosterSlot.athlete),
+                selectinload(FantasyTeam.slots).undefer(FantasyRosterSlot.exceeds_role_quota),
+            )
         ).first()
         if team is None:
             raise ValidationAuthError("Squadra non trovata.", code="fantasy_team_not_found")

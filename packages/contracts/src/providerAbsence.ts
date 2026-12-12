@@ -137,6 +137,8 @@ const PHRASES: Record<string, string> = {
   "physical discomfort": "Fastidio fisico",
   // «Knock Injury» (QA 11/12): «knock» è una botta, non una parte del corpo (INJURY_PARTS).
   "knock injury": "Contusione",
+  // «Appendicitis» (QA 12/12, scheda Partita): SportAPI7 la manda come assenza generica.
+  appendicitis: "Appendicite",
 };
 
 /**

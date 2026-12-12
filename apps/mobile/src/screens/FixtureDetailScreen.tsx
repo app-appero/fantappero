@@ -216,7 +216,7 @@ function SquadTabs({
                   style={[styles.squadRow, offEvent ? styles.squadRowOut : null]}
                   testID={`fixture-bench-player-${pitchPlayerId(player)}`}
                 >
-                  {player.position ? <RoleBadge code={player.position} /> : null}
+                  {(player.position ?? player.role) ? <RoleBadge code={player.position ?? player.role ?? null} /> : null}
                   <View style={styles.squadBody}>
                     <View style={styles.eventLine}>
                       <Text style={styles.body}>{player.shirtNumber !== null ? `${player.shirtNumber}. ` : ""}</Text>

@@ -49,6 +49,8 @@ Sono in `beta_pilot_gate.md` §6, scritti a settembre come «proposti» e mai ap
 
 Da sapere: oggi una prova di carico non passa (salvataggio della formazione sotto picco: 9,95 s contro un limite di 8 s, nessun errore; `beta_readiness/rivalidazione_perf_sicurezza_2026-12-10.md`). La soglia resta; la correzione va fatta prima della decisione finale. Le due voci sul backup dipendono dalla decisione 3.
 
+**11/12: salvataggio formazione sotto picco.** Causa trovata: ogni salvataggio bloccava in scrittura (`FOR UPDATE`) le partite reali del turno, uguali per tutte le leghe, e i salvataggi si mettevano in fila (`fantasy_lineups/kickoffs.py:134`). Correzione su `main` (`a326bb30`): blocco condiviso in ordine di id, partite rilette dopo l'attesa (corregge anche un cambio accettato a partita appena iniziata), calciatori caricati in blocco (da 112 a 71 query). In locale p95 dello spike 1,3-2,1 s (prima fino a 13,9 s); 0 deadlock contro 77. Da rifare lo spike con il runbook su una macchina come quella del 27/09 prima della decisione finale.
+
 ## 3. Backup e ripristino del database
 
 Il salvataggio continuo di Railway è attivo, ma un ripristino vero non è mai riuscito: la prova del 01/10 si è fermata per spazio disco. Il 04/11 il rischio è stato accettato **solo per il pilota**.
@@ -88,6 +90,21 @@ Dal 27/09 le prove automatiche che usano il sito come un utente non fermano la p
 Il piano elenca 8 funzioni nate oltre il minimo (assistenti AI, profilo storico, inviti nominativi, notifiche degli inviti, partita in diretta, mercato con scambi e aste, abbonamento Pro, strumenti dell'operatore). Per ognuna va scritto se resta nel pilota, resta nascosta, è solo per l'operatore o va alla Fase 2.
 
 **Prima di chiederla:** preparo una tabella con lo stato di oggi di ciascuna e la mia proposta.
+
+**Proposta dell'11/12** (stato verificato nel codice e su `pilota` `8f48d470`; etichette del piano, `docs/FantAppero_Piano_Chiusura_Fase_1.md:75-83`):
+
+| # | Funzione | Stato oggi | Proposta |
+|---|---|---|---|
+| 1 | Assistenti AI | Solo backend, nessuna schermata (sito e app). Le squadre IA (formazione automatica) sono attive | **FASE2** per gli assistenti (idea 7 di Fase 2); squadre IA **INCLUSA_FASE1** come oggi |
+| 2 | Profilo storico | App: lo apre ogni membro dalla Classifica. Sito: il link c'è per tutti ma la pagina chiede l'admin (incoerenza) | **INCLUSA_FASE1**; sul sito aperto a ogni membro come nell'app (correzione piccola) |
+| 3 | Inviti nominativi | Admin di lega invia, chi riceve vede «Inviti ricevuti»; nessun flag | **INCLUSA_FASE1**; ricontrollare `known_issues.md:13` (`test_named_invites`) |
+| 4 | Notifiche degli inviti | Visibili (notifica e contatore) | **INCLUSA_FASE1** |
+| 5 | Partita live | Visibile a tutti (aggiornamento a intervalli) | **INCLUSA_FASE1** |
+| 6 | Mercato | Scambi e asta visibili; svincoli (waiver), svincolo volontario e storico mercato nascosti da costanti `SHOW_*` | Scambi e asta **INCLUSA_FASE1**; waiver, svincolo volontario e storico **FASE2** (restano nascosti); chiudere anche l'indirizzo diretto `/svincoli` sul sito |
+| 7 | Abbonamento Pro | Solo backend, nessuna schermata, nessun pagamento collegato | **FASE2** (idea 8 di Fase 2) |
+| 8 | Strumenti operatore | Solo con il permesso `global:operate` (sito e app) | **SOLO_ADMIN** |
+
+**Decisa l'11/12 (Rosario: «sì» a entrambe le domande):** la tabella è approvata così; il profilo storico sul sito si apre a ogni membro della lega, come nell'app (l'email resta riservata ad admin e operatore). Fatto lo stesso giorno su `main`: profilo storico con `league:view` in `apps/web/src/routes.tsx`; `/svincoli` e `/svincolati` aprono la Rosa (`apps/web/src/pages/marketHubFlags.ts`). Nell'app gli Svincoli non hanno già una scheda; il link delle notifiche `/svincolati` si chiude col prossimo APK, ma senza sessioni di svincolo nel pilota quelle notifiche non partono.
 
 ## 7. Fine pilota
 

@@ -146,7 +146,7 @@ export function AppRoutes() {
     const userId = pathname.slice("/fantallenatori/".length);
     return (
       <AppSection>
-        <RequirePermissions required={["league:admin"]}>
+        <RequirePermissions required={["league:view"]}>
           <CoachProfilePage userId={userId} />
         </RequirePermissions>
       </AppSection>

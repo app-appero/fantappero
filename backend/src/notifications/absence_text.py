@@ -129,7 +129,25 @@ _PHRASES: dict[str, str] = {
     "next season": "prossima stagione",
     "after the international break": "dopo la sosta",
     "after international break": "dopo la sosta",
+    # Allineate a packages/contracts/src/providerAbsence.ts (QA 11-12/12).
+    "broken leg": "Frattura alla gamba",
+    "physical discomfort": "Fastidio fisico",
+    "knock injury": "Contusione",
+    "appendicitis": "Appendicite",
 }
+
+# Frasi tradotte che dicono il motivo dell'assenza, non il rientro: nella notifica
+# d'infortunio non diventano «Ritorno previsto: …» (QA 11-12/12; prima restavano in
+# inglese e le riconosceva «injury»).
+ABSENCE_REASON_PHRASES: frozenset[str] = frozenset(
+    {"broken leg", "physical discomfort", "knock injury", "appendicitis"}
+)
+
+
+def is_absence_reason(text: str | None) -> bool:
+    """Il testo del fornitore è un motivo d'assenza tradotto (``ABSENCE_REASON_PHRASES``)."""
+    return isinstance(text, str) and " ".join(text.lower().split()) in ABSENCE_REASON_PHRASES
+
 
 _DURATION_UNIT: dict[str, tuple[str, str]] = {
     "day": ("giorno", "giorni"),

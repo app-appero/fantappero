@@ -470,7 +470,7 @@ export function AuctionPage() {
             <AuctionBidPanel
               title="Nuova offerta"
               budgetLabel="Budget residuo"
-              budgetValue={balance !== null ? `${balance} crediti` : "—"}
+              budgetValue={balance !== null ? countWithNoun(balance, "credito", "crediti") : "—"}
               playerLabel="Giocatore"
               playerPlaceholder="Scegli un giocatore…"
               playerField={

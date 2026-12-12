@@ -79,6 +79,15 @@ describe("scelta 4: filtro, scheda e pillola selezionata con la sfumatura indaco
     assert.ok(!/expo-linear-gradient|react-native-linear-gradient/.test(pkg));
   });
 
+  it("GradientFill copre tutto il riquadro, padding compreso: guscio assoluto e Svg al 100% dentro (11/12)", () => {
+    const fill = read("components/GradientFill.tsx");
+    // L'Svg assoluto al 100% su Android si fermava all'area interna: rettangolo più piccolo.
+    assert.ok(!/<Svg[^>]*absoluteFill/.test(fill), "l'Svg non deve essere lui stesso assoluto");
+    assert.ok(/fill: \{ position: "absolute", top: 0, right: 0, bottom: 0, left: 0, padding: 0 \}/.test(fill));
+    assert.ok(/<View style=\{styles\.fill\} pointerEvents="none"/.test(fill));
+    assert.ok(/<Svg width="100%" height="100%"/.test(fill));
+  });
+
   it("il selezionato non cambia altezza né area di tocco: niente bordo da 2, ScreenTabs tiene il suo padding di tocco", () => {
     const formation = read("screens/FormationScreen.tsx");
     assert.ok(!/chipActive:\s*\{[^}]*borderWidth:\s*2/.test(formation), "il chip della Formazione non si ingrandisce quando è scelto");

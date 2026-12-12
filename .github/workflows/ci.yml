@@ -613,7 +613,7 @@ jobs:
       - name: Install pytest
         # Editable installs of tools/experiments need package discovery tweaks;
         # suites are offline and only need pytest + local pythonpath from pyproject.
-        run: python -m pip install "pytest==8.4.1"
+        run: python -m pip install "pytest==9.0.3"
 
       - name: Run EP00 pytest suites
         run: |

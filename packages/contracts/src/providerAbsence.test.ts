@@ -285,6 +285,11 @@ describe("riga «Infortunati e squalificati»", () => {
     assert.equal(absenceLine("injury", "Knock Injury"), "Infortunio · Contusione");
   });
 
+  it("«Appendicitis» è in italiano (QA 12/12, «Indisponibili» della scheda Partita)", () => {
+    assert.equal(italianAbsenceText("Appendicitis"), "Appendicite");
+    assert.equal(absenceLine("absent", "Appendicitis"), "Assente · Appendicite");
+  });
+
   it("senza testo resta il solo tipo", () => {
     assert.equal(absenceLine("injury", null), "Infortunio");
     assert.equal(absenceLine("suspension", ""), "Squalifica");

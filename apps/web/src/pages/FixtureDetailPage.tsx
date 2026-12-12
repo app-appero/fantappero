@@ -227,7 +227,7 @@ function SquadTabs({
                   className={`fa-mrow${off ? " fa-mrow--out" : ""}`}
                   data-testid={`fixture-bench-player-${pitchPlayerId(player)}`}
                 >
-                  <RoleBadge code={player.position} />
+                  <RoleBadge code={player.position ?? player.role ?? null} />
                   <span className="fa-mrow__body">
                     <span className="fa-mrow__name">
                       {player.shirtNumber !== null ? `${player.shirtNumber}. ` : ""}

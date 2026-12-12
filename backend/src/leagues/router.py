@@ -109,40 +109,40 @@ def _error_response(exc: AuthError) -> JSONResponse:
 
 
 def get_league_service(
-    session: Session = Depends(get_db_session),
+    session: Session = Depends(get_db_session, scope="function"),
     authz: AuthorizationService = Depends(get_authorization_service),
 ) -> LeagueService:
     return LeagueService(session, authz)
 
 
 def get_league_invite_service(
-    session: Session = Depends(get_db_session),
+    session: Session = Depends(get_db_session, scope="function"),
     settings: ApiSettings = Depends(get_api_settings),
 ) -> LeagueInviteService:
     return LeagueInviteService(session, settings)
 
 
 def get_league_membership_service(
-    session: Session = Depends(get_db_session),
+    session: Session = Depends(get_db_session, scope="function"),
 ) -> LeagueMembershipService:
     return LeagueMembershipService(session)
 
 
 def get_named_league_invite_service(
-    session: Session = Depends(get_db_session),
+    session: Session = Depends(get_db_session, scope="function"),
     rate_limiter: AuthRateLimiter | None = Depends(get_rate_limiter),
 ) -> NamedLeagueInviteService:
     return NamedLeagueInviteService(session, rate_limiter)
 
 
 def get_league_calendar_service(
-    session: Session = Depends(get_db_session),
+    session: Session = Depends(get_db_session, scope="function"),
 ) -> LeagueCalendarService:
     return LeagueCalendarService(session)
 
 
 def get_league_listone_service(
-    session: Session = Depends(get_db_session),
+    session: Session = Depends(get_db_session, scope="function"),
 ) -> LeagueListoneService:
     return LeagueListoneService(session)
 
@@ -177,7 +177,7 @@ def list_available_competitions(
 @router.get("/rating-variants", response_model=RatingVariantListResponse)
 def list_rating_variants(
     _current_user: User = Depends(require_permissions(Permission.LEAGUE_VIEW)),
-    session: Session = Depends(get_db_session),
+    session: Session = Depends(get_db_session, scope="function"),
 ) -> RatingVariantListResponse:
     """Le varianti del calcolo voti tra cui scegliere (dalla tabella), con i dettagli."""
     return list_variants_response(session)
@@ -431,7 +431,7 @@ def update_league_rules(
 def update_league_rating_variant(
     body: UpdateRatingVariantRequest,
     league_access: LeagueAccess = Depends(require_league_permissions(Permission.LEAGUE_ADMIN)),
-    session: Session = Depends(get_db_session),
+    session: Session = Depends(get_db_session, scope="function"),
 ) -> RatingVariantChangeResponse | JSONResponse:
     """Cambia la variante del calcolo voti; con `recalcMode=all` ricalcola i turni già finiti."""
     try:
@@ -556,7 +556,7 @@ def get_league_calendar(
 )
 def get_league_h2h_calendar(
     league_access: LeagueAccess = Depends(require_league_permissions(Permission.MATCHDAY_VIEW)),
-    session: Session = Depends(get_db_session),
+    session: Session = Depends(get_db_session, scope="function"),
 ) -> H2HCalendarResponse | None:
     """Calendario H2H: confermato per tutti; bozza solo per admin (anteprima post-genera)."""
     include_draft = (
@@ -576,7 +576,7 @@ def get_league_h2h_calendar(
 def get_league_h2h_matchup(
     slot_id: UUID,
     league_access: LeagueAccess = Depends(require_league_permissions(Permission.MATCHDAY_VIEW)),
-    session: Session = Depends(get_db_session),
+    session: Session = Depends(get_db_session, scope="function"),
 ) -> H2HMatchupDetailResponse | JSONResponse:
     """Dettaglio scontro: formazioni a confronto, fantavoti e risultato H2H."""
     try:
@@ -840,7 +840,7 @@ def revoke_league_invite(
 )
 def get_league_standings(
     league_access: LeagueAccess = Depends(require_league_permissions(Permission.LEAGUE_VIEW)),
-    session: Session = Depends(get_db_session),
+    session: Session = Depends(get_db_session, scope="function"),
 ) -> list[LeagueStandingResponse]:
     """Classifica persistita (EP07-06), ordinata per posizione.
 
@@ -921,7 +921,7 @@ def get_league_audit_log(
     page: int = Query(default=1, ge=1, le=100_000),
     page_size: int = Query(default=DEFAULT_PAGE_SIZE, ge=1, le=MAX_PAGE_SIZE, alias="pageSize"),
     league_access: LeagueAccess = Depends(require_league_permissions(Permission.LEAGUE_ADMIN)),
-    session: Session = Depends(get_db_session),
+    session: Session = Depends(get_db_session, scope="function"),
 ) -> AuditLogListResponse | JSONResponse:
     """Registro di audit della lega: chi/cosa/quando, secondo permessi (EP11-03)."""
     try:
@@ -948,7 +948,7 @@ def get_league_audit_log(
 )
 def export_league_pro_data(
     league_access: LeagueAccess = Depends(require_league_permissions(Permission.LEAGUE_VIEW)),
-    session: Session = Depends(get_db_session),
+    session: Session = Depends(get_db_session, scope="function"),
 ) -> LeagueProExportResponse | JSONResponse:
     """Esportazione classifica e riepilogo lega, riservata agli abbonati Pro (EP11-05)."""
     status_row = EntitlementService(session).get_status(league_access.user.id)

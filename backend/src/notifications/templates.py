@@ -16,7 +16,7 @@ from datetime import datetime
 from zoneinfo import ZoneInfo
 
 from app.text_credits import credits_text
-from notifications.absence_text import italian_absence_text
+from notifications.absence_text import is_absence_reason, italian_absence_text
 
 NotificationParams = dict[str, object]
 
@@ -743,10 +743,14 @@ def _return_sentence(params: NotificationParams) -> str:
     tradotto come sul sito e nell'app. Vuoto se il fornitore non dice nulla sul rientro o se il
     testo è il motivo dell'infortunio rimasto in inglese («Muscle Injury»): niente «Ritorno
     previsto: muscle Injury». «Season ending injury» si traduce e resta un rientro."""
-    text = italian_absence_text(
-        params["absence_label"] if isinstance(params.get("absence_label"), str) else None
-    )
-    if text is None or text.lower() in _NO_RETURN_INFO or _is_injury_reason(text):
+    raw = params["absence_label"] if isinstance(params.get("absence_label"), str) else None
+    text = italian_absence_text(raw)
+    if (
+        text is None
+        or text.lower() in _NO_RETURN_INFO
+        or _is_injury_reason(text)
+        or is_absence_reason(raw)
+    ):
         return ""
     if text[:1].isupper() and text[1:2].islower():
         text = text[0].lower() + text[1:]

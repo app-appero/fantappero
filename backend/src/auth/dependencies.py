@@ -55,6 +55,17 @@ def reset_db_cache() -> None:
 
 
 def get_db_session() -> Generator[Session, None, None]:
+    """Sessione della richiesta: commit se l'endpoint riesce, rollback se solleva.
+
+    Va sempre usata come ``Depends(get_db_session, scope="function")``. Da FastAPI 0.118
+    il codice dopo ``yield`` gira, di default, solo dopo che la risposta è stata inviata:
+    il client vedrebbe il 200 prima del commit (e nessun errore se il commit fallisce),
+    i task in background partirebbero prima del commit e uno stream SSE terrebbe la
+    connessione al database aperta per tutta la sua durata. ``scope="function"`` chiude
+    la sessione appena l'endpoint ha finito, prima di inviare la risposta, come con
+    FastAPI 0.116. Lo scope deve essere lo stesso ovunque: con scope diversi FastAPI
+    aprirebbe due sessioni nella stessa richiesta.
+    """
     factory = _get_session_factory()
     session = factory()
     try:
@@ -93,7 +104,7 @@ def get_mobile_handoff_store() -> MobileHandoffStore:
 
 
 def get_auth_service(
-    session: Session = Depends(get_db_session),
+    session: Session = Depends(get_db_session, scope="function"),
     settings: ApiSettings = Depends(get_api_settings),
     rate_limiter: AuthRateLimiter | None = Depends(get_rate_limiter),
 ) -> AuthService:
@@ -101,7 +112,7 @@ def get_auth_service(
 
 
 def get_profile_service(
-    session: Session = Depends(get_db_session),
+    session: Session = Depends(get_db_session, scope="function"),
     settings: ApiSettings = Depends(get_api_settings),
     rate_limiter: AuthRateLimiter | None = Depends(get_rate_limiter),
 ) -> ProfileService:
@@ -109,7 +120,7 @@ def get_profile_service(
 
 
 def get_privacy_service(
-    session: Session = Depends(get_db_session),
+    session: Session = Depends(get_db_session, scope="function"),
     settings: ApiSettings = Depends(get_api_settings),
 ) -> PrivacyService:
     return PrivacyService(session, settings)
@@ -173,7 +184,7 @@ def get_current_user(
     request: Request,
     background_tasks: BackgroundTasks,
     credentials: HTTPAuthorizationCredentials | None = Depends(_bearer),
-    session: Session = Depends(get_db_session),
+    session: Session = Depends(get_db_session, scope="function"),
     settings: ApiSettings = Depends(get_api_settings),
     impersonation_store: ImpersonationStore | None = Depends(get_impersonation_store),
 ) -> User:
