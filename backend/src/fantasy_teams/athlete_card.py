@@ -279,15 +279,22 @@ def _season_stats(
     season_id: UUID | None,
     league_id: UUID | None,
 ) -> tuple[AthleteCardSeasonStatsResponse | None, AthleteCardLiveResponse | None]:
-    """Gol, assist, media voto e voto live dal campionato corrente del calciatore."""
-    if season_id is None:
+    """Gol, assist e media voto della stagione; voto live dal campionato corrente.
+
+    La stagione conta tutti i campionati dell'anno del campionato corrente, come il listone: chi
+    ha cambiato campionato in stagione ha la stessa «Media voto» nella scheda e nel listone
+    (QA del 12/12, Félix Correia 6,86 contro 6,81; deciso da Rosario il 12/12).
+    """
+    sport_season = session.get(SportSeason, season_id) if season_id is not None else None
+    if sport_season is None:
         return None, None
     rows = session.execute(
         select(PlayerMatchStat, Fixture)
         .join(Fixture, Fixture.id == PlayerMatchStat.fixture_id)
+        .join(SportSeason, SportSeason.id == Fixture.sport_season_id)
         .where(
             PlayerMatchStat.athlete_id == athlete_id,
-            Fixture.sport_season_id == season_id,
+            SportSeason.year == sport_season.year,
         )
         .order_by(Fixture.kickoff_at.desc())
     ).all()
@@ -334,7 +341,7 @@ def _season_stats(
         goal_block = statistics.get("goals") if isinstance(statistics.get("goals"), dict) else {}
         status = (fixture.status_short or "").upper()
         if status in LIVE_FIXTURE_STATUSES:
-            if live is None and (stat.minutes or 0) > 0:
+            if live is None and (stat.minutes or 0) > 0 and fixture.sport_season_id == season_id:
                 fantasy = live_fantasy_by_fixture.get(fixture.id)
                 live = AthleteCardLiveResponse(
                     score=fantasy if fantasy is not None else _rating(stat.provider_rating),
