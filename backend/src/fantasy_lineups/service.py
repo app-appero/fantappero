@@ -204,6 +204,10 @@ class FantasyLineupService:
             minutes=MAX_LINEUP_LOCK_MARGIN_MINUTES
         ):
             return
+        # Formazione automatica appena creata da questa lettura: la regola di inizio turno la
+        # sistema anche se il calcolo live è già partito (un'altra squadra ha già la formazione
+        # effettiva), altrimenti un titolare uscito dalla rosa lascia la squadra in 10 (QA 12/12).
+        materialized = False
         if self._load_submission(fantasy_round.id, team.id) is None:
             if kickoffs is None:
                 kickoffs = self._athlete_kickoffs(
@@ -229,8 +233,13 @@ class FantasyLineupService:
                 # l'avviso «All'inizio del turno …» (solo per ciò che segue l'ultimo salvataggio)
                 # non comparirebbe mai (voce 6.7 del 28/11).
                 now = max(now, datetime.now(UTC))
+                materialized = True
         settle_lineups_at_turn_start(
-            self._session, fantasy_round=fantasy_round, now=now, team_ids={team.id}
+            self._session,
+            fantasy_round=fantasy_round,
+            now=now,
+            team_ids={team.id},
+            include_scored=materialized,
         )
 
     def get_my_lineup(

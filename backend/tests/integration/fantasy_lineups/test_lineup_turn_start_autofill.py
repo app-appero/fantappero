@@ -628,6 +628,85 @@ def test_end_of_turn_copy_with_a_departed_starter_is_filled_even_if_the_turn_is_
     ]
 
 
+def test_first_lock_copy_with_a_departed_starter_is_filled_even_if_live_scoring_started(
+    client: TestClient,
+    db_session: Session,
+    competition_ids: list[str],
+) -> None:
+    """QA del 12/12 (alta): la copia creata dalla prima lettura a turno iniziato non gioca in 10.
+
+    A non ha formazione né bozza al turno 2; quella del turno 1 ha un titolare poi uscito dalla
+    rosa. Il turno è bloccato e il calcolo live è già partito (B ha la formazione effettiva):
+    la prima lettura di A crea la copia, e la regola di inizio turno deve coprire il posto
+    vuoto dalla panchina anche se il turno risulta già calcolato.
+    """
+    setup = _trade_league(
+        client, db_session, competition_ids, prefix="ts.live", id_offset=9_650_000
+    )
+    d = setup["roles_a"][FantasyRole.D]
+    payload_a = _payload(setup)
+    payload_b = _payload(setup, team="b")
+    _save(client, setup, payload_a)
+    _save(client, setup, payload_b, team="b")
+    first_round = setup["round_id"]
+    _close_round(
+        db_session,
+        first_round,
+        started=datetime.now(UTC) - timedelta(days=6),
+        homologated=True,
+    )
+    # Il titolare D2 (3° posto) esce dalla rosa dopo il turno 1.
+    _replace_in_roster(db_session, setup, d[1], provider_id=9_659_999)
+    second_round = _add_future_round(
+        db_session,
+        setup,
+        number=2,
+        kickoff=datetime.now(UTC) + timedelta(minutes=30),
+        provider_offset=9_650_000 + 60_000,
+    )
+    second = {**setup, "round_id": second_round}
+    # B salva al turno 2; A no. Poi il turno parte e il calcolo live crea l'effettiva di B.
+    _save(client, second, payload_b, team="b")
+    _close_round(
+        db_session,
+        second_round,
+        started=datetime.now(UTC) - timedelta(hours=1),
+        homologated=False,
+    )
+    fielded = {
+        UUID(item) for item in (*payload_b["starterAthleteIds"], *payload_b["benchAthleteIds"])
+    }
+    _rate(db_session, second, {athlete_id: 6.0 for athlete_id in fielded})
+    compute_round_effective_lineups(db_session, round_id=UUID(second_round))
+    db_session.commit()
+    assert (
+        db_session.scalars(
+            select(LineupSubmission).where(
+                LineupSubmission.round_id == UUID(second_round),
+                LineupSubmission.fantasy_team_id == UUID(setup["team_a"]),
+            )
+        ).first()
+        is None
+    )
+
+    body = client.get(_url(second), headers=_headers(setup["token_a"])).json()
+
+    assert body["lineup"]["autoResolutionSource"] == "previous_round"
+    starters = {player["sortOrder"]: player["athleteId"] for player in body["lineup"]["starters"]}
+    expected = list(payload_a["starterAthleteIds"])
+    expected[2] = str(d[4])  # D5, primo difensore della panchina
+    assert starters == dict(enumerate(expected))
+    assert "missing_athlete" not in {issue["code"] for issue in body["issues"]}
+    stored = _stored(db_session, second_round, setup["team_a"])
+    assert _starters(stored) == [(index, UUID(item)) for index, item in enumerate(expected)]
+    assert d[1] not in {athlete_id for _, _, athlete_id in stored}
+
+    # Riaperta non cambia più.
+    client.get(_url(second), headers=_headers(setup["token_a"]))
+    assert _stored(db_session, second_round, setup["team_a"]) == stored
+    assert len(_turn_start_audits(db_session, second)) == 1
+
+
 # -- 5. formazione completa e in regola: invariata ----------------------------------------
 
 
