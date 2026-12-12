@@ -76,6 +76,11 @@ _CASES: list[tuple[str, str]] = [
     ("Out indefinitely", "Fuori a tempo indeterminato"),
     ("Out for 3 weeks", "Fuori per 3 settimane"),
     ("Out for 2-3 months", "Fuori per 2-3 mesi"),
+    # Allineate al sito e all'app (QA 11-12/12).
+    ("Broken Leg", "Frattura alla gamba"),
+    ("Physical Discomfort", "Fastidio fisico"),
+    ("Knock Injury", "Contusione"),
+    ("Appendicitis", "Appendicite"),
     ("Out for a few days", "Fuori per qualche giorno"),
     # Una frase che non si riconosce resta com'è.
     ("Out until the cows come home", "Out until the cows come home"),

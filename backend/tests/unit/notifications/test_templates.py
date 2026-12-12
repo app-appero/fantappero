@@ -805,7 +805,14 @@ def test_infortunio_v3_injury_reason_is_not_a_return_date() -> None:
         {"player": "Pedri", "club_name": "Barcelona", "absence_label": "Muscle Injury"},
     )
     assert content.body == "Pedri (Barcelona) è infortunato. Controlla la formazione."
-    for label in ("Knock Injury", "Knee Surgery", "Broken Leg", "Hamstring injury"):
+    for label in (
+        "Knock Injury",
+        "Knee Surgery",
+        "Broken Leg",
+        "Hamstring injury",
+        "Physical Discomfort",
+        "Appendicitis",
+    ):
         reason = render_notification(
             "risultati.infortunio", 3, {"player": "Pedri", "absence_label": label}
         )

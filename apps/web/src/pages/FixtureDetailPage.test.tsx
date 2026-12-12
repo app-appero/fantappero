@@ -132,6 +132,21 @@ describe("FixtureDetailBody (EP13-P04-quater)", () => {
     expect(html).toContain("fa-badge--danger");
   });
 
+  it("nella panchina ripiega sul ruolo fantacalcio quando il provider non dà la posizione (QA 12/12)", () => {
+    const base = detail();
+    const html = render({
+      ...base,
+      homeLineup: {
+        ...base.homeLineup!,
+        bench: [{ ...base.homeLineup!.bench[0]!, position: null, role: "D" }],
+      },
+    });
+    const row = html.slice(html.indexOf('data-testid="fixture-bench-player-'));
+    const badge = row.slice(0, row.indexOf("Paolo Verdi"));
+    expect(badge).not.toMatch(/>\?</);
+    expect(badge).toMatch(/>D</);
+  });
+
   it("mostra lo stato reale del panchinaro invece di un fisso 'può subentrare'", () => {
     const html = render(detail());
     expect(html).toContain('data-testid="fixture-bench-home"');

@@ -111,6 +111,9 @@ import { MOVES_DOCK_GAP, movesDockTop, stickyChromeBottom } from "./movesDockOff
 
 /** Spazio che resta fra la scelta del «Modulo» e la barra delle azioni quando la pagina la porta sopra la barra. */
 const MODULE_ROW_BAR_GAP = 16;
+// Fondo della radice dell'osservatore della barra delle mosse molto sotto lo schermo: con un salto in cima
+// (tasto Home) la riga passa da «sopra la fascia» a «visibile» e la barra sparisce (QA 12/12, voce 6.18).
+const MOVES_ROOT_BOTTOM_MARGIN = 100_000;
 
 const ROLE_LABEL: Record<LineupRole, string> = {
   P: "Portiere",
@@ -1060,7 +1063,7 @@ export function FormationPage() {
           entry !== undefined && !entry.isIntersecting && entry.boundingClientRect.bottom < top + MOVES_DOCK_GAP,
         );
       },
-      { rootMargin: `-${Math.round(stickyChromeBottom())}px 0px 0px 0px`, threshold: [0, 1] },
+      { rootMargin: `-${Math.round(stickyChromeBottom())}px 0px ${MOVES_ROOT_BOTTOM_MARGIN}px 0px`, threshold: [0, 1] },
     );
     observer.observe(target);
     return () => observer.disconnect();
