@@ -1322,7 +1322,8 @@ button.fa-app-header__league-action {
 }
 
 .fa-pitch-player__score--provisional {
-  background: linear-gradient(135deg, #2563eb, #3b82f6);
+  /* Blu più scuro (QA 12/12, decisione di Rosario): bianco 6,70:1 e 5,17:1, prima 3,68:1 su #3b82f6. */
+  background: linear-gradient(135deg, #1d4ed8, #2563eb);
   color: #fff;
   border: 1.5px dashed rgba(255, 255, 255, 0.75);
 }

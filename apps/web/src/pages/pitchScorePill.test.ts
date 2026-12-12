@@ -24,7 +24,7 @@ describe("campo: colori della pillola del voto (QA 22→23/11)", () => {
     expect(sv).toContain("background: var(--fa-sv-bg);");
     expect(sv).toContain("color: var(--fa-sv-fg);");
     expect(ruleFor(layoutCss, ".fa-pitch-player__score--provisional").body).toContain(
-      "linear-gradient(135deg, #2563eb, #3b82f6)",
+      "linear-gradient(135deg, #1d4ed8, #2563eb)",
     );
     const final = ruleFor(layoutCss, ".fa-pitch-player__score--final").body;
     expect(final).toMatch(/background(?:-color)?: #ffffff;/);
