@@ -464,3 +464,145 @@ def test_athlete_card_season_average_rating_uses_fantappero_votes(
     ]
     assert len(season_rows) == 1
     assert stats["averageRating"] == pytest.approx(season_rows[0]["rating"], abs=0.01)
+
+
+def test_athlete_card_season_average_counts_every_championship_of_the_season(
+    client: TestClient,
+    db_session: Session,
+    competition_ids: list[str],
+) -> None:
+    """QA del 12/12 (3.15): chi ha cambiato campionato in stagione aveva nella scheda la media del
+    solo campionato attuale (Félix Correia 6,86) e nel listone quella di tutta la stagione (6,81).
+    Deciso da Rosario il 12/12: la scheda conta tutti i campionati dell'anno, come il listone;
+    le stagioni di anni diversi restano fuori."""
+    token, _user_id = _register_and_login(client, "card.season@example.com")
+    created = client.post(
+        "/leagues",
+        headers={"Authorization": f"Bearer {token}"},
+        json={
+            "name": "Lega Scheda Stagione",
+            "seasonYear": 2026,
+            "competitionIds": competition_ids,
+        },
+    )
+    assert created.status_code == 201
+    league_id = UUID(created.json()["id"])
+
+    def season_of(competition: str, year: int) -> SportSeason:
+        found = db_session.scalars(
+            select(SportSeason).where(
+                SportSeason.competition_id == UUID(competition), SportSeason.year == year
+            )
+        ).first()
+        if found is None:
+            found = SportSeason(
+                competition_id=UUID(competition), year=year, is_current=year == 2026
+            )
+            db_session.add(found)
+            db_session.flush()
+        return found
+
+    now_season = season_of(competition_ids[0], 2026)
+    old_season = season_of(competition_ids[1], 2026)
+    last_year = season_of(competition_ids[0], 2025)
+    new_club = Club(provider_id=880561, name="Club Nuovo Stagione")
+    old_club = Club(provider_id=880562, name="Club Vecchio Stagione")
+    rival = Club(provider_id=880563, name="Avversario Stagione")
+    db_session.add_all([new_club, old_club, rival])
+    db_session.flush()
+    athlete = Athlete(provider_id=880564, canonical_name="Cambio Campionato")
+    db_session.add(athlete)
+    db_session.flush()
+    db_session.add(
+        SquadMembership(
+            athlete_id=athlete.id,
+            club_id=new_club.id,
+            sport_season_id=now_season.id,
+            shirt_number=11,
+            provider_position_raw="Midfielder",
+            is_active=True,
+            source="squads",
+        )
+    )
+    db_session.add(
+        RoleAssignment(
+            athlete_id=athlete.id,
+            season_year=2026,
+            role=FantasyRole.C,
+            mapping_version="v1.0.0",
+            provider_position_raw="Midfielder",
+        )
+    )
+
+    def played(number: int, season: SportSeason, club: Club, display: float) -> None:
+        fixture = Fixture(
+            provider_id=8805700 + number,
+            sport_season_id=season.id,
+            home_club_id=club.id,
+            away_club_id=rival.id,
+            kickoff_at=datetime.now(UTC) - timedelta(days=number),
+            status_short="FT",
+            home_goals=1,
+            away_goals=0,
+        )
+        db_session.add(fixture)
+        db_session.flush()
+        db_session.add(
+            PlayerMatchStat(
+                fixture_id=fixture.id,
+                athlete_id=athlete.id,
+                athlete_provider_id=athlete.provider_id,
+                club_id=club.id,
+                minutes=90,
+                is_substitute=False,
+                provider_rating="7.0",
+                stats_json={"goals": {"total": 0, "assists": 0}},
+                stats_hash=f"season{number}",
+            )
+        )
+        db_session.add(
+            PlayerMatchRating(
+                fixture_id=fixture.id,
+                league_id=None,
+                athlete_id=athlete.id,
+                athlete_provider_id=athlete.provider_id,
+                formula_version=DEFAULT_FORMULA_VERSION,
+                role=FantasyRole.C,
+                minutes=90,
+                eligible=True,
+                eligibility_reason="minutes_threshold",
+                base=6.0,
+                raw_before_clamp=display,
+                raw=display,
+                display=display,
+                stats_hash=f"season{number}",
+                fantasy_score=display,
+            )
+        )
+
+    played(1, now_season, new_club, 7.0)
+    played(2, now_season, new_club, 6.0)
+    # Prima del cambio, nell'altro campionato della stessa stagione: conta.
+    played(30, old_season, old_club, 8.0)
+    # Stagione dell'anno prima: non conta.
+    played(400, last_year, new_club, 4.0)
+    db_session.commit()
+
+    card = client.get(
+        f"/leagues/{league_id}/calciatori/{athlete.id}",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert card.status_code == 200
+    stats = card.json()["seasonStats"]
+    assert stats["matches"] == 3
+    assert stats["averageRating"] == pytest.approx(7.0)
+    season_rows = [
+        row
+        for row in aggregate_current_season(db_session, season_year=2026)
+        if row["athlete_provider_id"] == athlete.provider_id
+    ]
+    assert season_rows
+    weighted = sum(row["rating"] * row["votes"] for row in season_rows) / sum(
+        row["votes"] for row in season_rows
+    )
+    assert stats["averageRating"] == pytest.approx(weighted, abs=0.01)

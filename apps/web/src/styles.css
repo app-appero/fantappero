@@ -4650,7 +4650,8 @@ h2 {
   font-weight: 700;
   white-space: nowrap;
 }
-.fa-mrow__vote--live { background: linear-gradient(135deg, #2563eb, #3b82f6); color: #fff; }
+/* Stesso blu scuro di «provvisorio» (QA 12/12): il bianco resta sopra 4,5:1. */
+.fa-mrow__vote--live { background: linear-gradient(135deg, #1d4ed8, #2563eb); color: #fff; }
 .fa-mrow__vote--provisional { border: 1.5px dashed var(--fa-color-border-strong); }
 /* «S.V.» (Stile n. 7): grigio neutro dai token, uguale a quello del campo (packages/ui, layout.css). */
 .fa-mrow__vote--sv { background: var(--fa-sv-bg); color: var(--fa-sv-fg); }
